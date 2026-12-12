@@ -1,8 +1,18 @@
+import type { Trail } from './trail'
+import { notebook } from './notebook'
+import { renderGrowth } from './growth'
+import { jobBoard, workshop } from './workshop'
+import { jobIds, qualified } from './skills'
+import { contracts } from './contracts'
+import { expedition } from './sky/expedition'
+import { openBeanBeds } from './valley-lab'
+import { renderCollection } from './connections'
 import './game.css'
 import './menus.css'
 import {
   active,
   berry,
+  berryCapacity,
   canEncounter,
   capture,
   completeProject,
@@ -73,8 +83,9 @@ function persist() {
     toast('Browser storage is full or off. This game will last until you close it.')
   }
 }
+let inFlight = false
 const field = world(canvas, g, {
-  paused: () => !!g.battle || !overlay.hidden,
+  paused: () => inFlight || !!g.battle || !overlay.hidden,
   moved: persist,
   interact,
   message: toast,
@@ -134,9 +145,45 @@ function panel(title: string, symbol: Icon, content: string, extra = '', prev?: 
 function action(key: string, name: string, extra = '', disabled = false) {
   return `<button class="action ${extra}" data-do="${key}" ${disabled ? 'disabled' : ''}>${name}</button>`
 }
+function board() {
+  if (inFlight || g.battle) return
+  field.stop()
+  inFlight = true
+  overlay.hidden = true
+  overlay.replaceChildren()
+  toolbar.inert = canvas.inert = true
+  toolbar.hidden = true
+  notice.textContent = ''
+  expedition(g, {
+    persist,
+    storageOff: () => notified,
+    reduced: () => quiet,
+    leave: () => {
+      inFlight = false
+      resume()
+    },
+  })
+}
+function skills(node?: string) {
+  const frame = panel('Skill tree', 'star', '', 'growth')
+  renderGrowth(frame.querySelector('.panel-body')!, g)
+  if (node) frame.querySelector<HTMLButtonElement>('[data-node="' + node + '"]')?.click()
+}
+function connections() {
+  const frame = panel('Living collection', 'guide', '', 'connections', 'guide')
+  renderCollection(frame.querySelector('.panel-body')!, g)
+}
 function interact(t: Target) {
   field.stop()
   persist()
+  if (t.id === 'airship') {
+    board()
+    return
+  }
+  if (t.id === 'beans') {
+    openBeanBeds(modal('paper valley-lab'), g)
+    return
+  }
   if (t.id === 'site') {
     effects('tap')
     if (projectState(g, t.project) === 'ready') runProject(t)
@@ -147,8 +194,8 @@ function interact(t: Target) {
       'Meadow Cottage',
       'home',
       `<p>The kettle is warm. Stay for a rest to heal your whole team and refill your bag.</p>
-      <div class="supplies">${icon('berry')} ${g.bag.berries} / 3 berries ${icon('orb')} ${g.bag.orbs} / ${orbCapacity(g)} orbs</div>
-      ${action('rest', 'Rest and restock')}`,
+      <div class="supplies">${icon('berry')} ${g.bag.berries} / ${berryCapacity(g)} berries ${icon('orb')} ${g.bag.orbs} / ${orbCapacity(g)} orbs</div>
+      ${action('rest', 'Rest and restock')}${action('jobs', 'Cottage job board', 'secondary')}`,
     )
   } else if (t.id === 'sign') {
     effects('tap')
@@ -193,7 +240,7 @@ const greetings: Record<Id, string> = {
   stone: 'See these stripes? I remember when every one of them was sand.',
   luna: 'My wings keep time. Why do they beat faster on the mountain?',
 }
-function battleAction(command: string) {
+function battleAction(command: string, trail?: Trail) {
   const b = g.battle
   if (!b) return
   const player = active(g),
@@ -208,7 +255,7 @@ function battleAction(command: string) {
     return
   }
   let message = ''
-  if (command.startsWith('fight:')) message = fight(g, Number(command.slice(6)))
+  if (command.startsWith('fight:')) message = fight(g, Number(command.slice(6)), trail)
   else if (command === 'catch') message = capture(g)
   else if (command === 'run') message = flee(g)
   else if (command === 'berry') message = berry(g)
@@ -311,6 +358,7 @@ function journal() {
     'guide',
     `
     ${tabs(g)}
+    ${action('skills', 'My skill tree')}${action('notes', 'Field notebook · ' + (g.notes?.length ?? 0) + ' saved', 'secondary')}${action('connections', 'Living collection', 'secondary')}
     ${action('garden', 'Breeding Garden · ' + g.garden.length + '/' + recipes.length + ' hatched', 'secondary')}
     <div class="lineup"><b>${g.team.length} / 6 species</b><span>${g.team.reduce((s, m) => s + m.mastery, 0)} / 18 lessons</span></div>
     <p>Study with each companion. Win or catch with them and finish their three lessons to evolve.</p>
@@ -434,7 +482,8 @@ function map(showSites = false) {
     <div class="map-area"><canvas width="1240" height="936"></canvas>
       ${targets
         .map((t, i) => {
-          if (t.id === 'sign' || (t.id === 'site') !== showSites) return ''
+          if (t.id === 'sign' || t.id === 'airship' || t.id === 'beans' || (t.id === 'site') !== showSites)
+            return ''
           const label =
             t.id === 'site'
               ? t.project.title +
@@ -455,7 +504,8 @@ function map(showSites = false) {
         })
         .join('')}
       <span class="you" style="left:${50 + (g.position.x / halfW) * 50}%;top:${50 + (g.position.y / halfH) * 50}%">${icon('marker')}</span>
-    </div><div class="map-labels">↑ Starfall Ridge · ← Crystal Grove · Willow Banks → · Amber Orchard ↓</div>`,
+    </div><div class="map-labels">↑ Starfall Ridge · ← Crystal Grove · Willow Banks → · Amber Orchard ↓</div>
+    ${!showSites ? action('goto:beans', 'Walk to twin bean beds', 'secondary') + action('sky', 'Fly to Skybound') : ''}`,
     'valley',
   )
   const mapCanvas = p.querySelector('canvas')!
@@ -482,19 +532,59 @@ function settings() {
     ${action('motion', 'Reduced motion · ' + (quiet ? 'On' : 'Off'), 'secondary')}
     <h2>How to play</h2>
     <p>Tap to move and interact, or walk with WASD or the arrow keys. Press E or Space near a creature, flag, sign or cottage.</p>
-    <p>T opens your team, B your bag, J your journal, F fieldwork, G the Breeding Garden, O Origins and M your map. Escape closes a menu.</p>
-    <p>In battle, press 1 to 4 for moves, L to learn, C to catch, B for a berry or T to switch.</p>
+    <p>T opens your team, B your bag, J your journal, F fieldwork, G the Breeding Garden, O Origins and M your map. K boards the airship and P opens your skill tree. Escape closes a menu.</p>
+    <p>In battle, guide the blue light through stars to the other creature. Each star adds two damage. Touch a star and avoid every cloud to dodge. When the golden ring appears, trace it to make a catch.</p>
+    <p>Learn a move to split the trail. Drag through the path that meets the goal for four extra damage. Release early or press Backspace to try a different route.</p>
+    <p>You can also press 1 to 4 for moves, L to learn, C to catch, B for a berry or T to switch.</p>
     <p class="saved">${notified ? 'Storage unavailable. This session lasts until you close the page.' : 'Progress saves automatically in this browser.'}</p>
     ${action('quest', 'View field goals')}<a class="action secondary" href="${roadmapUrl}">Adventure roadmap</a>`,
     'settings',
   )
 }
-function dispatch(cmd: string) {
+function dispatch(cmd: string, source?: HTMLElement) {
   const [key, id, n, from] = cmd.split(':')
   const m = g.team.find((m) => m.id === id)
   const site = sites.find((s) => s.project.id === (key === 'prepare' ? n : id))
   if (key !== 'audio' && key !== 'rest') effects('tap')
   switch (key) {
+    case 'notes':
+    case 'note': {
+      const { topic, idea } = source?.dataset ?? {}
+      const entry =
+        g.notes?.find((n) => n.id === id) ??
+        (topic && idea ? { id, topic, idea, plan: '', finding: '' } : undefined)
+      const frame = panel('Field notebook', 'guide', '', 'notebook', entry ? 'notes' : 'guide')
+      notebook(frame.querySelector('.panel-body')!, g, entry, persist)
+      break
+    }
+    case 'skills':
+      skills(id)
+      break
+    case 'jobs':
+      panel('Cottage job board', 'home', jobBoard(g))
+      break
+    case 'job': {
+      const job = jobIds.find((job) => job === id)
+      if (!job || !qualified(g, job)) return skills(id)
+      const frame = panel(contracts[job].title, 'star', '', 'contract', 'jobs')
+      workshop(
+        g,
+        job,
+        frame.querySelector('.panel-body')!,
+        () => {
+          persist()
+          effects('catch')
+        },
+        () => effects('tap'),
+      )
+      break
+    }
+    case 'sky':
+      board()
+      break
+    case 'connections':
+      connections()
+      break
     case 'close':
       closeAction()
       break
@@ -562,7 +652,14 @@ function dispatch(cmd: string) {
       journal()
       break
     case 'study':
-      if (m) study(m, +n, () => details(m, from))
+      if (m)
+        study(m, +n, () =>
+          from === 'beans'
+            ? openBeanBeds(modal('paper valley-lab'), g)
+            : ['skills', 'connections'].includes(from)
+              ? dispatch(from)
+              : details(m, from),
+        )
       break
     case 'rest':
       effects('heal')
@@ -614,11 +711,11 @@ document.addEventListener('click', (e) => {
     roadmap.target = '_blank'
     roadmap.rel = 'noopener'
   }
-  const cmd = target.closest<HTMLElement>('[data-do]')?.dataset.do
-  if (cmd) dispatch(cmd)
+  const source = target.closest<HTMLElement>('[data-do]')
+  if (source?.dataset.do) dispatch(source.dataset.do, source)
 })
 document.addEventListener('keydown', (e) => {
-  if (e.altKey || e.ctrlKey || e.metaKey) return
+  if (inFlight || e.altKey || e.ctrlKey || e.metaKey) return
   const k = e.key.toLowerCase()
   if (!overlay.hidden) {
     if (k === 'escape') {
@@ -626,7 +723,9 @@ document.addEventListener('keydown', (e) => {
       closeAction()
     }
     if (k === 'tab') {
-      const all = overlay.querySelectorAll<HTMLElement>('button:enabled,summary,a[href]')
+      const all = overlay.querySelectorAll<HTMLElement>(
+        'button:enabled,summary,a[href],input:enabled,textarea',
+      )
       const a = all[0],
         b = all[all.length - 1]
       if (e.shiftKey && (document.activeElement === a || document.activeElement === overlay.firstChild)) {
@@ -654,6 +753,8 @@ document.addEventListener('keydown', (e) => {
   }
   const cmd = (
     {
+      k: 'sky',
+      p: 'skills',
       t: 'team',
       b: 'bag',
       j: 'guide',
@@ -677,12 +778,29 @@ document.addEventListener('visibilitychange', () => {
 render()
 persist()
 
-// Preserve an active encounter when someone follows a direct link to the garden.
+// Preserve an active encounter when someone follows a direct link.
 function openDestination() {
-  if (g.battle) return
-  if (location.hash === '#origins' || location.hash === '#breeding') {
-    garden(location.hash === '#origins')
-    if (location.protocol !== 'file:') history.replaceState(null, '', location.pathname + location.search)
+  if (g.battle || inFlight) return
+  const { hash } = location
+  if (hash === '#skills' && !g.sky?.duel) {
+    if (g.sky) g.sky.aboard = false
+    skills()
+  } else if (hash === '#skybound' || g.sky?.aboard) {
+    board()
+    if (hash !== '#skybound') return
+  } else if (hash === '#origins' || hash === '#breeding') {
+    garden(hash === '#origins')
+  } else {
+    return
+  }
+
+  const destination = new URL(location.href)
+  destination.hash = ''
+  try {
+    history.replaceState(null, '', destination)
+  } catch (error) {
+    if (!(error instanceof DOMException) || error.name !== 'SecurityError') throw error
+    location.replace('#')
   }
 }
 openDestination()

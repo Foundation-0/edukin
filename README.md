@@ -10,7 +10,9 @@ Saves stay in the current browser profile. Switching from the development server
 
 ## First encounter
 
-Click the orange creature with the exclamation mark. In battle, choose **Learn Sun Sip**. Try the plant experiment, make a prediction, then use the new move twice. The catch button will show 100%. Finish Spriglet’s other two lessons to see it evolve.
+Walk up to Cindrift, the orange creature with the exclamation mark. Choose **Learn Sun Sip**. Drag across the bean plants to change how much light reaches the right window. Watch the sugar reading and make a prediction.
+
+Back in battle, drag the blue light through the stars to Cindrift. When Spriglet needs sugar, take the sunny path. If the goal changes to pausing photosynthesis, try the dark path. Dodge the purple clouds on the way. When the ring turns gold, trace it to bring Cindrift home. Finish Spriglet’s other two lessons to see it evolve.
 
 | Control | Action |
 | --- | --- |
@@ -18,9 +20,26 @@ Click the orange creature with the exclamation mark. In battle, choose **Learn S
 | Arrow keys or WASD | Walk |
 | E or Space | Interact nearby |
 | T, B, J, F, M | Open team, bag, journal, fieldwork or map |
+| P, K | Open your skill tree or fly to Skybound |
+| Drag or use arrow keys in battle | Guide a trail. Release early or press Backspace to start over |
+| Trace the gold ring or press Enter | Catch a companion or ring the skybell |
 | O, G | Open Origins or the Breeding Garden |
 | Escape | Close a panel or open settings in the field |
 | 1 to 4, L, C, B, T | Choose a move, learn, catch, use a berry or switch in battle |
+
+## Above the valley
+
+Press **K** or board the airship. Fly with the arrow keys, tap an island or use the chart. Try **Observe** at Windmill Reach. Reverse the wind and fly the same route again. After you repair the pump, the gauge shows how the wind changes your speed over the ground.
+
+Fix the windmill, balance the bell pools and restore the festival lights in any order. Each guardian can lead your next duel and evolve after a win. Bring all three to Stormcrown to light the beacon. The sky crew stays aboard and helps your valley partner recover after a win.
+
+## Your skills and jobs
+
+Press **P** to see how 44 milestones connect. Start with **Grower**. Learn Leaf Kitchen with Spriglet, then compare the twin bean beds by changing just one condition. Take the nursery contract and grow two different harvests under the same light. The cottage will start packing an extra berry for you.
+
+Open **Journal → Living collection** to trace the ideas behind a project or discovery. Each earned lesson shows which battle goals you have reached. The notebook invites you to explain the idea to your companion.
+
+Each skill suggests something to try outside the game and a career to explore. Write a plan and observations in the field notebook. Notes stay in this browser. The jobs and levels belong to the game.
 
 ## Origins and breeding
 
@@ -54,7 +73,7 @@ npm test
 npm run build
 ```
 
-The browser tests use Chromium. The journey and roadmap tests use the local server. The others use the offline build. Set `BASE_URL` to test a hosted build.
+The browser tests use Chromium. Start Vite on port 5173 for journey, roadmap, skybound, flow, careers and experiments. The remaining tests default to the offline build. Set `BASE_URL` to test a hosted build.
 
 ```sh
 npx playwright install chromium
@@ -68,6 +87,13 @@ MOBILE=1 npm run origins
 npm run garden
 MOBILE=1 npm run garden
 npm run roadmap
+npm run skybound
+MOBILE=1 npm run skybound
+npm run flow
+MOBILE=1 npm run flow
+npm run careers
+MOBILE=1 npm run careers
+npm run experiments
 ```
 
 ## GitHub Pages

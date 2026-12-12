@@ -27,9 +27,11 @@ export function rank(g: Game, skill: Skill) {
   return projects.filter((p) => p.skill === skill && g.completedProjects.includes(p.id)).length
 }
 
-export const catchThreshold = (g: Game) => 40 + 5 * rank(g, 'observation')
-export const guard = (g?: Game) => 8 + (g ? rank(g, 'testing') : 0)
-export const berryHealing = (g: Game) => 20 + 4 * rank(g, 'prediction')
+export const catchThreshold = (g: Game) =>
+  40 + 5 * rank(g, 'observation') + (g.contracts?.includes('beacon') ? 10 : 0)
+export const guard = (g?: Game) => 8 + (g ? rank(g, 'testing') : 0) + (g?.contracts?.includes('mill') ? 2 : 0)
+export const berryHealing = (g: Game) =>
+  20 + 4 * rank(g, 'prediction') + (g.contracts?.includes('water') ? 4 : 0)
 
 // Old saves have no project list. Recover valid entries independently of damaged ones.
 export function earnedProjects(g: Game): string[] {

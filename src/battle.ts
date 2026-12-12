@@ -1,3 +1,7 @@
+import { practiceRoute } from './route-science'
+import { installFlow } from './flow'
+import { chime } from './audio'
+import type { Trail } from './trail'
 import {
   active,
   catchChance,
@@ -7,6 +11,7 @@ import {
   moves,
   nameOf,
   species,
+  trailMove,
   type Battle,
   type Game,
   type Mon,
@@ -222,7 +227,11 @@ function button(
 }
 
 const previous = new WeakMap<Battle, { hp: number; lead: string; foeHp: number }>()
-export function renderBattle(g: Game, container: HTMLElement, act: (action: string) => void): void {
+export function renderBattle(
+  g: Game,
+  container: HTMLElement,
+  act: (action: string, trail?: Trail) => void,
+): void {
   const b = g.battle!
   const partner = active(g),
     foe = b.foe
@@ -321,4 +330,16 @@ export function renderBattle(g: Game, container: HTMLElement, act: (action: stri
     else landscape(scene)
   })
   observer.observe(scene)
+  installFlow(field, {
+    turn: b.turn,
+    theme: foe.level,
+    reduced: document.documentElement.classList.contains('quiet'),
+    route: practiceRoute(g, partner, b.turn)?.route ?? null,
+    finish: (trail) => act('fight:' + trailMove(g), trail),
+    sound: (tone) => {
+      if (g.audio) chime(tone)
+    },
+    canCatch: odds === 100,
+    catch: () => act('catch'),
+  })
 }

@@ -1,3 +1,6 @@
+import { beanSprite } from './art/valley-lab'
+import { freshBeds } from './bean-model'
+import { skyship } from './art/sky-world'
 import { active, canEncounter, evolved, species, type Game, type Id } from './game'
 import { stamp, scenery, type Sprite } from './scenery'
 import { sites, type Site } from './sites'
@@ -21,9 +24,20 @@ import {
   sign,
 } from './land'
 
-export type Target = (Point & { id: Id | 'home' | 'sign'; fromProject?: string }) | Site
-export const targets: Target[] = [...wild, { ...home, id: 'home' }, { ...sign, id: 'sign' }, ...sites]
+const mooring = { x: -55, y: -43, id: 'airship' as const }
+const beans = { x: 49, y: 69, id: 'beans' as const }
+export type Target = (Point & { id: Id | 'home' | 'sign' | 'airship' | 'beans'; fromProject?: string }) | Site
+export const targets: Target[] = [
+  ...wild,
+  { ...home, id: 'home' },
+  { ...sign, id: 'sign' },
+  ...sites,
+  mooring,
+  beans,
+]
 export function targetName(t: Target) {
+  if (t.id === 'beans') return 'Twin bean beds'
+  if (t.id === 'airship') return 'Fly to Skybound'
   if (t.id === 'site') return t.project.title
   return t.id === 'home' ? 'Rest at cottage' : t.id === 'sign' ? 'Read sign' : species[t.id].name
 }
@@ -43,7 +57,8 @@ export function world(
   },
 ) {
   const { ground, sprites, blocks } = scenery(),
-    paths = new Trails(blocks)
+    paths = new Trails([...blocks, { x: beans.x, y: beans.y - 7, rx: 27, ry: 6 }])
+  const starterBeds = freshBeds()
   const ctx = canvas.getContext('2d', { alpha: false })!,
     { box, oval, line } = painter(ctx)
   const hero = g.position
@@ -91,7 +106,11 @@ export function world(
     targets.find((t) =>
       t.id === 'home'
         ? Math.abs(p.x - t.x) < 55 && p.y > t.y - 96 && p.y < t.y + 7
-        : Math.abs(p.x - t.x) < 21 && p.y > t.y - 41 && p.y < t.y + 5,
+        : t.id === 'beans'
+          ? Math.abs(p.x - t.x) <= 31 && p.y > t.y - 36 && p.y < t.y + 5
+          : t.id === 'airship'
+            ? Math.abs(p.x - t.x) <= 36 && p.y > t.y - 68 && p.y < t.y + 4
+            : Math.abs(p.x - t.x) < 21 && p.y > t.y - 41 && p.y < t.y + 5,
     )
   const toWorld = (e: PointerEvent) => ({
     x: cam.x + ((e.clientX - canvas.offsetLeft) * canvas.width) / canvas.clientWidth,
@@ -150,7 +169,7 @@ export function world(
     if (t) {
       stop()
       events.interact(t)
-    } else events.message('Walk up to a creature, flag, sign or cottage.')
+    } else events.message('Walk up to a creature, bean bed, flag, sign, airship or cottage.')
   }
   function update(dt: number) {
     const held = (a: string, b: string) => Number(keys.has(a) || keys.has(b))
@@ -268,6 +287,30 @@ export function world(
       mobs.push({ x, y: y - hop, art, scale: s, flip: x < hero.x, priority: y })
       return y - hop - s * art.height
     }
+    if (visible(beans)) {
+      const { x, y } = beans
+      oval(x, y - 1, 31, 5, '#18423962')
+      mobs.push({
+        x,
+        y,
+        art: beanSprite(g.beds ?? starterBeds),
+        scale: 0.69,
+        alpha: hero.y < y && y - hero.y < 23 && Math.abs(hero.x - x) < 30 ? 0.65 : 1,
+      })
+    }
+    if (visible(mooring)) {
+      const { x, y } = mooring
+      oval(x, y - 1, 25, 5, '#16395958')
+      const height = 7 + 2 * Math.sin(clock * 2)
+      line(x - 11, y - height - 6, x - 16, y, '#763e36')
+      line(x + 10, y - height - 6, x + 16, y, '#763e36')
+      for (const a of [-16, 16]) {
+        box(x + a - 2, y - 5, 5, 6, '#482c3a')
+        box(x + a - 1, y - 5, 3, 5, '#b75f3c')
+        box(x + a - 2, y - 6, 5, 2, '#f4c069')
+      }
+      mobs.push({ x, y: y - height, art: skyship(clock * 10), scale: 1, priority: y })
+    }
     for (const site of sites) {
       if (!visible(site)) continue
       const state = projectState(g, site.project)
@@ -308,7 +351,11 @@ export function world(
     if (hover) {
       const familiar = g.team.some((m) => m.id === hover?.id)
       const labelText = familiar ? 'Practice · ' + targetName(hover) : targetName(hover)
-      label(hover.x, hover.y - (hover.id === 'home' ? 92 : hover.id === 'sign' ? 31 : 43), labelText)
+      label(
+        hover.x,
+        hover.y - (hover.id === 'airship' ? 66 : hover.id === 'home' ? 92 : hover.id === 'sign' ? 31 : 43),
+        labelText,
+      )
     }
     for (const mark of marks) mark()
     for (const { x, y, d } of sparks) {

@@ -1,0 +1,63 @@
+.paper.contract {
+  width: min(590px, calc(100vw - 24px));
+}
+.contract-stamp {
+  text-align: center;
+}
+.contract-stamp img {
+  width: 98px;
+  margin: auto auto 10px;
+}
+.workshop canvas,
+.workshop .st-scene > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+.bench {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+.bench label {
+  display: grid;
+  font-size: 15px;
+}
+.bench input {
+  accent-color: #276b57;
+  max-width: 140px;
+  height: 27px;
+  touch-action: pan-y;
+}
+.bench button[data-set] {
+  font-size: 20px;
+  padding: 6px 9px;
+}
+.bench [aria-pressed='true'] {
+  background: #9ce2ad;
+}
+.job-lamp {
+  position: absolute;
+  right: 10%;
+  top: 5%;
+  width: 5%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #536484;
+  border: 2px solid #29213d;
+}
+.job-lamp.on {
+  background: #fffa78;
+  box-shadow: 0 0 13px 7px #ffee6e;
+}
+.contract summary {
+  cursor: pointer;
+}
+.contract output {
+  font-size: 16px;
+}

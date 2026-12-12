@@ -1,0 +1,192 @@
+.flow-board {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+  color: #fff8e4;
+}
+.flow-board:focus-visible {
+  outline: 3px solid #ffd363;
+  outline-offset: -4px;
+}
+.flow-board:active {
+  cursor: grabbing;
+}
+.flow-board > svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+  overflow: hidden;
+}
+.flow-board polyline,
+.flow-end {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+.flow-shadow {
+  stroke: #18264385;
+  stroke-width: 5;
+}
+.flow-guide {
+  stroke: #fff5c9;
+  stroke-width: 3;
+  stroke-dasharray: 2 9;
+}
+.flow-end .flow-guide {
+  stroke: #bafcff;
+  stroke-dasharray: 10 10;
+}
+.flow-loop .flow-end .flow-guide {
+  stroke: #ffd768;
+  stroke-width: 5;
+  stroke-dasharray: 7 7;
+}
+.flow-loop .flow-end .flow-shadow {
+  stroke: #492c48;
+  stroke-width: 8;
+}
+.flow-progress {
+  stroke: #fff;
+  stroke-width: 6;
+}
+.flow-trail {
+  stroke: #82fff5;
+  stroke-width: 7;
+  filter: drop-shadow(0 0 3px #1b77a9);
+}
+.flow-hit .flow-trail {
+  stroke: #ff9bb5;
+}
+.flow-star {
+  filter: drop-shadow(0 0 5px #fff9bc);
+}
+.flow-star > path:first-child {
+  animation: flow-flash 1.6s ease-in-out infinite alternate;
+}
+.flow-star.gathered {
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+.flow-star.gathered > path {
+  animation: flow-pop 0.25s ease-out both;
+}
+.flow-orb {
+  filter: drop-shadow(0 0 5px #66ffff);
+}
+.flow-board:not(.flow-moving) .flow-orb circle:first-child {
+  animation: flow-pulse 1.45s ease-out infinite;
+}
+.flow-hint {
+  position: absolute;
+  bottom: max(4px, 1.5cqh);
+  left: 50%;
+  width: max-content;
+  max-width: 98%;
+  transform: translateX(-50%);
+  padding: 5px 12px;
+  border-radius: 20px;
+  background: #122640ee;
+  text-align: center;
+  font: 900 clamp(12px, min(1.4vw, 3cqh), 18px) / 1.2 var(--body);
+  box-shadow: 0 2px #0c203e80;
+  pointer-events: none;
+}
+.flow-hit .flow-hint {
+  background: #732956;
+}
+@keyframes flow-pulse {
+  to {
+    transform: scale(1.85);
+    opacity: 0;
+  }
+}
+@keyframes flow-flash {
+  to {
+    fill: #fff39c;
+  }
+}
+@keyframes flow-pop {
+  to {
+    transform: scale(1.8) rotate(48deg);
+  }
+}
+.flow-still * {
+  animation: none !important;
+  transition: none !important;
+}
+@container (width < 380px) {
+  .flow-hint {
+    font-size: 11px;
+    padding: 4px 6px;
+  }
+}
+.flow-glint {
+  stroke: #efffff;
+  stroke-width: 3;
+  stroke-dasharray: 4 12;
+  animation: flow-rush 0.5s linear infinite;
+}
+.flow-burst {
+  opacity: 0;
+}
+.flow-star.gathered .flow-burst {
+  animation: flow-glow 0.25s ease-out both;
+}
+.flow-board:not(.flow-moving) .flow-route .flow-guide {
+  animation: flow-drift 1.8s linear infinite;
+}
+@keyframes flow-rush {
+  to {
+    stroke-dashoffset: -32;
+  }
+}
+@keyframes flow-drift {
+  to {
+    stroke-dashoffset: -22;
+  }
+}
+@keyframes flow-glow {
+  from {
+    opacity: 1;
+    transform: scale(0.7);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+}
+.flow-gate {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 5px 10px;
+  background: #152b4c;
+  color: #fff8e6;
+  border: 2px solid #ffdd75;
+  border-radius: 32px;
+  box-shadow:
+    0 2px #1c254b,
+    0 0 0 2px #1a254b;
+  font: 900 clamp(12px, 1.45vw, 19px) / 1.15 var(--body);
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.flow-gate.energized {
+  background: #0e674f;
+  border-color: #9affcd;
+  box-shadow: 0 0 16px 4px #76ffcf;
+}
+.flow-gate.energized::after {
+  content: ' +4';
+  color: #ffeb89;
+}
+.flow-gate.bypassed {
+  opacity: 0.42;
+}
+.flow-gate.spent {
+  background: #613859;
+  border-color: #ffcfe4;
+}

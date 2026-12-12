@@ -1,0 +1,215 @@
+.paper.connections {
+  width: min(720px, calc(100vw - 24px));
+}
+.connections .panel-body {
+  gap: 12px;
+}
+.lc-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+.lc-tabs button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 8px;
+  background: #f4e6bb;
+  font: 400 23px/1 var(--display);
+  padding: 10px 0;
+}
+.lc-tabs button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.lc-tabs small,
+.lc-map small {
+  font: 900 13px/1.25 var(--body);
+}
+.lc-map {
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  color: #fff8da;
+  text-align: center;
+  padding: 15px 9px;
+  background:
+    radial-gradient(#b2eadd2b 1px, transparent 1.25px) center / 17px 17px,
+    radial-gradient(ellipse at top, #3a737a, #22334e 85%);
+}
+.lc-top,
+.lc-branches,
+.lc-footer {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+.lc-top {
+  position: relative;
+}
+.lc-top [data-link^='turn'] {
+  border-radius: 50%;
+  position: absolute;
+  right: 0;
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  background: #192b44;
+  border: 2px solid #7eacae;
+}
+.lc-top [data-link='turn:-1'] {
+  right: auto;
+  left: 0;
+  rotate: 180deg;
+}
+.lc-goal {
+  width: min(64%, 286px);
+  border-radius: 7px;
+}
+.lc-goal img {
+  width: 100%;
+  height: clamp(55px, 11dvh, 90px);
+  margin: auto auto 3px;
+  object-fit: contain;
+}
+.lc-map strong {
+  display: block;
+  font-size: clamp(25px, 5.5vw, 32px);
+}
+.lc-map small {
+  color: #a6f1cb;
+}
+.lc-map button[aria-pressed='true'] strong,
+.lc-map button:hover strong {
+  color: var(--gold);
+}
+.lc-branches {
+  align-items: stretch;
+  margin: 30px auto 0;
+  max-width: 510px;
+  position: relative;
+}
+.lc-branches::before {
+  content: '';
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  border-left: 2px solid #91bcbd;
+  height: 25px;
+}
+.lc-branches:has(> :nth-child(2):last-child)::before {
+  bottom: calc(100% + 15px);
+  height: 10px;
+}
+.lc-branches button {
+  flex: 1 1 0;
+  min-width: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 14px;
+  line-height: 1.23;
+  border-radius: 8px;
+  padding: 0 2px;
+  overflow-wrap: anywhere;
+}
+.lc-branches button::before {
+  content: '';
+  position: absolute;
+  top: -15px;
+  left: 0;
+  right: 0;
+  height: 15px;
+  border-top: 2px solid #91bcbd;
+}
+.lc-branches button:first-child::before {
+  left: 50%;
+  border-left: 2px solid #91bcbd;
+  border-top-left-radius: 12px;
+}
+.lc-branches button:last-child::before {
+  right: 50%;
+  border-right: 2px solid #91bcbd;
+  border-top-right-radius: 12px;
+}
+.lc-branches span {
+  display: block;
+  width: clamp(60px, 11dvh, 83px);
+  aspect-ratio: 1;
+  border: 3px solid #91bcbd;
+  border-radius: 50%;
+  background: #182a43;
+  margin-bottom: 4px;
+}
+.lc-branches button[aria-pressed='true'] span,
+.lc-branches button:hover span,
+.lc-top [data-link^='turn']:hover {
+  background: #56485a;
+  border-color: var(--gold);
+}
+.lc-branches img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.lc-branches small {
+  margin-top: auto;
+  padding-top: 3px;
+}
+.lc-note {
+  font-size: 15px;
+  line-height: 1.4;
+}
+.lc-note p {
+  color: #2b6653;
+  padding-top: 4px;
+}
+.lc-footer {
+  gap: 4px;
+  font-size: 15px;
+  min-height: 34px;
+}
+.lc-footer:hover {
+  text-decoration: underline;
+}
+@media (max-width: 600px) {
+  .lc-tabs button {
+    flex-direction: column;
+    gap: 2px;
+    font-size: clamp(17px, 5.5vw, 22px);
+    padding: 6px 0;
+  }
+  .lc-map {
+    padding: 12px 4px;
+  }
+  .lc-branches strong {
+    font-size: clamp(19px, 5.5vw, 25px);
+  }
+  .lc-branches button {
+    font-size: 13px;
+  }
+  .lc-map small {
+    font-size: 12px;
+  }
+}
+
+.paper .lc-map button:enabled:hover {
+  background: transparent;
+  transform: none;
+}
+.paper .lc-map [data-link^='turn']:enabled:hover {
+  background: #56485a;
+}
+.paper .lc-tabs button[aria-pressed='true']:enabled:hover {
+  background: var(--ink);
+}
+@media (max-width: 365px) {
+  .connections .panel-title h1 {
+    font-size: 25px;
+  }
+  .connections .panel-title {
+    gap: 6px;
+  }
+}
