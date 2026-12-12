@@ -11,6 +11,7 @@ import {
 } from 'lucide'
 import { active, evolved, maxHp, nameOf, xpNeeded, type Game, type Mon } from './game'
 import { icon, portrait } from './art/icons'
+import { readyProjects } from './fieldwork'
 import { region } from './land'
 import { targetName, type Target } from './world'
 
@@ -66,7 +67,7 @@ export function hud(g: Game, root: HTMLElement, near?: Target) {
       )
         .map(
           ([id, name, key]) =>
-            `<button class="frame shortcut" title="${name} (${key})" data-do="${id}">${icon(id)}<span>${name}</span></button>`,
+            `<button class="frame shortcut${id === 'guide' && readyProjects(g).length ? ' has-work' : ''}" title="${name} (${key})" data-do="${id}">${icon(id)}<span>${name}</span></button>`,
         )
         .join('')}
     </nav>

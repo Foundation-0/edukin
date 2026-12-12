@@ -1,5 +1,8 @@
 import { active, canEncounter, evolved, species, type Game, type Id } from './game'
 import { stamp, scenery, type Sprite } from './scenery'
+import { sites, type Site } from './sites'
+import { flag } from './art/flags'
+import { projectState } from './fieldwork'
 import { creature } from './art/creatures'
 import { explorer } from './art/village'
 import { painter, rng, sheet } from './art/pixel'
@@ -18,9 +21,10 @@ import {
   sign,
 } from './land'
 
-export type Target = Point & { id: Id | 'home' | 'sign' }
-export const targets: Target[] = [...wild, { ...home, id: 'home' }, { ...sign, id: 'sign' }]
+export type Target = (Point & { id: Id | 'home' | 'sign'; fromProject?: string }) | Site
+export const targets: Target[] = [...wild, { ...home, id: 'home' }, { ...sign, id: 'sign' }, ...sites]
 export function targetName(t: Target) {
+  if (t.id === 'site') return t.project.title
   return t.id === 'home' ? 'Rest at cottage' : t.id === 'sign' ? 'Read sign' : species[t.id].name
 }
 export const movementKeys = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright']
@@ -146,7 +150,7 @@ export function world(
     if (t) {
       stop()
       events.interact(t)
-    } else events.message('Walk up to a creature, the sign or the cottage.')
+    } else events.message('Walk up to a creature, flag, sign or cottage.')
   }
   function update(dt: number) {
     const held = (a: string, b: string) => Number(keys.has(a) || keys.has(b))
@@ -263,6 +267,13 @@ export function world(
       oval(x, y - 1, 9, 3, '#21394445')
       mobs.push({ x, y: y - hop, art, scale: s, flip: x < hero.x, priority: y })
       return y - hop - s * art.height
+    }
+    for (const site of sites) {
+      if (!visible(site)) continue
+      const state = projectState(g, site.project)
+      mobs.push({ x: site.x, y: site.y, art: flag(state), scale: 1 })
+      if (!hover && state === 'ready' && distance(hero, site) < 125)
+        marks.push(() => label(site.x, site.y - 40, site.project.title))
     }
     for (const p of available) {
       if (!visible(p)) continue

@@ -1,4 +1,14 @@
 import { lessons } from './lessons'
+import {
+  berryHealing,
+  catchThreshold,
+  earnedProjects,
+  guard,
+  projectState,
+  rank,
+  skillNames,
+} from './fieldwork'
+import { projects } from './projects'
 
 export type Id = 'pip' | 'ember' | 'dew' | 'volt' | 'stone' | 'luna'
 export const ids: Id[] = ['pip', 'ember', 'dew', 'volt', 'stone', 'luna']
@@ -69,7 +79,7 @@ export type Mon = {
   mastery: number
   battles: number
 }
-export type Battle = { foe: Mon; turn: number; participants: Id[]; log: string }
+export type Battle = { foe: Mon; turn: number; participants: Id[]; log: string; fromProject?: string }
 export type Game = {
   team: Mon[]
   lead: Id
@@ -78,6 +88,7 @@ export type Game = {
   bag: { berries: number; orbs: number }
   battle: Battle | null
   wins: number
+  completedProjects: string[]
 }
 
 export const active = (g: Game) => g.team.find((m) => m.id === g.lead)!
@@ -102,6 +113,7 @@ export function newGame(position = { x: 0, y: 0 }): Game {
     bag: supplies(),
     battle: null,
     wins: 0,
+    completedProjects: [],
   }
 }
 
@@ -132,14 +144,14 @@ function signature(id: Id, b?: Battle | null) {
   }
 }
 
-export function moves(m: Mon, b?: Battle | null) {
+export function moves(m: Mon, b?: Battle | null, g?: Game) {
   const power = Math.min(12, m.level) + (evolved(m) ? 2 : 0)
   const names = species[m.id].moves
   const special = signature(m.id, b)
   return [
     { name: names[0], damage: power + 4, hint: 'Quick hit' },
     { name: names[1], damage: power + 7, hint: 'Leaves at least 1 HP' },
-    { name: names[2], damage: power + 2, hint: 'Blocks 8 damage' },
+    { name: names[2], damage: power + 2, hint: 'Blocks ' + guard(g) + ' damage' },
     { name: names[3], damage: power + 4 + special.boost, hint: special.hint },
   ].slice(0, m.mastery + 1)
 }
@@ -150,12 +162,12 @@ function say(g: Game, message: string) {
   return message
 }
 
-function grow(m: Mon, cause: 'lesson' | 'battle') {
+function grow(m: Mon, cause: 'lesson' | 'battle' | 'project') {
   const oldName = nameOf(m)
   const oldMax = maxHp(m)
   if (cause === 'lesson') m.mastery++
-  else m.battles++
-  m.xp += cause === 'lesson' ? 6 : 18
+  if (cause === 'battle') m.battles++
+  m.xp += { lesson: 6, battle: 18, project: 3 }[cause]
   const messages: string[] = []
   if (m.xp >= xpNeeded(m)) {
     m.xp -= xpNeeded(m)
@@ -177,16 +189,46 @@ export function answer(g: Game, id: Id, lessonIndex: number, choiceIndex: number
   return say(g, [species[id].moves[m.mastery] + ' learned! +6 XP.', ...growth].join(' '))
 }
 
+export function completeProject(
+  g: Game,
+  id: string,
+  answers: readonly number[],
+): {
+  status: 'invalid' | 'locked' | 'wrong' | 'done' | 'earned'
+  message: string
+} {
+  const project = projects.find((p) => p.id === id)
+  if (!project) return { status: 'invalid', message: 'Choose a field project.' }
+  const state = projectState(g, project)
+  if (state === 'locked') return { status: state, message: 'Learn both partner lessons first.' }
+  if (state === 'done') return { status: state, message: 'You already earned this rank.' }
+  if (!Array.isArray(answers) || answers.length !== project.steps.length)
+    return { status: 'invalid', message: 'Finish both steps first.' }
+  for (const [i, step] of project.steps.entries()) {
+    const choice = answers[i]
+    if (!Number.isInteger(choice) || choice < 0 || choice >= step.choices.length)
+      return { status: 'invalid', message: 'Choose an answer for each step.' }
+    if (choice !== step.answer) return { status: 'wrong', message: step.hint }
+  }
+  g.completedProjects.push(id)
+  const growth = project.needs.flatMap((need) => grow(g.team.find((m) => m.id === need.id)!, 'project'))
+  const reward = skillNames[project.skill] + ' rank ' + rank(g, project.skill) + '! +3 XP each.'
+  return { status: 'earned', message: [reward, ...growth].join(' ') }
+}
+
 export function canEncounter(g: Game, id: Id) {
   return id !== 'luna' || g.team.length >= 3
 }
 
-export function encounter(g: Game, id: Id) {
+export function encounter(g: Game, id: Id, fromProject?: string) {
   if (g.battle) return 'Finish this encounter first.'
   if (!canEncounter(g, id)) return 'Find three companions to meet Horolune.'
   const foe = companion(id)
   const log = 'Wild ' + nameOf(foe) + ' appeared!'
   g.battle = { foe, turn: 1, participants: [], log }
+  if (fromProject && projects.some((p) => p.id === fromProject && p.needs.some((n) => n.id === id))) {
+    g.battle.fromProject = fromProject
+  }
   return log
 }
 
@@ -233,7 +275,7 @@ function finish(g: Game, message: string) {
 export function fight(g: Game, index: number) {
   const b = g.battle
   const m = active(g)
-  const move = moves(m, b)[index]
+  const move = moves(m, b, g)[index]
   if (!b || !move) return 'Choose an available move in battle.'
   participate(g)
   const damage = Math.min(move.damage, b.foe.hp - (index === 1 ? 1 : 0))
@@ -257,14 +299,14 @@ export function fight(g: Game, index: number) {
     b.turn++
     return say(g, message + ' Dodged the big hit!')
   }
-  return respond(g, message, index === 2 ? 8 : 0)
+  return respond(g, message, index === 2 ? guard(g) : 0)
 }
 
 export function catchChance(g: Game) {
   const foe = g.battle?.foe
   if (!foe || g.team.some((m) => m.id === foe.id) || !g.bag.orbs) return 0
   const health = foe.hp / maxHp(foe)
-  return health <= 0.4 ? 100 : Math.round(15 + (1 - health) * 100)
+  return health <= catchThreshold(g) / 100 ? 100 : Math.round(15 + (1 - health) * 100)
 }
 
 export function capture(g: Game, random = Math.random) {
@@ -310,7 +352,7 @@ export function berry(g: Game, id = g.lead) {
   if (!g.bag.berries) return 'Rest at the cottage for more berries.'
   if (!m || m.hp === maxHp(m)) return 'HP is already full.'
   if (g.battle) participate(g)
-  const amount = heal(m, 20)
+  const amount = heal(m, berryHealing(g))
   g.bag.berries--
   const message = nameOf(m) + ' gained ' + amount + ' HP.'
   return g.battle ? respond(g, message) : message
@@ -373,7 +415,9 @@ export function loadGame(store?: Store): Game | null {
     const raw = (store ?? localStorage).getItem(saveKey)
     if (!raw) return null
     const g: Game = JSON.parse(raw)
-    return validGame(g) ? g : null
+    if (!validGame(g)) return null
+    g.completedProjects = earnedProjects(g)
+    return g
   } catch {
     return null
   }
@@ -382,6 +426,8 @@ export function loadGame(store?: Store): Game | null {
 export function saveGame(g: Game, store?: Store): boolean {
   try {
     if (!validGame(g)) return false
+    if (!Array.isArray(g.completedProjects) || earnedProjects(g).length !== g.completedProjects.length)
+      return false
     const storage = store ?? localStorage
     storage.setItem(saveKey, JSON.stringify(g))
     return true

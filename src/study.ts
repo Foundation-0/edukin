@@ -1,4 +1,5 @@
 import { answer, evolved, nameOf, species, type Game, type Id } from './game'
+import { readyProjects } from './fieldwork'
 import { lessons } from './lessons'
 import { creature } from './art/creatures'
 import { painter, sheet, type Ctx } from './art/pixel'
@@ -455,6 +456,9 @@ export function renderStudy(
       }
       complete = true
       const changed = nameOf(partner) !== oldName
+      const unlocked = review
+        ? []
+        : readyProjects(g).filter((p) => p.needs.some((n) => n.id === id && n.lesson === lessonIndex + 1))
       mastery()
       quiz.innerHTML = `
         <article tabindex="-1" aria-describedby="study-reward">
@@ -462,6 +466,7 @@ export function renderStudy(
         </article>
         ${changed ? '<div class="study-evolution" aria-hidden="true">➜</div>' : ''}
         <div class="study-prize" id="study-reward">${review ? 'Review complete' : message}</div>
+        ${unlocked.map((p) => '<div class="study-prize">Fieldwork ready · ' + p.title + '</div>').join('')}
         <button type="button" class="study-done">Continue</button>`
       if (changed) {
         find('.study-evolution').prepend(portrait(id, false))

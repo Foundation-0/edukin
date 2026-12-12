@@ -13,9 +13,17 @@ Click the orange creature with the exclamation mark. In battle, choose **Learn S
 | Tap or click | Walk to a spot or interact with a creature, cottage or sign |
 | Arrow keys or WASD | Walk |
 | E or Space | Interact nearby |
-| T, B, J, M | Open team, bag, journal or map |
+| T, B, J, F, M | Open team, bag, journal, fieldwork or map |
 | Escape | Close a panel or open settings in the field |
 | 1 to 4, L, C, B, T | Choose a move, learn, catch, use a berry or switch in battle |
+
+## Fieldwork
+
+Press **F** or open **Journal → Fieldwork**. Pick **Sunbeam Nursery**. Spriglet studies light in Leaf Kitchen. Cindrift studies heat in Soup Spoons. Tap either partner to find them, learn a missing lesson or review one. Once both are ready, follow the flag and help the gardeners with their bean tray.
+
+Each of the six optional projects earns both partners 3 XP and raises a skill for the entire team. A gold diamond on the Journal means a project is ready. Open **Map → Project flags** to walk to one.
+
+![Field journal after finishing Sunbeam Nursery and preparing Harvest Lift](docs/fieldwork.png)
 
 ## Run and test
 
@@ -33,13 +41,15 @@ npm test
 npm run build
 ```
 
-The browser tests use Chromium. The first two commands after installation expect the local server. Set `BASE_URL` to test a different build. The collection test opens the offline file by default.
+The browser tests use Chromium. The first two commands after installation expect the local server. Set `BASE_URL` to test a different build. The collection and fieldwork tests open the offline file by default.
 
 ```sh
 npx playwright install chromium
 npm run journey
 MOBILE=1 npm run journey
 npm run collection
+npm run fieldwork
+MOBILE=1 npm run fieldwork
 ```
 
 ## Design

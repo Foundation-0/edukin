@@ -11,6 +11,7 @@ import {
   type Game,
   type Mon,
 } from './game'
+import { berryHealing, guard } from './fieldwork'
 import { creature } from './art/creatures'
 import { foliage } from './art/forest'
 import { painter, rng } from './art/pixel'
@@ -226,10 +227,11 @@ export function renderBattle(g: Game, container: HTMLElement, act: (action: stri
   const partner = active(g),
     foe = b.foe
   const odds = catchChance(g)
-  const heal = Math.min(20, maxHp(partner) - partner.hp)
-  const attacks = moves(partner, b).map((move, i) => {
+  const heal = Math.min(berryHealing(g), maxHp(partner) - partner.hp)
+  const attacks = moves(partner, b, g).map((move, i) => {
     const damage = Math.min(move.damage, foe.hp - (i === 1 ? 1 : 0))
-    const detail = i === 1 ? ' · Spares 1 HP' : i === 2 ? ' · Blocks 8' : i === 3 ? ' · ' + move.hint : ''
+    const detail =
+      i === 1 ? ' · Spares 1 HP' : i === 2 ? ' · Blocks ' + guard(g) : i === 3 ? ' · ' + move.hint : ''
     return button('fight:' + i, 'hit', move.name, damage + ' damage' + detail)
   })
   if (partner.mastery < 3)

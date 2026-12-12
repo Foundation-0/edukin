@@ -5,6 +5,7 @@ import {
   berry,
   canEncounter,
   capture,
+  completeProject,
   encounter,
   evolved,
   fight,
@@ -28,10 +29,14 @@ import { lessons } from './lessons'
 import { icon, portrait, portraitSrc, type Icon } from './art/icons'
 import { chime } from './audio'
 import { back, check, closeIcon, forward, goal, health, hud, proximity } from './hud'
-import { halfH, halfW, region, wild } from './land'
+import { distance, halfH, halfW, region, wild } from './land'
 import { movementKeys, targetName, targets, world, type Target } from './world'
 import { renderBattle } from './battle'
 import { renderStudy } from './study'
+import { sites, type Site } from './sites'
+import { flag } from './art/flags'
+import { berryHealing, catchThreshold, projectState } from './fieldwork'
+import { fieldGuide, nextSite, projectBrief, projectLink, results, tabs, taskStep } from './field-guide'
 
 const find = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!
 const canvas = find<HTMLCanvasElement>('#world'),
@@ -128,7 +133,11 @@ function action(key: string, name: string, extra = '', disabled = false) {
 function interact(t: Target) {
   field.stop()
   persist()
-  if (t.id === 'home') {
+  if (t.id === 'site') {
+    effects('tap')
+    if (projectState(g, t.project) === 'ready') runProject(t)
+    else project(t)
+  } else if (t.id === 'home') {
     effects('tap')
     panel(
       'Meadow Cottage',
@@ -152,7 +161,7 @@ function interact(t: Target) {
       `<p>The stones hum softly. Bring three different species to wake Horolune.</p>${action('map', 'Find companions')}`,
     )
   } else {
-    encounter(g, t.id)
+    encounter(g, t.id, t.fromProject)
     effects('battle')
     resume()
   }
@@ -219,11 +228,16 @@ function battleAction(command: string) {
     const encounterArt =
       caught || !changed.length ? '<div class="reveal">' + portrait(reward, 'celebrate') + '</div>' : ''
     const greeting = caught ? '<blockquote>“' + greetings[reward.id] + '”</blockquote>' : ''
+    const site =
+      caught &&
+      (sites.find((s) => s.project.id === b.fromProject && projectState(g, s.project) !== 'done') ??
+        nextSite(g, reward.id))
     const guardian = caught && g.team.length === 3 ? '<p>Horolune has awakened on Starfall Ridge!</p>' : ''
     panel(
       headline,
       caught ? 'orb' : 'star',
       `${encounterArt}${greeting}${transformation}<p>${message}</p>${guardian}
+      ${site ? projectLink(g, site) : ''}
       ${caught ? action('partner:' + reward.id, 'Meet ' + nameOf(reward), 'secondary') : ''}
       ${action('close', 'Keep exploring')}`,
       'result',
@@ -256,7 +270,8 @@ function team() {
 }
 function details(m: Mon, from = 'team') {
   const s = species[m.id],
-    available = moves(m)
+    available = moves(m, null, g),
+    suggested = nextSite(g, m.id)
   panel(
     nameOf(m),
     'team',
@@ -277,6 +292,7 @@ function details(m: Mon, from = 'team') {
         )
         .join('')}
     </div>
+    ${suggested ? projectLink(g, suggested) : ''}
     <details class="moves"><summary>Battle moves · ${available.length}/4</summary>
     ${available.map((a) => `<p><b>${a.name}</b> · ${a.damage} damage · ${a.hint}</p>`).join('')}</details>
     ${m.id !== g.lead ? action('lead:' + m.id, 'Travel with ' + nameOf(m), '', !m.hp) : ''}
@@ -290,6 +306,7 @@ function journal() {
     'Field journal',
     'guide',
     `
+    ${tabs(g)}
     <div class="lineup"><b>${g.team.length} / 6 species</b><span>${g.team.reduce((s, m) => s + m.mastery, 0)} / 18 lessons</span></div>
     <p>Study with each companion. Win or catch with them and finish their three lessons to evolve.</p>
     <div class="journal-grid">${ids
@@ -305,28 +322,82 @@ function journal() {
     'journal',
   )
 }
+function fieldwork() {
+  panel('Field journal', 'guide', fieldGuide(g), 'journal work-book')
+}
+function project(site: Site) {
+  const p = site.project
+  const content =
+    projectState(g, p) === 'done' ? results(g, p) : projectBrief(g, site, distance(site, g.position) < 35)
+  panel(p.title, 'guide', content, 'work-panel', 'fieldwork')
+}
+function runProject(site: Site, first?: number) {
+  const p = site.project
+  if (projectState(g, p) !== 'ready' || distance(site, g.position) >= 36) return project(site)
+  const index = first === undefined ? 0 : 1
+  const task = p.steps[index]
+  const frame = panel(p.title, 'guide', taskStep(g, p, index), 'work-panel', 'project:' + p.id)
+  const choices = frame.querySelectorAll<HTMLButtonElement>('[data-choice]')
+  for (const button of choices) {
+    button.onclick = () => {
+      const choice = Number(button.dataset.choice)
+      if (choice !== task.answer) {
+        effects('miss')
+        button.disabled = true
+        const hint = frame.querySelector<HTMLElement>('.task-hint')!
+        hint.textContent = task.hint
+        frame.querySelector<HTMLButtonElement>('[data-choice]:enabled')?.focus({ preventScroll: true })
+        hint.scrollIntoView({ block: 'nearest' })
+      } else if (first === undefined) {
+        effects('learn')
+        runProject(site, choice)
+      } else {
+        const result = completeProject(g, p.id, [first, choice])
+        if (result.status !== 'earned') return project(site)
+        persist()
+        effects('catch')
+        panel(p.title, 'star', results(g, p, result.message), 'work-panel', 'fieldwork')
+      }
+    }
+  }
+}
 function bag() {
   panel(
     'Bag',
     'bag',
-    `<div class="item">${icon('orb')}<div><b>Catch orbs ×${g.bag.orbs}</b><p>Use in battle. At 40% HP or less, a new species is sure to join you.</p></div></div>
-  <div class="item">${icon('berry')}<div><b>Sunberries ×${g.bag.berries}</b><p>Give a berry to restore up to 20 HP.</p></div></div>
+    `<div class="item">${icon('orb')}<div><b>Catch orbs ×${g.bag.orbs}</b><p>Use in battle. At ${catchThreshold(g)}% HP or less, a new species is sure to join you.</p></div></div>
+  <div class="item">${icon('berry')}<div><b>Sunberries ×${g.bag.berries}</b><p>Give a berry to restore up to ${berryHealing(g)} HP.</p></div></div>
   <div class="rows">${g.team.map((m) => listMon(m, 'berry:' + m.id, m.hp === maxHp(m) ? 'Full HP' : 'Heal', !g.bag.berries || m.hp === maxHp(m))).join('')}</div>
   ${action('goto:home', 'Visit cottage to restock', 'secondary')}`,
   )
 }
-function map() {
+function map(showSites = false) {
   const p = panel(
     'Sunleaf Valley',
     'map',
-    `<p>Select a creature or landmark to walk there. The red pin marks your position.</p>
+    `<div class="book-tabs"><button data-do="map" aria-pressed="${!showSites}">Companions</button>
+      <button data-do="site-map" aria-pressed="${showSites}">Project flags</button></div>
+      <p>${showSites ? 'Purple flags need lessons. Red flags are ready. Green flags mark finished projects.' : 'Select a creature or landmark to walk there. The red pin marks your position.'}</p>
     <div class="map-area"><canvas width="1240" height="936"></canvas>
       ${targets
         .map((t, i) => {
-          if (t.id === 'sign') return ''
-          const label = t.id === 'home' ? 'Meadow Cottage' : targetName(t)
+          if (t.id === 'sign' || (t.id === 'site') !== showSites) return ''
+          const label =
+            t.id === 'site'
+              ? t.project.title +
+                ' · ' +
+                { locked: 'Needs lessons', ready: 'Ready', done: 'Complete' }[projectState(g, t.project)]
+              : t.id === 'home'
+                ? 'Meadow Cottage'
+                : targetName(t)
           const img =
-            t.id === 'home' ? icon('home') : canEncounter(g, t.id) ? portrait({ id: t.id }) : icon('star')
+            t.id === 'site'
+              ? '<img alt="" class="pixel" src="' + flag(projectState(g, t.project)).toDataURL() + '">'
+              : t.id === 'home'
+                ? icon('home')
+                : canEncounter(g, t.id)
+                  ? portrait({ id: t.id })
+                  : icon('star')
           return `<button title="${label}" aria-label="Walk to ${label}" data-do="walk:${i}" style="left:${50 + (t.x / halfW) * 50}%;top:${50 + (t.y / halfH) * 50}%">${img}</button>`
         })
         .join('')}
@@ -345,7 +416,8 @@ function quest() {
     <p>Meet the creatures of Sunleaf Valley. Bring three different species together to wake Horolune, the guardian of time.</p>
     <p>Weaken a wild creature, then throw a catch orb. Your partner can learn a move that leaves at least 1 HP.</p>
     <p>Each companion evolves after three lessons and a battle they help win, including a catch.</p>
-    ${action('companion', 'Study with ' + nameOf(active(g)))}${action('map', 'Explore the map', 'secondary')}`,
+    <p>Look for flags to pair up for fieldwork. Two companions can earn a new skill for the whole team.</p>
+    ${action('companion', 'Study with ' + nameOf(active(g)))}${action('fieldwork', 'Pair up for fieldwork', 'secondary')}${action('map', 'Explore the map', 'secondary')}`,
   )
 }
 function settings() {
@@ -356,8 +428,8 @@ function settings() {
     ${action('audio', 'Sound effects · ' + (g.audio ? 'On' : 'Off'), 'secondary')}
     ${action('motion', 'Reduced motion · ' + (quiet ? 'On' : 'Off'), 'secondary')}
     <h2>How to play</h2>
-    <p>Tap to move and interact, or walk with WASD or the arrow keys. Press E or Space near a creature, sign or cottage.</p>
-    <p>T opens your team, B your bag, J your journal and M your map. Escape closes a menu.</p>
+    <p>Tap to move and interact, or walk with WASD or the arrow keys. Press E or Space near a creature, flag, sign or cottage.</p>
+    <p>T opens your team, B your bag, J your journal, F fieldwork and M your map. Escape closes a menu.</p>
     <p>In battle, press 1 to 4 for moves, L to learn, C to catch, B for a berry or T to switch.</p>
     <p class="saved">${notified ? 'Storage unavailable. This session lasts until you close the page.' : 'Progress saves automatically in this browser.'}</p>
     ${action('quest', 'View field goals')}`,
@@ -367,6 +439,7 @@ function settings() {
 function dispatch(cmd: string) {
   const [key, id, n, from] = cmd.split(':')
   const m = g.team.find((m) => m.id === id)
+  const site = sites.find((s) => s.project.id === (key === 'prepare' ? n : id))
   if (key !== 'audio' && key !== 'rest') effects('tap')
   switch (key) {
     case 'close':
@@ -404,6 +477,30 @@ function dispatch(cmd: string) {
         toast(msg)
       }
       break
+    case 'site-map':
+      map(true)
+      break
+    case 'fieldwork':
+      fieldwork()
+      break
+    case 'project':
+      if (site) project(site)
+      break
+    case 'prepare':
+      if (site && m) {
+        const need = site.project.needs.find((n) => n.id === m.id)
+        if (need) study(m, Math.min(m.mastery, need.lesson - 1), () => project(site))
+      }
+      break
+    case 'visit':
+      if (site) {
+        resume()
+        field.walkTo(site, site)
+      }
+      break
+    case 'begin':
+      if (site) runProject(site)
+      break
     case 'guide':
       journal()
       break
@@ -423,7 +520,7 @@ function dispatch(cmd: string) {
     case 'walk': {
       const t = key === 'walk' ? targets[+id] : targets.find((t) => t.id === id)!
       resume()
-      field.walkTo(t, t)
+      field.walkTo(t, key === 'find' && n && t.id !== 'site' ? { ...t, fromProject: n } : t)
       break
     }
     case 'settings':
@@ -492,7 +589,12 @@ document.addEventListener('keydown', (e) => {
     field.interact()
     return
   }
-  const cmd = ({ t: 'team', b: 'bag', j: 'guide', m: 'map', escape: 'settings' } as Record<string, string>)[k]
+  const cmd = (
+    { t: 'team', b: 'bag', j: 'guide', f: 'fieldwork', m: 'map', escape: 'settings' } as Record<
+      string,
+      string
+    >
+  )[k]
   if (cmd) dispatch(cmd)
 })
 document.addEventListener('keyup', (e) => field.keyboard(e.key.toLowerCase(), false))
