@@ -1048,6 +1048,23 @@ export function catalogToUnifiedGraphBundle(
       rationale: 'Symbolic operator manipulation underpins matrix-preconditioned landscape optimization',
     })
   }
+  if (
+    nodeIds.has('mm.inv.iterative-feedback-regulation') &&
+    nodeIds.has('mm.inv.preconditioned-landscape-optimization')
+  ) {
+    recordPrereqPair(
+      'mm.inv.iterative-feedback-regulation',
+      'mm.inv.preconditioned-landscape-optimization',
+    )
+    edges.push({
+      id: 'mm.invchain.feedback__to__preconditioned-opt',
+      edgeType: 'prerequisite',
+      from: 'mm.inv.iterative-feedback-regulation',
+      to: 'mm.inv.preconditioned-landscape-optimization',
+      requiredMastery: 0.4,
+      rationale: 'Closed-loop iterative error contraction grounds curvature-preconditioned descent on the balance-flow-spectral-ml spine',
+    })
+  }
 
   // 3d. High-leverage targeted & substrate influence -> SubstrateSupportEdge
   let infIdx = 0
