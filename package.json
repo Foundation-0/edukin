@@ -1,0 +1,26 @@
+{
+  "name": "edumon",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc --noEmit && vite build && node tools/portable.mjs",
+    "preview": "vite preview --host 127.0.0.1",
+    "test": "tsx --test tests/*.test.ts",
+    "journey": "node tests/journey.mjs",
+    "collection": "node tests/collection.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "playwright": "^1.66.0",
+    "tsx": "^4.23.15",
+    "typescript": "5.9",
+    "vite": "^7.3.8"
+  },
+  "dependencies": {
+    "@fontsource-variable/nunito": "^5.3.1",
+    "@fontsource/jersey-10": "^5.3.1",
+    "lucide": "^1.90.0"
+  }
+}

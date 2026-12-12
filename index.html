@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no"
+    />
+    <meta name="theme-color" content="#23384a" />
+    <title>Edumon · Sunleaf Valley</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <main aria-label="Edumon">
+      <canvas
+        id="world"
+        aria-label="Explore Sunleaf Valley. Move with the arrow keys or WASD, or tap to walk. Press E near a creature or landmark."
+        tabindex="0"
+      ></canvas>
+      <div id="hud"></div>
+      <div id="stage" hidden></div>
+      <div id="overlay" hidden></div>
+      <div id="notice" role="status"></div>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
