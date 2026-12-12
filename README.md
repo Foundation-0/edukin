@@ -1,10 +1,12 @@
 # Edumon
 
-[Play Edumon](https://foundation-0.github.io/edumon/) · [Try Origins](https://foundation-0.github.io/edumon/#origins) · [Explore the roadmap](https://foundation-0.github.io/edumon/roadmap/)
+[Play Edumon](https://foundation-0.github.io/edumon/) · [Try Origins](https://foundation-0.github.io/edumon/#origins) · [Breed companions](https://foundation-0.github.io/edumon/#breeding) · [Explore the roadmap](https://foundation-0.github.io/edumon/roadmap/)
 
 Edumon is an educational monster battler. Explore Sunleaf Valley with Spriglet, a fox with leaves for ears. Catch wild companions, try their science experiments and use what you learn in battle.
 
-For offline play, download [Edumon.html](https://foundation-0.github.io/edumon/Edumon.html) and open it in a browser. The roadmap needs a connection. It contains the game, art, sound and fonts and runs offline. Saves stay in the current browser profile. Switching from the development server to the file, moving the file, clearing storage or changing browsers can start a separate save.
+For offline play, download [Edumon.html](https://foundation-0.github.io/edumon/Edumon.html) and open it in a browser. The file contains the game, art, sound and fonts. The roadmap needs a connection.
+
+Saves stay in the current browser profile. Switching from the development server to the file, moving the file, clearing storage or changing browsers can start a separate save.
 
 ## First encounter
 

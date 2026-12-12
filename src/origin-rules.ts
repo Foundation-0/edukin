@@ -81,7 +81,7 @@ export const discoveries: Discovery[] = [
     id: 'melt',
     pair: ['fire', 'iron'],
     question:
-      'A furnace heats pure iron at normal pressure. An inert gas keeps oxygen away. When does the iron turn liquid?',
+      'A furnace heats pure iron at normal pressure. An inert gas keeps oxygen away. When would all the iron be liquid?',
     choices: [
       'When it glows red at 800 °C',
       'When the iron gets above 1,538 °C',
@@ -94,7 +94,7 @@ export const discoveries: Discovery[] = [
   {
     id: 'magma',
     pair: ['heat', 'rock'],
-    question: 'Deep underground, pressure stays the same. When can magma start to form?',
+    question: 'Imagine heating buried rock at constant pressure. When can magma start to form?',
     choices: [
       'When part of the rock starts to melt',
       'When solid rock cracks without melting',
