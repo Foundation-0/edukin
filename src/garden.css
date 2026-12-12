@@ -1,0 +1,254 @@
+.garden {
+  width: min(680px, calc(100vw - 24px));
+}
+.garden .panel-body {
+  gap: 12px;
+}
+.nest {
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  gap: 6px;
+  padding: 12px 8px;
+  min-height: 108px;
+  background: linear-gradient(#92ddf7 0 56%, #a9dc72 56% 68%, #84c664 68% 80%, #64ac60 80%);
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  box-shadow:
+    inset 0 3px #ffffff66,
+    inset 0 -4px #2f725c55;
+  font: 400 24px/1 var(--display);
+}
+.nest b {
+  font: 400 34px var(--display);
+  text-shadow: 0 2px #ffffffad;
+}
+.pair-slot,
+.family span {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
+  text-shadow: 0 1px #edffac;
+}
+.pair-slot i,
+.nest img {
+  width: 62px;
+  height: 62px;
+  object-fit: contain;
+  filter: drop-shadow(0 4px #15345129);
+}
+.pair-slot i {
+  font: 400 44px var(--display);
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #fffce296;
+  border: 2px dashed #315375;
+}
+#pair-guide {
+  text-align: center;
+}
+.garden-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 7px;
+}
+.garden-pick,
+.hatch-options button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border-radius: 9px;
+  background: #fffefa;
+  border: 2px solid var(--ink);
+  box-shadow:
+    0 2px var(--ink),
+    inset 0 -3px #e8d7aa;
+}
+.garden-pick {
+  padding: 8px 1px;
+  flex-direction: column;
+}
+.garden-pick img {
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+}
+.garden-pick strong {
+  font-size: 21px;
+}
+.garden-pick small {
+  color: #285941;
+  font: 950 12px/1.1 var(--body);
+  padding: 0 1px;
+}
+.waiting img {
+  filter: saturate(0.45);
+}
+.waiting small {
+  color: #8b4b22;
+}
+.hatchlings {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.hatchlings .garden-pick {
+  background: #e3f2d3;
+}
+.hatchlings .unhatched {
+  background: #faefca;
+}
+.garden-grid .garden-pick[aria-pressed='true'] {
+  background: #ffda77;
+  box-shadow:
+    0 2px var(--ink),
+    inset 0 0 0 3px #e49d36;
+}
+.garden-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  margin-top: 4px;
+}
+.garden-heading span,
+.garden-reward,
+.garden-help {
+  font-size: 14px;
+  color: #215741;
+}
+.garden-heading span,
+.garden-reward {
+  background: #ddefcf;
+  border-radius: 7px;
+  padding: 5px 10px;
+  font-weight: 950;
+}
+.garden-help {
+  color: #685130;
+  margin-top: 3px;
+}
+.family .baby img {
+  width: 100%;
+  height: 98px;
+}
+.traits,
+.glucose,
+.glucose div {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.traits span {
+  font-size: 14px;
+  background: #e1e9fb;
+  border: 2px solid #38516a;
+  padding: 2px 9px;
+  border-radius: 20px;
+}
+.traits i {
+  height: 3px;
+  background: #38516a;
+  width: 13px;
+}
+.hatch-options {
+  display: grid;
+  gap: 10px;
+}
+.hatch-options button {
+  padding: 10px;
+  min-height: 47px;
+}
+.hatch-hint {
+  color: #8b4724;
+}
+.hatch-hint:empty {
+  display: none;
+}
+.glucose {
+  gap: 8px;
+  flex-direction: column;
+  font-size: 13px;
+  color: #3d5a57;
+}
+.glucose div {
+  background: linear-gradient(#3d5a57, #3d5a57) center/98% 3px no-repeat;
+  gap: 7px;
+}
+.glucose i {
+  width: 21px;
+  height: 23px;
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  background: #398764;
+}
+.glucose i:nth-child(even) {
+  background: #75af53;
+}
+@media (hover: hover) {
+  .garden-grid .garden-pick:hover,
+  .hatch-options button:hover:enabled {
+    background: #ffe8a4;
+  }
+}
+@media (max-width: 605px) {
+  .garden-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .garden-pick img {
+    height: 42px;
+    width: 42px;
+  }
+  .garden .book-tabs button {
+    font-size: 21px;
+  }
+  .garden .panel-title h1 {
+    font-size: 30px;
+  }
+  .garden .panel-title {
+    gap: 7px;
+  }
+  .garden-heading h2 {
+    font-size: 25px;
+  }
+  .garden-heading span {
+    font-size: 12px;
+  }
+  .garden-pick strong {
+    font-size: 20px;
+  }
+  .family img {
+    width: 100%;
+    height: 56px;
+  }
+  .family .baby img {
+    height: 66px;
+  }
+  .family {
+    font-size: 19px;
+    gap: 2px;
+  }
+  .family b {
+    font-size: 23px;
+  }
+  .traits i {
+    width: 6px;
+  }
+  .traits span {
+    padding: 3px 5px;
+    font-size: 12px;
+  }
+}
+.family-notes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: center;
+}
+.family-notes button {
+  color: #235843;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  min-height: 34px;
+}

@@ -1,0 +1,351 @@
+.study {
+  --ink: #202b43;
+  --gap: 13px;
+  box-sizing: border-box;
+  display: grid;
+  gap: var(--gap);
+  margin: 0 0 7px;
+  padding: 15px 19px 17px;
+  color: var(--ink);
+  background: #fff8df;
+  border: 4px solid var(--ink);
+  border-radius: 14px;
+  box-shadow:
+    inset 0 0 0 3px #efc577,
+    0 5px var(--ink);
+  font: 740 16px/1.35 var(--body);
+  text-align: left;
+  touch-action: manipulation;
+}
+.study * {
+  box-sizing: border-box;
+}
+.study canvas {
+  display: block;
+  image-rendering: pixelated;
+}
+.study button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  border-radius: 8px;
+  margin: 0;
+  padding: 6px 10px;
+  border: 2px solid var(--ink);
+  color: var(--ink);
+  background: #fffef3;
+  box-shadow:
+    inset 0 -3px #e9d9ab,
+    0 2px var(--ink);
+  font: 850 1em/1.2 var(--body);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.study button:focus-visible {
+  outline: 3px solid #2363d4;
+  outline-offset: 3px;
+}
+.study button:active:enabled {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+.study header {
+  display: flex;
+  gap: 15px;
+  align-items: center;
+}
+.study small {
+  display: block;
+  color: #745039;
+  font: 950 0.74em/1.15 var(--body);
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+}
+.study h2 {
+  margin: 3px 0 0;
+  font: 400 39px/0.92 var(--display);
+}
+.study .study-rank {
+  margin-left: auto;
+  text-align: center;
+  white-space: nowrap;
+}
+.study-rank div {
+  display: flex;
+  justify-content: space-around;
+  margin-top: 5px;
+}
+.study-rank i,
+.study-rank i::before {
+  display: block;
+  width: 24px;
+  height: 24px;
+  background: var(--ink);
+  clip-path: polygon(
+    41% 0,
+    59% 0,
+    59% 16%,
+    68% 16%,
+    68% 32%,
+    100% 32%,
+    100% 49%,
+    90% 49%,
+    90% 59%,
+    79% 59%,
+    79% 79%,
+    89% 79%,
+    89% 100%,
+    69% 100%,
+    69% 91%,
+    57% 91%,
+    57% 82%,
+    43% 82%,
+    43% 91%,
+    31% 91%,
+    31% 100%,
+    11% 100%,
+    11% 79%,
+    21% 79%,
+    21% 59%,
+    10% 59%,
+    10% 49%,
+    0 49%,
+    0 32%,
+    32% 32%,
+    32% 16%,
+    41% 16%
+  );
+}
+.study-rank i::before {
+  content: '';
+  transform: scale(0.72);
+  background: #e1d6ba;
+}
+.study-rank i.is-filled::before {
+  background: linear-gradient(#fff292 35%, #ffce3d 35% 70%, #f69528 70%);
+}
+.study button.study-close {
+  min-height: 38px;
+  width: 38px;
+  flex: none;
+  padding: 0;
+  font: 900 26px/1 var(--body);
+}
+.study-guide {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+.study-guide canvas {
+  width: 66px;
+  height: 66px;
+  object-fit: contain;
+  flex: none;
+}
+.study-guide b {
+  color: #23654e;
+  font-weight: 1000;
+}
+.study-guide b::after {
+  content: ' ›';
+  margin-right: 2px;
+}
+.study-test {
+  min-width: 0;
+}
+.study-test button {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  padding: 0;
+  border-radius: 9px;
+  background: var(--ink);
+}
+.study-test canvas {
+  width: 100%;
+  height: auto;
+}
+.study-test span {
+  display: block;
+  padding: 7px;
+  font-size: 0.9em;
+  font-weight: 900;
+  color: #fff4c2;
+}
+.study-test div:not(:empty) {
+  padding-top: 7px;
+  text-align: center;
+  font-size: 0.92em;
+  color: #22644d;
+}
+.study-quiz {
+  display: grid;
+  gap: var(--gap);
+}
+.study h3 {
+  margin: 0;
+  font: 950 1.16em/1.2 var(--body);
+  text-wrap: pretty;
+}
+.study-options {
+  display: grid;
+  gap: 9px;
+}
+.study-options button {
+  text-align: left;
+  gap: 10px;
+  justify-content: flex-start;
+}
+.study-options span {
+  display: grid;
+  place-content: center;
+  width: 25px;
+  height: 25px;
+  flex: none;
+  border-radius: 5px;
+  background: #e6e7db;
+  font: 400 24px/1 var(--display);
+}
+.study-options button:disabled {
+  opacity: 1;
+  background: #f9d5bd;
+  box-shadow: none;
+  cursor: default;
+  color: #863822;
+  border-color: #c68363;
+}
+.study-options button:disabled span {
+  background: #ffc199;
+}
+.study-hint:empty {
+  display: none;
+}
+.study-hint {
+  color: #903822;
+}
+.study article {
+  outline: none;
+}
+.study article strong {
+  display: block;
+  color: #1a6c50;
+  font-weight: 1000;
+  font-size: 1.14em;
+  margin-bottom: 4px;
+}
+.study-prize {
+  text-align: center;
+  font-weight: 900;
+  color: #7a4c26;
+  font-size: 0.94em;
+  padding-top: 2px;
+}
+.study-prize b {
+  font-weight: 1000;
+}
+.study-evolution {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10%;
+  font-size: 30px;
+  background: radial-gradient(ellipse closest-side, #ffde76, #fff8df);
+}
+.study-evolution canvas:first-child {
+  width: 68px;
+  height: 68px;
+  object-fit: contain;
+}
+.study-evolution canvas:last-child {
+  width: 92px;
+  height: 92px;
+  object-fit: contain;
+}
+.study button.study-done {
+  background: #ffdb64;
+  box-shadow:
+    inset 0 -4px #f5a740,
+    0 2px var(--ink);
+  font: 400 27px/1 var(--display);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .study-evolution canvas:last-child {
+    animation: study-appear 0.6s ease-out;
+  }
+  @keyframes study-appear {
+    from {
+      transform: scale(0.65);
+      filter: brightness(4);
+    }
+    65% {
+      transform: scale(1.12);
+    }
+  }
+}
+@media (hover: hover) {
+  .study button:enabled:hover {
+    background: #ffea9c;
+  }
+  .study button:enabled:hover span {
+    background: var(--ink);
+    color: #ffe276;
+  }
+  .study-test button:enabled:hover span {
+    background: #32496a;
+    color: white;
+  }
+}
+@media (max-width: 500px), (max-height: 740px) {
+  .study {
+    --gap: 10px;
+    font-size: 15px;
+    padding: 12px 13px 13px;
+  }
+  .study header {
+    gap: 10px;
+  }
+  .study h2 {
+    font-size: 32px;
+  }
+  .study small {
+    font-size: 0.7em;
+    letter-spacing: 0.04em;
+  }
+  .study-guide {
+    gap: 9px;
+  }
+  .study-guide canvas {
+    width: 52px;
+    height: 52px;
+  }
+  .study-options {
+    gap: 7px;
+  }
+  .study-options button {
+    gap: 7px;
+    padding: 6px 7px;
+  }
+  .study-rank i,
+  .study-rank i::before {
+    width: 20px;
+    height: 20px;
+  }
+}
+@media (max-width: 360px) {
+  .study {
+    font-size: 14px;
+    padding: 11px;
+  }
+  .study h2 {
+    font-size: 27px;
+  }
+  .study header {
+    gap: 7px;
+  }
+  .study-guide canvas {
+    width: 44px;
+    height: 44px;
+  }
+}
