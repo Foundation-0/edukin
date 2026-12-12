@@ -75,7 +75,7 @@ The `feynman` module adds three learning tools that work across all spines:
 
 ## Top-level runtime API
 
-Call `createUnifiedLearningEngine(options)` from `src/backend/index.ts` to build and validate the merged graph across MetaMap, Canon, NatSci, Feynman, and Edumon. The default merged graph validates with 0 errors and 0 warnings across 386 nodes (9 substrates, 78 invariants, 299 portals), 1,375 edges, 32 hyperedges, 127 activities, 28 executable isomorphisms, and 103 probes.
+Call `createUnifiedLearningEngine(options)` from `src/backend/index.ts` to build and validate the merged graph across MetaMap, Canon, NatSci, Feynman, and Edumon. The default merged graph validates with 0 errors and 0 warnings across 386 nodes (9 substrates, 78 invariants, 299 portals), 1,376 edges, 32 hyperedges, 127 activities, 28 executable isomorphisms, and 103 probes.
 
 | Method | Plain-language purpose |
 | --- | --- |
