@@ -539,7 +539,7 @@ function isNodePrerequisiteReady(
     const curMastery = rec?.mastery ?? 0
     const curLevel = rec?.metaMap?.verifiedLevel ?? rec?.metaMap?.level ?? 0
     if (edge.requiredLevel !== undefined && rec?.metaMap) {
-      if (curLevel < edge.requiredLevel && curMastery + 1e-9 < (edge.requiredMastery ?? defaultThreshold)) {
+      if (curLevel < edge.requiredLevel) {
         return false
       }
     } else {
@@ -615,7 +615,7 @@ export function buildDailyLoop(
 ): SessionRecommendation {
   const asOf = options.asOf ?? rawState.asOf
   const state = asOf > rawState.asOf ? advanceLearnerTime(graph, rawState, asOf) : rawState
-  const budget = Math.max(10, options.timeBudgetMinutes ?? 45)
+  const budget = Math.max(1, options.timeBudgetMinutes ?? 45)
   const maxItems = Math.max(1, options.maxItems ?? 6)
   const prereqThreshold = options.prerequisiteThreshold ?? 0.25
 
@@ -723,7 +723,11 @@ export function buildDailyLoop(
 
     const bridges = graph
       .discoverCrossLensBridges(nid)
-      .filter((b) => !coveredSet.has(b.targetLens))
+      .filter(
+        (b) =>
+          !coveredSet.has(b.targetLens) &&
+          isNodePrerequisiteReady(graph, state, b.targetNodeId, prereqThreshold),
+      )
 
     if (transferProbe && transferProbe.targetLens) {
       const mins = Math.min(15, budget)
@@ -969,14 +973,10 @@ export function planPathToTarget(
     }
   }
 
-  // 2. Order required nodes using graph's deterministic Kahn topological order
-  let topoOrder: string[]
-  try {
-    topoOrder = graph.topologicalOrder(['prerequisite', 'specialization'])
-  } catch {
-    topoOrder = [...requiredSet].sort()
-  }
-  const orderedIds = topoOrder.filter((id) => requiredSet.has(id))
+  // 2. Order required nodes via deterministic Kahn topological sort respecting
+  //    prerequisite, specialization, composition edges, HyperEdge sources -> target,
+  //    and substrate_support (substrates before non-substrates).
+  const orderedIds = topologicalSortSubset(graph, requiredSet)
   // guarantee targetNodeId appears last if not already
   const withoutTarget = orderedIds.filter((id) => id !== targetNodeId)
   const fullSequence = [...withoutTarget, targetNodeId]
@@ -993,20 +993,25 @@ export function planPathToTarget(
     const curMastery = rec?.mastery ?? 0
     const isTarget = nodeId === targetNodeId
 
-    // Check explicit gate requirements demanded by downstream path edges
+    // Check explicit gate requirements demanded by downstream path edges (SPEC section 11:
+    // provisional unassayed MetaMap levels never satisfy requiredLevel gates).
     const downstreamPrereqs = graph
       .getOutgoingEdges(nodeId, ['prerequisite'])
       .filter((e) => requiredSet.has(e.to))
     let maxEdgeReqMastery = 0
     let allMetaMapLevelGatesMet = downstreamPrereqs.length > 0 && Boolean(rec?.metaMap)
+    let hasUnmetVerifiedLevelGate = false
     for (const e of downstreamPrereqs) {
       if (e.edgeType !== 'prerequisite') continue
       if (e.requiredMastery !== undefined && e.requiredMastery > maxEdgeReqMastery) {
         maxEdgeReqMastery = e.requiredMastery
       }
       if (e.requiredLevel !== undefined && rec?.metaMap) {
-        const haveLvl = rec.metaMap.verifiedLevel || rec.metaMap.level
-        if (haveLvl < e.requiredLevel) allMetaMapLevelGatesMet = false
+        const haveLvl = rec.metaMap.verifiedLevel ?? rec.metaMap.level
+        if (haveLvl < e.requiredLevel) {
+          allMetaMapLevelGatesMet = false
+          hasUnmetVerifiedLevelGate = true
+        }
       } else {
         allMetaMapLevelGatesMet = false
       }
@@ -1021,10 +1026,11 @@ export function planPathToTarget(
           : prereqMastery
 
     const activeObs = rec?.activeObstructions ?? []
-    // Skip already-satisfied ancestor steps that have no active obstructions
+    // Skip already-satisfied ancestor steps that have no active obstructions and no unmet verified-level gates
     if (
       !isTarget &&
       activeObs.length === 0 &&
+      !hasUnmetVerifiedLevelGate &&
       (curMastery + 1e-9 >= stepTarget || (allMetaMapLevelGatesMet && curMastery >= 0.12))
     ) {
       continue
@@ -1160,6 +1166,67 @@ export function planPathToTarget(
     spinesTraversed: [...spinesSet],
     unmetRootBlockers,
   }
+}
+
+function topologicalSortSubset(
+  graph: UnifiedConceptGraph,
+  subset: ReadonlySet<string>,
+): string[] {
+  const adj = new Map<string, Set<string>>()
+  const inDeg = new Map<string, number>()
+  for (const id of subset) {
+    adj.set(id, new Set())
+    inDeg.set(id, 0)
+  }
+  const addLink = (u: string, v: string) => {
+    if (u === v || !subset.has(u) || !subset.has(v)) return
+    const neighbors = adj.get(u)!
+    if (!neighbors.has(v)) {
+      neighbors.add(v)
+      inDeg.set(v, (inDeg.get(v) ?? 0) + 1)
+    }
+  }
+
+  for (const id of subset) {
+    for (const e of graph.getOutgoingEdges(id, ['prerequisite', 'specialization', 'composition'])) {
+      addLink(e.from, e.to)
+    }
+    for (const e of graph.getOutgoingEdges(id, ['substrate_support'])) {
+      if (graph.getNode(e.from)?.kind === 'substrate' && graph.getNode(e.to)?.kind !== 'substrate') {
+        addLink(e.from, e.to)
+      }
+    }
+    for (const he of graph.getHyperEdgesTargeting(id)) {
+      if (he.edgeType === 'composition' || he.edgeType === 'prerequisite_conjunction') {
+        for (const src of he.sources) addLink(src, he.target)
+      }
+    }
+  }
+
+  const ready = [...inDeg.entries()]
+    .filter(([, deg]) => deg === 0)
+    .map(([id]) => id)
+    .sort()
+  const order: string[] = []
+  while (ready.length > 0) {
+    const cur = ready.shift()!
+    order.push(cur)
+    for (const nxt of [...(adj.get(cur) ?? [])].sort()) {
+      const d = (inDeg.get(nxt) ?? 0) - 1
+      inDeg.set(nxt, d)
+      if (d === 0) {
+        ready.push(nxt)
+        ready.sort()
+      }
+    }
+  }
+  if (order.length < subset.size) {
+    const seen = new Set(order)
+    for (const id of [...subset].sort()) {
+      if (!seen.has(id)) order.push(id)
+    }
+  }
+  return order
 }
 
 function unique<T>(xs: readonly T[]): T[] {

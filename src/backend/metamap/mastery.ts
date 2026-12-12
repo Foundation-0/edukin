@@ -486,27 +486,28 @@ export function applyActivityOutcome(
     }
   }
 
-  // Verification lag queueing when requested
+  // Verification lag queueing when requested: do NOT increment completedActivityCounts
+  // until the pending outcome matures in advanceLearnerTime (prevents double-counting & spurious decay).
   if (
     outcome === 'success' &&
     input.respectVerificationLag &&
     tierSpec &&
     tierSpec.verificationLagDays > 0
   ) {
+    const queuedForSameKey = (current.pendingOutcomes ?? []).filter((p) => {
+      const pKey = `${p.activityId}:T${p.tier}`
+      return pKey === countKey || p.activityId === countKey
+    }).length
+    const pendingScale = instanceDecay(prevCount + queuedForSameKey + 1)
     const pendingItem: PendingOutcomeRecord = {
       activityId: act.id,
       tier: tierNum,
       loggedAt: at,
       dueAt: addDays(at, tierSpec.verificationLagDays),
-      poolSp: Math.round(tierSpec.poolSp * repeatScale),
+      poolSp: Math.round(tierSpec.poolSp * pendingScale),
     }
     return {
       ...current,
-      completedActivityCounts: {
-        ...current.completedActivityCounts,
-        [countKey]: nextCount,
-        [act.id]: (current.completedActivityCounts[act.id] ?? 0) + 1,
-      },
       pendingOutcomes: [...(current.pendingOutcomes ?? []), pendingItem],
     }
   }
@@ -522,15 +523,18 @@ export function applyActivityOutcome(
             nodeId: c.skill,
             weight: c.share / 100,
             sp: c.sp,
-            lens: n ? primaryLensOfNode(n) : act.primaryLens,
+            lens: n?.kind === 'portal' ? n.lens : act.primaryLens,
           }
         })
-      : act.evidenceWeights.map((ew) => ({
-          nodeId: ew.nodeId,
-          weight: ew.weight,
-          sp: ew.sp,
-          lens: ew.lens ?? act.primaryLens,
-        }))
+      : act.evidenceWeights.map((ew) => {
+          const n = graph.getNode(ew.nodeId)
+          return {
+            nodeId: ew.nodeId,
+            weight: ew.weight,
+            sp: ew.sp,
+            lens: ew.lens ?? (n?.kind === 'portal' ? n.lens : act.primaryLens),
+          }
+        })
 
   if (outcome === 'failure') {
     // Failure generates Locked SP and mild uncertainty rather than erasing earned mastery
@@ -584,11 +588,13 @@ export function applyActivityOutcome(
   }
 
   // 1. Direct target nodes + illuminated invariants (scoped strictly to the practiced lens!)
+  const practicedLensByNode = new Map<string, DomainLens>()
   for (const w of weights) {
     if (!graph.hasNode(w.nodeId)) continue
     creditedDirect.add(w.nodeId)
     const node = graph.getNode(w.nodeId)!
-    const lens = w.lens ?? primaryLensOfNode(node)
+    const lens = w.lens ?? (node.kind === 'portal' ? node.lens : act.primaryLens)
+    practicedLensByNode.set(w.nodeId, lens)
     const directGain = baseScale * (0.4 + 0.85 * w.weight)
     credit(w.nodeId, lens, directGain, true, act.hyperEdgeId ? 1.3 : 1)
 
@@ -602,16 +608,16 @@ export function applyActivityOutcome(
   }
 
   // 2. Supporting substrates & 1-hop prerequisites receive implicit retrieval reinforcement
+  //    strictly under the lens actually practiced (never leaking an unpracticed primaryLensOfNode).
   for (const directId of creditedDirect) {
-    const directNode = graph.getNode(directId)
-    const directLens = directNode ? primaryLensOfNode(directNode) : act.primaryLens
+    const practicedLens = practicedLensByNode.get(directId) ?? act.primaryLens
     for (const edge of graph.getIncomingEdges(directId, ['substrate_support', 'prerequisite'])) {
       if (creditedDirect.has(edge.from)) continue
       const upNode = graph.getNode(edge.from)
       if (!upNode) continue
-      const upLens = upNode.kind === 'substrate' ? directLens : primaryLensOfNode(upNode)
+      if (upNode.kind === 'portal' && upNode.lens !== practicedLens) continue
       const factor = edge.edgeType === 'substrate_support' ? 0.14 : 0.1
-      credit(edge.from, upLens, baseScale * factor, false, 1.05)
+      credit(edge.from, practicedLens, baseScale * factor, false, 1.05)
     }
 
     // 3. Cross-domain credit propagation ONLY across ALREADY-VERIFIED isomorphism bridges!
@@ -1139,15 +1145,26 @@ export function serializeLearnerState(state: LearnerState): string {
 /** Deterministic, validated plain-JSON snapshot deserializer. */
 export function deserializeLearnerState(serialized: string): LearnerState {
   const parsed: unknown = JSON.parse(serialized)
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    throw new Error('Invalid LearnerState snapshot payload')
+  }
+  const p = parsed as Record<string, unknown>
   if (
-    typeof parsed !== 'object' ||
-    parsed === null ||
-    Array.isArray(parsed) ||
-    typeof (parsed as Record<string, unknown>).version !== 'number' ||
-    typeof (parsed as Record<string, unknown>).learnerId !== 'string' ||
-    typeof (parsed as Record<string, unknown>).asOf !== 'string' ||
-    typeof (parsed as Record<string, unknown>).nodes !== 'object' ||
-    (parsed as Record<string, unknown>).nodes === null
+    typeof p.version !== 'number' ||
+    !Number.isFinite(p.version) ||
+    typeof p.learnerId !== 'string' ||
+    typeof p.asOf !== 'string' ||
+    typeof p.nodes !== 'object' ||
+    p.nodes === null ||
+    Array.isArray(p.nodes) ||
+    typeof p.completedActivityCounts !== 'object' ||
+    p.completedActivityCounts === null ||
+    Array.isArray(p.completedActivityCounts) ||
+    !Array.isArray(p.passedProbeIds) ||
+    !Array.isArray(p.verifiedIsomorphismIds) ||
+    !Array.isArray(p.unlockedSynthesisIds) ||
+    !Array.isArray(p.misconceptionLog) ||
+    (p.pendingOutcomes !== undefined && !Array.isArray(p.pendingOutcomes))
   ) {
     throw new Error('Invalid LearnerState snapshot payload')
   }

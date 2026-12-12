@@ -467,3 +467,235 @@ test('all four longitudinal persona archetypes and classic MetaMap laws pass det
   const audit = verifyLongitudinalLaws()
   assert.equal(audit.allPassed, true, JSON.stringify(audit.classicChecks))
 })
+
+test('adversarial regressions: upstream prerequisite lens isolation, verification-lag single counting, provisional gate lock, hyperedge topo order, and strict snapshot deserialization', () => {
+  // 1. Upstream invariant prerequisite reinforcement never leaks an unpracticed primaryLensOfNode
+  const customGraph = UnifiedConceptGraph.fromBundle({
+    nodes: [
+      {
+        kind: 'invariant',
+        id: 'inv.base',
+        title: 'Base Proportional Law',
+        summary: 'Linear ratio law',
+        structuralStatement: 'y = k x',
+        complexityTier: 1,
+        spineIds: ['balance-flow-spectral-ml'],
+        projections: [
+          {
+            lens: 'mathematical-formal',
+            title: 'Formal Ratio',
+            phenomenon: 'y/x = k',
+            observables: ['ratio'],
+          },
+        ],
+        decay: { disuse: { decayClass: 'M', halfLifeDays: 365, retentionFloor: 0.7 } },
+      },
+      {
+        kind: 'portal',
+        id: 'portal.edumon.child',
+        title: 'Sunleaf Ratio Experiment',
+        summary: 'Edumon valley ratio trial',
+        lens: 'edumon-world',
+        complexityTier: 2,
+        invariantIds: ['inv.base'],
+        sourceSystem: 'edumon-mvp',
+      },
+      {
+        kind: 'portal',
+        id: 'portal.edumon.parent-b',
+        title: 'Sunleaf Partner B',
+        summary: 'Second synthesis parent',
+        lens: 'edumon-world',
+        complexityTier: 1,
+        invariantIds: ['inv.base'],
+        sourceSystem: 'edumon-mvp',
+      },
+      {
+        kind: 'portal',
+        id: 'portal.a.synthesized',
+        title: 'Synthesized Discovery',
+        summary: 'Multi-parent origin discovery',
+        lens: 'edumon-world',
+        complexityTier: 3,
+        invariantIds: ['inv.base'],
+        sourceSystem: 'edumon-mvp',
+      },
+      {
+        kind: 'portal',
+        id: 'portal.z.final',
+        title: 'Downstream Frontier',
+        summary: 'Depends on synthesized discovery',
+        lens: 'edumon-world',
+        complexityTier: 4,
+        invariantIds: ['inv.base'],
+        sourceSystem: 'edumon-mvp',
+      },
+    ],
+    edges: [
+      {
+        id: 'e.prereq.inv-to-child',
+        edgeType: 'prerequisite',
+        from: 'inv.base',
+        to: 'portal.edumon.child',
+        requiredLevel: 5,
+        requiredMastery: 0.3,
+      },
+      {
+        id: 'e.prereq.synth-to-final',
+        edgeType: 'prerequisite',
+        from: 'portal.a.synthesized',
+        to: 'portal.z.final',
+        requiredMastery: 0.3,
+      },
+    ],
+    hyperEdges: [
+      {
+        id: 'he.compose',
+        edgeType: 'composition',
+        sources: ['portal.edumon.child', 'portal.edumon.parent-b'],
+        target: 'portal.a.synthesized',
+        synthesisCondition: 'Combine both valley clues',
+      },
+    ],
+    activities: [
+      {
+        id: 'act.edumon.1',
+        title: 'Edumon Valley Trial 1',
+        summary: 'Single-lens edumon trial',
+        kind: 'edumon-lesson',
+        primaryLens: 'edumon-world',
+        complexityTier: 2,
+        evidenceChannel: 'drill',
+        provenanceRequired: false,
+        estimatedMinutes: 12,
+        prerequisiteNodeIds: [],
+        evidenceWeights: [{ nodeId: 'portal.edumon.child', weight: 1, lens: 'edumon-world' }],
+      },
+    ],
+  })
+
+  let st = createInitialLearnerState({ learnerId: 'adv-silo', asOf: '2026-08-01' })
+  for (let i = 0; i < 12; i++) {
+    st = applyActivityOutcome(customGraph, st, {
+      activity: 'act.edumon.1',
+      performedAt: '2026-08-01',
+    })
+  }
+  assert.deepEqual(st.nodes['inv.base'].lensCoverage, ['edumon-world'])
+  assert.equal(st.nodes['inv.base'].masteryByLens['mathematical-formal'], undefined)
+  assert.ok(st.nodes['inv.base'].fragility >= 0.55)
+  assert.ok(st.nodes['inv.base'].mastery <= SINGLE_LENS_INVARIANT_CAP + 1e-6)
+
+  // 2. Verification lag increments completedActivityCounts exactly once upon maturation with instanceDecay(1)
+  const mmGraph = UnifiedConceptGraph.fromBundle(builtInMetaMapGraphBundle())
+  const fresh = createInitialLearnerState({ learnerId: 'lag-single', asOf: '2026-08-01' })
+  const immediate = applyActivityOutcome(mmGraph, fresh, {
+    activity: 'build_physical_prototype',
+    tier: 1,
+    performedAt: '2026-08-31',
+    respectVerificationLag: false,
+  })
+  const laggedQueued = applyActivityOutcome(mmGraph, fresh, {
+    activity: 'build_physical_prototype',
+    tier: 1,
+    performedAt: '2026-08-01',
+    respectVerificationLag: true,
+  })
+  assert.equal(laggedQueued.completedActivityCounts['build_physical_prototype:T1'], undefined)
+  const laggedMatured = advanceLearnerTime(mmGraph, laggedQueued, '2026-08-31')
+  assert.equal(laggedMatured.completedActivityCounts['build_physical_prototype:T1'], 1)
+  assert.equal(laggedMatured.completedActivityCounts['build_physical_prototype'], 1)
+  assert.equal(
+    laggedMatured.nodes.rapid_prototyping.mastery,
+    immediate.nodes.rapid_prototyping.mastery,
+  )
+
+  // 3. Provisional level (verifiedLevel === 0, level === 10) NEVER satisfies requiredLevel gate in planPathToTarget
+  const provisionalState = {
+    ...fresh,
+    nodes: {
+      'inv.base': {
+        nodeId: 'inv.base',
+        mastery: 0.5,
+        peakMastery: 0.5,
+        uncertainty: 0.3,
+        confidence: 0.7,
+        lastPracticedAt: '2026-08-01',
+        stabilityDays: 30,
+        retentionFactor: 1,
+        practiceCount: 3,
+        lensCoverage: ['edumon-world' as const],
+        masteryByLens: { 'edumon-world': 0.5 },
+        fragility: 0.6,
+        verifiedTransferBridges: [],
+        activeObstructions: [],
+        resolvedObstructions: [],
+        metaMap: {
+          level: 10,
+          verifiedLevel: 0,
+          provisionalLevels: 10,
+          ceilingLevel: 100,
+          ceilingBinding: false,
+          band: 2,
+          effectiveSp: 500,
+          rawSp: 500,
+          lockedSp: 0,
+          cashedSp: 0,
+          strandedSp: 0,
+          inadmissibleSp: 0,
+          strandedNeeds: null,
+          byChannel: { study: 300, drill: 200, application: 0, consequence: 0 },
+          wastedByChannel: { study: 0, drill: 0, application: 0, consequence: 0 },
+        },
+      },
+    },
+  }
+  const provPlan = planPathToTarget(customGraph, 'portal.edumon.child', provisionalState)
+  assert.ok(
+    provPlan.steps.some((s) => s.nodeId === 'inv.base'),
+    'provisional level (verifiedLevel=0) must not bypass requiredLevel=5 gate',
+  )
+
+  // 4. HyperEdge composition topological order in planPathToTarget: sources strictly precede synthesized target
+  const synthPlan = planPathToTarget(customGraph, 'portal.z.final')
+  const order = synthPlan.steps.map((s) => s.nodeId)
+  assert.ok(order.indexOf('portal.edumon.child') < order.indexOf('portal.a.synthesized'))
+  assert.ok(order.indexOf('portal.edumon.parent-b') < order.indexOf('portal.a.synthesized'))
+  assert.ok(order.indexOf('portal.a.synthesized') < order.indexOf('portal.z.final'))
+
+  // 5. buildDailyLoop respects small budgets (< 10m) and deserializeLearnerState rejects malformed array payloads
+  const tinyLoop = buildDailyLoop(customGraph, fresh, { timeBudgetMinutes: 5 })
+  assert.equal(tinyLoop.timeBudgetMinutes, 5)
+  assert.ok(tinyLoop.totalEstimatedMinutes <= 5)
+
+  assert.throws(() =>
+    deserializeLearnerState(
+      JSON.stringify({
+        version: 1,
+        learnerId: 'bad',
+        asOf: '2026-08-01',
+        nodes: [],
+        completedActivityCounts: {},
+        passedProbeIds: [],
+        verifiedIsomorphismIds: [],
+        unlockedSynthesisIds: [],
+        misconceptionLog: [],
+      }),
+    ),
+  )
+  assert.throws(() =>
+    deserializeLearnerState(
+      JSON.stringify({
+        version: 1,
+        learnerId: 'bad2',
+        asOf: '2026-08-01',
+        nodes: {},
+        completedActivityCounts: {},
+        passedProbeIds: 'not-an-array',
+        verifiedIsomorphismIds: [],
+        unlockedSynthesisIds: [],
+        misconceptionLog: [],
+      }),
+    ),
+  )
+})
