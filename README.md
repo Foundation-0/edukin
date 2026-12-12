@@ -1,6 +1,6 @@
 # Edumon
 
-Explore Sunleaf Valley with Spriglet, a fox with leaves for ears. Catch wild companions, try their science experiments and use what you learn in battle.
+Edumon is an educational monster battler. Explore Sunleaf Valley with Spriglet, a fox with leaves for ears. Catch wild companions, try their science experiments and use what you learn in battle.
 
 Open `dist/Edumon.html` in a browser after building. It contains the game, art, sound and fonts and runs offline. Saves stay in the current browser profile. Switching from the development server to the file, moving the file, clearing storage or changing browsers can start a separate save.
 
