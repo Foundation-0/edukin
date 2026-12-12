@@ -1,3 +1,8 @@
+import { trailEffect, type Trail } from './trail'
+import { restoreNotes, type Entry } from './notebook'
+import { restoreBeds, type BeanBeds } from './bean-model'
+import { jobIds, qualified, type JobId } from './skills'
+import { restoreSky, type Sky } from './sky/state'
 import { earnedOrigins, orbCapacity, type DiscoveryId } from './origin-rules'
 import { earnedGarden, type ChildId } from './breeding'
 import { lessons } from './lessons'
@@ -83,6 +88,10 @@ export type Mon = {
 }
 export type Battle = { foe: Mon; turn: number; participants: Id[]; log: string; fromProject?: string }
 export type Game = {
+  notes?: Entry[]
+  beds?: BeanBeds
+  contracts?: JobId[]
+  sky?: Sky
   team: Mon[]
   lead: Id
   position: { x: number; y: number }
@@ -100,7 +109,8 @@ export const evolved = (m: Mon) => m.mastery === 3 && m.battles > 0
 export const nameOf = (m: Mon) => (evolved(m) ? species[m.id].evolution : species[m.id].name)
 export const maxHp = (m: Mon) => 18 + m.level * 3 + (evolved(m) ? 10 : 0)
 export const xpNeeded = (m: Mon) => 14 + m.level * 2
-const supplies = (g?: Game) => ({ berries: 3, orbs: g ? orbCapacity(g) : 6 })
+export const berryCapacity = (g?: Game) => (g?.contracts?.includes('grower') ? 4 : 3)
+const supplies = (g?: Game) => ({ berries: berryCapacity(g), orbs: g ? orbCapacity(g) : 6 })
 
 function companion(id: Id): Mon {
   const m = { id, level: species[id].level, xp: 0, hp: 0, mastery: 0, battles: 0 }
@@ -218,7 +228,12 @@ export function completeProject(
     if (choice !== step.answer) return { status: 'wrong', message: step.hint }
   }
   g.completedProjects.push(id)
-  const growth = project.needs.flatMap((need) => grow(g.team.find((m) => m.id === need.id)!, 'project'))
+  const growth = project.needs.flatMap((need) =>
+    grow(
+      g.team.find((m) => m.id === need.id)!,
+      'project',
+    ),
+  )
   const reward = skillNames[project.skill] + ' rank ' + rank(g, project.skill) + '! +3 XP each.'
   return { status: 'earned', message: [reward, ...growth].join(' ') }
 }
@@ -276,22 +291,32 @@ function finish(g: Game, message: string) {
   g.battle = null
   g.wins++
   const growth = g.team.filter((m) => participants.includes(m.id)).flatMap((m) => grow(m, 'battle'))
+  const healing = heal(active(g), (g.sky?.crew.length ?? 0) * 2)
+  if (healing) growth.push('Sky crew restored ' + healing + ' HP.')
   return [message, '+18 XP per participant.', ...growth].join(' ')
 }
 
-export function fight(g: Game, index: number) {
+// Only a potential recruit needs a precision move. In a rematch or
+// with no orbs, the basic strike can finish the encounter.
+export function trailMove(g: Game) {
+  return active(g).mastery > 0 && catchChance(g) > 0 ? 1 : 0
+}
+
+export function fight(g: Game, index: number, trail?: Trail) {
   const b = g.battle
   const m = active(g)
   const move = moves(m, b, g)[index]
   if (!b || !move) return 'Choose an available move in battle.'
   participate(g)
-  const damage = Math.min(move.damage, b.foe.hp - (index === 1 ? 1 : 0))
+  const path = trailEffect(trail)
+  const preserve = index === 1 || (trail && catchChance(g) > 0)
+  const damage = Math.min(move.damage + path.plus, b.foe.hp - (preserve ? 1 : 0))
   const effect = index === 3 ? signature(m.id, b) : null
   b.foe.hp -= damage
   // Only credit the part of a bonus that landed before the foe ran out of HP.
   const extra = effect?.reason ? Math.max(0, damage - (move.damage - effect.boost)) : 0
   const bonus = extra ? ' (+' + extra + ' from ' + effect!.reason + ')' : ''
-  let message = move.name + ' dealt ' + damage + bonus + '.'
+  let message = path.label + move.name + ' dealt ' + damage + bonus + '.'
   if (effect?.self) {
     const recovered = heal(m, effect.self)
     message += recovered ? ' Healed ' + recovered + ' HP.' : ' Already at full HP.'
@@ -302,9 +327,9 @@ export function fight(g: Game, index: number) {
     message += healed ? ' Allies gained ' + healed + ' HP.' : ' Allies at full HP.'
   }
   if (!b.foe.hp) return finish(g, (effect ? message + ' ' : '') + 'Victory over ' + nameOf(b.foe) + '!')
-  if (effect?.dodge) {
+  if (path.evade || effect?.dodge) {
     b.turn++
-    return say(g, message + ' Dodged the big hit!')
+    return say(g, message + (path.evade ? ' Dodged!' : ' Dodged the big hit!'))
   }
   return respond(g, message, index === 2 ? guard(g) : 0)
 }
@@ -426,6 +451,14 @@ export function loadGame(store?: Store): Game | null {
     g.completedProjects = earnedProjects(g)
     g.garden = earnedGarden(g)
     g.origins = earnedOrigins(g)
+    if (g.notes !== undefined) g.notes = restoreNotes(g.notes)
+    if (g.beds !== undefined) g.beds = restoreBeds(g.beds)
+    if (g.sky !== undefined) g.sky = restoreSky(g.sky, !!g.battle)
+    if (g.contracts !== undefined) {
+      const earned = Array.isArray(g.contracts) ? g.contracts : []
+      g.contracts = []
+      for (const job of jobIds) if (earned.includes(job) && qualified(g, job)) g.contracts.push(job)
+    }
     return g
   } catch {
     return null

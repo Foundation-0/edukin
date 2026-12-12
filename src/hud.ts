@@ -1,3 +1,6 @@
+import { level } from './skills'
+import { explorer } from './art/village'
+import { skyship } from './art/sky-world'
 import {
   createElement,
   Volume2,
@@ -47,7 +50,9 @@ export function hud(g: Game, root: HTMLElement, near?: Target) {
         ${icon('sun')}<span id="region">${region(g.position)}</span>
       </button>
       <button class="goal" data-do="quest"><i></i>${goal(g)}</button>
+      <button class="skill-link" data-do="skills" aria-label="Skill tree" title="Skill tree (P)"><img class="pixel" src="${explorer('down', 0).toDataURL()}" alt="">Lv. ${level(g)} · Skills</button>
     </div>
+    <button class="frame sky-link" data-do="sky" aria-label="Fly to Skybound" title="Fly to Skybound (K)"><img class="pixel" src="${skyship(0).toDataURL()}" alt="">Skybound</button>
     <div class="tools">
       <a class="frame tool roadmap" href="${roadmapUrl}" aria-label="Adventure roadmap" title="Adventure roadmap">${svg(Route, 24)}<span>Roadmap</span></a>
       <button class="frame tool" data-do="audio" title="${g.audio ? 'Mute sounds' : 'Enable sounds'}" aria-label="${g.audio ? 'Mute sounds' : 'Enable sounds'}">${svg(g.audio ? Volume2 : VolumeX, 26)}</button>

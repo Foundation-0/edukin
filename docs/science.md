@@ -35,3 +35,15 @@ The starting set includes two of the four fundamental interactions, gravity and 
 The fantasy hatchlings inherit their parents’ themes. Caldera’s challenge uses a real example of polymerization in the plants on its shell. Many glucose units link together to form cellulose, a structural material in plant cell walls. The drawing represents a short section of the chain. It leaves out the atomic structure and bond orientation.
 
 See [IUPAC, Polymerization](https://goldbook.iupac.org/terms/view/P04740) and [OpenStax, Carbohydrates](https://openstax.org/books/biology-2e/pages/3-2-carbohydrates).
+
+## What the player can measure
+
+The [bean beds](../src/bean-model.ts) have plentiful water and equal growing time. Each day the smaller of the light setting and the carbon dioxide capacity sets sugar production. Normal air caps it at two units and extra carbon dioxide raises that cap to three. The conversion of three sugar units to one new leaf is a game rule. The sliders illustrate a limiting factor. They cannot predict a harvest.
+
+The [lesson models](../src/art/experiment-model.ts) use relative quantities. The evaporation scene keeps liquid plus vapor at 100 units. The slope model lets soil absorb six of ten drops while smooth stone absorbs none. The heat colors, coil lift and rock transformations illustrate trends. A slider position has no fixed meaning in seconds, degrees or amperes.
+
+The first satellite estimate uses 45 minus 7 microseconds per day. After the prediction, a second reading uses the backend’s [circular orbit calculation](../src/backend/natsci/physics-gravity.ts). With its chosen radii, the height gain is about 45.7 and the speed loss about 7.2 microseconds per day. The finer estimate is a gain of about 38.5. This simplified calculation omits ground rotation and orbital eccentricity.
+
+In [Skybound](../src/sky/flight.ts), east is positive. The gauge shows the eastward components of air velocity, wind and ground velocity. A pilot flying east at 15 m/s through the air makes 19 m/s over the ground with a 4 m/s tailwind and 11 m/s with the same headwind. The pilot compensates for crosswinds and holds station when idle.
+
+The pools conserve drops during transfers. The beacon uses a fixed number of drops per pulse to illustrate pumped storage. Its light output is a game effect.

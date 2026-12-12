@@ -100,6 +100,32 @@ In the next playtest, ask someone to get a second result from iron, then explain
 
 The [roadmap](../src/roadmap.ts) pairs a proposed order of work with a sample collection. The design uses two real projects to show how a fair test learned with plants can help with an electromagnet. The example runs without reading the game save.
 
-The future personal record would let a player attach a note to each discovery, trace a skill across projects and decide which challenge to try next. Keep the original decision visible so players can see what they did. Completing a challenge alone says little about what a player can explain a week later.
+The [journal](../src/connections.ts) now reads the player’s actual save through the [learning bridge](../src/backend/edumon-bridge.ts). A player can follow a discovery back to its parents, study the missing lesson and return to the same page.
+
+The [skill tree](../src/growth.ts) collects practice across different projects and offers a place to plan an experiment. The [notebook](../src/notebook.ts) keeps text in the browser. A future entry could include sketches and repeated measurements.
 
 The build makes two separate pages. This lets both use the same art without introducing a shared script that the single-file game would need to download. [Browser checks](../tests/roadmap.mjs) follow the game link to all five stops and back under a project URL. They also check that the example leaves the save unchanged.
+
+## Learning in motion
+
+The purpose of `companion-growth` extends to the explorer. A lesson should change what the player can do with a companion and what they can notice in the same place on their next visit.
+
+* In an encounter, steer with arrows or drag from the blue light. Each star adds two damage. Collect at least one and avoid every cloud to dodge. A learned lesson splits the trail. Either side earns the middle star. Meeting the goal adds four damage. Release early to reset. The move controls remain available.
+* The [route rules](../src/route-science.ts) reverse objectives. A player who helped a leaf make sugar might need to stop photosynthesis next.
+* The [trial scenes](../src/study.ts) and [bean beds](../src/bean-model.ts) share the same limiting factor. Change one variable, grow both plants for a week and return to the field to see the leaves. Spriglet’s lessons reveal sugar production, how to compare the two beds and what limits their growth.
+* The [expedition](../src/sky/expedition.ts) uses a separate crew so a new guardian never changes the requirements for Horolune. [Island rules](../src/sky/learning.ts) use the backend graph to combine three repairs and their encounters at Stormcrown. A charged trail asks the pilot to use one of those repairs again. A saved turn survives a reload. A partial stroke or unfinished puzzle starts over.
+* [Explorer levels](../src/skills.ts) count 18 lessons, six field projects, five hatchlings, six Origins discoveries, four sky repairs, a fair test and four contracts. Each counts once. The map draws job requirements from the same rules that check a delivery.
+* The build takes skill names from the MetaMap catalog. Career suggestions and personal observations give players something to investigate outside the game. Neither certifies competence.
+
+| Job | Unlock | Earn after delivery |
+| --- | --- | --- |
+| Grower | Leaf Kitchen and a fair comparison in the beds | One more berry at rest |
+| Water keeper | Rillip’s first lesson and the Bellwater repair | Four more HP per berry |
+| Millwright | Zipfinch’s first lesson and the windmill repair | Two more points of shield protection |
+| Beacon keeper | The first three contracts and the lighthouse repair | Ten percentage points added to the guaranteed catch threshold |
+
+An integration playtest found that a learned precision move could leave a familiar creature at one HP indefinitely. The battle rules now pick a basic strike for a rematch or an empty orb bag. The reviewer verified both cases with a pointer.
+
+The [rules test](../tests/expedition.test.ts) covers both and the [browser test](../tests/flow.mjs) plays a first catch, a rematch and a charged sky duel. The [journal checks](../tests/connections.test.ts) compare the backend graph with the playable requirements, including incomplete saves.
+
+Next, ask a player to make more sugar after brighter light stops helping. Watch which path they take in battle, then see whether they can design a bean comparison without a hint. A week later, ask them to explain why the result changed. Automated checks can verify a reward. Retention needs a player.
