@@ -25,10 +25,14 @@ import {
   type Id,
   type Mon,
 } from './game'
+import { gardenBook, gardenQuestion, gardenResult, gardenTabs, showGarden } from './garden'
+import { recipes, type Recipe, hatch } from './breeding'
+import { orbCapacity } from './origin-rules'
+import { renderOrigins } from './origins'
 import { lessons } from './lessons'
 import { icon, portrait, portraitSrc, type Icon } from './art/icons'
 import { chime } from './audio'
-import { back, check, closeIcon, forward, goal, health, hud, proximity } from './hud'
+import { back, check, closeIcon, forward, goal, health, hud, proximity, roadmapUrl } from './hud'
 import { distance, halfH, halfW, region, wild } from './land'
 import { movementKeys, targetName, targets, world, type Target } from './world'
 import { renderBattle } from './battle'
@@ -143,7 +147,7 @@ function interact(t: Target) {
       'Meadow Cottage',
       'home',
       `<p>The kettle is warm. Stay for a rest to heal your whole team and refill your bag.</p>
-      <div class="supplies">${icon('berry')} ${g.bag.berries} / 3 berries ${icon('orb')} ${g.bag.orbs} / 6 orbs</div>
+      <div class="supplies">${icon('berry')} ${g.bag.berries} / 3 berries ${icon('orb')} ${g.bag.orbs} / ${orbCapacity(g)} orbs</div>
       ${action('rest', 'Rest and restock')}`,
     )
   } else if (t.id === 'sign') {
@@ -307,6 +311,7 @@ function journal() {
     'guide',
     `
     ${tabs(g)}
+    ${action('garden', 'Breeding Garden · ' + g.garden.length + '/' + recipes.length + ' hatched', 'secondary')}
     <div class="lineup"><b>${g.team.length} / 6 species</b><span>${g.team.reduce((s, m) => s + m.mastery, 0)} / 18 lessons</span></div>
     <p>Study with each companion. Win or catch with them and finish their three lessons to evolve.</p>
     <div class="journal-grid">${ids
@@ -320,6 +325,54 @@ function journal() {
       })
       .join('')}</div>`,
     'journal',
+  )
+}
+function garden(origins = false) {
+  if (g.battle) return
+  const frame = panel(
+    'Breeding Garden',
+    'leaf',
+    gardenTabs(g, origins) + (origins ? '<div class="origin-host"></div>' : gardenBook(g)),
+    'garden',
+    'guide',
+  )
+  if (origins) {
+    renderOrigins(frame.querySelector<HTMLElement>('.origin-host')!, g, persist, effects)
+    return
+  }
+  showGarden(frame, g, {
+    study: (m) => study(m, 0, () => garden()),
+    pair: (r) => (g.garden.includes(r.id) ? hatchResult(r, false) : predictHatch(r)),
+    tap: () => effects('tap'),
+  })
+}
+function predictHatch(r: Recipe) {
+  const frame = panel('A mysterious egg', 'leaf', gardenQuestion(g, r), 'garden', 'garden')
+  for (const button of frame.querySelectorAll<HTMLButtonElement>('[data-hatch]')) {
+    button.onclick = () => {
+      const result = hatch(g, ...r.parents, Number(button.dataset.hatch))
+      if (result.status === 'wrong') {
+        effects('miss')
+        button.disabled = true
+        const hint = frame.querySelector<HTMLElement>('.hatch-hint')!
+        hint.textContent = result.message
+        frame.querySelector<HTMLButtonElement>('[data-hatch]:enabled')?.focus({ preventScroll: true })
+        hint.scrollIntoView({ block: 'nearest' })
+      } else if (result.status === 'earned') {
+        persist()
+        effects('catch')
+        hatchResult(r, true)
+      } else garden()
+    }
+  }
+}
+function hatchResult(r: Recipe, fresh: boolean) {
+  panel(
+    fresh ? r.name + ' hatched!' : r.name,
+    'star',
+    gardenResult(g, r) + action('garden', 'Back to garden'),
+    'garden',
+    'garden',
   )
 }
 function fieldwork() {
@@ -429,10 +482,10 @@ function settings() {
     ${action('motion', 'Reduced motion · ' + (quiet ? 'On' : 'Off'), 'secondary')}
     <h2>How to play</h2>
     <p>Tap to move and interact, or walk with WASD or the arrow keys. Press E or Space near a creature, flag, sign or cottage.</p>
-    <p>T opens your team, B your bag, J your journal, F fieldwork and M your map. Escape closes a menu.</p>
+    <p>T opens your team, B your bag, J your journal, F fieldwork, G the Breeding Garden, O Origins and M your map. Escape closes a menu.</p>
     <p>In battle, press 1 to 4 for moves, L to learn, C to catch, B for a berry or T to switch.</p>
     <p class="saved">${notified ? 'Storage unavailable. This session lasts until you close the page.' : 'Progress saves automatically in this browser.'}</p>
-    ${action('quest', 'View field goals')}`,
+    ${action('quest', 'View field goals')}<a class="action secondary" href="${roadmapUrl}">Adventure roadmap</a>`,
     'settings',
   )
 }
@@ -479,6 +532,10 @@ function dispatch(cmd: string) {
       break
     case 'site-map':
       map(true)
+      break
+    case 'garden':
+    case 'origins':
+      garden(key === 'origins')
       break
     case 'fieldwork':
       fieldwork()
@@ -551,7 +608,13 @@ document.addEventListener('click', (e) => {
     closeAction()
     return
   }
-  const cmd = (e.target as HTMLElement).closest<HTMLElement>('[data-do]')?.dataset.do
+  const target = e.target as HTMLElement
+  const roadmap = target.closest<HTMLAnchorElement>('a[href]')
+  if (roadmap && notified) {
+    roadmap.target = '_blank'
+    roadmap.rel = 'noopener'
+  }
+  const cmd = target.closest<HTMLElement>('[data-do]')?.dataset.do
   if (cmd) dispatch(cmd)
 })
 document.addEventListener('keydown', (e) => {
@@ -563,7 +626,7 @@ document.addEventListener('keydown', (e) => {
       closeAction()
     }
     if (k === 'tab') {
-      const all = overlay.querySelectorAll<HTMLElement>('button:enabled,summary')
+      const all = overlay.querySelectorAll<HTMLElement>('button:enabled,summary,a[href]')
       const a = all[0],
         b = all[all.length - 1]
       if (e.shiftKey && (document.activeElement === a || document.activeElement === overlay.firstChild)) {
@@ -590,10 +653,16 @@ document.addEventListener('keydown', (e) => {
     return
   }
   const cmd = (
-    { t: 'team', b: 'bag', j: 'guide', f: 'fieldwork', m: 'map', escape: 'settings' } as Record<
-      string,
-      string
-    >
+    {
+      t: 'team',
+      b: 'bag',
+      j: 'guide',
+      f: 'fieldwork',
+      g: 'garden',
+      o: 'origins',
+      m: 'map',
+      escape: 'settings',
+    } as Record<string, string>
   )[k]
   if (cmd) dispatch(cmd)
 })
@@ -607,3 +676,22 @@ document.addEventListener('visibilitychange', () => {
 })
 render()
 persist()
+
+// Preserve an active encounter when someone follows a direct link to the garden.
+function openDestination() {
+  if (g.battle) return
+  if (location.hash === '#origins' || location.hash === '#breeding') {
+    garden(location.hash === '#origins')
+    if (location.protocol !== 'file:') history.replaceState(null, '', location.pathname + location.search)
+  }
+}
+openDestination()
+window.addEventListener('hashchange', openDestination)
+window.addEventListener('pageshow', (e) => {
+  if (!e.persisted || notified) return
+  const restored = loadGame()
+  if (restored && JSON.stringify(restored) !== JSON.stringify(g)) {
+    Object.assign(g, restored)
+    location.reload()
+  }
+})

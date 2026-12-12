@@ -1,8 +1,10 @@
 # Edumon
 
+[Play Edumon](https://foundation-0.github.io/edumon/) · [Try Origins](https://foundation-0.github.io/edumon/#origins) · [Explore the roadmap](https://foundation-0.github.io/edumon/roadmap/)
+
 Edumon is an educational monster battler. Explore Sunleaf Valley with Spriglet, a fox with leaves for ears. Catch wild companions, try their science experiments and use what you learn in battle.
 
-Open `dist/Edumon.html` in a browser after building. It contains the game, art, sound and fonts and runs offline. Saves stay in the current browser profile. Switching from the development server to the file, moving the file, clearing storage or changing browsers can start a separate save.
+For offline play, download [Edumon.html](https://foundation-0.github.io/edumon/Edumon.html) and open it in a browser. The roadmap needs a connection. It contains the game, art, sound and fonts and runs offline. Saves stay in the current browser profile. Switching from the development server to the file, moving the file, clearing storage or changing browsers can start a separate save.
 
 ## First encounter
 
@@ -14,8 +16,17 @@ Click the orange creature with the exclamation mark. In battle, choose **Learn S
 | Arrow keys or WASD | Walk |
 | E or Space | Interact nearby |
 | T, B, J, F, M | Open team, bag, journal, fieldwork or map |
+| O, G | Open Origins or the Breeding Garden |
 | Escape | Close a panel or open settings in the field |
 | 1 to 4, L, C, B, T | Choose a move, learn, catch, use a berry or switch in battle |
+
+## Origins and breeding
+
+Open **Origins** in the field. Choose Fluxi and Breezip. What could make a spark jump through air? If you discover Zaplet, try pairing it with Kindlit. Every discovery goes in your family album. Find all six to get an extra catch orb whenever you rest.
+
+In **Breeding**, study one lesson with each parent. Try Spriglet and Cindrift, then follow the clues on the other eggs. The five hatchlings live in the garden and add power to your team’s basic attacks. Two hatchlings can even have a child of their own.
+
+The [roadmap](https://foundation-0.github.io/edumon/roadmap/) includes an interactive preview of the living collection. Grow a sample collection to see how one idea connects plants, heat and magnets.
 
 ## Fieldwork
 
@@ -41,7 +52,7 @@ npm test
 npm run build
 ```
 
-The browser tests use Chromium. The first two commands after installation expect the local server. Set `BASE_URL` to test a different build. The collection and fieldwork tests open the offline file by default.
+The browser tests use Chromium. The journey and roadmap tests use the local server. The others use the offline build. Set `BASE_URL` to test a hosted build.
 
 ```sh
 npx playwright install chromium
@@ -50,7 +61,16 @@ MOBILE=1 npm run journey
 npm run collection
 npm run fieldwork
 MOBILE=1 npm run fieldwork
+npm run origins
+MOBILE=1 npm run origins
+npm run garden
+MOBILE=1 npm run garden
+npm run roadmap
 ```
+
+## GitHub Pages
+
+The [Pages workflow](.github/workflows/pages.yml) tests and builds pull requests. A push to `main` publishes the contents of `dist` to GitHub Pages. Set the repository’s Pages source to **GitHub Actions**. Both the game and the roadmap use relative links, so they work under the project path.
 
 ## Design
 

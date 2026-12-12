@@ -1,3 +1,5 @@
+import { earnedOrigins, orbCapacity, type DiscoveryId } from './origin-rules'
+import { earnedGarden, type ChildId } from './breeding'
 import { lessons } from './lessons'
 import {
   berryHealing,
@@ -89,6 +91,8 @@ export type Game = {
   battle: Battle | null
   wins: number
   completedProjects: string[]
+  garden: ChildId[]
+  origins: DiscoveryId[]
 }
 
 export const active = (g: Game) => g.team.find((m) => m.id === g.lead)!
@@ -96,7 +100,7 @@ export const evolved = (m: Mon) => m.mastery === 3 && m.battles > 0
 export const nameOf = (m: Mon) => (evolved(m) ? species[m.id].evolution : species[m.id].name)
 export const maxHp = (m: Mon) => 18 + m.level * 3 + (evolved(m) ? 10 : 0)
 export const xpNeeded = (m: Mon) => 14 + m.level * 2
-const supplies = () => ({ berries: 3, orbs: 6 })
+const supplies = (g?: Game) => ({ berries: 3, orbs: g ? orbCapacity(g) : 6 })
 
 function companion(id: Id): Mon {
   const m = { id, level: species[id].level, xp: 0, hp: 0, mastery: 0, battles: 0 }
@@ -114,6 +118,8 @@ export function newGame(position = { x: 0, y: 0 }): Game {
     battle: null,
     wins: 0,
     completedProjects: [],
+    garden: [],
+    origins: [],
   }
 }
 
@@ -148,8 +154,9 @@ export function moves(m: Mon, b?: Battle | null, g?: Game) {
   const power = Math.min(12, m.level) + (evolved(m) ? 2 : 0)
   const names = species[m.id].moves
   const special = signature(m.id, b)
+  const bonus = g?.garden.length ?? 0
   return [
-    { name: names[0], damage: power + 4, hint: 'Quick hit' },
+    { name: names[0], damage: power + 4 + bonus, hint: bonus ? 'Garden +' + bonus : 'Quick hit' },
     { name: names[1], damage: power + 7, hint: 'Leaves at least 1 HP' },
     { name: names[2], damage: power + 2, hint: 'Blocks ' + guard(g) + ' damage' },
     { name: names[3], damage: power + 4 + special.boost, hint: special.hint },
@@ -337,7 +344,7 @@ export function switchLead(g: Game, id: Id) {
 export function rest(g: Game) {
   if (g.battle) return 'Finish this encounter first.'
   for (const m of g.team) m.hp = maxHp(m)
-  g.bag = supplies()
+  g.bag = supplies(g)
   return 'Team healed! Berries and orbs refilled.'
 }
 
@@ -417,6 +424,8 @@ export function loadGame(store?: Store): Game | null {
     const g: Game = JSON.parse(raw)
     if (!validGame(g)) return null
     g.completedProjects = earnedProjects(g)
+    g.garden = earnedGarden(g)
+    g.origins = earnedOrigins(g)
     return g
   } catch {
     return null
@@ -428,6 +437,8 @@ export function saveGame(g: Game, store?: Store): boolean {
     if (!validGame(g)) return false
     if (!Array.isArray(g.completedProjects) || earnedProjects(g).length !== g.completedProjects.length)
       return false
+    if (!Array.isArray(g.garden) || earnedGarden(g).length !== g.garden.length) return false
+    if (!Array.isArray(g.origins) || earnedOrigins(g).length !== g.origins.length) return false
     const storage = store ?? localStorage
     storage.setItem(saveKey, JSON.stringify(g))
     return true

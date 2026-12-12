@@ -3,6 +3,7 @@ import {
   Volume2,
   VolumeX,
   Settings,
+  Route,
   X,
   ChevronRight,
   ArrowLeft,
@@ -10,6 +11,7 @@ import {
   type IconNode,
 } from 'lucide'
 import { active, evolved, maxHp, nameOf, xpNeeded, type Game, type Mon } from './game'
+import { hatchling } from './art/hatchlings'
 import { icon, portrait } from './art/icons'
 import { readyProjects } from './fieldwork'
 import { region } from './land'
@@ -17,6 +19,8 @@ import { targetName, type Target } from './world'
 
 export const svg = (i: IconNode, size = 22) =>
   createElement(i, { width: size, height: size, 'stroke-width': 2.8, 'aria-hidden': 'true' }).outerHTML
+export const roadmapUrl =
+  location.protocol === 'file:' ? 'https://foundation-0.github.io/edumon/roadmap/' : './roadmap/'
 export const closeIcon = svg(X),
   forward = svg(ChevronRight),
   back = svg(ArrowLeft),
@@ -45,6 +49,7 @@ export function hud(g: Game, root: HTMLElement, near?: Target) {
       <button class="goal" data-do="quest"><i></i>${goal(g)}</button>
     </div>
     <div class="tools">
+      <a class="frame tool roadmap" href="${roadmapUrl}" aria-label="Adventure roadmap" title="Adventure roadmap">${svg(Route, 24)}<span>Roadmap</span></a>
       <button class="frame tool" data-do="audio" title="${g.audio ? 'Mute sounds' : 'Enable sounds'}" aria-label="${g.audio ? 'Mute sounds' : 'Enable sounds'}">${svg(g.audio ? Volume2 : VolumeX, 26)}</button>
       <button class="frame tool" data-do="settings" title="Settings" aria-label="Settings">${svg(Settings, 26)}</button>
     </div>
@@ -62,12 +67,13 @@ export function hud(g: Game, root: HTMLElement, near?: Target) {
           ['team', 'Team', 'T'],
           ['bag', 'Bag', 'B'],
           ['guide', 'Journal', 'J'],
+          ['origins', 'Origins', 'O'],
           ['map', 'Map', 'M'],
         ] as const
       )
         .map(
           ([id, name, key]) =>
-            `<button class="frame shortcut${id === 'guide' && readyProjects(g).length ? ' has-work' : ''}" title="${name} (${key})" data-do="${id}">${icon(id)}<span>${name}</span></button>`,
+            `<button class="frame shortcut${id === 'guide' && readyProjects(g).length ? ' has-work' : ''}" title="${name} (${key})" data-do="${id}">${id === 'origins' ? '<img class="pixel" alt="" src="' + hatchling('egg') + '">' : icon(id)}<span>${name}</span></button>`,
         )
         .join('')}
     </nav>

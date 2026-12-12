@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#14223c" />
+    <title>Adventure roadmap · Edumon</title>
+    <meta
+      name="description"
+      content="Follow the islands from Sunleaf Valley to a living collection of everything you and your Edumon discover together."
+    />
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <header class="top">
+      <a href="../" class="brand">Edumon</a>
+      <nav aria-label="Edumon">
+        <a href="#collection" class="preview-link">Living collection</a>
+        <a href="../" class="play">Play Edumon</a>
+      </nav>
+    </header>
+    <main>
+      <section aria-labelledby="title">
+        <div class="heading">
+          <h1 id="title">Adventure roadmap</h1>
+          <p>Pick an island to see what you can play today and where we’re headed.</p>
+        </div>
+        <div class="chart">
+          <div class="ocean">
+            <canvas width="480" height="216" aria-hidden="true"></canvas>
+            <div id="islands" role="group" aria-label="Roadmap stops"></div>
+          </div>
+          <div class="log">
+            <div id="stop" aria-live="polite" aria-atomic="true"></div>
+            <div class="arrows">
+              <button aria-label="Previous stop" id="prev"></button>
+              <button aria-label="Next stop" id="next"></button>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="collection" aria-labelledby="collection-title">
+        <div class="heading">
+          <span class="kicker">Concept preview</span>
+          <h2 id="collection-title">The living collection</h2>
+          <p>
+            Your companions evolve as you play. What if your collection also showed how an idea you learned
+            with one friend helped you with another?
+          </p>
+        </div>
+        <div class="sample">
+          <div class="connections" aria-hidden="true"></div>
+          <div class="notes">
+            <div id="memory" aria-live="polite" aria-atomic="true"></div>
+            <button id="grow" class="play"></button>
+            <small>This example leaves your game save untouched.</small>
+          </div>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <a href="../">Back to the valley</a>
+      <a href="https://github.com/Foundation-0/edumon">View on GitHub</a>
+    </footer>
+    <script type="module" src="/src/roadmap.ts"></script>
+  </body>
+</html>

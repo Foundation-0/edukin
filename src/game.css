@@ -1,3 +1,4 @@
+@import './fonts.css';
 :root {
   --display: 'Jersey 10', monospace;
   --body: 'Nunito Variable', system-ui, sans-serif;
@@ -602,17 +603,89 @@ kbd {
   animation-iteration-count: 1 !important;
   transition: none !important;
 }
-@font-face {
-  font-family: 'Jersey 10';
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-  src: url('@fontsource/jersey-10/files/jersey-10-latin-400-normal.woff2') format('woff2');
+#hud .roadmap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  font-size: 24px;
+  width: auto;
+  padding: 0 15px;
+  color: var(--paper);
+  text-decoration: none;
+  pointer-events: auto;
 }
-@font-face {
-  font-family: 'Nunito Variable';
-  font-style: normal;
-  font-weight: 200 1000;
-  font-display: swap;
-  src: url('@fontsource-variable/nunito/files/nunito-latin-wght-normal.woff2') format('woff2');
+.roadmap svg {
+  color: var(--gold);
+}
+.settings a {
+  text-decoration: none;
+}
+@media (min-width: 1101px) and (max-width: 1320px) {
+  .shortcut {
+    width: 68px;
+  }
+  .dock {
+    gap: 8px;
+  }
+}
+@media (min-width: 611px) and (max-width: 1110px) and (min-height: 601px) {
+  #keys {
+    bottom: calc(var(--bottom) + 116px);
+  }
+}
+@media (min-width: 611px) and (max-width: 700px) {
+  .shortcut {
+    width: 59px;
+    font-size: 19px;
+  }
+  .dock {
+    gap: 5px;
+  }
+  .lead-info {
+    width: 126px;
+  }
+  .lead-name {
+    gap: 4px;
+    font-size: 22px;
+  }
+}
+@media (max-width: 700px) {
+  #hud .roadmap {
+    width: 42px;
+    padding: 0;
+  }
+  .roadmap span {
+    display: none;
+  }
+  .dock {
+    gap: 5px;
+  }
+  .shortcut {
+    width: clamp(55px, 17.4vw, 74px);
+    font-size: 18px;
+  }
+}
+@media (max-width: 360px) {
+  #hud .roadmap {
+    width: 36px;
+  }
+  .tools {
+    gap: 4px;
+  }
+}
+@media (max-height: 600px) and (min-width: 611px) and (max-width: 1030px) {
+  #keys {
+    bottom: 98px;
+  }
+}
+@media (min-width: 611px) and (max-width: 700px) {
+  .shortcut {
+    width: 59px;
+  }
+}
+@media (min-width: 1101px) and (max-width: 1180px) and (min-height: 601px) {
+  #keys {
+    bottom: calc(var(--bottom) + 116px);
+  }
 }

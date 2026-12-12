@@ -231,7 +231,13 @@ export function renderBattle(g: Game, container: HTMLElement, act: (action: stri
   const attacks = moves(partner, b, g).map((move, i) => {
     const damage = Math.min(move.damage, foe.hp - (i === 1 ? 1 : 0))
     const detail =
-      i === 1 ? ' · Spares 1 HP' : i === 2 ? ' · Blocks ' + guard(g) : i === 3 ? ' · ' + move.hint : ''
+      i === 1
+        ? ' · Spares 1 HP'
+        : i === 2
+          ? ' · Blocks ' + guard(g)
+          : i === 3 || g.garden.length
+            ? ' · ' + move.hint
+            : ''
     return button('fight:' + i, 'hit', move.name, damage + ' damage' + detail)
   })
   if (partner.mastery < 3)

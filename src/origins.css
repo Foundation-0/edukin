@@ -1,0 +1,287 @@
+.or-lab {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  font: 800 15px/1.32 var(--body);
+  container-type: inline-size;
+}
+.or-lab button {
+  touch-action: manipulation;
+}
+.or-progress,
+.or-guide,
+.or-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+}
+.or-progress span {
+  white-space: nowrap;
+  font: 25px/1 var(--display);
+  color: #236053;
+}
+.or-progress p {
+  text-align: right;
+  font-size: 13px;
+}
+.or-sky {
+  display: flex;
+  position: relative;
+  justify-content: center;
+  align-items: center;
+  gap: 3%;
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  background:
+    radial-gradient(2px 2px at 25% 21%, #ffe2a2 85%, transparent) 0 0/78px 65px,
+    radial-gradient(1.5px 1.5px at 63% 65%, #cee3ff 90%, transparent) 0 0/43px 31px,
+    linear-gradient(#192341 0%, #354974 75%, #48618a 75%, #48618a 78%, #2a395e 78%);
+  padding: 10px 6px;
+  text-align: center;
+  color: var(--paper);
+  font: 24px/1 var(--display);
+  text-shadow: 0 2px #18233c;
+}
+.or-sky > span,
+.or-sky > button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  width: 38%;
+  min-width: 0;
+  text-shadow: inherit;
+  min-height: 96px;
+}
+.or-sky img,
+.or-sky i {
+  height: 66px;
+  width: 66px;
+  object-fit: contain;
+  margin-bottom: 3px;
+  filter: drop-shadow(0px 3px #101c354a);
+}
+.or-sky i {
+  font: 48px/60px var(--display);
+  border: 2px dashed #b5cbdf;
+  color: #c4daf4;
+  border-radius: 50%;
+}
+.or-sky b {
+  color: var(--gold);
+  font: 32px/1 var(--display);
+}
+.or-sky small,
+.or-pool small {
+  font: 850 12px/1.2 var(--body);
+  overflow-wrap: anywhere;
+}
+.or-sky small {
+  color: var(--gold);
+  text-shadow: none;
+}
+.or-guide button,
+.or-actions button,
+.or-question button {
+  background: #fffef2;
+  border: 2px solid var(--ink);
+  box-shadow: 0 2px var(--ink);
+  border-radius: 8px;
+  min-height: 41px;
+  padding: 6px 10px;
+}
+.or-guide button {
+  font: 21px/1 var(--display);
+  white-space: nowrap;
+  background: #ffdd7c;
+}
+.or-pool,
+.or-book > div {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.or-pool button,
+.or-book button,
+.or-book span {
+  background: #fffcef;
+  border-radius: 9px;
+  border: 2px solid #caab73;
+  padding: 6px 1px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font: 22px/1 var(--display);
+}
+.or-pool button[aria-pressed='true'] {
+  background: #b2efd4;
+  border-color: #286556;
+}
+.or-pool img,
+.or-book img {
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+}
+.or-pool small {
+  color: #485265;
+}
+.or-book {
+  border-top: 2px dashed #d0ad77;
+  padding-top: 10px;
+}
+.or-lab .or-book h2 {
+  font-size: 26px;
+  margin-bottom: 8px;
+}
+.or-book > div {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.or-book button {
+  font-size: 19px;
+  background: #ffe69c;
+}
+.or-book span {
+  background: #f4e4bb;
+  color: #886c44;
+  font-size: 33px;
+  justify-content: center;
+  border-style: dashed;
+}
+.or-question,
+.or-equation {
+  color: #256151;
+  font-size: 14px;
+}
+.or-result {
+  display: grid;
+  gap: 10px;
+}
+.or-question button {
+  text-align: left;
+}
+.or-question .or-miss {
+  background: #ffd5b1;
+}
+.or-question [role='status'] {
+  color: #813e24;
+}
+.or-question [role='status']:empty {
+  display: none;
+}
+.or-question [data-origin-next] {
+  text-align: center;
+  background: #efe0bd;
+}
+.or-equation {
+  color: #256151;
+  font-size: 14px;
+}
+.or-result {
+  text-align: center;
+}
+.or-result .or-sky {
+  gap: 1%;
+}
+.or-result .or-sky > span {
+  width: 26%;
+  font-size: 20px;
+  overflow-wrap: anywhere;
+}
+.or-result .or-sky .or-new {
+  width: 32%;
+  color: var(--gold);
+  font-size: 25px;
+}
+.or-result .or-new img {
+  width: 90px;
+  height: 90px;
+  animation: or-burst 0.44s ease-out;
+}
+.or-actions button {
+  flex: 1;
+}
+.or-actions button:first-child {
+  background: #a9e8c1;
+}
+.or-note {
+  font-size: 13px;
+  color: #5c5144;
+}
+.or-lab button:active {
+  transform: translateY(2px);
+}
+@media (hover: hover) {
+  .or-lab button:hover {
+    border-color: #156458;
+    filter: brightness(0.96);
+  }
+}
+@keyframes or-burst {
+  0% {
+    transform: translateY(8px) scale(0.45);
+  }
+  65% {
+    transform: scale(1.12);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .or-result .or-new img {
+    animation: none;
+  }
+}
+@container (max-width:505px) {
+  .or-pool,
+  .or-book > div {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .or-guide,
+  .or-progress {
+    font-size: 13px;
+  }
+  .or-guide button {
+    white-space: normal;
+    flex: 0 0 94px;
+  }
+  .or-sky > button,
+  .or-sky > span {
+    width: 44%;
+  }
+  .or-result .or-sky img {
+    width: 48px;
+    height: 48px;
+  }
+  .or-result .or-sky .or-new img {
+    width: 62px;
+    height: 62px;
+  }
+  .or-result .or-sky b {
+    font-size: 21px;
+  }
+  .or-result .or-sky > span,
+  .or-result .or-sky .or-new {
+    font-size: 18px;
+  }
+  .or-result .or-sky small {
+    font-size: 11px;
+  }
+}
+@container (max-width:355px) {
+  .or-pool {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .or-pool small {
+    font-size: 11px;
+  }
+  .or-progress span {
+    font-size: 21px;
+  }
+  .or-progress p {
+    font-size: 12px;
+  }
+  .or-sky small {
+    font-size: 11px;
+  }
+}

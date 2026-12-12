@@ -83,3 +83,23 @@ Add both forms to [the sprite set](../src/art/creatures.ts) and a reachable home
 [The journey test](../tests/journey.mjs) plays through a retry, a mid-battle reload and a river crossing on desktop and mobile. The map used to place a sign marker over Zipfinch on phones. Keeping the sign on the trail freed the map target. The test checks every marker at 320 and 390 pixels wide.
 
 [The offline collection test](../tests/collection.mjs) completes all 18 lessons, uses each signature move, evolves all six species, reloads and restocks at the cottage.
+
+## From a pair to a discovery
+
+The garden adds two ways to grow a collection under `companion-growth`. The [original Little Alchemy guide](https://littlealchemy.com/hints/) describes discovery through trial and error. Its [sequel’s guide](https://hints.littlealchemy2.com/) lets players experiment freely with pairs. In Edumon, a pair raises a question. The player has to work out which conditions would make the result possible.
+
+* **Origins** is available immediately. [Discovery rules](../src/origin-rules.ts) define eight starters and six discoveries. A spark can lead to fire, which can supply heat to melt iron. Heat and buried rock follow a separate path to magma. The [album](../src/origins.ts) shows the parents, the physical explanation and a link back along the chain. Completing the set raises the cottage refill from six orbs to seven.
+* **Breeding** uses the companions the player catches. [Recipes](../src/breeding.ts) require one lesson with each wild parent. A correct prediction hatches a new Edumon and adds one damage to each partner’s basic attack. Dewbud and Magmite can become parents of Caldera. All five hatchlings stay in the [garden](../src/garden.ts) and both parents stay available.
+* An incorrect prediction costs nothing. Each reward comes from a distinct discovery or hatchling ID. A save from before the garden starts with two empty lists. The loader removes unsupported IDs and descendants without their parents. The battle roster and the conditions for waking Horolune stay the same.
+
+The [science notes](science.md) describe the conditions for each discovery. The [rules tests](../tests/origins.test.ts) check the electrical sequence separately from molten rock. [Garden tests](../tests/breeding.test.ts) cover inheritance and repeated attempts. The browser runs follow both chains through a reload and check their effects on battle damage and supplies.
+
+In the next playtest, ask someone to get a second result from iron, then explain why Ferrush and Magmole have different names. See whether the family album helps them reconstruct the conditions later.
+
+## The living collection
+
+The [roadmap](../src/roadmap.ts) pairs a proposed order of work with a sample collection. The design uses two real projects to show how a fair test learned with plants can help with an electromagnet. The example runs without reading the game save.
+
+The future personal record would let a player attach a note to each discovery, trace a skill across projects and decide which challenge to try next. Keep the original decision visible so players can see what they did. Completing a challenge alone says little about what a player can explain a week later.
+
+The build makes two separate pages. This lets both use the same art without introducing a shared script that the single-file game would need to download. [Browser checks](../tests/roadmap.mjs) follow the game link to all five stops and back under a project URL. They also check that the example leaves the save unchanged.

@@ -5,12 +5,15 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "build": "tsc --noEmit && vite build && node tools/portable.mjs",
+    "build": "tsc --noEmit && vite build && node tools/portable.mjs && vite build --mode roadmap",
     "preview": "vite preview --host 127.0.0.1",
     "test": "tsx --test tests/*.test.ts",
     "journey": "node tests/journey.mjs",
     "collection": "node tests/collection.mjs",
-    "fieldwork": "node tests/fieldwork.mjs"
+    "fieldwork": "node tests/fieldwork.mjs",
+    "roadmap": "node tests/roadmap.mjs",
+    "garden": "node tests/garden.mjs",
+    "origins": "node tests/origins.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",

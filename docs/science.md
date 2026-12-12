@@ -14,3 +14,24 @@ Lessons live in [src/lessons.ts](../src/lessons.ts). The game uses the first les
 | Time and gravity | Higher clocks near Earth tick faster. Motion changes a clock's rate as seen from the ground. GPS accounts for both effects. | [NIST, JILA Atomic Clocks Measure Einstein's General Relativity at Millimeter Scale](https://www.nist.gov/news-events/news/2022/02/jila-atomic-clocks-measure-einsteins-general-relativity-millimeter-scale), [Ohio State University, GPS and Relativity](https://www.astronomy.ohio-state.edu/pogge.1/Ast162/Unit5/gps.html) |
 
 Keep the comparison in each prediction explicit. The last electricity challenge holds current fixed because adding wire can change the current. The second clock challenge isolates speed so players can combine it with the height effect in the last challenge.
+
+## What an Origins pair means
+
+Each Edumon represents a force, material, transfer of energy or physical process. The pair sets up a situation. The player chooses the condition that makes the result possible. A family link records that reasoning. It does not describe the ancestry of a real organism.
+
+The starting set includes two of the four fundamental interactions, gravity and electromagnetism. A gas cloud, iron, air, dry fuel and buried rock supply matter. Thermo represents heat transfer. [CERN describes the four fundamental interactions](https://home.cern/science/physics/standard-model/).
+
+| Discovery | What has to happen | Source |
+| --- | --- | --- |
+| Starbud | Gravity overcomes support in a dense region of a gas cloud. Collapse heats the center, forming a protostar. | [NASA, Stars](https://science.nasa.gov/universe/stars/) |
+| Polara | A magnetic field aligns more of the magnetic domains in cool iron. The effect can be temporary. | [OpenStax, Magnetic fields](https://openstax.org/books/physics/pages/20-1-magnetic-fields-field-lines-and-force) |
+| Zaplet | An electric field strong enough to break down the insulating air allows a discharge. | [National Weather Service, Lightning science](https://www.weather.gov/safety/lightning-science-overview) |
+| Flickeroot | In this example, dry plant fuel burns in oxygen when enough heat starts combustion. A spark can supply that heat. | [National Park Service, Fire triangle](https://www.nps.gov/articles/wildlandfire-facts-fuel-heat-oxygen.htm) |
+| Ferrush | Pure iron melts at about 1,538 °C at normal pressure. The scenario excludes oxidation. Melting changes its state, and the liquid is still iron. | [Royal Society of Chemistry, Iron](https://periodic-table.rsc.org/element/26/iron) |
+| Magmole | A buried rock can start to melt as it heats at a given pressure. Magma may contain crystals and gas. Erupted molten rock is lava. | [USGS, About volcanoes](https://www.usgs.gov/programs/VHP/about-volcanoes), [USGS, How magma forms](https://pubs.usgs.gov/gip/volc/text.html) |
+
+## Breeding and polymerization
+
+The fantasy hatchlings inherit their parents’ themes. Caldera’s challenge uses a real example of polymerization in the plants on its shell. Many glucose units link together to form cellulose, a structural material in plant cell walls. The drawing represents a short section of the chain. It leaves out the atomic structure and bond orientation.
+
+See [IUPAC, Polymerization](https://goldbook.iupac.org/terms/view/P04740) and [OpenStax, Carbohydrates](https://openstax.org/books/biology-2e/pages/3-2-carbohydrates).
