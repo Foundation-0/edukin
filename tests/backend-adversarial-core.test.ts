@@ -833,7 +833,7 @@ function walkFiles(dir: string): string[] {
   return out
 }
 
-test('repo hygiene: zero CRLF line endings, zero personal path leaks, and zero modifications to visual/MVP files', () => {
+test('repo hygiene: zero CRLF line endings, zero personal path leaks, and zero modifications to visual/MVP files', (t) => {
   const backendFiles = walkFiles(path.join(REPO_ROOT, 'src', 'backend'))
   const backendTests = fs
     .readdirSync(path.join(REPO_ROOT, 'tests'))
@@ -864,11 +864,34 @@ test('repo hygiene: zero CRLF line endings, zero personal path leaks, and zero m
     assert.equal(homePathRe.test(raw), false, `Absolute user home path leaked in ${rel}`)
   }
 
-  // Enforce "no visuals / no MVP edits" against main
-  const diffOut = execFileSync('git', ['diff', '--name-only', 'main'], {
-    cwd: REPO_ROOT,
-    encoding: 'utf8',
-  })
+  // The no-visuals constraint belongs to the backend PR, including local work
+  // on that branch. On integration branches inspect only the backend commits.
+  const git = (...args: string[]) =>
+    execFileSync('git', args, { cwd: REPO_ROOT, encoding: 'utf8' }).trim()
+  const branch = 'feat/unified-learning-backend'
+  const checkout = fs.existsSync(path.join(REPO_ROOT, '.git'))
+  const refs = checkout
+    ? git('for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/remotes/origin').split('\n')
+    : []
+  const resolve = (name: string) =>
+    [`refs/remotes/origin/${name}`, `refs/heads/${name}`].find((ref) => refs.includes(ref))
+  const main = resolve('main')
+  const onBackend = checkout && (process.env.GITHUB_HEAD_REF || git('branch', '--show-current')) === branch
+  const backend = onBackend ? 'HEAD' : resolve(branch)
+  let base: string | undefined
+  if (main && backend) {
+    try {
+      base = git('merge-base', main, backend)
+    } catch (error) {
+      if ((error as { status?: number }).status !== 1 || git('rev-parse', '--is-shallow-repository') !== 'true') throw error
+    }
+  }
+  let diffOut = ''
+  if (base && backend) {
+    diffOut = git('diff', '--name-only', '--no-renames', base, ...(onBackend ? [] : [backend]))
+  } else {
+    t.diagnostic('Backend PR scope check needs main and backend history. File hygiene checks still run.')
+  }
   const changed = diffOut
     .split('\n')
     .map((s) => s.trim())
