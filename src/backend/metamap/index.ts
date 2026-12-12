@@ -1,0 +1,125 @@
+// Public surface of the MetaMap cross-disciplinary substrate, catalog, loader,
+// mastery/retention/fragility engine, orientation/daily-loop/path planner,
+// and longitudinal persona simulation suite.
+
+export {
+  CHANNELS,
+  METAMAP_LENSES,
+  METAMAP_ROOTS,
+  SELF_REPORTABLE,
+  type BandGateTuple,
+  type Channel,
+  type DepthClass,
+  type GateTuple,
+  type InfluenceTuple,
+  type MetaMapLens,
+  type NegativeTuple,
+  type RawActivityRecord,
+  type RawActivityTier,
+  type RawCatalogData,
+  type RawSenescenceRecord,
+  type RawSkillRecord,
+  type Requirement,
+} from './catalog-types'
+
+export { METAMAP_CATALOG_DATA } from './catalog-data'
+
+export {
+  MetaMapCatalog,
+  builtInCatalog,
+  builtInMetaMapGraphBundle,
+  catalogToUnifiedGraphBundle,
+  resolveUnifiedLens,
+  selectorMatches,
+  type CatalogBandGate,
+  type CatalogGate,
+  type CatalogInfluence,
+  type CatalogNegative,
+  type ToUnifiedGraphOptions,
+} from './catalog'
+
+export {
+  SUBSTRATE_TELLS,
+  catalogToRawBundle,
+  clipProse,
+  loadMetaMapBundle,
+  verifyCatalogContract,
+  type LoadOptions,
+  type MetaMapBundleResult,
+  type Severity,
+  type ValidationIssue,
+  type ValidationReport,
+} from './loader'
+
+export {
+  BAND_MULTIPLIERS,
+  BAND_RANGES,
+  DAY_MS,
+  DEFAULT_CAPS,
+  addDays,
+  bandForLevel,
+  bandIsReachable,
+  capsFor,
+  daysBetween,
+  disuseFactor,
+  influenceStudySp,
+  instanceDecay,
+  negativeDivertFraction,
+  projectLedger,
+  senescenceCeilingFraction,
+  spPerLevel,
+  strandedNeed,
+  toMetaMapSkillProgress,
+  walkLevels,
+  type Contribution,
+  type MetaMapLedgerEvent,
+  type MetaMapPendingOutcome,
+  type MetaMapProjection,
+  type MetaMapSkillState,
+  type ProjectOptions,
+  type WalkResult,
+} from './core'
+
+export {
+  CORROBORATION_LENS_THRESHOLD,
+  LEARNER_STATE_VERSION,
+  SINGLE_LENS_INVARIANT_CAP,
+  advanceLearnerTime,
+  aggregateNodeMastery,
+  applyActivityOutcome,
+  applyProbeResult,
+  computeEpistemicFragility,
+  createInitialLearnerState,
+  deserializeLearnerState,
+  hydrateLearnerFromMetaMapLedger,
+  retentionMultiplier,
+  serializeLearnerState,
+  verifyAndApplyIsomorphismTransfer,
+  type ActivityExecutionInput,
+  type CreateLearnerOptions,
+} from './mastery'
+
+export {
+  answerOrientationQuestion,
+  applyOrientationToLearnerState,
+  buildDailyLoop,
+  planPathToTarget,
+  startOrientation,
+  type DailyLoopOptions,
+  type PathPlanOptions,
+  type StartOrientationOptions,
+} from './planner'
+
+export {
+  METAMAP_CLASSIC_PERSONAS,
+  UNIFIED_ARCHETYPE_IDS,
+  hydrateClassicPersonaStates,
+  projectClassicPersonas,
+  simulatePersonaTrajectory,
+  verifyLongitudinalLaws,
+  type ClassicMetaMapPersona,
+  type LongitudinalLawAuditSummary,
+  type PersonaTrajectoryReport,
+  type TrajectorySnapshot,
+  type UnifiedArchetypeId,
+} from './personas'
