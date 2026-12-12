@@ -682,7 +682,7 @@ export function solve2x2InteriorMixedNash(game: BimatrixGame): MixedNashEquilibr
 
   // Col player indifference: x0 * B00 + (1 - x0) * B10 = x0 * B01 + (1 - x0) * B11
   const denX = B[0][0].sub(B[1][0]).sub(B[0][1]).add(B[1][1])
-  const numX = B[1][1].sub(B[0][1])
+  const numX = B[1][1].sub(B[1][0])
 
   if (denX.isZero() || denY.isZero()) return null
   const x0 = numX.div(denX)
