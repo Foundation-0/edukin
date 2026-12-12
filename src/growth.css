@@ -233,6 +233,14 @@
   font-size: 14px;
   padding: 4px 7px;
 }
+.gt-application {
+  display: grid;
+  gap: 2px;
+  border-inline-start: 2px solid #80ad87;
+  padding-inline-start: 8px;
+  color: #245743;
+  font-size: 14px;
+}
 .gt-life {
   border-top: 2px dashed #deb97f;
   margin-top: 5px;

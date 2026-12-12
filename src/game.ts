@@ -1,5 +1,6 @@
 import { trailEffect, type Trail } from './trail'
-import { restoreNotes, type Entry } from './notebook'
+import { restoreNotes, type Entry } from './notes-save'
+import { practiceRoute, restorePractice } from './route-science'
 import { restoreBeds, type BeanBeds } from './bean-model'
 import { jobIds, qualified, type JobId } from './skills'
 import { restoreSky, type Sky } from './sky/state'
@@ -88,6 +89,7 @@ export type Mon = {
 }
 export type Battle = { foe: Mon; turn: number; participants: Id[]; log: string; fromProject?: string }
 export type Game = {
+  applied?: string[]
   notes?: Entry[]
   beds?: BeanBeds
   contracts?: JobId[]
@@ -309,6 +311,10 @@ export function fight(g: Game, index: number, trail?: Trail) {
   if (!b || !move) return 'Choose an available move in battle.'
   participate(g)
   const path = trailEffect(trail)
+  if (trail?.insight && path.plus > 0) {
+    const key = practiceRoute(g, m, b.turn)?.key
+    if (key && !g.applied?.includes(key)) (g.applied ??= []).push(key)
+  }
   const preserve = index === 1 || (trail && catchChance(g) > 0)
   const damage = Math.min(move.damage + path.plus, b.foe.hp - (preserve ? 1 : 0))
   const effect = index === 3 ? signature(m.id, b) : null
@@ -451,6 +457,7 @@ export function loadGame(store?: Store): Game | null {
     g.completedProjects = earnedProjects(g)
     g.garden = earnedGarden(g)
     g.origins = earnedOrigins(g)
+    if (g.applied !== undefined) g.applied = restorePractice(g)
     if (g.notes !== undefined) g.notes = restoreNotes(g.notes)
     if (g.beds !== undefined) g.beds = restoreBeds(g.beds)
     if (g.sky !== undefined) g.sky = restoreSky(g.sky, !!g.battle)

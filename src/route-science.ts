@@ -1,4 +1,4 @@
-import type { Id } from './game'
+import type { Game, Mon, Id } from './game'
 import { drift, runoff } from './art/experiment-model'
 
 type Path = { label: string; feedback: string; bonus: boolean }
@@ -131,4 +131,27 @@ export function scienceRoute(id: Id, mastery: number, turn: number): ScienceRout
   const offset = Object.keys(forks).indexOf(id)
   if ((offset + index + Math.floor(round / 2)) % 2) paths.reverse()
   return { goal: goals[target], paths }
+}
+
+// Each learned lesson has two opposite applications. Feed unseen goals
+// back into short encounters, even if the previous duel ended in one turn.
+export function practiceRoute(g: Game, m: Mon, turn: number) {
+  const n = m.mastery
+  if (!n) return null
+  const offset = (turn - 1) % (2 * n)
+  const cycle = Math.floor((turn - 1) / (2 * n))
+  const keyAt = (pos: number) => m.id + (n - (pos % n)) + '-' + Math.floor(pos / n)
+  const order = Array.from({ length: 2 * n }, (_, i) => (offset + i) % (2 * n))
+  const position = order.find((pos) => !g.applied?.includes(keyAt(pos))) ?? offset
+  return { key: keyAt(position), route: scienceRoute(m.id, n, cycle * 2 * n + position + 1)! }
+}
+
+export function restorePractice(g: Game): string[] {
+  if (!Array.isArray(g.applied)) return []
+  const found = new Set(g.applied)
+  return g.team
+    .flatMap((m) =>
+      Array.from({ length: m.mastery }, (_, i) => [m.id + (i + 1) + '-0', m.id + (i + 1) + '-1']).flat(),
+    )
+    .filter((key) => found.has(key))
 }

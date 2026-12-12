@@ -1,20 +1,7 @@
 import type { Game } from './game'
+import { practiceDetail } from './practice'
 
-export type Entry = { id: string; topic: string; idea: string; plan: string; finding: string }
-export function restoreNotes(notes: unknown): Entry[] {
-  if (!Array.isArray(notes)) return []
-  const seen = new Set<string>()
-  return notes
-    .filter((n) => {
-      if (!n || typeof n.id !== 'string' || !/^[a-z0-9-]{1,48}$/i.test(n.id) || seen.has(n.id)) return false
-      if (![n.topic, n.idea, n.plan, n.finding].every((x) => typeof x === 'string' && x.length <= 1200))
-        return false
-      seen.add(n.id)
-      return true
-    })
-    .slice(0, 100)
-}
-
+import type { Entry } from './notes-save'
 export function notebook(root: HTMLElement, g: Game, note: Entry | undefined, save: () => void) {
   if (!note) {
     root.innerHTML =
@@ -37,7 +24,14 @@ export function notebook(root: HTMLElement, g: Game, note: Entry | undefined, sa
     <p>This notebook stays in this browser. Personal notes don’t grant levels or credentials.</p>
     <button class="action" data-do="notes">All notes</button>`
   root.querySelector('h2')!.textContent = note.topic
-  root.querySelector('.note-idea')!.textContent = note.idea
+  const idea = root.querySelector('.note-idea')!
+  idea.textContent = note.idea
+  const practice = practiceDetail(g, note.id)
+  if (practice?.prompt) {
+    const ask = document.createElement('p')
+    ask.textContent = `Your companion asks · ${practice.prompt}`
+    idea.after(ask)
+  }
   const [plan, finding] = root.querySelectorAll('textarea')
   plan.value = note.plan
   finding.value = note.finding

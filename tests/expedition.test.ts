@@ -17,7 +17,7 @@ import {
   saveGame,
 } from '../src/game'
 import { guard, berryHealing, catchThreshold } from '../src/fieldwork'
-import { restoreNotes } from '../src/notebook'
+import { restoreNotes } from '../src/notes-save'
 import { deliver, loadStation } from '../src/contracts'
 import { freshBeds } from '../src/bean-model'
 

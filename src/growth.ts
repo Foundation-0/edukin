@@ -11,6 +11,7 @@ import { canEncounter, ids, species, type Id, type Game } from './game'
 import { recipes } from './breeding'
 import { discoveries, origins } from './origin-rules'
 import { projects } from './projects'
+import { practiceDetail } from './practice'
 import { lessons } from './lessons'
 import { islands } from './sky/encounter'
 import {
@@ -383,6 +384,20 @@ export function renderGrowth(root: HTMLElement, g: Game) {
     const write = note.querySelector<HTMLButtonElement>('.gt-write')!
     write.dataset.idea = idea
     write.dataset.topic = skills.get(skill)!
+    const practice = practiceDetail(g, id)
+    if (practice) {
+      const progress = document.createElement('p')
+      progress.className = 'gt-application'
+      const label = document.createElement('strong')
+      label.textContent = `Applied in battle · ${practice.applied}/2`
+      progress.append(label)
+      if (practice.next) {
+        const next = document.createElement('span')
+        next.textContent = `Next · ${practice.next}`
+        progress.append(next)
+      }
+      note.querySelector('.action')!.before(progress)
+    }
   }
   function draw() {
     const places = layout(page, project)

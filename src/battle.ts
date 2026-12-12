@@ -1,4 +1,4 @@
-import { scienceRoute } from './route-science'
+import { practiceRoute } from './route-science'
 import { installFlow } from './flow'
 import { chime } from './audio'
 import type { Trail } from './trail'
@@ -334,7 +334,7 @@ export function renderBattle(
     turn: b.turn,
     theme: foe.level,
     reduced: document.documentElement.classList.contains('quiet'),
-    route: scienceRoute(partner.id, partner.mastery, b.turn),
+    route: practiceRoute(g, partner, b.turn)?.route ?? null,
     finish: (trail) => act('fight:' + trailMove(g), trail),
     sound: (tone) => {
       if (g.audio) chime(tone)

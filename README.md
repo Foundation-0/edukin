@@ -37,7 +37,9 @@ Fix the windmill, balance the bell pools and restore the festival lights in any 
 
 Press **P** to see how 44 milestones connect. Start with **Grower**. Learn Leaf Kitchen with Spriglet, then compare the twin bean beds by changing just one condition. Take the nursery contract and grow two different harvests under the same light. The cottage will start packing an extra berry for you.
 
-Open **Journal → Living collection** to trace the ideas behind a project or discovery. Each skill suggests something to try outside the game and a career to explore. Write a plan and observations in the field notebook. Notes stay in this browser. The jobs and levels belong to the game.
+Open **Journal → Living collection** to trace the ideas behind a project or discovery. Each earned lesson shows which battle goals you have reached. The notebook invites you to explain the idea to your companion.
+
+Each skill suggests something to try outside the game and a career to explore. Write a plan and observations in the field notebook. Notes stay in this browser. The jobs and levels belong to the game.
 
 ## Origins and breeding
 
