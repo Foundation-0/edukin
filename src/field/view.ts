@@ -15,7 +15,8 @@ import {
 } from './paint'
 import { REACTIONS, windToward } from './surfaces'
 import { drainEvents, finishMoment, isOver, quickFinish, startEvent, step } from './sim'
-import { REACH, brew, type Brewing } from './valley'
+import { brew, tickValley, type Brewing } from './valley'
+import { endWords, goalWords } from './words'
 import type { Command, FieldEvent, Moment, MomentResult, Point, Puzzle, PuzzleStep } from './types'
 
 type Ctx = CanvasRenderingContext2D
@@ -81,9 +82,6 @@ export function createMomentView(h: MomentHooks) {
   let bias = 0
   let wildName = ''
   let ended: { r: MomentResult; title: string; lines: string[]; chips: string[]; wild: Id | null } | null = null
-  let pending: Brewing | null = null
-  let lastDay = -1
-  let lastHour = Math.floor((g.living?.t ?? 0) / 60)
   let reason: { text: string; right: boolean; until: number } | null = null
   const cmds: Command[] = []
   const looks = new Map<string, Look>()
@@ -197,17 +195,9 @@ export function createMomentView(h: MomentHooks) {
       title = `Calm ${pct(goal.calm / 100)}%`
       sub = `${wildName} ${NEED_TEXT[goal.need]}`
       frac = goal.calm / 100
-    } else if (goal.kind === 'fire') {
-      title = `Orchard safe ${pct(f.score)}%`
-      sub = 'Keep the fire off the orchard'
-    } else if (goal.kind === 'flood') {
-      title = `Beds dry ${pct(f.score)}%`
-      sub = 'Keep the river off the seed beds'
     } else {
-      const alive = goal.seedlings.filter((s) => !s.lost).length
-      title = `Seedlings ${alive} of ${goal.seedlings.length}`
-      sub = 'Keep them warm through the night'
-      frac = alive / goal.seedlings.length
+      ;({ title, sub } = goalWords(goal, f.score))
+      if (goal.kind === 'frost') frac = goal.seedlings.filter((s) => !s.lost).length / goal.seedlings.length
     }
     const sig = title + sub + Math.round(frac * 50) + (paused ? 'p' : '')
     if (sig === goalEl.dataset.sig) return
@@ -307,16 +297,10 @@ export function createMomentView(h: MomentHooks) {
         title = `${n} is not calm yet`
         lines.push(`It reached ${pct(m.score)}% calm, so it went off to rest. You can help it another time.`)
       }
-    } else if (goal.kind === 'fire') {
-      title = r.won ? 'The orchard is safe' : 'The orchard burned'
-      lines.push(`${pct(m.score)}% of the orchard did not burn.`)
-    } else if (goal.kind === 'flood') {
-      title = r.won ? 'The seed beds stayed dry' : 'The water reached the seed beds'
-      lines.push(`${pct(m.score)}% of the beds stayed dry.`)
     } else {
-      const alive = goal.seedlings.filter((s) => !s.lost).length
-      title = r.won ? 'The seedlings made it through the night' : 'The frost was too hard'
-      lines.push(`${alive} of ${goal.seedlings.length} seedlings saved.`)
+      const w = endWords(goal, r.won, m.score)
+      title = w.title
+      lines.push(w.line)
     }
     if (allDown) lines.push('Your kin were worn out. They are rested now.')
     const chips = [...r.reactions.map((id) => REACTIONS[id]?.name).filter(Boolean), ...r.combos.map((id) => id)] as string[]
@@ -622,29 +606,16 @@ export function createMomentView(h: MomentHooks) {
     bias += (want - bias) * k
   }
 
-  /** Outside a moment: once an hour ask the real weather whether a valley event is brewing. */
+  /** Outside a moment: the valley's events rise, pass, or start when the player walks to them (see valley.ts). */
   function valley() {
     if (h.blocked() || document.body.classList.contains('in-moment')) return
-    const t = g.living?.t ?? 0,
-      hour = Math.floor(t / 60)
-    if (hour !== lastHour) {
-      lastHour = hour
-      if (!pending && Math.floor(t / 1440) !== lastDay && g.team.some((m) => m.hp > 0)) {
-        const b = brew(g, hero(), t)
-        if (b) {
-          pending = b
-          lastDay = Math.floor(t / 1440)
-          h.toast(b.line, 8000)
-        }
-      }
-    }
-    if (pending && t > pending.until) pending = null
-    if (pending && dist(hero(), pending.at) < REACH) {
-      const { kind, at } = pending
-      pending = null
-      const m = startEvent(g, kind, at)
+    const before = g.valley?.brewing ?? null
+    const hit = tickValley(g, hero(), (line, ms) => h.toast(line, ms))
+    if (hit) {
+      const m = startEvent(g, hit.kind, hit.at)
       if (m && m.units.some((u) => u.side === 'ally')) begin(m)
     }
+    if ((g.valley?.brewing ?? null) !== before) h.persist()
   }
 
   // ---------- drawing (world units; the context is already moved by the camera) ----------
@@ -896,7 +867,7 @@ export function createMomentView(h: MomentHooks) {
         reason: reason?.text ?? null,
         ended: !!ended,
         endTitle: ended?.title ?? null,
-        pending: pending ? { kind: pending.kind, at: pending.at, line: pending.line } : null,
+        pending: g.valley?.brewing ? { kind: g.valley.brewing.kind, at: g.valley.brewing.at, line: g.valley.brewing.line } : null,
         picked: f ? [...f.picked] : [],
         near: near.length,
         units: f ? f.units.map((u) => ({ key: u.key, side: u.side, x: u.pos.x, y: u.pos.y, plan: u.plan.kind, temper: u.temper })) : [],
@@ -928,16 +899,16 @@ export function createMomentView(h: MomentHooks) {
     },
     /** A valley event that is brewing (announced, waiting for the player to come). */
     get brewing() {
-      return pending
+      return g.valley?.brewing ?? null
     },
     /** For tests and the dev hook: announce a brewing event now, as the hourly check would. */
     brewNow() {
       const b = brew(g, hero(), g.living?.t ?? 0)
-      if (b) pending = b
+      if (b) (g.valley ??= { day: -1, brewing: null }).brewing = b
       return b
     },
     setBrewing(b: Brewing | null) {
-      pending = b
+      ;(g.valley ??= { day: -1, brewing: null }).brewing = b
     },
   }
 }

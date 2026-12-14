@@ -60,6 +60,8 @@ import { PLAYTEST_SEED, enterPlaytest, playtestFrom, playtestGame, showPlaytestB
 import { startField } from './clash/engine'
 import './field/view.css'
 import { createMomentView } from './field/view'
+import { createBeacons } from './field/beacon'
+import { WAIT, eventSpot, rise } from './field/valley'
 import { startCalm, startEvent } from './field/sim'
 import type { Need, Point } from './field/types'
 import { comboCard } from './curiosity/companionbook'
@@ -199,6 +201,8 @@ const moments = createMomentView({
   hideWild: (id, seconds) => field.hideWild(id, seconds),
   changed: () => render(),
 })
+// The valley's events seen from afar: signs, the arrow at the screen's edge, the things they protect.
+const beacons = createBeacons({ game: g, canvas, parent: find('main'), reduced: () => quiet })
 // A save made mid-battle whose ring was dropped on load: start it again at the wild one's spot.
 if (OVERWORLD_BATTLES && g.battle && !g.battle.field) {
   const t = targets.find((x) => x.id === g.battle!.foe.id)
@@ -213,6 +217,7 @@ const field = world(canvas, g, {
   paused: () => inFlight || (!!g.battle && !inField()) || !overlay.hidden,
   battle: battleView,
   moment: moments,
+  beacons,
   moved: persist,
   interact,
   message: toast,
@@ -790,19 +795,40 @@ function calmWild(id: Id, at: Point) {
   resume()
 }
 const WILD_FOR: Record<Need, Id> = { hot: 'ember', coldwet: 'dew', fog: 'volt', mud: 'dew', fright: 'volt' }
-/** Starts a moment now beside the player, whatever the weather (playtest presets and the dev hook only). */
+/**
+ * Starts a moment now, whatever the weather (playtest presets and the dev hook only). A calm starts beside the player;
+ * a valley event starts at its own place, with the player stood on open ground beside it.
+ */
 function startMomentNow(kind: 'fire' | 'flood' | 'frost' | `calm-${Need}`, wild?: Id): string {
   if (moments.active || g.moment) return 'busy'
-  const at = { ...g.position }
+  let at = { ...g.position }
   let m
   if (kind.startsWith('calm-')) {
     const need = kind.slice(5) as Need
     m = startCalm(g, companion(wild ?? WILD_FOR[need]), at, { need, force: true })
-  } else m = startEvent(g, kind as 'fire' | 'flood' | 'frost', at, { force: true })
+  } else {
+    const spot = eventSpot(g, kind as 'fire' | 'flood' | 'frost')
+    const stand = field.openSpot(spot)
+    if (stand) Object.assign(g.position, stand)
+    at = { ...g.position }
+    if (g.valley) g.valley.brewing = null
+    m = startEvent(g, kind as 'fire' | 'flood' | 'frost', spot, { force: true })
+  }
   if (!m || !m.units.some((u) => u.side === 'ally')) return 'none'
   moments.begin(m, { wildAt: kind.startsWith('calm-') ? { x: at.x + 80, y: at.y - 14 } : undefined })
   resume()
   return ''
+}
+/** A valley event rises now at its place and waits for the player to walk there (playtest links and the dev hook). */
+function riseNow(kind: 'fire' | 'flood' | 'frost'): string {
+  if (moments.active || g.moment) return 'busy'
+  const t = g.living.t
+  const b = rise(g, kind, g.position, t)
+  b.until = t + WAIT
+  g.valley = { day: Math.floor(t / 1440), brewing: b }
+  toast(b.line, 8000)
+  persist()
+  return b.line
 }
 function study(m: Mon, index: number, after: () => void) {
   // A lesson can finish an evolution: its card comes first, then wherever the lesson was going.
@@ -1488,7 +1514,9 @@ if (playtest) {
     // Stand in the open, as near the preset's spot as there is room.
     const open = field.openSpot(playtest.at)
     if (open) Object.assign(g.position, open)
-    startMomentNow(pm.kind === 'calm' ? (`calm-${pm.need}` as `calm-${Need}`) : pm.kind, pm.wild)
+    // An event link starts the player a short walk away with the event brewing: the sign is up and the arrow is on.
+    if (pm.kind === 'calm') startMomentNow(`calm-${pm.need}` as `calm-${Need}`, pm.wild)
+    else riseNow(pm.kind)
   } else field.placeWild(playtest.foe, { x: playtest.at.x + 100, y: playtest.at.y })
   showPlaytestBadge(playtest)
   window.addEventListener('hashchange', () => location.reload())
@@ -1539,6 +1567,8 @@ if (import.meta.env.DEV)
         return startMomentNow(kind, wild)
       },
       /** Runs the moment in progress to its end with the kin deciding for themselves, then shows the end card. */
+      /** A valley event rises at its place now and waits for the player (as a brewing one would). */
+      rise: (kind: 'fire' | 'flood' | 'frost') => riseNow(kind),
       finishMoment: () => moments.finish(),
       moments,
     },

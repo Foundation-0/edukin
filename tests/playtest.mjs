@@ -9,8 +9,10 @@ import { chromium } from 'playwright'
 const BASE = process.env.BASE_URL || 'http://127.0.0.1:4173'
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 const presets = ['river', 'rainbow', 'summit', 'lodestone', 'coast', 'storm', 'night']
-// Kin moments start at once beside the player, with a team of three.
-const moments = ['fire', 'flood', 'frost', 'calm-hot', 'calm-fog', 'calm-mud', 'calm-fright']
+// Calm moments start at once beside the player, with a team of three. The valley events (fire, flood, frost) start the
+// player a short walk away with the event brewing: the arrow is on, and walking there starts the moment.
+const moments = ['calm-hot', 'calm-fog', 'calm-mud', 'calm-fright']
+const events = ['fire', 'flood', 'frost']
 const browser = await chromium.launch()
 const errors = []
 try {
@@ -56,6 +58,20 @@ try {
     assert.equal(mine?.team.length ?? 3, 3, id + ': a team of three')
     assert.equal(await page.evaluate(() => localStorage.getItem('edumon.save.v1')), saved, id + ': the real save is untouched')
     assert.equal(await page.locator('.cb-hud:not([hidden])').count(), 0, id + ': no ring panel')
+    await page.close()
+  }
+  // Event links: the event is brewing with the arrow on; walking in starts the moment (checked in moments.mjs).
+  for (const id of events) {
+    const page = await context.newPage()
+    page.on('pageerror', (e) => errors.push(id + ' pageerror: ' + e.message))
+    await page.goto(`${BASE}/#playtest=${id}`)
+    await page.locator('.playtest-badge').waitFor()
+    await page.locator('.valley-arrow:not([hidden])').waitFor()
+    assert.match(await page.locator('.valley-arrow').innerText(), /\d+ m$/, id + ': the arrow gives metres')
+    assert.equal(await page.locator('.km-hud:not([hidden])').count(), 0, id + ': the moment has not started yet')
+    const mine = await page.evaluate(() => JSON.parse(localStorage.getItem('edumon.playtest.v1') ?? 'null'))
+    assert.equal(mine?.team.length ?? 3, 3, id + ': a team of three')
+    assert.equal(await page.evaluate(() => localStorage.getItem('edumon.save.v1')), saved, id + ': the real save is untouched')
     await page.close()
   }
   // Tap the wild one in the storm preset: the hero walks over and a kin moment starts, with no ring and no change of

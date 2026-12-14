@@ -21,7 +21,10 @@ export interface Preset {
   /** Game minute the clock is held at. */
   t: number
   foe: Id
-  /** A kin moment that starts at once beside the player, with a team of three at level 8. */
+  /**
+   * A kin moment with a team of three at level 8. A calm starts at once beside the player. A valley event is brewing
+   * with its sign up and the arrow on, and the player stands about 350 units from its place, so the tester walks in.
+   */
   moment?: MomentSetup
 }
 
@@ -43,10 +46,10 @@ export const PRESETS: Preset[] = [
   { id: 'storm', about: 'A thunderstorm with the river running high', at: { x: 129, y: 0 }, t: 172590, foe: 'stone' },
   { id: 'night', about: 'Frost Lace: a clear cold night with the Moon up', at: { x: 129, y: 0 }, t: 240, foe: 'stone' },
   // Kin moments. Each minute is a real one of the playtest valley (seed 7): its sky allows the moment by the same rules
-  // as the main game.
-  { id: 'fire', about: 'A grass fire on a dry, breezy afternoon, heading for the orchard', at: { x: -109, y: 365 }, t: 123260, foe: 'dew', moment: { kind: 'fire', team: ['dew', 'stone', 'pip'] } },
-  { id: 'flood', about: 'The river running high by the seed beds', at: { x: 129, y: 0 }, t: 120420, foe: 'stone', moment: { kind: 'flood', team: ['stone', 'pip', 'dew'] } },
-  { id: 'frost', about: 'A frost night: save the seedlings', at: { x: -1, y: 39 }, t: 60, foe: 'stone', moment: { kind: 'frost', team: ['pip', 'dew', 'ember'] } },
+  // as the main game, at the event's own place (see field/places).
+  { id: 'fire', about: 'Smoke over the heath on a dry, breezy afternoon: walk there to meet the fire, heading for the beehives', at: { x: -880, y: -330 }, t: 123260, foe: 'dew', moment: { kind: 'fire', team: ['dew', 'stone', 'pip'] } },
+  { id: 'flood', about: 'The river running high at Willow Banks: walk there to keep it off the willow nests', at: { x: 290, y: 10 }, t: 120420, foe: 'stone', moment: { kind: 'flood', team: ['stone', 'pip', 'dew'] } },
+  { id: 'frost', about: 'A frost night in the Reed Pond hollow: walk there to save the willow cuttings', at: { x: -356, y: 500 }, t: 60, foe: 'stone', moment: { kind: 'frost', team: ['pip', 'dew', 'ember'] } },
   { id: 'calm-hot', about: 'Calm a Cindrift that is overheated in the Sun', at: { x: 129, y: 0 }, t: 252900, foe: 'ember', moment: { kind: 'calm', need: 'hot', wild: 'ember', team: ['dew', 'pip', 'luna'] } },
   { id: 'calm-fog', about: 'Calm a Zipfinch lost in the fog', at: { x: 129, y: 0 }, t: 7740, foe: 'volt', moment: { kind: 'calm', need: 'fog', wild: 'volt', team: ['luna', 'pip', 'stone'] } },
   { id: 'calm-mud', about: 'Calm a Rillip stuck in the mud', at: { x: 129, y: 0 }, t: 13700, foe: 'dew', moment: { kind: 'calm', need: 'mud', wild: 'dew', team: ['stone', 'pip', 'ember'] } },
