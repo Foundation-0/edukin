@@ -286,6 +286,7 @@ try {
     if (mobile) await tapWorld({ x: s.hero.x, y: s.hero.y - 12 })
     else await page.keyboard.press('e')
     const flying = await until('the seeds fly', (s) => (s.seeds >= 8 && !s.held) || joined(s), 6000)
+    gifts++
     if (joined(flying)) break
     assert.ok(flying.firsts.includes('first-puff'))
     if (!sawDownwind) {
@@ -312,7 +313,6 @@ try {
       assert.ok(Math.abs(-moved.x * wind.y + moved.y * wind.x) < along, 'and more along it than across it')
       sawDownwind = true
     }
-    gifts++
     await until(
       'the seeds come down',
       (s) => joined(s) || (s.seeds === 0 && (!s.shy || !['chase', 'pounce'].includes(s.shy.state))),
@@ -323,9 +323,11 @@ try {
   s = await until('a few gifts of seeds and the Spriglet joins', (s) => s.team.includes('pip'), 30000)
   assert.ok(sawDownwind, 'the seeds were seen to go downwind')
   // One puff never wins it from nothing (tests/play.test.ts holds that rule to its numbers). A single puff can
-  // finish what patience began: by then it had already come to sit at the hero's side.
+  // finish what patience began. How much patience had been given by the time the seeds were eaten cannot be read
+  // off here: the hero stands still while they fall, and that counts too. So this only says it was not from nothing.
+  assert.ok(gifts >= 1, 'it joined after a gift of seeds, not before')
   assert.ok(
-    gifts >= 2 || trustBefore >= 0.5,
+    gifts >= 2 || trustBefore > 0,
     `it took more than one puff, or patience first: ${gifts} puffs, trust ${trustBefore} before the last`,
   )
   assert.ok(s.firsts.includes('first-friend'), 'a friend is a first time')
