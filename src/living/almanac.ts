@@ -425,15 +425,17 @@ const DEW_LAPSE = 0.0019 // degrees C per metre: dew point falls about 1.9 C per
 
 /** Dew point in degrees C at a height above the meadow. It is never above the air temperature there. */
 export function dewPoint(t: Minutes, seed: number, altitude = 0): number {
-  const r = raw(t, seed)
   const air = airTemperature(t, seed, { altitude })
   // Moist air cools more slowly with height than the air around it does, so the dew point falls about
   // 1.9 C per km and the gap to the air temperature at height stays close to the gap at sea level.
   const dry = dewRaw(t, seed) - DEW_LAPSE * altitude
   // Falling rain saturates the air, so the dew point sits just under the air temperature. The change
-  // from dry to saturated is eased over the same minutes as the cooling, so the dew point does not jump.
-  const wet = r.rain > 0 ? 1 : easedWeather(t, seed).wet
+  // from dry to saturated is eased over the same minutes as the cooling, so the dew point does not jump,
+  // in the first rainy minute too.
+  const wet = easedWeather(t, seed).wet
   const dew = (1 - wet) * Math.min(dry, air) + wet * (air - 0.3)
+  // The cap binds above the cloud base: air at height is saturated whenever the sea level spread
+  // (air minus dew point) is under 0.3 * 4.6 = 1.38 C at 300 m, because the spread shrinks 4.6 C per km.
   return Math.min(round1(dew), air)
 }
 
@@ -504,10 +506,10 @@ export function airTemperature(
   where: { altitude: number; inSun?: boolean },
 ): number {
   const sky = skyAt(t, seed)
-  const w = sky.weather
   const e = easedWeather(t, seed)
   let v = airSea(t, e.cover) - 0.0065 * where.altitude - 1.5 * e.wet
-  if (where.inSun && sky.sunny) v += 6 * Math.sin(sky.sun.elevation * RAD) * (1 - w.cover)
+  // The Sun's share follows the eased cover and sin(elevation), which is 0 at the horizon, so it never jumps.
+  if (where.inSun && sky.sun.elevation > 0) v += 6 * Math.sin(sky.sun.elevation * RAD) * (1 - e.cover)
   return round1(v)
 }
 
@@ -560,10 +562,10 @@ const SEASON_START: Record<string, number> = { spring: 59, summer: 151, autumn: 
 const raining = (m: number, seed: number) => pressureAt(m, seed) < MAX_PRESSURE_RAIN
 
 /** First whole minute strictly after `t`, rounded up from the event itself (an event on a whole minute lands on it), among `candidates(day)` over the coming days. */
-function firstAfter(t: Minutes, at: (day: number) => number): Minutes {
+function firstAfter(t: Minutes, at: (day: number) => number, down = false): Minutes {
   const d0 = Math.floor(t / DAY)
   for (let d = d0 - 1; d < d0 + 800; d++) {
-    const m = Math.ceil(at(d) - 1e-9)
+    const m = down ? Math.floor(at(d) + 1e-9) : Math.ceil(at(d) - 1e-9)
     if (m > t) return m
   }
   return t + DAY
@@ -597,7 +599,8 @@ export function nextTime(t: Minutes, seed: number, event: SkyEvent): Minutes {
     case 'sunrise':
       return firstAfter(t, (d) => d * DAY + dayTimes(mod(d, YEAR_DAYS)).sunrise * 60)
     case 'sunset':
-      return firstAfter(t, (d) => d * DAY + dayTimes(mod(d, YEAR_DAYS)).sunset * 60)
+      // Rounded down, so the minute still has the Sun on the horizon or just above it (sunrise rounds up).
+      return firstAfter(t, (d) => d * DAY + dayTimes(mod(d, YEAR_DAYS)).sunset * 60, true)
     case 'dusk':
       // 30 minutes before sunset, rounded down: the Sun is still up and inside the 40 minute sighting window.
       return firstAfter(t, (d) => Math.floor(d * DAY + dayTimes(mod(d, YEAR_DAYS)).sunset * 60) - 30)

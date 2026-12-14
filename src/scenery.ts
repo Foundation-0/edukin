@@ -48,7 +48,8 @@ export function lookOf(s: Specimen, sky: Sky, moisture: number, living?: Living)
   }
   if (s.kind === 'shrub' || s.taxon === 'apple') {
     look.fruit = fruitState(s, sky.dayOfYear, living?.picked[s.id], sky.day)
-    look.flowering = inFlower(s, sky.dayOfYear)
+    // Once the fruit is forming (unripe or later) the bush draws no blossom, so the map agrees with the close-up.
+    look.flowering = inFlower(s, sky.dayOfYear) && (look.fruit === 'flower' || look.fruit === 'bare')
   } else if (s.kind === 'flower') look.flowering = inFlower(s, sky.dayOfYear)
   else if (s.kind === 'fungus') look.fruiting = fruiting(s, moisture, sky.dayOfYear)
   return look

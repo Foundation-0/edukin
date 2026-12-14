@@ -561,7 +561,12 @@ const rules: Record<PatternId, Rule> = {
     fair: always,
   },
   'after-rain': {
-    fits: (i, r) => (i === 0 ? num(r, 'recent') < 1 : num(r, 'recent') >= 6),
+    // Readings saved before `recent` existed fall back to the plain 48 hour total and its old thresholds.
+    fits: (i, r) => {
+      const recent = num(r, 'recent')
+      if (Number.isFinite(recent)) return i === 0 ? recent < 1 : recent >= 6
+      return i === 0 ? num(r, 'rain48') < 2 : num(r, 'rain48') >= 10
+    },
     fair: ([dry, wet]) =>
       !sameSpecimen(dry, wet)
         ? 'Time the river at the same spot both times.'
@@ -570,7 +575,8 @@ const rules: Record<PatternId, Rule> = {
           : null,
   },
   'warm-wings': {
-    fits: (i, r) => (i === 0 ? num(r, 'sunny') === 1 : num(r, 'dry') === 1),
+    // Readings saved before `dry` existed counted for the cooler slot whatever the rain (the old rule).
+    fits: (i, r) => (i === 0 ? num(r, 'sunny') === 1 : !Number.isFinite(num(r, 'dry')) || num(r, 'dry') === 1),
     fair: ([warm, cool], { seed }) =>
       !sameSpecimen(warm, cool)
         ? 'Count at the same flower patch both times.'

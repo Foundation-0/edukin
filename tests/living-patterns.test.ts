@@ -953,3 +953,24 @@ test('nothing honest to say gives null', () => {
   const rock = first((s) => s.taxon === 'granite')
   assert.equal(remark(g, rock, skyAt(t, SEED)), null)
 })
+
+test('readings saved before `recent` and `dry` existed still fill the river and cooler slots', () => {
+  const river = first((s) => s.kind === 'water')
+  const old = (t: number, value: number, rain48: number) =>
+    reading({ investigation: 'water-speed', specimen: river.id, taxon: river.taxon, t, value, unit: 'm/s', extra: { bank: 'straight', rain48 } })
+  const l = freshLiving(SEED)
+  l.readings.push(old(START + 100, 0.5, 0.5), old(START + DAY * 20, 0.9, 14))
+  assert.equal(progressOf(l, 'after-rain').blocked, null)
+  // A middling 48 hour total fits neither end, as it did before.
+  const mid = freshLiving(SEED)
+  mid.readings.push(old(START + 100, 0.5, 5), old(START + DAY * 20, 0.9, 5))
+  assert.match(progressOf(mid, 'after-rain').blocked ?? '', /Still needed/)
+  // Warm wings: a saved cooler count with no `dry` still counts as the cooler count, as the old rule did.
+  const patch = first((s) => s.taxon === 'foxglove' && !!s.patch)
+  const count = (t: number, temperature: number, visits: number, sunny: number) =>
+    reading({ investigation: 'flower-visitors', specimen: patch.id, taxon: 'foxglove', t, value: visits, unit: 'visits in 30 s', extra: { temperature, sunny } })
+  const calm = when((t) => skyAt(t, SEED).weather.windSpeed < 3 && skyAt(t, SEED).daylight, 100 * DAY)
+  const w = freshLiving(SEED)
+  w.readings.push(count(calm, 10, 1, 0), count(calm + 60, 22, 4, 1))
+  assert.equal(progressOf(w, 'warm-wings').blocked, null)
+})

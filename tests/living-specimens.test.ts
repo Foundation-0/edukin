@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import {
   altitudeAt,
@@ -17,7 +18,8 @@ import {
   stoneRing,
   visitorsIn30s,
 } from '../src/living/specimens'
-import { soilMoisture } from '../src/living/almanac'
+import { skyAt, soilMoisture } from '../src/living/almanac'
+import { lookOf } from '../src/scenery'
 import { advance, freshLiving, restoreLiving } from '../src/living/state'
 import { taxon } from '../src/living/taxa'
 import { bridges, halfH, halfW, home, river, riverWidth, sign, Trails, water, wild } from '../src/land'
@@ -660,12 +662,23 @@ test('fungi fruit after autumn rain on damp ground, not on most dry days', () =>
   }
 })
 
-test('the valley holds exactly 693 specimens: the docs and the field guide count these', () => {
+test('the valley holds exactly 693 specimens, and the docs state the same total and kind counts', () => {
   const counts: Record<string, number> = {}
   for (const s of all) counts[s.kind] = (counts[s.kind] ?? 0) + 1
   assert.equal(all.length, 693)
   assert.deepEqual(counts, { tree: 412, shrub: 58, rock: 63, structure: 17, fungus: 34, flower: 88, water: 21 })
   assert.equal(new Set(all.map((s) => s.taxon)).size, 31)
+  // The docs: game-design.md says "693 of them across 31 kinds: 412 trees, ..."; science.md must not give another total.
+  const root = new URL('../docs/', import.meta.url)
+  const design = readFileSync(new URL('game-design.md', root), 'utf8')
+  const m = design.match(/(\d+) of them across (\d+) kinds: ([^.]*)\./)
+  assert.ok(m, 'game-design.md no longer says "N of them across K kinds"')
+  assert.equal(Number(m[1]), all.length, 'game-design.md total')
+  assert.equal(Number(m[2]), new Set(all.map((x) => x.taxon)).size, 'game-design.md kinds')
+  const word: Record<string, string> = { trees: 'tree', flowers: 'flower', rocks: 'rock', shrubs: 'shrub', fungi: 'fungus', 'river reaches': 'water', structures: 'structure' }
+  for (const [, n, name] of m[3].matchAll(/(\d+) ([a-z ]+?)(?:,| and |$)/g)) assert.equal(Number(n), (counts as Record<string, number>)[word[name.trim()]], `game-design.md ${name}`)
+  const science = readFileSync(new URL('science.md', root), 'utf8')
+  for (const [, n] of science.matchAll(/(\d{3,4}) (?:specimens|of them)/g)) assert.equal(Number(n), all.length, 'science.md total')
   assert.equal(of('bracket').length, 3)
   assert.equal(of('flyagaric').length, 31)
   const ages = byKind('tree').map((s) => s.tree!.age)
@@ -679,5 +692,22 @@ test('bramble, bilberry and dogrose show unripe fruit between blossom and ripe f
     const seen = new Set<string>()
     for (let d = 0; d < 365; d++) seen.add(fruitState(s, d))
     for (const state of ['flower', 'unripe', 'ripe', 'bare']) assert.ok(seen.has(state), `${id} never ${state}`)
+  }
+})
+
+test('the map sprite draws no blossom once the fruit is forming (unripe or later), so it matches the close-up', () => {
+  for (const id of ['bramble', 'bilberry', 'dogrose']) {
+    const s = of(id)[0]
+    let unripe = 0
+    for (let d = 0; d < 365; d++) {
+      const sky = skyAt(d * 1440 + 720, 7)
+      const look = lookOf(s, sky, 0.5)
+      if (look.fruit === 'unripe' || look.fruit === 'ripe' || look.fruit === 'picked') {
+        assert.ok(!look.flowering, `${id} day ${d}: ${look.fruit} fruit with blossom drawn`)
+        if (look.fruit === 'unripe') unripe++
+      }
+      if (look.fruit === 'flower') assert.ok(look.flowering, `${id} day ${d}: flower state without blossom`)
+    }
+    assert.ok(unripe > 0, `${id} never unripe`)
   }
 })

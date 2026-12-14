@@ -214,7 +214,7 @@ The birch polypore fact says it grows only on birch, yet the generator had put o
 
 ### What the tests cover
 
-Nine living test files hold 157 tests. The five rules files (almanac, investigations, patterns, specimens, taxa) hold 139 of them; lens, remarks, state and reach hold the other 18.
+Nine living test files hold 162 tests. The five rules files (almanac, investigations, patterns, specimens, taxa) hold 144 of them. Lens, remarks, state and reach hold the other 18.
 
 * The [almanac tests](../tests/living-almanac.test.ts) check the Sun at the equinox and solstices, the Moon’s phases, and that pressure falls before every rain.
 * A [checker in Python](../tools/verify-almanac.py) shares no code with the game. It recomputes the sky at 608 random moments and agrees on all 50 checks.
