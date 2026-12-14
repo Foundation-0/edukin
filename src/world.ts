@@ -2,7 +2,7 @@ import { beanSprite } from './art/valley-lab'
 import { freshBeds } from './bean-model'
 import { skyship } from './art/sky-world'
 import { active, canEncounter, evolved, species, type Game, type Id } from './game'
-import { dress, stamp, scenery, STAKE_GAP, type Placed, type Sprite } from './scenery'
+import { dress, stamp, scenery, type Placed, type Sprite } from './scenery'
 import { sites, type Site } from './sites'
 import { flag } from './art/flags'
 import { projectState } from './fieldwork'
@@ -44,10 +44,11 @@ import {
   visitorsIn30s,
 } from './living/specimens'
 import { taxon } from './living/taxa'
+import { BEANS_AT, walkingGrid, gapFrom, inspectable, reachOf, standNear } from './living/reach'
 import { MINUTES_PER_SECOND, type Living, type Sky, type Specimen } from './living/types'
 
 const mooring = { x: -55, y: -43, id: 'airship' as const }
-const beans = { x: 49, y: 69, id: 'beans' as const }
+const beans = { ...BEANS_AT, id: 'beans' as const }
 export type Target = (Point & { id: Id | 'home' | 'sign' | 'airship' | 'beans'; fromProject?: string }) | Site
 export const targets: Target[] = [
   ...wild,
@@ -248,8 +249,8 @@ export function world(
 ) {
   const living = g.living
   let sky = skyAt(Math.floor(living.t), living.seed)
-  const { ground, blocks } = scenery(),
-    paths = new Trails([...blocks, { x: beans.x, y: beans.y - 7, rx: 27, ry: 6 }])
+  const { ground } = scenery(),
+    paths = walkingGrid()
   const starterBeds = freshBeds()
   const ctx = canvas.getContext('2d', { alpha: false })!,
     { box, oval, line } = painter(ctx)
@@ -279,6 +280,7 @@ export function world(
       | undefined
   const hero = g.position
   if (!paths.walkable(hero.x, hero.y)) Object.assign(hero, { x: 0, y: 0 })
+  const start = { ...hero }
   const partner = { x: hero.x - 32, y: hero.y + 7 }
   const keys = new Set<string>()
   let facing: 'down' | 'up' | 'right' | 'left' = 'down',
@@ -537,61 +539,10 @@ export function world(
     t.id === 'home' ? Math.hypot(Math.max(0, Math.abs(t.x - hero.x) - 46), t.y - hero.y) : distance(t, hero)
   const closest = () =>
     targets.filter((t) => distanceTo(t) < 35).sort((a, b) => distanceTo(a) - distanceTo(b))[0]
-  /** How far someone standing at `at` is from a specimen: from its collision box, its stakes or its spot. */
-  function gapFrom(at: Point, s: Specimen) {
-    const dx = Math.abs(at.x - s.x),
-      dy = at.y - s.y
-    if (s.block)
-      return Math.hypot(Math.max(0, dx - s.block.rx), Math.max(0, Math.abs(dy - s.block.dy) - s.block.ry))
-    return Math.hypot(dx, s.kind === 'water' ? Math.max(0, Math.abs(dy) - STAKE_GAP) : dy)
-  }
   const gap = (s: Specimen) => gapFrom(hero, s)
-  const reach = (s: Specimen) =>
-    s.taxon === 'waterlily' || s.taxon === 'bridge' ? 40 : s.taxon === 'cottage' ? 22 : s.block ? 16 : 24
-  // The ground the hero can get to at all, found once from the start by flooding the walking grid.
-  const open = new Uint8Array(paths.walls.length)
-  {
-    const q = [paths.index(hero.x, hero.y)]
-    open[q[0]] = 1
-    for (let i = 0; i < q.length; i++)
-      for (const d of [-1, 1, -paths.cols, paths.cols]) {
-        const k = q[i] + d
-        if (k >= 0 && k < open.length && !open[k] && !paths.walls[k]) {
-          open[k] = 1
-          q.push(k)
-        }
-      }
-  }
-  /** The reachable spot nearest `from` where the specimen is within reach (less `slack`), if there is one. */
-  function stand(s: Specimen, from: Point, slack = 0) {
-    const R = reach(s) + (s.block ? Math.max(s.block.rx, Math.abs(s.block.dy) + s.block.ry) : STAKE_GAP) + 8,
-      step = Trails.step
-    let best: Point | undefined,
-      score = Infinity
-    for (let y = Math.round((s.y - R) / step) * step; y <= s.y + R; y += step)
-      for (let x = Math.round((s.x - R) / step) * step; x <= s.x + R; x += step) {
-        if (!paths.walkable(x, y) || !open[paths.index(x, y)]) continue
-        const at = { x, y }
-        if (gapFrom(at, s) >= reach(s) - slack) continue
-        const d = distance(at, from)
-        if (d < score) {
-          best = at
-          score = d
-        }
-      }
-    return best
-  }
-  // A specimen nobody can get within reach of (the outer rows of the border forest, whose trunks stand past
-  // the walkable edge) is scenery: it shows no "?" or name, and a tap on it is a tap on the ground.
-  const standing = new Map<string, boolean>()
-  function standable(s: Specimen) {
-    let ok = standing.get(s.id)
-    if (ok === undefined) {
-      ok = s.taxon === 'bridge' || !!stand(s, s)
-      standing.set(s.id, ok)
-    }
-    return ok
-  }
+  const reach = reachOf
+  const stand = (s: Specimen, from: Point, slack = 0) => standNear(s, from, start, slack)
+  const standable = (s: Specimen) => inspectable(s, start)
   // Small things are easy to miss beside a tree, so they win a near tie.
   const small = (s: Specimen) => (s.kind === 'flower' || s.kind === 'fungus' ? 7 : 0)
   function closestSpecimen() {

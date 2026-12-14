@@ -9,8 +9,9 @@
 //   Sun stays over its stone for about a month, so "over the June stone" means near the longest day.
 // - `cooler-ridge` uses the standard 6.5 C per kilometre. Real lapse rates run from about 5 to 8 C per km. The
 //   two readings must be within 15 minutes, because the air itself warms and cools by up to about 1.6 C an hour.
-// - `one-sun` accepts two trees measured up to 30 minutes apart but blocks a pair whose logged shadows are
-//   backwards (the Sun moved between them), so the child's own numbers always agree with the conclusion.
+// - `one-sun` accepts two trees measured up to 30 minutes apart, but only if the two 1 m stick shadows agree
+//   within 5 percent (the Sun stood at the same height) and the taller tree logged the longer shadow, so the
+//   child's own numbers always agree with the conclusion.
 // - `thirsty-trees` needs each tree's distance to the water, and the other two trees must stand at least 20 m
 //   farther from it than the willow or alder.
 // - `warm-wings` asks for both counts in a wind of 8 m/s or less, the wind at which the game halves visits.
@@ -409,6 +410,8 @@ const MAX_CANDIDATES_3 = 60
 const STRONG_WIND = 8
 /** Patterns whose reading does not change with the moment: one reading per specimen is enough. */
 const timeless = new Set<PatternId>(['thirsty-trees', 'thin-years', 'rock-families', 'fizzing-stone'])
+/** How far apart the two 1 m stick shadows may be, as a share of the longer, for the Sun to count as steady. */
+const STICK_TOLERANCE = 0.05
 const num = (r: Reading, k: string) => (typeof r.extra?.[k] === 'number' ? (r.extra[k] as number) : NaN)
 const day = (r: Reading) => Math.floor(r.t / DAY)
 const between = (v: number, a: number, b: number) => v >= a && v <= b
@@ -467,8 +470,19 @@ const rules: Record<PatternId, Rule> = {
       if (sameSpecimen(a, b)) return 'Measure two different trees.'
       if (gap(a, b) > 30) return 'Measure both trees within 30 minutes, while the Sun is at the same height.'
       if (Math.abs(a.value - b.value) < 1) return 'Pick two trees that are clearly different in height.'
-      // The Sun climbs or sinks between the two readings. If it moved enough to turn the shadows round
-      // (the taller tree logged the shorter shadow), the pair is not a fair test of one Sun.
+      // The card says shadows grow in proportion to height under one Sun, so the Sun must stand at the same
+      // height for both readings. The 1 m stick's shadow is the Sun's height in one number (1 / tan of its
+      // elevation), so the two sticks must agree. Each is logged to 0.01 m, under 1 percent of even the
+      // shortest stick shadow the game makes, so 5 percent leaves plenty of room for that rounding while
+      // still catching a Sun that climbed or sank between the readings.
+      const [s1, s2] = [num(a, 'stickShadow'), num(b, 'stickShadow')]
+      if (
+        Number.isFinite(s1) &&
+        Number.isFinite(s2) &&
+        Math.abs(s1 - s2) > STICK_TOLERANCE * Math.max(s1, s2)
+      )
+        return "The Sun moved between your two trees, so the stick's shadow was not the same length both times. Measure the two trees one after the other."
+      // Even with the Sun steady, the taller tree must have logged the longer shadow.
       const [tall, short] = a.value > b.value ? [a, b] : [b, a]
       return num(tall, 'treeShadow') <= num(short, 'treeShadow')
         ? 'The Sun moved between your two trees. Measure them one after the other.'

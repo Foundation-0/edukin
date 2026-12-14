@@ -98,7 +98,8 @@ const scenarios: Record<PatternId, Scenario> = {
     const tall = oaks.reduce((a, b) => (b.tree!.height > a.tree!.height ? b : a))
     const short = oaks.reduce((a, b) => (b.tree!.height < a.tree!.height ? b : a))
     const t = when(
-      (t) => can('tree-height', tall)(t) && can('tree-height', short)(t) && hourOf(t) > 10 && hourOf(t) < 14,
+      (t) =>
+        can('tree-height', tall)(t) && can('tree-height', short)(t) && hourOf(t) > 11.5 && hourOf(t) < 12.5,
       200 * DAY,
     )
     take(l, 'tree-height', tall, t)
@@ -333,6 +334,34 @@ const reading = (over: Partial<Reading> & Pick<Reading, 'investigation' | 'speci
   unit: '',
   grade: 'exact',
   ...over,
+})
+
+test('one-sun: the two stick shadows must agree, so a Sun that climbed between the readings is rejected', () => {
+  const birches = all.filter((s) => s.taxon === 'birch' && s.tree)
+  const [a, b] = [birches[0], birches[1]]
+  const pair = (sticks: [number, number], shadows: [number, number], heights: [number, number]) => {
+    const l = freshLiving(SEED)
+    l.readings.push(
+      ...[0, 1].map((i) =>
+        reading({
+          investigation: 'tree-height',
+          specimen: [a, b][i].id,
+          t: 1000 + i * 25,
+          value: heights[i],
+          unit: 'm',
+          extra: { stickShadow: sticks[i], treeShadow: shadows[i] },
+        }),
+      ),
+    )
+    return progressOf(l, 'one-sun').blocked ?? null
+  }
+  // Birches 9.9 m and 22.3 m, 25 minutes apart, the Sun much higher the second time.
+  assert.match(
+    pair([3.77, 5.37], [37.34, 119.79], [9.9, 22.3]) ?? '',
+    /stick's shadow was not the same length/,
+  )
+  // A close pair, as the Sun barely moved: accepted.
+  assert.equal(pair([3.77, 3.8], [37.34, 84.7], [9.9, 22.3]), null)
 })
 
 test('one-sun: a pair whose shadows come out backwards is blocked, and no accepted real pair is', () => {

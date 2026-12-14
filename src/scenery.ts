@@ -1,3 +1,4 @@
+import { STAKE_GAP } from './living/reach'
 import { home, type Block, type Point } from './land'
 import { painter, sheet, type Ctx } from './art/pixel'
 import { paintField } from './art/terrain'
@@ -75,8 +76,7 @@ function stake() {
   box(1, 4, 3, 2, '#d8493c')
   return (stakeArt = ctx.canvas)
 }
-/** Half the gap between a reach's two stakes: 10 m is 20 world units. */
-export const STAKE_GAP = 10
+export { STAKE_GAP }
 
 /**
  * The picture of every specimen as it stands at the moment in `living`, back to front. Bridges are part of
