@@ -51,6 +51,8 @@ try {
   const save = () => page.evaluate(() => JSON.parse(localStorage.getItem('edumon.save.v1')))
   const dev = () => page.waitForFunction(() => window.edumonDev)
   async function travel(name, destination) {
+    // A reveal or vista pan freezes walking (and time, while a panel is open): let any camera move finish first.
+    await page.waitForFunction(() => !window.edumonWorld.filming, null, { timeout: 20000 })
     await click('Open valley map')
     await press(destination(button(new RegExp('^Walk to ' + name))))
     await page.getByText('Wild ' + name + ' appeared!').waitFor({ timeout: 20000 })
@@ -140,11 +142,11 @@ try {
   await click(/^Learn Sun Sip/)
   await click(/Check for sugar/)
   await see('The sunny plant makes more sugar.')
-  await click('In my dark cupboard')
+  await click('The leaf in the shade')
   await see('Try another prediction.')
-  assert.ok(await button('In my dark cupboard').isDisabled())
+  assert.ok(await button('The leaf in the shade').isDisabled())
   await see('Mastery 0/3')
-  await answer('On my sunny windowsill', 'Sun Sip learned!')
+  await answer('The leaf in the sunshine', 'Sun Sip learned!')
   await see('Turn 1')
   await click(/^Sun Sip/)
   await see('Turn 2')

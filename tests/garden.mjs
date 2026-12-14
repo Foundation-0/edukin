@@ -85,7 +85,7 @@ try {
   assert.deepEqual((await fresh.save()).team.map(({ id, mastery }) => [id, mastery]), [['pip', 0]])
   await fresh.garden()
   await fresh.press(fresh.parent('pip'))
-  await fresh.click('On my sunny windowsill')
+  await fresh.click('The leaf in the sunshine')
   await fresh.see('Sun Sip learned!')
   await fresh.click('Continue')
   await fresh.parent('pip').waitFor()

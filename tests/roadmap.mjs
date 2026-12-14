@@ -74,7 +74,9 @@ try {
     assert.equal(await page.locator('#stop h2').innerText(), 'Field notes')
     await press(page.locator('#prev'))
     await press(page.locator('#stop a'))
-    await page.locator('[data-origin=gravity]').waitFor()
+    // Origins is switched off (ORIGINS_ON = false), so its deep link lands in the game with no Origins panel.
+    await page.locator('#hud .roadmap').waitFor()
+    assert.equal(await page.locator('[data-origin]').count(), 0)
     assert.equal(await save(), before)
     await page.goto(new URL('roadmap/', base).href)
     await press(page.locator('.top .play'))
@@ -83,7 +85,7 @@ try {
     assert.deepEqual(errors, [])
     await page.close()
   }
-  console.log('Passed: game, five map stops, sample collection, save, deep link and return at four widths.')
+  console.log('Passed: game, five map stops, save, deep link and return at four widths.')
 } finally {
   await browser.close()
 }
