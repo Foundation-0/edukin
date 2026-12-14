@@ -1306,3 +1306,83 @@ main:has(#overlay:not([hidden])) #keys {
     min-height: 44px;
   }
 }
+
+/* A first-time sketch on its way from the place it happened to the field book. */
+.sketch-flyer {
+  position: fixed;
+  z-index: 40;
+  width: 60px;
+  height: 60px;
+  pointer-events: none;
+  transform: translate(-50%, -110%);
+  filter: drop-shadow(0 3px 0 rgba(24, 32, 44, 0.28));
+}
+#hud .book-link.just-sketched {
+  animation: sketch-landed 0.9s ease-out;
+}
+@keyframes sketch-landed {
+  0% {
+    transform: scale(1);
+  }
+  30% {
+    transform: scale(1.16) rotate(-3deg);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.quiet #hud .book-link.just-sketched {
+  animation: none;
+}
+
+#hud .book-link.arriving {
+  opacity: 0;
+}
+/* The first friend has joined: the adventure kit unfolds piece by piece instead of appearing all at once. */
+#hud.unfolding .lead,
+#hud.unfolding .goal,
+#hud.unfolding .skill-link,
+#hud.unfolding .sky-link,
+#hud.unfolding .dock .shortcut {
+  animation: hud-unfold 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+#hud.unfolding .lead {
+  animation-delay: 0.5s;
+}
+#hud.unfolding .dock .shortcut:nth-child(1) {
+  animation-delay: 0.9s;
+}
+#hud.unfolding .dock .shortcut:nth-child(2) {
+  animation-delay: 1.05s;
+}
+#hud.unfolding .dock .shortcut:nth-child(3) {
+  animation-delay: 1.2s;
+}
+#hud.unfolding .dock .shortcut:nth-child(4) {
+  animation-delay: 1.35s;
+}
+#hud.unfolding .dock .shortcut:nth-child(5) {
+  animation-delay: 1.5s;
+}
+#hud.unfolding .goal {
+  animation-delay: 1.7s;
+}
+#hud.unfolding .skill-link {
+  animation-delay: 1.85s;
+}
+#hud.unfolding .sky-link {
+  animation-delay: 2s;
+}
+@keyframes hud-unfold {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.quiet #hud.unfolding * {
+  animation: none !important;
+}

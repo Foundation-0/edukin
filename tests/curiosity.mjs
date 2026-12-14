@@ -106,6 +106,39 @@ try {
       assert.ok(spot, s.id + ' can be picked by a tap somewhere on it')
       return tapAt(await screen(spot.x, spot.y))
     }
+    /**
+     * Opens the lens on a specimen the way a player does: the first tap walks over and touches it (a flower
+     * patch is brushed, a tree shaken), and a second tap on it is the closer look (docs/play.md).
+     */
+    const lensSpecimen = async (s) => {
+      for (let tries = 0; tries < 8; tries++) {
+        await tapSpecimen(s)
+        const what = await page
+          .waitForFunction(
+            (id) =>
+              document.querySelector('.paper.lens')
+                ? 'lens'
+                : window.edumonWorld.attending === id
+                  ? 'touched'
+                  : window.edumonDev.play.state().held
+                    ? 'held'
+                    : false,
+            s.id,
+            { timeout: 30000 },
+          )
+          .then((h) => h.jsonValue())
+        // Touched a moment ago already: that tap was the second reach, and the lens is open.
+        if (what === 'lens') return
+        // The tap fell on a ripe dandelion clock in the patch and picked it. Blow it, and tap the plant again.
+        if (what === 'held') {
+          await page.keyboard.press('e')
+          await page.waitForTimeout(400)
+          continue
+        }
+        return tapSpecimen(s)
+      }
+      assert.fail('the lens can be opened on ' + s.id)
+    }
     /** A wonder shows as a chip ("<Name>! Tap to read"); tapping it opens its card. Returns the card. */
     const openWonder = async (name, timeout = 30000) => {
       const chip = page.locator('.wonder-chip', { hasText: name + '! Tap to read' })
@@ -129,13 +162,13 @@ try {
         }
         return found
       })
-    return { press, save, screen, tapAt, tapWorld, tapSpecimen, openWonder, close, questionMarks }
+    return { press, save, screen, tapAt, tapWorld, tapSpecimen, lensSpecimen, openWonder, close, questionMarks }
   }
   /** A save, standing the child at a point. */
   const standAt = (g, x, y) => ({ ...g, position: { x, y } })
   /** Opens the lens on a plant by tapping it, from a spot beside it. */
   async function lensOn(page, t, s) {
-    await t.tapSpecimen(s)
+    await t.lensSpecimen(s)
     await page.locator('.paper.lens').waitFor({ timeout: 30000 })
   }
   /** Runs the flower look-closer investigation through the lens, the way a child does it. */
@@ -157,9 +190,10 @@ try {
   // =====================================================================================================
   let page = await open()
   let t = tools(page)
-  // A new game opens with the greeting first. The spring swallows are a first wonder: a chip appears (held until
-  // 7 s after the greeting), and the card opens only when the child taps it.
-  await page.locator('#notice', { hasText: 'Look closely at the plants around you' }).waitFor()
+  // A new game says nothing and sets no task: no greeting, no goal, no dock, no lead card (docs/play.md). The
+  // spring swallows are a first wonder: a chip appears, and the card opens only when the child taps it.
+  await page.locator('#hud .dial').waitFor()
+  assert.equal(await page.locator('#hud .goal, #hud .dock, #hud .lead, #hud .sky-link').count(), 0, 'a new game has a quiet screen')
   const swallows = await t.openWonder('Swallows')
   assert.match(await swallows.innerText(), /Saved on the Wonders page of your field book/)
   await t.close(swallows)
@@ -171,15 +205,15 @@ try {
   assert.equal(Math.floor((start.living.t % 1440) / 60), 8, 'it starts at about 08:00')
   assert.equal(Math.floor(start.living.t / 1440), 134, 'on day 134 (mid May)')
   assert.deepEqual(await t.questionMarks(), [], 'no "?" markers on the world screen')
-  assert.equal(await page.locator('#hud .lead-name', { hasText: 'Look closely' }).count(), 1, 'the HUD has no companion card')
-  assert.equal(await page.locator('#hud [data-do="team"]').count(), 1)
-  // The panels that used to carry "?" silhouettes for unmet companions.
-  for (const [button, name] of [
-    ['team', 'Team'],
-    ['bag', 'Bag'],
-    ['map', 'Map'],
+  assert.equal(await page.locator('#hud .lead-name').count(), 0, 'the HUD has no companion card')
+  // The panels that used to carry "?" silhouettes for unmet companions. Their dock buttons arrive with the first
+  // companion; the keys open them before that.
+  for (const [key, name] of [
+    ['t', 'Team'],
+    ['b', 'Bag'],
+    ['m', 'Map'],
   ]) {
-    await t.press(page.locator(`#hud [data-do="${button}"]`).first())
+    await page.keyboard.press(key)
     await page.locator('.paper').waitFor()
     assert.deepEqual(await t.questionMarks(), [], `no "?" in ${name}`)
     await t.press(page.locator('.paper [data-do="close"], .paper button[aria-label="Close"]').first())
@@ -189,7 +223,7 @@ try {
   // The hand lens and the plants: the greeting sends the child to the plants; a tap walks there and opens the lens.
   // (The lens's glint and the tells are drawn on the canvas, and are covered by tests/curiosity-world.test.ts.)
   const first = specimen(FIRST)
-  await t.tapSpecimen(first)
+  await t.lensSpecimen(first)
   await page.locator('.paper.lens').waitFor({ timeout: 30000 })
   assert.equal((await page.locator('.lens h1').textContent()).trim(), 'Unidentified flower')
   // A flower with no name yet shows the lens's investigation, not a label.
@@ -226,7 +260,7 @@ try {
   // =====================================================================================================
   // 2. Naming plants: the daisy, then the dandelion and the red clover, until Spriglet shows itself
   // =====================================================================================================
-  await t.tapSpecimen(first)
+  await t.lensSpecimen(first)
   await page.locator('.paper.lens').waitFor({ timeout: 30000 })
   assert.match(await nameFlower(page, t, FIRST), new RegExp(taxonOf(first.taxon).common))
   let progress = await t.save()

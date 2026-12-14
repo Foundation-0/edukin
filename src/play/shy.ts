@@ -1,0 +1,432 @@
+/**
+ * A shy wild kin, and how it comes to trust the player.
+ *
+ * Nobody catches a kin and nobody answers a question to earn one. The first Spriglet lives in the meadow from the
+ * first minute, hidden in the grass with its ears showing. It behaves the way a small wild animal does:
+ * - walk straight at it and it bolts, and trusts you a little less;
+ * - keep still nearby and it peeks out, then creeps closer by itself;
+ * - it cannot resist a seed on the wind. It bounds after any that drift past and leaps to catch them, then
+ *   bounds back to the tuft of long grass it hides in, so the player learns where it lives.
+ *
+ * So the quick way to its heart is to send seeds its way, which means standing where the wind will carry them to
+ * it. The player works out which way the wind blows because they want something, not because a card asked.
+ *
+ * Rules only. `stepShy` moves it on by a slice of time and says what happened; the view draws it.
+ */
+import { distance, type Point } from '../land'
+import type { Seed } from './types'
+
+export type ShyState = 'hide' | 'peek' | 'chase' | 'pounce' | 'joy' | 'flee' | 'home' | 'come' | 'sit'
+export type Emote = 'bang' | 'note' | 'heart' | 'seed' | 'ask'
+
+export interface Shy extends Point {
+  state: ShyState
+  /** Seconds in this state. */
+  t: number
+  /** 0 (bolts at the sight of you) to 1 (yours). */
+  trust: number
+  /** The middle of the ground it keeps to. */
+  home: Point
+  /** Where it is heading, when it is heading somewhere. */
+  to?: Point
+  /** Height off the ground, in a bound or a leap. */
+  hop: number
+  /** Facing east (1) or west (-1). */
+  face: 1 | -1
+  /** What shows over its head, and for how many more seconds. */
+  emote?: { kind: Emote; left: number }
+  /** The number of the seed it is after. */
+  after?: number
+  /** Seeds caught in this chase, and ever. */
+  got: number
+  caught: number
+  /** One of the player's own seeds has been caught in this chase. */
+  gift?: boolean
+  /** Seconds until it next peeks out. */
+  wait: number
+  /** Seconds the hero has kept still nearby. */
+  calm: number
+}
+
+export type ShyEvent =
+  | { kind: 'caught'; seed: Seed }
+  | { kind: 'missed'; at: Point }
+  | { kind: 'fled' }
+  | { kind: 'leapt' }
+  | { kind: 'asked' }
+  | { kind: 'befriended' }
+
+export interface ShyWorld {
+  hero: Point
+  /** The hero is walking. */
+  moving: boolean
+  /** Seeds in the air. A caught seed is removed from this list. */
+  seeds: Seed[]
+  /** Free ground a small animal can stand on and be seen. */
+  open: (x: number, y: number) => boolean
+  /** Ground it can cross at a run (no water, no walls). Quick to ask. Without it, everywhere is. */
+  free?: (x: number, y: number) => boolean
+  /** Whether the player can see that spot now. It would rather go to ground where it can still watch them. */
+  seen?: (p: Point) => boolean
+  rand: () => number
+}
+
+/** How near the hero may come before it bolts, at no trust and at full trust. */
+export const SHY_FAR = 88
+export const SHY_NEAR = 24
+/** How far it sees a seed, how far from home it will go, and how fast it moves. */
+export const SIGHT = 170
+export const LEASH = 170
+const RUN = 172
+const BOUND = 142
+const CREEP = 62
+/**
+ * Trust for the first of the player's seeds it catches in one chase, for each more in the same chase, and for one
+ * the wind brought. A whole head of seeds is one gift, however many of them it snaps up.
+ */
+export const TRUST_SEED = 0.26
+const TRUST_MORE = 0.02
+const TRUST_GUST = 0.04
+const GUST_EASE = 0.16
+/**
+ * Trust a second for the player keeping still within sight, and how far patience alone can take it: to the
+ * player's side, asking. The last of the way is a gift of seeds.
+ */
+export const TRUST_STILL = 0.01
+export const STILL_CAP = 0.72
+/** From here on it comes to the player and asks for more. */
+export const BOLD = 0.5
+
+/** How near the player it must be for the last happy bounce that makes it theirs. */
+const NEAR = 46
+
+export const shyRadius = (trust: number) => SHY_FAR + (SHY_NEAR - SHY_FAR) * Math.min(1, Math.max(0, trust))
+
+export function freshShy(at: Point, trust = 0): Shy {
+  return {
+    x: at.x,
+    y: at.y,
+    state: 'hide',
+    t: 0,
+    trust,
+    home: { x: at.x, y: at.y },
+    hop: 0,
+    face: 1,
+    got: 0,
+    caught: 0,
+    wait: 2.5,
+    calm: 0,
+  }
+}
+
+const enter = (s: Shy, state: ShyState) => {
+  s.state = state
+  s.t = 0
+  s.hop = 0
+}
+const show = (s: Shy, kind: Emote, left = 1.6) => {
+  s.emote = { kind, left }
+}
+/**
+ * Walks toward `to` at `speed`. True once it is there, or as near as the ground lets it get: it never steps
+ * into water or through a wall, and slides along one instead.
+ */
+function go(s: Shy, to: Point, speed: number, dt: number, free?: (x: number, y: number) => boolean) {
+  const d = distance(s, to),
+    stride = speed * dt
+  if (Math.abs(to.x - s.x) > 1.5) s.face = to.x > s.x ? 1 : -1
+  if (d <= stride) {
+    if (free && !free(to.x, to.y)) return true
+    s.x = to.x
+    s.y = to.y
+    return true
+  }
+  const dx = ((to.x - s.x) / d) * stride,
+    dy = ((to.y - s.y) / d) * stride
+  if (!free || free(s.x + dx, s.y + dy)) {
+    s.x += dx
+    s.y += dy
+  } else if (Math.abs(dx) > 0.01 && free(s.x + Math.sign(dx) * stride, s.y)) s.x += Math.sign(dx) * stride
+  else if (Math.abs(dy) > 0.01 && free(s.x, s.y + Math.sign(dy) * stride)) s.y += Math.sign(dy) * stride
+  else return true
+  return false
+}
+
+/** Back to the tuft it hides in, at a bound. Not frightened: the game is over for now. */
+function goHome(s: Shy, wait: number) {
+  s.wait = wait
+  if (distance(s, s.home) > 10) {
+    s.to = { x: s.home.x, y: s.home.y }
+    enter(s, 'home')
+  } else enter(s, 'hide')
+}
+
+/** A place to bolt to: away from the hero, on free ground, still within its range. */
+function refuge(s: Shy, w: ShyWorld): Point {
+  const away = Math.atan2(s.y - w.hero.y, s.x - w.hero.x)
+  let best: Point | undefined,
+    score = -Infinity
+  for (let i = 0; i < 14; i++) {
+    const a = away + (w.rand() - 0.5) * 2.2,
+      r = 70 + w.rand() * 90,
+      p = { x: s.x + Math.cos(a) * r, y: s.y + Math.sin(a) * r }
+    if (!w.open(p.x, p.y)) continue
+    const out = Math.max(0, distance(p, s.home) - LEASH),
+      v = distance(p, w.hero) - out * 3 + (w.seen?.(p) ? 120 : 0)
+    if (v > score) {
+      score = v
+      best = p
+    }
+  }
+  return best ?? { x: s.home.x, y: s.home.y }
+}
+
+/** The seed worth running for: the nearest one in the air that it can still reach inside its range. */
+function wanted(s: Shy, w: ShyWorld): Seed | undefined {
+  let best: Seed | undefined,
+    near = SIGHT
+  for (const seed of w.seeds) {
+    if (seed.age < 0 || distance(seed, s.home) > LEASH + 60) continue
+    const d = distance(seed, s)
+    if (d < near) {
+      near = d
+      best = seed
+    }
+  }
+  return best
+}
+
+/** The player reaches out to stroke it. Welcome only once it has come to them. */
+export function pet(s: Shy): 'purr' | 'bolt' {
+  if (s.trust >= BOLD && (s.state === 'sit' || s.state === 'come' || s.state === 'joy')) {
+    // A stroke is welcome, but it is seeds that win it over for good.
+    s.trust = Math.max(s.trust, Math.min(0.9, s.trust + 0.1))
+    show(s, 'heart', 1.8)
+    return 'purr'
+  }
+  return 'bolt'
+}
+
+/** Moves the kin on by `dt` seconds. */
+export function stepShy(s: Shy, dt: number, w: ShyWorld): ShyEvent[] {
+  const out: ShyEvent[] = []
+  s.t += dt
+  if (s.emote && (s.emote.left -= dt) <= 0) s.emote = undefined
+  const far = distance(s, w.hero),
+    ring = shyRadius(s.trust)
+  s.calm = w.moving ? 0 : s.calm + dt
+  const bolt = () => {
+    s.to = refuge(s, w)
+    s.trust = Math.max(0, s.trust - 0.04)
+    show(s, 'bang', 0.9)
+    enter(s, 'flee')
+    out.push({ kind: 'fled' })
+  }
+  // Someone striding at it is a threat. Someone who has stopped is only a worry when very close. Once it is bold
+  // it no longer bolts: it only keeps a step or two away.
+  const threat = s.trust < BOLD && ((w.moving && far < ring) || far < ring * 0.45)
+  const resting =
+    s.state === 'hide' || s.state === 'peek' || s.state === 'sit' || s.state === 'come' || s.state === 'home'
+  if (resting) {
+    const seed = wanted(s, w)
+    if (seed && !(threat && s.trust < 0.25)) {
+      s.after = seed.n
+      s.got = 0
+      s.gift = false
+      enter(s, 'chase')
+    } else if (threat) bolt()
+  }
+  // Company it has not been frightened by wins it over, slowly.
+  if (resting && !w.moving && far < 230 && far > 20 && s.trust < STILL_CAP)
+    s.trust = Math.min(STILL_CAP, s.trust + TRUST_STILL * dt)
+
+  switch (s.state) {
+    case 'hide': {
+      if (far > 4) s.face = w.hero.x > s.x ? 1 : -1
+      if (s.trust >= 1) {
+        enter(s, 'joy')
+        break
+      }
+      // Once it is bold, or the hero has kept still a while, it comes closer by itself.
+      if ((s.trust >= BOLD && s.t > 2) || (s.calm > 4 && s.t > 1.5 && far > ring + 30)) {
+        const want = Math.max(s.trust >= BOLD ? 34 : ring + 14, 30),
+          a = Math.atan2(s.y - w.hero.y, s.x - w.hero.x)
+        let spot: Point | undefined
+        for (const turn of [0, 0.5, -0.5, 1, -1, 1.6, -1.6]) {
+          const p = { x: w.hero.x + Math.cos(a + turn) * want, y: w.hero.y + Math.sin(a + turn) * want }
+          if (w.open(p.x, p.y) && distance(p, s.home) < LEASH + 40) {
+            spot = p
+            break
+          }
+        }
+        if (spot) {
+          s.to = spot
+          enter(s, 'come')
+          break
+        }
+      }
+      if ((s.wait -= dt) <= 0) enter(s, 'peek')
+      break
+    }
+    case 'peek': {
+      if (far > 4) s.face = w.hero.x > s.x ? 1 : -1
+      if (s.t > 1.7) {
+        s.wait = 2.2 + w.rand() * 3.5
+        enter(s, 'hide')
+      }
+      break
+    }
+    case 'flee': {
+      s.hop = Math.abs(Math.sin(s.t * 13)) * 4
+      if (!s.to || go(s, s.to, RUN, dt, w.free)) {
+        // Where it went to ground is where it lives now.
+        s.home = { x: s.x, y: s.y }
+        s.wait = 2 + w.rand() * 2
+        enter(s, 'hide')
+      }
+      break
+    }
+    case 'home': {
+      s.hop = Math.abs(Math.sin(s.t * 9)) * 4
+      if (!s.to || go(s, s.to, BOUND, dt, w.free) || s.t > 6) enter(s, 'hide')
+      break
+    }
+    case 'chase': {
+      const seed = w.seeds.find((q) => q.n === s.after) ?? wanted(s, w)
+      if (!seed) {
+        // The last one came down before it got there.
+        if (s.got) enter(s, 'joy')
+        else {
+          out.push({ kind: 'missed', at: { x: s.x, y: s.y } })
+          s.to = undefined
+          if (s.trust >= BOLD) enter(s, 'come')
+          else goHome(s, 1.5)
+        }
+        break
+      }
+      s.after = seed.n
+      if (distance(s, s.home) > LEASH + 70) {
+        goHome(s, 2)
+        break
+      }
+      // It runs for where the seed will be in a moment, not where it is.
+      const lead = Math.min(0.5, distance(s, seed) / 260),
+        aim = { x: seed.x + seed.vx * lead, y: seed.y + seed.vy * lead }
+      s.hop = Math.abs(Math.sin(s.t * 9)) * 5
+      // Over water or a hedge the seed is out of reach: it runs as near as it can and watches it go.
+      go(s, aim, BOUND, dt, w.free ?? w.open)
+      if (distance(s, seed) < 15 && seed.h < 17) {
+        enter(s, 'pounce')
+        out.push({ kind: 'leapt' })
+      }
+      break
+    }
+    case 'pounce': {
+      // A leap of four tenths of a second, highest in the middle, where it snaps at the seed.
+      const LEAP = 0.42,
+        k = Math.min(1, s.t / LEAP)
+      s.hop = Math.sin(Math.PI * k) * 15
+      const seed = w.seeds.find((q) => q.n === s.after)
+      if (seed) go(s, seed, BOUND * 0.8, dt, w.free)
+      if (seed && k >= 0.4 && distance(s, seed) < 13 && Math.abs(seed.h - s.hop) < 12) {
+        w.seeds.splice(w.seeds.indexOf(seed), 1)
+        s.got++
+        s.caught++
+        // A seed the player sent is a gift. One the wind brought is only a game, and wins a little ease at most.
+        if (seed.by === 'hero')
+          ((s.trust = Math.min(1, s.trust + (s.gift ? TRUST_MORE : TRUST_SEED))), (s.gift = true))
+        else if (s.trust < GUST_EASE) s.trust = Math.min(GUST_EASE, s.trust + TRUST_GUST)
+        show(s, 'note', 1.2)
+        out.push({ kind: 'caught', seed })
+        s.after = undefined
+      }
+      if (k >= 1) {
+        s.hop = 0
+        if (wanted(s, w)) enter(s, 'chase')
+        else if (s.got) enter(s, 'joy')
+        else {
+          s.to = undefined
+          if (s.trust >= BOLD) enter(s, 'come')
+          else goHome(s, 1.2)
+        }
+      }
+      break
+    }
+    case 'joy': {
+      // Two happy bounces, looking at whoever sent the seeds.
+      s.hop = Math.abs(Math.sin(s.t * 7)) * 8 * Math.max(0, 1 - s.t / 1.3)
+      if (far > 4) s.face = w.hero.x > s.x ? 1 : -1
+      if (s.t > 1.3) {
+        s.got = 0
+        s.gift = false
+        if (s.trust >= 1 && far <= NEAR) {
+          out.push({ kind: 'befriended' })
+          enter(s, 'sit')
+        } else if (s.trust >= BOLD) {
+          // Won over, or nearly: it comes to the player. Friends are made side by side, not across a field.
+          s.to = undefined
+          enter(s, 'come')
+        } else goHome(s, 1.5 + w.rand() * 2)
+      }
+      break
+    }
+    case 'come': {
+      // It comes to a few steps from the hero, keeping the hero in front of it, and stops if the hero moves.
+      if (!s.to || distance(s.to, w.hero) > 70 || distance(s.to, w.hero) < 18) {
+        const a = Math.atan2(s.y - w.hero.y, s.x - w.hero.x),
+          want = s.trust >= 1 ? 24 : s.trust >= BOLD ? 34 : ring + 14
+        s.to = undefined
+        for (const turn of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.4, -2.4, Math.PI]) {
+          const p = { x: w.hero.x + Math.cos(a + turn) * want, y: w.hero.y + Math.sin(a + turn) * want }
+          if (w.open(p.x, p.y)) {
+            s.to = p
+            break
+          }
+        }
+        if (!s.to) {
+          s.wait = 2
+          enter(s, 'hide')
+          break
+        }
+      }
+      if (w.moving && far < ring + 20 && s.trust < 1) {
+        // It waits to see what the hero does.
+        s.hop = 0
+        break
+      }
+      s.hop = Math.abs(Math.sin(s.t * 8)) * 2.5
+      if (go(s, s.to, s.trust >= 1 ? BOUND : CREEP, dt, w.free)) {
+        s.hop = 0
+        if (s.trust >= 1) {
+          show(s, 'heart', 1.6)
+          enter(s, 'joy')
+        } else if (s.trust >= BOLD) {
+          enter(s, 'sit')
+          show(s, 'ask', 2.6)
+          out.push({ kind: 'asked' })
+        } else {
+          // It has crept closer: this is its tuft now.
+          s.home = { x: s.x, y: s.y }
+          s.wait = 1.5
+          enter(s, 'hide')
+        }
+      }
+      break
+    }
+    case 'sit': {
+      if (far > 4) s.face = w.hero.x > s.x ? 1 : -1
+      if (s.trust >= 1) {
+        enter(s, 'joy')
+        break
+      }
+      // It asks again now and then, and follows if the hero wanders off.
+      if (!s.emote && s.t % 5 < dt) show(s, 'ask', 2.2)
+      if (far > 96 || far < 15) {
+        s.to = undefined
+        enter(s, 'come')
+      }
+      break
+    }
+  }
+  return out
+}

@@ -49,7 +49,7 @@ import { renderOrigins } from './origins'
 import { ORIGINS_ON, OVERWORLD_BATTLES } from './flags'
 import { lessons } from './lessons'
 import { formPicture, icon, portrait, portraitSrc, type Icon } from './art/icons'
-import { chime, evolveTick, horn, playMotif, setSoundOn } from './audio'
+import { chime, evolveTick, horn, playMotif, playSound, setSoundOn } from './audio'
 import { back, check, closeIcon, dial, forward, goal, health, hud, proximity, roadmapUrl } from './hud'
 import { distance, halfH, halfW } from './land'
 import { movementKeys, targetName, targets, world, type Target } from './world'
@@ -93,6 +93,12 @@ import { freshCuriosity } from './curiosity/state'
 import { isExplored, EXPLORE_COLS, EXPLORE_ROWS } from './curiosity/explore'
 import { SUMMIT_LINE, chipMayShow, chipText, createCardQueue, recordSighting } from './main-cards'
 import type { Curiosity, WonderId } from './curiosity/types'
+import { createPlayView } from './play/view'
+import { freshPlay } from './play/save'
+import { fineStart } from './play/morning'
+import { FIRSTS, type FirstId } from './play/firsts'
+import type { Play } from './play/types'
+import { sketchArt } from './art/play'
 
 const find = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!
 const canvas = find<HTMLCanvasElement>('#world'),
@@ -110,9 +116,16 @@ if (playtest) enterPlaytest()
 const saved = playtest ? playtestGame(playtest) : (loadGame() ?? newGame())
 // A save from before the living world, and a new one, get a clock and weather of their own here.
 let greet = !saved.living
-saved.living ??= freshLiving(Math.floor(Math.random() * 2 ** 31))
+if (!saved.living) {
+  // A new valley wakes to a dry, breezy morning; from then on the weather is the almanac's own.
+  const fresh = freshLiving(Math.floor(Math.random() * 2 ** 31))
+  fresh.seed = fineStart(fresh.seed, fresh.t)
+  saved.living = fresh
+}
 saved.curiosity ??= freshCuriosity()
-const g = saved as typeof saved & { living: Living; curiosity: Curiosity }
+// What the player has set going in the valley with their own hands: seeds blown, seeds sown, first times.
+saved.play ??= freshPlay()
+const g = saved as typeof saved & { living: Living; curiosity: Curiosity; play: Play }
 setSoundOn(g.audio)
 // What the player has watched decides which form the screens draw (a ready companion keeps its old look).
 bindGame(g)
@@ -132,7 +145,7 @@ if (import.meta.env.DEV && /[#&]playtest=voyage/.test(location.hash)) {
   }
   g.sky = { ...freshSky(), aboard: true, seen: { ...freshSeen(), boarded: true } }
 }
-let current: Target | undefined, currentSpec: Specimen | undefined
+let current: Target | undefined, currentSpec: Specimen | undefined, currentTouched = true
 let quiet = matchMedia('(prefers-reduced-motion: reduce)').matches
 try {
   quiet = quiet || localStorage.getItem('edumon.reduced') === 'true'
@@ -215,11 +228,22 @@ function showCard(key: string, show: () => void) {
   if (!busy() && !cards.size) show()
   else cards.push(key, show)
 }
+// Play in the valley itself: the wind, the dandelion clocks, the seeds, and the shy kin that chases them.
+const playView = createPlayView({
+  game: g,
+  persist,
+  sound: (s, step) => {
+    if (g.audio) playSound(s, step)
+  },
+  befriended: (id, at) => befriend(id, at),
+  first: (id, at) => sketched(id, at),
+})
 const field = world(canvas, g, {
   paused: () => inFlight || (!!g.battle && !inField()) || !overlay.hidden,
   battle: battleView,
   moment: moments,
   beacons,
+  play: playView,
   moved: persist,
   interact,
   message: toast,
@@ -229,7 +253,7 @@ const field = world(canvas, g, {
   },
   proximity: (t) => {
     current = t
-    proximity(g, t, currentSpec)
+    proximity(g, t, currentSpec, currentTouched)
   },
   pet: () => {
     // A tap on a companion that is ready to grow starts the moment instead of opening its page.
@@ -241,21 +265,18 @@ const field = world(canvas, g, {
   evolveCard,
   reduced: () => quiet,
   inspect: lens,
-  nearby: (s) => {
+  nearby: (s, touched = true) => {
     currentSpec = s
-    proximity(g, current, s)
+    currentTouched = touched
+    proximity(g, current, s, touched)
   },
   tick: (minutes) => {
     if (!pin) clock(g.living.t + minutes)
     if (greet && !notice.textContent) {
+      // A new game says nothing: the meadow, the wind and whatever is hiding in the grass do the inviting.
       greet = false
       greetHold = performance.now() + 7000
-      toast(
-        hasCompanion(g)
-          ? 'Tap a tree or rock to look closer.'
-          : 'Look closely at the plants around you. Tap one to see it through your lens.',
-        6000,
-      )
+      if (hasCompanion(g)) toast('Tap a tree or rock to look closer.', 6000)
     }
   },
   sign: (id) => {
@@ -293,7 +314,7 @@ function render() {
   stage.hidden = !classic
   if (classic) renderBattle(g, stage, battleAction)
   else {
-    if (!g.battle) hud(g, toolbar, current, currentSpec)
+    if (!g.battle) hud(g, toolbar, current, currentSpec, currentTouched)
     field.draw()
   }
 }
@@ -467,6 +488,70 @@ function reveal(id: Id, line?: string) {
       'result',
     ),
   )
+}
+/**
+ * A wild kin has come over through play (seeds sent its way, patience). It joins where it stands, in the world:
+ * no card, no cut. Its own tune plays and it falls in beside the hero.
+ */
+function befriend(id: Id, at: Point) {
+  if (g.team.some((m) => m.id === id)) return
+  const t = Math.floor(g.living.t)
+  emerge(g, id, t)
+  join(g, id, t)
+  field.placePartner(at)
+  persist()
+  if (g.audio) playMotif(LORE[id].sound)
+  render()
+  // The rest of the screen unfolds now that there is someone to travel with.
+  toolbar.classList.add('unfolding')
+  setTimeout(() => toolbar.classList.remove('unfolding'), 2600)
+  // The moment is theirs for a while: the airship's call and the valley's other news can wait.
+  quietUntil = performance.now() + 75000
+  toast(species[id].name + ' is coming with you.', 5200)
+}
+/**
+ * A first time. Its sketch lifts off the spot where it happened and drifts into the field book, which is where
+ * the child will find it later. Nothing opens and nothing needs answering.
+ */
+function sketched(id: FirstId, at: Point) {
+  // The very first sketch brings the field book with it: the button arrives when the page does.
+  const fresh = !document.querySelector('#hud .book-link')
+  if (fresh && !busy()) render()
+  const book = document.querySelector<HTMLElement>('#hud .book-link')
+  if (fresh) book?.classList.add('arriving')
+  const from = field.toScreen({ x: at.x, y: at.y - 18 })
+  const paper = document.createElement('img')
+  paper.className = 'sketch-flyer pixel'
+  paper.alt = ''
+  paper.src = sketchArt(FIRSTS[id].icon).toDataURL()
+  paper.style.left = Math.round(from.x) + 'px'
+  paper.style.top = Math.round(from.y) + 'px'
+  document.body.append(paper)
+  if (g.audio) playSound('sketch')
+  const land = () => {
+    paper.remove()
+    toolbar.dataset.sketched = 'true'
+    const now = document.querySelector<HTMLElement>('#hud .book-link')
+    now?.classList.remove('arriving')
+    now?.classList.add('has-news', 'just-sketched')
+    setTimeout(() => now?.classList.remove('just-sketched'), 1200)
+  }
+  const to = book?.getBoundingClientRect()
+  if (quiet || !to || !to.width) return void setTimeout(land, 900)
+  // It hangs where it was made for a moment, so the eye can connect it with what just happened.
+  const dx = to.left + to.width / 2 - from.x,
+    dy = to.top + to.height / 2 - from.y
+  paper
+    .animate(
+      [
+        { transform: 'translate(-50%, -50%) scale(0.2) rotate(-8deg)', opacity: 0 },
+        { transform: 'translate(-50%, -110%) scale(1) rotate(-3deg)', opacity: 1, offset: 0.14 },
+        { transform: 'translate(-50%, -120%) scale(1) rotate(2deg)', opacity: 1, offset: 0.5 },
+        { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(0.3) rotate(10deg)`, opacity: 0.85 },
+      ],
+      { duration: 2100, easing: 'cubic-bezier(0.5, 0, 0.3, 1)' },
+    )
+    .finished.then(land, land)
 }
 /**
  * A wonder is in sight. Every sighting is remembered (the first one is kept for good). The first time, a
@@ -693,7 +778,7 @@ const bookHooks: BookHooks = {
   reduced: () => quiet,
   walkTo: (s) => {
     resume()
-    field.walkTo(s, s)
+    field.walkToLook(s)
   },
   // Waiting heals nobody. It only moves the clock, and the world follows.
   rest: (until) => clock(until),
@@ -707,6 +792,9 @@ function lens(s: Specimen) {
   openLens(modal('paper lens'), g, s, { ...bookHooks, openBook: fieldbook })
 }
 function fieldbook(tab?: string) {
+  // A new sketch, or a book that holds nothing but sketches so far, opens at the sketches.
+  if (!tab && (toolbar.dataset.sketched || (!g.living.seen.length && Object.keys(g.play.firsts).length))) tab = 'sketches'
+  delete toolbar.dataset.sketched
   openFieldbook(modal('paper fieldbook'), g, bookHooks, tab as Parameters<typeof openFieldbook>[3])
 }
 function skyview() {
@@ -1532,6 +1620,7 @@ if (import.meta.env.DEV)
   Object.assign(window, {
     edumonDev: {
       g,
+      play: playView.debug,
       reveal,
       sawWonder,
       wondering: wonderingCard,

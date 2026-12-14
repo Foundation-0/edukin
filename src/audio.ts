@@ -585,3 +585,86 @@ export function horn() {
     /* No horn if the device has no audio output. */
   }
 }
+
+/* ---------- play in the valley: small sounds for what the hands and the kin do ---------- */
+
+export type PlaySound = 'puff' | 'rustle' | 'tok' | 'plop' | 'catch' | 'chirp' | 'squeak' | 'sprout' | 'purr' | 'friend' | 'pick' | 'sketch'
+
+/** One soft sine blip gliding from one pitch to another. */
+function blip(c: AudioContext, at: number, from: number, to: number, len: number, peak: number, wave: OscillatorType = 'sine') {
+  const o = c.createOscillator(),
+    v = c.createGain()
+  o.type = wave
+  o.frequency.setValueAtTime(from, at)
+  o.frequency.exponentialRampToValueAtTime(to, at + len)
+  v.gain.setValueAtTime(0.0001, at)
+  v.gain.exponentialRampToValueAtTime(peak, at + Math.min(0.015, len / 3))
+  v.gain.exponentialRampToValueAtTime(0.0001, at + len)
+  o.connect(v)
+  v.connect(c.destination)
+  o.start(at)
+  o.stop(at + len + 0.02)
+}
+
+/**
+ * The sounds of play. All quiet and short, so many can overlap: a puff of seeds, leaves shaken, a knock on stone,
+ * a drop in water, the kin's chirp and squeak, a seed caught, a seedling popping up, and a friend made. `step`
+ * raises the pitch of a catch, so a run of them climbs.
+ */
+export function playSound(sound: PlaySound, step = 0) {
+  if (!on) return
+  try {
+    const c = audio()
+    if (!c) return
+    const t = c.currentTime + 0.005
+    switch (sound) {
+      case 'puff':
+        burst(c, t, 0.28, 0.05, 'bandpass', 2600, 0.6)
+        burst(c, t + 0.03, 0.22, 0.025, 'highpass', 5200, 0.5)
+        break
+      case 'rustle':
+        for (let i = 0; i < 3; i++) burst(c, t + i * 0.07, 0.16, 0.035, 'bandpass', 3200 + i * 500, 0.8)
+        break
+      case 'tok':
+        blip(c, t, 420, 180, 0.07, 0.07, 'triangle')
+        burst(c, t, 0.04, 0.03, 'lowpass', 900, 0.7)
+        break
+      case 'plop':
+        blip(c, t, 300, 760, 0.09, 0.07)
+        burst(c, t + 0.02, 0.12, 0.02, 'bandpass', 1800, 2)
+        break
+      case 'catch':
+        blip(c, t, 880 * 2 ** (Math.min(step, 9) / 12), 1320 * 2 ** (Math.min(step, 9) / 12), 0.11, 0.07)
+        break
+      case 'chirp':
+        blip(c, t, 900, 1500, 0.07, 0.05)
+        blip(c, t + 0.09, 1200, 1900, 0.08, 0.05)
+        break
+      case 'squeak':
+        blip(c, t, 1700, 1100, 0.09, 0.045)
+        break
+      case 'sprout':
+        blip(c, t, 520, 1040, 0.08, 0.035, 'triangle')
+        break
+      case 'pick':
+        blip(c, t, 660, 880, 0.06, 0.05, 'triangle')
+        break
+      case 'purr':
+        for (let i = 0; i < 5; i++) blip(c, t + i * 0.06, 180, 150, 0.05, 0.035, 'triangle')
+        break
+      case 'sketch':
+        burst(c, t, 0.18, 0.03, 'bandpass', 4200, 3)
+        blip(c, t + 0.16, 784, 1175, 0.14, 0.05)
+        break
+      case 'friend': {
+        // A small rising tune, then a held chord: the one fanfare play has.
+        const tune = [523, 659, 784, 1047]
+        tune.forEach((f, i) => blip(c, t + i * 0.11, f, f * 1.01, 0.2, 0.065))
+        for (const f of [523, 659, 784]) blip(c, t + 0.5, f, f, 0.7, 0.035, 'triangle')
+        break
+      }
+    }
+  } catch {
+    /* Play continues if the device has no audio output. */
+  }
+}

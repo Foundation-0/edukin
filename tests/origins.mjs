@@ -32,7 +32,8 @@ try {
   assert.equal(await page.locator('[role="dialog"]').filter({ hasText: /Origins/ }).count(), 0, 'the O key opens nothing')
 
   // The garden is still reachable and carries only its Breeding tab.
-  await press(page.getByRole('button', { name: 'Journal', exact: true }))
+  // A new game has no dock yet (it arrives with the first companion): the J key opens the journal.
+  await page.keyboard.press('j')
   await press(page.getByRole('button', { name: /^Breeding Garden/ }))
   await page.locator('button[data-parent="pip"]').waitFor()
   await noOrigins('garden')

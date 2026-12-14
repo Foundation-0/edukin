@@ -2,7 +2,8 @@ import { beanSprite } from './art/valley-lab'
 import { freshBeds } from './bean-model'
 import { skyship, skyshipDusk } from './art/sky-world'
 import { active, awaitingEvolution, canEncounter, evolved, shownEvolved, species, type Game, type Id } from './game'
-import { dress, lookOf, stamp, scenery, STAKE_GAP, type Motion, type Placed, type Sprite } from './scenery'
+import { dress, lookOf, stamp, stampSway, scenery, STAKE_GAP, type Motion, type Placed, type Sprite } from './scenery'
+import type { PlayEnv, PlayView } from './play/view'
 import { sites, type Site } from './sites'
 import { flag } from './art/flags'
 import { projectState } from './fieldwork'
@@ -242,7 +243,14 @@ function hull(points: Point[]) {
 }
 
 /** Something drawn over the world that is not a sprite: it paints itself (a wild companion, a reveal). */
-type Mob = Sprite & { cast?: Placed['cast']; ground?: number; paint?: () => void }
+type Mob = Sprite & {
+  cast?: Placed['cast']
+  ground?: number
+  paint?: () => void
+  /** Pixels its top leans in the wind, and how much of its height (from the foot) stays put. */
+  sway?: number
+  rooted?: number
+}
 const runs = new WeakMap<HTMLCanvasElement, Int16Array>()
 const solids = new WeakMap<HTMLCanvasElement, { level: number; pad: number; art: HTMLCanvasElement }>()
 /**
@@ -349,7 +357,7 @@ export function world(
     /** About once a second while the world runs: game minutes for the caller to add to `g.living.t`. */
     tick: (minutes: number) => void
     /** The specimen E would inspect now, or none. The world draws its own label beside it as well. */
-    nearby: (s?: Specimen) => void
+    nearby: (s?: Specimen, touched?: boolean) => void
     /** The player examined a stirring sign of a species (first time or again). */
     sign?: (id: Id) => void
     /**
@@ -378,6 +386,11 @@ export function world(
     moment?: MomentView
     /** The valley's events seen from afar (signs, the arrow), what they protect, and marks over wild kin in trouble. */
     beacons?: BeaconView
+    /**
+     * Play in the valley (src/play): wind, seeds, clocks, the shy kin. With it, reaching a specimen touches it
+     * first (it rustles, drops leaves, puffs its seeds), and a closer look is a second step.
+     */
+    play?: PlayView
     /** An evolution ceremony has entered a phase (focus, gather, change, burst, reveal, card). */
     evolvePhase?: (id: Id, phase: Phase, replay: boolean) => void
     /** The ceremony reached its card: the caller shows it and calls `endCeremony` when it is closed. */
@@ -451,6 +464,12 @@ export function world(
     nearThing: Thing | undefined,
     hoverThing: Thing | undefined,
     destThing: Thing | undefined,
+    // Play: somewhere the hero is walking to do something with their hands, and the specimen last touched.
+    destPlay: { walk: Point; reach: number; then: () => void } | undefined,
+    attended: { id: string; at: number } | undefined,
+    /** A specimen the hero is walking to in order to look through the lens (sent by the field book). */
+    lookFor: string | undefined,
+    toldTouched = false,
     prompt: (Point & { w: number; h: number; act: () => void }) | undefined
   let cam = { x: 0, y: 0 },
     previous = '',
@@ -874,9 +893,25 @@ export function world(
     route = []
     dest = destSpec = undefined
     destThing = undefined
+    destPlay = undefined
     mouse = hover = hoverSpec = undefined
     canvas.style.cursor = 'crosshair'
   }
+  /**
+   * The hero is at a specimen and reaches for it. With play, the first reach touches it and the valley answers;
+   * a second reach soon after (E again, or another tap on it) is the closer look through the lens.
+   */
+  function reachFor(s: Specimen) {
+    const look = lookFor === s.id
+    lookFor = undefined
+    if (!events.play || look) return events.inspect(s)
+    if (attended?.id === s.id && wall - attended.at < 12) return events.inspect(s)
+    // Things with nothing to shake, knock or brush go straight to the closer look.
+    if (!events.play.touch(s, playEnv())) return events.inspect(s)
+    attended = { id: s.id, at: wall }
+  }
+  /** Whether the specimen in reach has just been touched, so that the next reach is the lens. */
+  const touchedNow = () => !events.play || (!!attended && attended.id === nearSpec?.id && wall - attended.at < 12)
   // Where to stand for a close look: the nearest reachable spot within reach of a thing you cannot walk
   // through (on any side of it), or on its spot.
   const beside = (s: Specimen) =>
@@ -891,7 +926,7 @@ export function world(
       return
     }
     if (t && isSpecimen(t)) {
-      if (gap(t) < reach(t)) return events.inspect(t)
+      if (gap(t) < reach(t)) return reachFor(t)
       route = paths.route(hero, beside(t))
       destSpec = t
       return
@@ -938,6 +973,17 @@ export function world(
       act()
       return
     }
+    if (events.play) {
+      // Play first: a clock to pick, a breath to blow, the shy kin to stroke.
+      const used = events.play.tap(p, playEnv())
+      if (used === true) return stop()
+      if (used) {
+        stop()
+        route = paths.route(hero, used.walk)
+        destPlay = used
+        return
+      }
+    }
     const { t, s, th } = pick(p)
     if (th) return walkTo(th, th)
     if (!t && companionHere() && distance(p, { x: partner.x, y: partner.y - 13 }) < 18) {
@@ -961,6 +1007,7 @@ export function world(
   }
   function interact() {
     if (shot) return
+    if (events.play?.interact(playEnv())) return stop()
     const { t, s, th } = sense()
     // While the companion sits wondering by something, E asks it what, when the hero is beside it or nothing
     // else is in reach. Otherwise E does what it always does.
@@ -973,7 +1020,7 @@ export function world(
       events.interact(t)
     } else if (s) {
       stop()
-      events.inspect(s)
+      reachFor(s)
     } else events.message('Walk up to a creature, plant, rock or landmark to take a closer look.')
   }
   /** Looks at a sign or picks up an instrument. */
@@ -1147,6 +1194,21 @@ export function world(
     for (const p of placed) {
       if (p.y <= y + 2 || p.y - y > 260 || Math.abs(p.x - x) > 120 || p.cast === 'flat') continue
       if (drawnAt(p.art, p.x, p.y, p.scale, { x, y: y - 6 })) return false
+    }
+    return true
+  }
+  /** Open ground where a small animal can be seen whole: nothing drawn in front hides its body or its ears. */
+  function seenHere(x: number, y: number) {
+    if (!openHere(x, y)) return false
+    for (const p of placed) {
+      if (p.y <= y + 2 || p.y - y > 260 || Math.abs(p.x - x) > 120 || p.cast === 'flat') continue
+      for (const [dx, dy] of [
+        [0, -14],
+        [-8, -9],
+        [8, -9],
+        [0, -23],
+      ])
+        if (drawnAt(p.art, p.x, p.y, p.scale, { x: x + dx, y: y + dy })) return false
     }
     return true
   }
@@ -1563,7 +1625,12 @@ export function world(
     // The companion gives up on what it noticed once the child has looked at it, or has walked well away.
     if (notice && (seen.has(notice.s.id) || living.seen.includes(notice.s.id) || distance(hero, notice.at) > NOTICE_LEASH))
       notice = undefined
-    if (notice && companionHere()) {
+    // While the lead kin is off at play (chasing seeds), play says where it is.
+    const romp = companionHere() && !on ? events.play?.partner() : undefined
+    if (romp) {
+      partner.x = romp.x
+      partner.y = romp.y
+    } else if (notice && companionHere()) {
       // It trots over to what it noticed and sits there.
       const d = distance(partner, notice.at),
         stride = TROT_SPEED * dt
@@ -1599,8 +1666,14 @@ export function world(
       const s = destSpec
       stop()
       events.moved()
-      if (gap(s) < reach(s)) events.inspect(s)
+      if (gap(s) < reach(s)) reachFor(s)
       else events.message('You cannot get close enough to that from here.')
+    }
+    if (destPlay && (distance(destPlay.walk, hero) < destPlay.reach || !route.length)) {
+      const d = destPlay
+      stop()
+      events.moved()
+      if (distance(d.walk, hero) < d.reach + 16) d.then()
     }
     const place = region(hero)
     if (previous !== place) {
@@ -1613,9 +1686,11 @@ export function world(
       near = t
       events.proximity(t)
     }
-    if (s !== nearSpec) {
+    if (attended && attended.id !== s?.id && wall - attended.at > 1.5) attended = undefined
+    if (s !== nearSpec || touchedNow() !== toldTouched) {
       nearSpec = s
-      events.nearby(s)
+      toldTouched = touchedNow()
+      events.nearby(s, toldTouched)
     }
     nearThing = th
     if (walking) {
@@ -2008,6 +2083,7 @@ export function world(
     }
 
     const mobs: Mob[] = []
+    const penv = playEnv()
     const battle = fighting() ? events.battle!.scene : undefined
     /** How much a thing that hangs over the ring (a crown, a roof) fades while a battle is on: down to 30%. */
     const fade = (m: Placed) => {
@@ -2049,13 +2125,20 @@ export function world(
       const w = s.art.width * s.scale,
         h = s.art.height * s.scale
       const faded = fade(s)
-      mobs.push(
+      let m: Mob =
         hero.y < s.y && s.y - hero.y < h - 3 && Math.abs(hero.x - s.x) < w * 0.4
           ? { ...s, alpha: Math.min(0.6, faded) }
           : faded < 1
             ? { ...s, alpha: faded }
-            : s,
-      )
+            : s
+      // Flowers bend from the ground in the wind, bushes a little, trees only in their crowns.
+      const limber =
+        it.kind === 'flower' ? (it.taxon === 'waterlily' ? 0 : 1) : it.kind === 'tree' ? 0.62 : it.kind === 'shrub' ? 0.45 : 0
+      if (limber && events.play) {
+        const sway = Math.round(events.play.lean(penv, s.x, s.y, it.id, limber))
+        if (sway) m = { ...m, sway, rooted: it.kind === 'tree' ? 0.4 : it.kind === 'shrub' ? 0.15 : 0 }
+      }
+      mobs.push(m)
       if (tagged.has(it.id)) continue
       const d = distance(it, hero)
       if (d > tellReach) continue
@@ -2100,14 +2183,17 @@ export function world(
       const phase = Math.sin(clock * 3 + x * 0.1),
         flying = id === 'volt' || id === 'luna',
         sitting = isPet && !!notice && distance({ x, y }, notice.at) < 2
-      const hop = flying
-        ? 4 + phase * (sitting ? 0.5 : 2)
-        : sitting
-          ? 0
-          : Math.max(0, Math.sin(clock * 3.4 + (isPet ? 0 : x))) * (isPet && (walking || !!notice) ? 3 : 1.5)
+      const romp = isPet ? events.play?.partner() : undefined
+      const hop = romp
+        ? romp.hop
+        : flying
+          ? 4 + phase * (sitting ? 0.5 : 2)
+          : sitting
+            ? 0
+            : Math.max(0, Math.sin(clock * 3.4 + (isPet ? 0 : x))) * (isPet && (walking || !!notice) ? 3 : 1.5)
       const art = creature(id, isPet && shownEvolved(active(g), g))
       // The companion turns to look at what it has noticed, and sits still once it is there.
-      const flip = isPet && notice ? notice.s.x < x : x < hero.x
+      const flip = romp ? romp.face < 0 : isPet && notice ? notice.s.x < x : x < hero.x
       if (isPet && ceremony?.id === id) {
         // The ceremony paints this companion itself (see below).
         return y - s * art.height
@@ -2233,6 +2319,20 @@ export function world(
       }
       mobs.push({ x, y, art: noArt, scale: 1, paint })
     }
+    // Play: clocks, seedlings and the shy kin stand in the valley with everything else.
+    if (events.play)
+      for (const t of events.play.things(penv))
+        mobs.push({
+          x: t.x,
+          y: t.y - (t.lift ?? 0),
+          art: t.art ?? noArt,
+          scale: t.scale ?? 1,
+          flip: t.flip,
+          priority: t.y,
+          cast: t.art ? 'round' : undefined,
+          ground: t.y,
+          paint: () => t.paint(ctx),
+        })
     let head = partner.y - 30
     if (companionHere() && !fighting()) head = animated(partner.x, partner.y, 0.77, g.lead, true)
     if (ceremony) {
@@ -2367,8 +2467,10 @@ export function world(
     events.beacons?.ground(ctx, momentEnv())
     if (events.moment?.active) events.moment.ground(ctx, momentEnv())
     mobs.sort((a, b) => (a.priority ?? a.y) - (b.priority ?? b.y))
-    for (const m of mobs) if (m.paint) m.paint()
-    else stamp(ctx, m)
+    for (const m of mobs)
+      if (m.paint) m.paint()
+      else if (m.sway) stampSway(ctx, m, m.sway, m.rooted)
+      else stamp(ctx, m)
     for (const cue of cues) cue()
     events.beacons?.air(ctx, momentEnv())
     if (events.moment?.active) events.moment.air(ctx, momentEnv())
@@ -2432,6 +2534,8 @@ export function world(
         box(x - w, y - 1, w, 1, '#fff8e1')
       }
     }
+    // Wind streaks, falling leaves and seeds, lit by the hour with the rest of the scene.
+    events.play?.air(ctx, penv)
     ctx.restore()
 
     // Cloud shadows cross the ground the way the wind is blowing.
@@ -2633,10 +2737,16 @@ export function world(
       drawOverlay(ctx, scene, still)
       events.battle!.fx.draw(ctx, fxEnv())
     }
+    events.play?.top(ctx, penv)
     prompt = undefined
     const thing = labelsOff ? undefined : (nearThing ?? hoverThing)
+    const handy = labelsOff ? undefined : events.play?.prompt(penv)
     if (labelsOff) {
       // nothing
+    } else if (handy) {
+      // Something for the hands: a clock to pick, a breath to blow.
+      const w = label(handy.x, handy.y, handy.text)
+      prompt = { x: handy.x, y: handy.y - 3.5, w, h: 17, act: handy.act }
     } else if (thing && !hover) {
       const lift = thing.kind === 'sign' ? 34 : 22,
         w = label(thing.x, thing.y - lift, thingName(thing)),
@@ -2669,6 +2779,27 @@ export function world(
   }
   const thingName = (th: Thing) => (th.kind === 'instrument' ? instruments[th.id].name : signLabel(g, th.id))
   /** What the kin moment needs to draw itself: the camera, the size of the view and the clock. */
+  /** What play needs to know about the valley this frame. */
+  function playEnv(): PlayEnv {
+    return {
+      hero,
+      moving: walking,
+      facing,
+      sky,
+      wall,
+      cam,
+      w: canvas.width,
+      h: canvas.height,
+      wet,
+      dewy,
+      reduced: events.reduced(),
+      open: (x, y) => paths.walkable(x, y) && !water(x, y),
+      clear: seenHere,
+      lead: companionHere() && !fighting() ? g.lead : undefined,
+      partner,
+      hold: fighting() || !!events.moment?.active || !!ceremony || !!shot || !!reveal,
+    }
+  }
   function momentEnv(): ViewEnv {
     return { cam, w: canvas.width, h: canvas.height, css: canvas.clientHeight / canvas.height || 1, wall, reduced: events.reduced() }
   }
@@ -2764,6 +2895,7 @@ export function world(
       events.beacons?.update(momentEnv())
       runCeremony(real)
       update(dt)
+      events.play?.update(dt, playEnv())
       draw()
       // The rest of the ground is painted a little at a time, nearest the hero first, then the pictures of
       // specimens out of view.
@@ -2801,6 +2933,15 @@ export function world(
     stop,
     keyboard,
     walkTo,
+    /** Walks to a specimen to look at it through the lens on arrival (the field book's "walk there"). */
+    walkToLook(s: Specimen) {
+      lookFor = s.id
+      walkTo(s, s)
+    },
+    /** For tests: the specimen the hero has just touched, whose next reach opens the lens. */
+    get attending() {
+      return attended && attended.id === nearSpec?.id && wall - attended.at < 12 ? attended.id : null
+    },
     interact,
     /** The whole valley at half size for the map panel, made when first asked for after the day changes. */
     get overview() {
@@ -2859,6 +3000,11 @@ export function world(
       const home = roam.get(w)
       if (home) (home.home = { ...best }), (home.to = { ...best })
       return best
+    },
+    /** Stands the lead companion at a spot (a kin that has just come over stays where it was). */
+    placePartner(p: Point) {
+      partner.x = p.x
+      partner.y = p.y
     },
     /** After a battle is won the wild one has hopped away; it stays out of sight for a while. */
     hideWild(id: Id, seconds = 40) {

@@ -603,3 +603,57 @@
 .fb-watch:focus-visible {
   outline: 4px solid #1d2941;
 }
+
+/* Sketches: the player's own first times, pinned to the page like drawings. */
+.sk-pages {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 18px 16px;
+  padding: 6px 2px 4px;
+}
+.sk-card {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 12px 14px;
+  border-radius: 6px;
+  background: #fffaf0;
+  box-shadow:
+    0 2px 0 #d9c8a2,
+    0 0 0 2px #eadfc4 inset;
+  transform: rotate(var(--tilt, 0deg));
+}
+.sk-card img {
+  width: 96px;
+  height: 96px;
+  flex: none;
+  image-rendering: pixelated;
+}
+.sk-card h2 {
+  margin: 0 0 4px;
+  font-size: 1.15rem;
+}
+.sk-card p {
+  margin: 0 0 6px;
+  line-height: 1.35;
+}
+.sk-card .sk-wonder {
+  font-style: italic;
+  color: #6a4b2f;
+}
+.sk-card small {
+  color: #8a7860;
+}
+.sk-empty,
+.sk-foot {
+  color: #6a5a44;
+  padding: 10px 4px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sk-card {
+    transform: none;
+  }
+}
+.quiet .sk-card {
+  transform: none;
+}

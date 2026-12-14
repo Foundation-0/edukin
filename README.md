@@ -10,7 +10,11 @@ Saves stay in the current browser profile. Switching from the development server
 
 ## Your first hour
 
-There is no companion at the start. The hand lens glints toward the nearest plants. Walk up to a tree and press **E**. Choose **Look at a leaf** and answer three questions. Name three different plants, such as a tree, a shrub and a flower, and Spriglet, a fox with leaves for ears, comes out of the leaves and joins you.
+There is no companion at the start, and nothing on the screen tells you what to do. The wind is blowing across the meadow and the white dandelion clocks are ripe. Walk through one and its seeds fly off downwind. Tap one to pick it, then tap again or press **E** to blow.
+
+Something with leaf ears is hiding in the long grass. It bolts if you walk at it. It creeps closer if you keep still. It cannot resist a seed on the wind, so work out where to stand so that your seeds drift its way. After a few gifts of seeds Spriglet joins you, and the rest of the screen unfolds. The design is in [docs/play.md](docs/play.md).
+
+The first tap on a tree, a bush, a flower patch, a rock or the river touches it, and the valley answers. A second tap looks closer through the hand lens. The older way to meet Spriglet still works: choose **Look at a leaf**, answer three questions, and name three different plants.
 
 Choose **Learn Sun Sip** from Spriglet. Drag across the bean plants to change how much light reaches the right window. Watch the sugar reading and make a prediction.
 
@@ -22,9 +26,9 @@ A companion evolves after its three lessons and a pattern you worked out yoursel
 
 | Control | Action |
 | --- | --- |
-| Tap or click | Walk to a spot, interact with a creature, cottage or sign, or examine a tree, bush, flower, rock or stretch of river |
+| Tap or click | Walk to a spot, interact with a creature, cottage or sign, or pick a dandelion clock and blow it. On a tree, bush, flower, rock or stretch of river the first tap touches it and the second examines it |
 | Arrow keys or WASD | Walk |
-| E or Space | Interact nearby, or examine the tree, bush, flower, rock or stretch of river beside you. Also picks up a lost instrument, reads a sign and lets your companion wonder aloud |
+| E or Space | Interact nearby. Picks the dandelion clock beside you and blows the one in your hand. Touches, then examines, the tree, bush, flower, rock or stretch of river beside you. Also picks up a lost instrument, reads a sign and lets your companion wonder aloud |
 | T, B, J, F, M | Open team, bag, journal, fieldwork or map |
 | P, K | Open your skill tree or fly to Skybound |
 | N, Y | Open your field book or the sky view |

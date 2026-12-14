@@ -32,9 +32,10 @@ try {
         .map((el) => el.outerHTML.slice(0, 65)),
     )
     assert.deepEqual(blocked, [], 'Blocked game navigation at ' + width)
-    const before = await save()
     await press(page.locator('#hud .roadmap'))
     await page.waitForURL(new URL('roadmap/', base).href)
+    // Read once the game has been left behind: while it runs it goes on saving by itself (docs/play.md).
+    const before = await save()
     const stops = page.locator('#islands button')
     await stops.last().waitFor()
     assert.equal(await stops.count(), 10)

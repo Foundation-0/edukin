@@ -69,7 +69,8 @@ try {
   await dev()
   assert.equal(await button('Catch your first Edumon').count(), 0, 'catching is retired')
   assert.deepEqual((await save()).team, [], 'a new game has no companion')
-  assert.match(await page.locator('.goal').first().innerText(), /Look closely at the plants/)
+  // A new game sets no goal and shows no dock: the meadow is the invitation (docs/play.md).
+  assert.equal(await page.locator('#hud .goal, #hud .dock, #hud .lead').count(), 0, 'a quiet screen')
   await click('Open valley map')
   assert.equal(await page.locator('.map-area [aria-label^="Walk to"]:not([aria-label*="Cottage"])').count(), 0)
   await click('Close')

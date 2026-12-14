@@ -77,14 +77,24 @@ export function dial(g: Game) {
   const canvas = document.querySelector<HTMLCanvasElement>('#hud .dial canvas')
   if (canvas && g.living) paintDial(canvas, skyAt(Math.floor(g.living.t), g.living.seed))
 }
-/** The lead companion's card, or before the first one comes out, the field book and lens with a gentle line. */
+/**
+ * What the screen has earned. A new game shows the valley, the sky dial and little else: nothing on it is a job
+ * to do. The field book appears when the first page is in it, and the rest unfolds with the first friend.
+ */
+export function earned(g: Game) {
+  const l = g.living
+  const friend = g.team.length > 0
+  const book =
+    friend ||
+    // A new kit holds the stick and the hand lens: anything more has been found.
+    !!(l && (l.seen.length || l.known.length || l.readings.length || l.kit.length > 2 || l.patterns.length)) ||
+    !!(g.play && Object.keys(g.play.firsts).length) ||
+    !!(g.curiosity && Object.keys(g.curiosity.wonders).length)
+  return { friend, book }
+}
+/** The lead companion's card. Before the first one comes over there is no card: the meadow is the invitation. */
 function leadCard(g: Game) {
-  if (!g.team.length)
-    return `<button class="frame lead looking" data-do="fieldbook:companions" aria-label="Open the field book">
-      <span class="medallion">${icon('lens')}</span>
-      <div class="lead-info"><div class="lead-name">Look closely</div>
-        <p class="lead-hint">Plants, rocks, water. Something small may be watching.</p></div>
-    </button>`
+  if (!g.team.length) return ''
   const lead = active(g)
   return `<button class="frame lead" data-do="companion" aria-label="Study with ${shownName(lead)}">
       <span class="medallion">${portrait(lead)}</span>
@@ -95,30 +105,13 @@ function leadCard(g: Game) {
       </div>
     </button>`
 }
-export function hud(g: Game, root: HTMLElement, near?: Target, spec?: Specimen) {
-  const news = bookNews(g)
-  root.innerHTML = `
-    <div class="location">
-      <div class="here">
-        <button class="frame place" data-do="map" aria-label="Open valley map">
-          ${svg(MapPin, 30)}<span id="region">${region(g.position)}</span>
-        </button>
-        <button class="frame dial" data-do="skyview" aria-label="Open sky view" title="Sky (Y)"><canvas></canvas></button>
-      </div>
-      <button class="goal" data-do="quest"><i></i>${goal(g)}</button>
-      <div class="chips">
-        <button class="skill-link" data-do="skills" aria-label="Skill tree" title="Skill tree (P)"><img class="pixel" src="${explorer('down', 0).toDataURL()}" alt=""><span class="lv">Lv. </span>${level(g)} · Skills</button>
-        <button class="book-link${news ? ' has-news' : ''}" data-do="fieldbook" aria-label="Field book${news ? ', something is ready' : ''}" title="Field book (N)">${svg(BookOpen, 20)}<span class="full">Field book</span><span class="short">Book</span></button>
-      </div>
-    </div>
-    <button class="frame sky-link" data-do="sky" aria-label="Fly to Skybound" title="Fly to Skybound (K)"><img class="pixel" src="${skyship(0).toDataURL()}" alt="">Skybound</button>
-    <div class="tools">
-      <a class="frame tool roadmap" href="${roadmapUrl}" aria-label="Adventure roadmap" title="Adventure roadmap">${svg(Route, 24)}<span>Roadmap</span></a>
-      <button class="frame tool" data-do="audio" title="${g.audio ? 'Mute sounds' : 'Enable sounds'}" aria-label="${g.audio ? 'Mute sounds' : 'Enable sounds'}">${svg(g.audio ? Volume2 : VolumeX, 26)}</button>
-      <button class="frame tool" data-do="settings" title="Settings" aria-label="Settings">${svg(Settings, 26)}</button>
-    </div>
-    ${leadCard(g)}
-    <nav class="dock" aria-label="Adventure">
+export function hud(g: Game, root: HTMLElement, near?: Target, spec?: Specimen, touched = true) {
+  const news = bookNews(g) || root.dataset.sketched === 'true'
+  const has = earned(g)
+  root.classList.toggle('new-game', !has.friend)
+  const dock = !has.friend
+    ? ''
+    : `<nav class="dock" aria-label="Adventure">
       ${(
         [
           ['team', 'Team', 'T'],
@@ -133,16 +126,51 @@ export function hud(g: Game, root: HTMLElement, near?: Target, spec?: Specimen) 
             `<button class="frame shortcut${id === 'guide' && readyProjects(g).length ? ' has-work' : ''}" title="${name} (${key})" data-do="${id}">${id === 'origins' ? '<img class="pixel" alt="" src="' + hatchling('egg') + '">' : icon(id)}<span>${name}</span></button>`,
         )
         .join('')}
-    </nav>
+    </nav>`
+  root.innerHTML = `
+    <div class="location">
+      <div class="here">
+        <button class="frame place" data-do="map" aria-label="Open valley map">
+          ${svg(MapPin, 30)}<span id="region">${region(g.position)}</span>
+        </button>
+        <button class="frame dial" data-do="skyview" aria-label="Open sky view" title="Sky (Y)"><canvas></canvas></button>
+      </div>
+      ${has.friend ? `<button class="goal" data-do="quest"><i></i>${goal(g)}</button>` : ''}
+      <div class="chips">
+        ${has.friend ? `<button class="skill-link" data-do="skills" aria-label="Skill tree" title="Skill tree (P)"><img class="pixel" src="${explorer('down', 0).toDataURL()}" alt=""><span class="lv">Lv. </span>${level(g)} · Skills</button>` : ''}
+        ${has.book ? `<button class="book-link${news ? ' has-news' : ''}" data-do="fieldbook" aria-label="Field book${news ? ', something is ready' : ''}" title="Field book (N)">${svg(BookOpen, 20)}<span class="full">Field book</span><span class="short">Book</span></button>` : ''}
+      </div>
+    </div>
+    ${has.friend ? `<button class="frame sky-link" data-do="sky" aria-label="Fly to Skybound" title="Fly to Skybound (K)"><img class="pixel" src="${skyship(0).toDataURL()}" alt="">Skybound</button>` : ''}
+    <div class="tools">
+      <a class="frame tool roadmap" href="${roadmapUrl}" aria-label="Adventure roadmap" title="Adventure roadmap">${svg(Route, 24)}<span>Roadmap</span></a>
+      <button class="frame tool" data-do="audio" title="${g.audio ? 'Mute sounds' : 'Enable sounds'}" aria-label="${g.audio ? 'Mute sounds' : 'Enable sounds'}">${svg(g.audio ? Volume2 : VolumeX, 26)}</button>
+      <button class="frame tool" data-do="settings" title="Settings" aria-label="Settings">${svg(Settings, 26)}</button>
+    </div>
+    ${leadCard(g)}
+    ${dock}
     <div id="keys"></div>`
   dial(g)
-  proximity(g, near, spec)
+  proximity(g, near, spec, touched)
 }
-/** The prompt for what E would do now: a creature or landmark first, then the specimen within reach. */
-export function proximity(g: Game, t?: Target, s?: Specimen) {
+/** What a hand does first to each kind of thing. The lens comes after (docs/play.md). */
+const TOUCH: Partial<Record<Specimen['kind'], string>> = {
+  tree: 'Shake',
+  shrub: 'Rustle',
+  flower: 'Brush',
+  moss: 'Brush',
+  rock: 'Knock on',
+  water: 'Dip a hand in',
+}
+/**
+ * The prompt for what E would do now: a creature or landmark first, then the specimen within reach. A specimen
+ * is touched first and examined second, so the words follow: "Shake" a tree, then "Examine" it.
+ */
+export function proximity(g: Game, t?: Target, s?: Specimen, touched = true) {
   const keys = document.querySelector('#keys')
   if (!keys) return
-  const name = t ? targetName(t) : s && g.living ? `Examine · ${specimenName(g.living, s)}` : ''
+  const verb = (s && !touched && TOUCH[s.kind]) || 'Examine'
+  const name = t ? targetName(t) : s && g.living ? `${verb} · ${specimenName(g.living, s)}` : ''
   keys.innerHTML = name
     ? `<button class="prompt" data-do="interact"><kbd>E</kbd> ${name} ${forward}</button>`
     : `<div class="controls"><div class="desktop"><div class="wasd"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div> Move <i></i><kbd>E</kbd> Interact</div><div class="mobile">Tap to walk or interact</div></div>`

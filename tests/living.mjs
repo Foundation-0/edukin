@@ -10,6 +10,8 @@ import { taxon as taxonOf } from '../src/living/taxa.ts'
 import { specimen } from '../src/living/specimens.ts'
 import { halfW, halfH } from '../src/land.ts'
 import { skyAt, clockText, inLeaf } from '../src/living/almanac.ts'
+import { NEW_GAME_START } from '../src/living/state.ts'
+import { fineStart } from '../src/play/morning.ts'
 
 const game = process.env.BASE_URL || pathToFileURL(resolve('dist/Edumon.html')).href
 const saveKey = 'edumon.save.v1'
@@ -76,11 +78,12 @@ try {
   // A new game's first wonder shows only as a small chip the child may tap; it opens no card by itself.
   const start = await save()
   assert.ok(start.living, 'a new save has a living world')
-  assert.equal(start.living.seed, Math.floor(RANDOM * 2 ** 31))
+  // The seed is the pinned one moved on to the first with a dry, breezy first morning (src/play/morning.ts).
+  assert.equal(start.living.seed, fineStart(Math.floor(RANDOM * 2 ** 31), NEW_GAME_START))
   assert.deepEqual([start.living.readings.length, start.living.known.length], [0, 0])
-  // A new game has no companion yet, so the greeting asks the child to look at the plants with the lens.
+  // A new game has no companion yet, and no greeting tells the child what to tap (docs/play.md).
   assert.deepEqual(start.team, [], 'a new game starts with no companion')
-  await page.locator('#notice', { hasText: 'Look closely at the plants around you' }).waitFor()
+  assert.doesNotMatch(await page.locator('#notice').innerText(), /Tap|lens/, 'no greeting sets a task')
   const dialLabel = await page.locator('#hud .dial canvas').getAttribute('aria-label')
   assert.match(dialLabel ?? '', /\d\d:\d\d/, 'the HUD dial names the time')
 
@@ -103,6 +106,10 @@ try {
     living: { ...first.living, t: leafDay * 1440 + (START_T % 1440) },
   })
   ;({ press, save, screen, tapAt } = tools(page))
+  // The first tap shakes the tree; a second tap on it is the closer look (docs/play.md).
+  await tapAt(await screen(tree.x, tree.y - 6))
+  await page.waitForFunction((id) => window.edumonWorld.attending === id, TREE, { timeout: 30000 })
+  assert.match(await page.locator('#keys .prompt').textContent(), /Examine\s*·\s*Unidentified tree/, 'once shaken, E examines')
   await tapAt(await screen(tree.x, tree.y - 6))
   await page.locator('.paper.lens').waitFor({ timeout: 30000 })
   assert.equal((await page.locator('.lens h1').textContent()).trim(), 'Unidentified tree')

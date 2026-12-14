@@ -29,6 +29,8 @@ import { restoreTogether } from './clash/combos'
 import type { Moment, Noticing, Party } from './field/types'
 import type { ValleyState } from './field/places'
 import { restoreCalmed, restoreMoment, restoreNoticing, restoreParty, restoreReactions, restoreTaught, restoreValley } from './field/save'
+import type { Play } from './play/types'
+import { restorePlay } from './play/save'
 
 export type Id = 'pip' | 'ember' | 'dew' | 'volt' | 'stone' | 'luna'
 export const ids: Id[] = ['pip', 'ember', 'dew', 'volt', 'stone', 'luna']
@@ -147,6 +149,8 @@ export type Game = {
   calmed?: Id[]
   /** What the moment guide has taught so far (see field/guide.ts). Strictly restored; absent means nothing yet. */
   taught?: string[]
+  /** Play in the valley (src/play): clocks blown, plants sown, first times, the shy kin's trust. Strictly restored. */
+  play?: Play
   /**
    * Companions whose evolution the player has watched. A companion that is evolved by the rules but not in this
    * list is still shown in its old form, glowing, until the player taps it and watches it grow. Strictly restored.
@@ -743,6 +747,7 @@ export function loadGame(store?: Store): Game | null {
     if (g.beds !== undefined) g.beds = restoreBeds(g.beds)
     if (g.sky !== undefined) g.sky = restoreSky(g.sky, !!g.battle)
     if (g.living !== undefined) g.living = restoreLiving(g.living)
+    if (g.play !== undefined) g.play = restorePlay(g.play)
     if (g.contracts !== undefined) {
       const earned = Array.isArray(g.contracts) ? g.contracts : []
       g.contracts = []

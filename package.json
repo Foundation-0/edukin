@@ -25,6 +25,7 @@
     "playtest": "node tests/playtest.mjs",
     "moments": "node tests/moments.mjs",
     "first-moment": "node tests/first-moment.mjs",
+    "play": "node --import tsx tests/play.mjs",
     "evolution": "node tests/evolution.mjs"
   },
   "devDependencies": {

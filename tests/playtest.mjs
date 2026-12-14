@@ -26,8 +26,14 @@ try {
   await wait(600)
   await real.keyboard.up('ArrowRight')
   await wait(300)
-  const saved = await real.evaluate(() => localStorage.getItem('edumon.save.v1'))
-  assert.ok(saved, 'the real game saved')
+  assert.ok(await real.evaluate(() => localStorage.getItem('edumon.save.v1')), 'the real game saved')
+  // The real game goes on saving by itself while it runs (a kin in the meadow, seeds on the wind). Put it away
+  // and read its save once it is still, so that any change from here on could only come from a playtest page.
+  await real.goto('about:blank')
+  const saved = (await context.storageState()).origins
+    .find((o) => o.origin === new URL(BASE).origin)
+    ?.localStorage.find((e) => e.name === 'edumon.save.v1')?.value
+  assert.ok(saved, 'and its save is kept')
   for (const id of presets) {
     const page = await context.newPage()
     page.on('pageerror', (e) => errors.push(id + ' pageerror: ' + e.message))

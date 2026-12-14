@@ -26,6 +26,7 @@ import { closeIcon, compassName, esc, svg } from './skyview'
 import { inspectable, nearestInspectable } from './reach'
 import { specimen, specimenName, specimensOf } from './specimens'
 import { taxaOf, taxon } from './taxa'
+import { sketchesPage } from '../play/sketchbook'
 import {
   DAY,
   METRES_PER_UNIT,
@@ -55,8 +56,9 @@ export interface BookHooks {
   /** Play a companion's evolution again (the book closes first). No rewards change. */
   watchEvolution?(id: Id): void
 }
-type Tab = 'guide' | 'readings' | 'patterns' | 'kit' | 'map' | 'wonderings' | 'wonders' | 'companions' | 'together'
+type Tab = 'sketches' | 'guide' | 'readings' | 'patterns' | 'kit' | 'map' | 'wonderings' | 'wonders' | 'companions' | 'together'
 const TABS: [Tab, string][] = [
+  ['sketches', 'Sketches'],
   ['guide', 'Guide'],
   ['readings', 'Readings'],
   ['patterns', 'Patterns'],
@@ -611,7 +613,9 @@ export function openFieldbook(panel: HTMLElement, g: Game, hooks: BookHooks, tab
     page.setAttribute('aria-labelledby', `fb-tab-${view.tab}`)
     page.className = `fb-page fb-${view.tab}`
     page.innerHTML =
-      view.tab === 'guide'
+      view.tab === 'sketches'
+        ? sketchesPage(g)
+        : view.tab === 'guide'
         ? view.detail
           ? detail(view.detail)
           : guide()

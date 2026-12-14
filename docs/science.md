@@ -425,6 +425,25 @@ These follow the direction of a real cause. The sizes are game choices with no s
 
 New games start with the stick and tape and the hand lens. The other ten instruments lie in the world to be found, and each asks one question about how it works. A wrong answer costs nothing. Old saves keep the instruments their lessons earned. The almanac appears on the cottage sill only after the first dusk of a new game.
 
+### Wind, seeds and the shy kin
+
+The rules are in [wind.ts](../src/play/wind.ts), [seeds.ts](../src/play/seeds.ts), [clocks.ts](../src/play/clocks.ts) and [shy.ts](../src/play/shy.ts). The design is in [play.md](play.md).
+
+* **A dandelion seed falls slowly and steadily.** Air squeezing through its parachute of hairs holds a ring of spinning air above it, and the seed settles at roughly a third of a metre a second. Cummins and others measured this in "A separated vortex ring underlies the flight of the dandelion", Nature 562, 414–418 (2018).
+* **While it falls, the wind carries it.** How far it lands is the wind's speed times the time it stays up. So a seed goes downwind, farther in a stronger wind, and farther from a higher start. The game works this out step by step for each seed. It is not a stored answer.
+* **Rising air is what takes seeds far.** Bare ground and rock in sunshine warm the air above them and that air rises. In the game a seed over a sunlit path sinks at about half speed, and over a sunlit boulder it can climb. Nothing rises at night or under cloud. Tackenberg, Poschlod and Kahmen found that updraft, not wind speed, decides long flights: "Dandelion seed dispersal: the horizontal wind speed does not matter for long-distance dispersal – it is updraft!", Plant Biology 5, 451–454 (2003).
+* **Clocks shut in the damp.** The hairs fold together when wet, so the plant keeps its seeds for dry air, when they will fly well. In the game no seed leaves a head in rain or fog, while the ground is still wet from rain in the last three hours, or while dew lies. Seale and others, "Environmental morphing enables informed dispersal of the dandelion diaspore", [eLife 11:e81962](https://doi.org/10.7554/eLife.81962) (2022).
+* **Flower heads close at night and in dull weather**, and dandelions do well on trodden ground and path edges, which is where the game grows more of them. Both from the [RHS dandelion page](https://www.rhs.org.uk/weeds/dandelion).
+* **Wind comes in gusts.** The almanac gives one wind for the valley each minute. The game adds bands of faster air that travel downwind at about the wind's own pace, with the direction swinging a little as each passes. Stull, "Practical Meteorology" (2017), chapter 18, describes eddies carried along by the mean wind and gusts of 1.3 to 1.6 times the mean over open country. The band spacing and the size of the swing are game choices.
+* **The Spriglet behaves like a small wild animal.** It bolts from someone walking at it, and comes closer to someone who keeps still. This is how people who study wild animals get near them, but the distances and the amounts of trust are game choices with no source. A Spriglet is not a real animal and nothing eats dandelion seeds by leaping for them.
+
+What is changed for play:
+
+* Seeds are symbols, drawn far larger than life like everything small in the valley, and they fly much too far. A real seed let go at grass height mostly lands within a few metres. In the game a strong breeze carries one over a hundred metres on the map so that a child can watch it go.
+* Growth is far too fast. A sown seed shows two leaves within the hour, flowers the next day and carries a clock the day after. A real dandelion takes two months or more. A head that has lost its seeds is ripe again in six hours.
+* A head holds eleven seeds. A real one holds a hundred or more.
+* The first morning of a new game is picked to be dry and breezy. The weather seed is moved on until the first six hours have no rain, fog or dew and a wind between 2.6 and 7.5 m/s. After that the weather is untouched.
+
 ### What the drawings leave out
 
 * Sprites are symbols, 2 to 10 times larger than life on a map where one unit is half a metre. Trees are drawn by their measured height, as 24 + 2.7 × metres in drawing units, so a 25 m willow stands taller than a 10 m hawthorn. Other kinds are not drawn to scale with each other.
