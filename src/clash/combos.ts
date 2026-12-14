@@ -20,7 +20,6 @@ export const COMBOS: ComboDefWith[] = [
     id: 'rainbow',
     name: 'Rainbow Arc',
     members: sorted(['fire', 'water']),
-    also: [sorted(['sky', 'water'])],
     needs: (s) =>
       s.sky.sunElevation <= 0
         ? 'The Sun has to be up, or there is no light to bend.'
@@ -31,7 +30,7 @@ export const COMBOS: ComboDefWith[] = [
             : null,
     power: 1.3,
     effect: 'dazzle',
-    why: 'Sunlight bends in water drops and splits into colours, only when the Sun is low behind you.',
+    why: 'Sunlight bends in water drops and splits into colours, only when the Sun is low behind you. The colour comes from the sunlight, not from the fire.',
     hint: 'Water drops and a low Sun.',
   },
   {

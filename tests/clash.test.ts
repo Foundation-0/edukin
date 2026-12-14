@@ -173,7 +173,7 @@ test('comboFor matches any order and knows the ten combos', () => {
   assert.equal(comboFor(['fire', 'water', 'leaf'])?.id, 'bloom')
   assert.equal(comboFor(['leaf', 'sky'])?.id, 'seed-gale')
   assert.equal(comboFor(['leaf', 'fire'])?.id, 'seed-gale')
-  assert.deepEqual(combosFor(['sky', 'water']).map((c) => c.id), ['rainbow', 'moon-tide', 'frost'])
+  assert.deepEqual(combosFor(['sky', 'water']).map((c) => c.id), ['moon-tide', 'frost'])
   assert.equal(comboFor(['leaf', 'leaf']), null)
   assert.equal(comboFor(['earth', 'sky']), null)
   assert.equal(comboFor(['leaf']), null)
@@ -339,7 +339,7 @@ test('a pair whose combo needs fail still teams up and the log says what it need
   place(g, { dew: { x: RIVER.x - 10, y: RIVER.y + 5 }, luna: { x: RIVER.x - 20, y: RIVER.y + 30 } })
   const opt = togetherOptions(g)[0]
   assert.equal(opt.ready, false)
-  assert.match(opt.hint ?? '', /Sun low/)
+  assert.match(opt.hint ?? '', /sea/)
   f.meter = METER_FULL
   const r = act(g, { kind: 'together', actors: ['dew', 'luna'] })
   assert.equal(r.discovered, undefined)
@@ -347,7 +347,7 @@ test('a pair whose combo needs fail still teams up and the log says what it need
   const ev = r.events.find((e) => e.kind === 'combo')
   assert.ok(ev && ev.kind === 'combo' && ev.id === 'team-up')
   assert.match(r.log, /teamed up/)
-  assert.match(r.log, /Sun low/)
+  assert.match(r.log, /sea/)
   // A pair with no combo at all just teams up.
   const h = setup(['pip', 'stone'], 'dew', NOON_JULY)
   assert.equal(togetherOptions(h)[0].combo, null)

@@ -22,6 +22,8 @@ export const DEFAULT_SEED = 7
 const CELL = REACH
 const key = (cx: number, cy: number) => (cx + 100) * 1000 + (cy + 100)
 const DECIDUOUS = new Set(['oak', 'birch', 'willow', 'alder', 'apple', 'beech'])
+/** Young oak and beech keep their dry brown leaves through winter, so there are leaves to sweep. */
+const WINTER_LEAVES = new Set(['oak', 'beech'])
 
 interface Index {
   plants: Map<number, Specimen[]>
@@ -121,12 +123,14 @@ export function surroundingsAt(at: Point, t: number, seed: number): Surroundings
     trees = 0,
     flowers = 0,
     bloom = 0,
-    deciduous = 0
+    deciduous = 0,
+    winterLeaves = 0
   near(index.plants, at, (s, d) => {
     count++
     if (s.kind === 'tree') {
       trees++
       if (DECIDUOUS.has(s.taxon)) deciduous++
+      if (WINTER_LEAVES.has(s.taxon)) winterLeaves++
     }
     if (s.kind === 'flower') flowers++
     if (inFlower(s, sky.dayOfYear)) bloom++
@@ -195,7 +199,7 @@ export function surroundingsAt(at: Point, t: number, seed: number): Surroundings
       trees,
       flowers,
       inFlower: bloom,
-      leafFall: deciduous > 0 && (sky.season === 'autumn' || sky.season === 'winter'),
+      leafFall: (sky.season === 'autumn' && deciduous > 0) || (sky.season === 'winter' && winterLeaves > 0),
     },
     ground: { kind, slope, downhill, rocks, nearRock },
     sky: {

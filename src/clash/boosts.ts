@@ -69,7 +69,7 @@ export function boostFor(id: Id, move: string, s: Surroundings): Boost {
       if (s.plants.trees < 1 || !s.plants.near)
         return steady('No trees are close, so there are few fallen leaves to sweep up.')
       if (s.plants.leafFall)
-        return make(s, id, 1.4, s.plants.near, 'leaves', 'Fallen leaves lie thick under the trees here, so there is plenty to sweep.', 'Fallen leaves')
+        return make(s, id, 1.4, s.plants.near, 'leaves', 'Dry fallen leaves lie under the trees here, so there is plenty to sweep.', 'Fallen leaves')
       return make(
         s,
         id,
@@ -209,7 +209,7 @@ export function boostFor(id: Id, move: string, s: Surroundings): Boost {
           'metal',
           lodestone
             ? 'The lodestone is a natural magnet, and it is right here to pull on.'
-            : 'The mill has iron wheels and gears close by, and a magnet pulls on iron.',
+            : "The mill's iron axle and gears are close by, and a magnet pulls on iron.",
           lodestone ? 'Lodestone' : 'Mill iron',
         )
       }
@@ -313,10 +313,10 @@ export function boostFor(id: Id, move: string, s: Surroundings): Boost {
           1.15 + 0.35 * s.sky.moonLit,
           skyPoint(s.at, s.sky.moonAzimuth),
           'moon',
-          'The Moon is up and bright, so Orbit Shift has a whole Moon to swing around.',
+          'The Moon shines by sunlight bouncing off it, and it is up and well lit, so there is more light to work with.',
           'Bright Moon',
         )
-      return steady(s.sky.moonUp ? 'The Moon is up but thin, so there is little of it to swing around.' : 'The Moon is down, so there is nothing to swing around.')
+      return steady(s.sky.moonUp ? 'The Moon is up but only a sliver is lit, so there is little moonlight.' : 'The Moon is down, so there is no moonlight.')
     }
     default:
       return steady('This move does not depend on the place.')
