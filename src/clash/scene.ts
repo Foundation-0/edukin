@@ -56,7 +56,7 @@ export interface Scene {
 export const createScene = (): Scene => ({
   active: false,
   centre: { x: 0, y: 0 },
-  radius: 90,
+  radius: 120,
   ring: 0,
   units: new Map(),
   selected: null,

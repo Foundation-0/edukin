@@ -25,6 +25,7 @@ import { moveFactor } from '../curiosity/conditions'
 import type { MoveFactor } from '../curiosity/types'
 import { boostFor, elementOf } from './boosts'
 import { bestComboFor, comboById } from './combos'
+import { ringCentre } from './ring'
 import { surroundings } from './surroundings'
 import {
   BOOSTED,
@@ -50,12 +51,12 @@ const unit = (from: Point, to: Point, fallback: Point = { x: -1, y: 0 }): Point 
 const mon = (g: Game, id: Id): Mon | undefined => g.team.find((m) => m.id === id)
 const healthy = (g: Game, id: Id) => (mon(g, id)?.hp ?? 0) > 0
 /** The edge of the ring that things keep inside, a little in from the line. */
-const INNER = RING_RADIUS - 8
+const INNER = RING_RADIUS - 10
 /** Nobody stands closer than this to the wild one, or to each other. */
-const FOE_GAP = 28
-const MATE_GAP = 20
+const FOE_GAP = 40
+const MATE_GAP = 36
 /** The wild one walks at most this far on its turn. */
-const FOE_WALK = 40
+const FOE_WALK = 48
 /** Plain team-up: the sum of both best moves times this. */
 const TEAM_UP = 1.1
 /** HP a Bloom gives each companion out. */
@@ -65,6 +66,16 @@ const LODESTONE_SHIELD = 8
 const PUSH = 30
 
 // ---------- the ring ----------
+
+/** Where the team stands: the lead in front of the wild one, the others fanned out to each side, facing it. */
+function teamSlots(centre: Point, toPlayer: Point): Point[] {
+  const side = { x: -toPlayer.y, y: toPlayer.x }
+  const anchor = (back: number, across: number): Point => ({
+    x: Math.round((centre.x + toPlayer.x * back + side.x * across) * 10) / 10,
+    y: Math.round((centre.y + toPlayer.y * back + side.y * across) * 10) / 10,
+  })
+  return [anchor(50, 0), anchor(24, 86), anchor(24, -86)]
+}
 
 function pull(p: Point, centre: Point, radius: number): Point {
   const d = dist(p, centre)
@@ -102,19 +113,12 @@ export function startField(g: Game, foeAt: Point): FieldState {
     .map((m) => m.id)
   const p = g.position
   const toPlayer = unit(foeAt, p, { x: 0, y: 1 })
-  // The ring sits between the two of you, but the wild one stays inside it however far away you stand.
-  const centre = {
-    x: foeAt.x + toPlayer.x * Math.min(dist(foeAt, p) / 2, RING_RADIUS - 14),
-    y: foeAt.y + toPlayer.y * Math.min(dist(foeAt, p) / 2, RING_RADIUS - 14),
-  }
-  const side = { x: -toPlayer.y, y: toPlayer.x }
-  const anchor = (back: number, across: number): Point => ({
-    x: centre.x + toPlayer.x * back + side.x * across,
-    y: centre.y + toPlayer.y * back + side.y * across,
-  })
-  const spots = [anchor(40, 0), anchor(26, 46), anchor(26, -46)]
+  // The ring sits between the two of you on clear ground; the wild one stays well inside it however far away you
+  // stand, and the team fans out in an arc facing it.
+  const centre = ringCentre(foeAt, p)
+  const slots = teamSlots(centre, toPlayer)
   const at: FieldState['at'] = {}
-  out.forEach((id, i) => (at[id] = spots[i]))
+  out.forEach((id, i) => (at[id] = slots[i]))
   const field: FieldState = {
     centre,
     radius: RING_RADIUS,
@@ -148,18 +152,22 @@ export interface FieldMove {
   total: number
 }
 
-/** The companion's known moves at its ring spot (the player's spot when no ring is up). */
-export function fieldMoves(g: Game, id: Id): FieldMove[] {
+/** The companion's known moves if it stood at `point`: the live preview while it walks, and what a step would give. */
+export function fieldMovesAt(g: Game, id: Id, point: Point): FieldMove[] {
   const m = mon(g, id)
   if (!m) return []
-  const at = g.battle?.field?.at[id] ?? g.position
-  const s = surroundings(g, at)
+  const s = surroundings(g, point)
   return baseMoves(m, g.battle, g).map((mv) => {
-    const sky = skyFactorAt(g, id, mv.name, at, s.altitude)
+    const sky = skyFactorAt(g, id, mv.name, point, s.altitude)
     const boost = boostFor(id, mv.name, s)
     const total = clamp((sky?.factor ?? 1) * boost.factor, 0.5, 2)
     return { name: mv.name, damage: Math.max(1, Math.round(mv.damage * total)), base: mv.damage, hint: mv.hint, sky, boost, total }
   })
+}
+
+/** The companion's known moves at its ring spot (the player's spot when no ring is up). */
+export function fieldMoves(g: Game, id: Id): FieldMove[] {
+  return fieldMovesAt(g, id, g.battle?.field?.at[id] ?? g.position)
 }
 
 const midpoint = (ps: Point[]): Point => ({
@@ -175,7 +183,11 @@ export interface TogetherOption {
   hint: string | null
 }
 
-/** Every pair, and the triple, of healthy companions that are out, and whether they make a combo here. */
+/**
+ * What the Together picker lists, in the order a child should see it: combos that are ready and found, then ready
+ * ones not found yet (shown as "?"), then combos that need something this place lacks (with the hint), and last one
+ * plain "Team up" entry: the pair that hits hardest. Pairs and the triple that make no combo are not listed one by one.
+ */
 export function togetherOptions(g: Game): TogetherOption[] {
   const f = g.battle?.field
   if (!f) return []
@@ -183,12 +195,20 @@ export function togetherOptions(g: Game): TogetherOption[] {
   const groups: Id[][] = []
   for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) groups.push([live[i], live[j]])
   if (live.length === 3) groups.push([...live])
-  return groups.map((actors) => {
+  const all = groups.map((actors): TogetherOption => {
     const s = surroundings(g, midpoint(actors.map((id) => spotOf(g, f, id))))
     const best = bestComboFor(actors.map(elementOf), s)
     if (!best) return { actors, combo: null, ready: false, hint: null }
     return { actors, combo: best.combo, ready: best.ready, hint: best.ready ? null : best.combo.needs(s) }
   })
+  const found = (o: TogetherOption) => !!o.combo && !!g.together?.includes(o.combo.id)
+  const rank = (o: TogetherOption) => (!o.combo ? 3 : o.ready ? (found(o) ? 0 : 1) : 2)
+  const combos = all.filter((o) => o.combo).sort((a, b) => rank(a) - rank(b))
+  // The plain team-up: the pair (never the triple) whose best moves add up to the most, among those that make no combo here.
+  const power = (o: TogetherOption) => o.actors.reduce((t, id) => t + Math.max(...fieldMoves(g, id).map((m) => m.damage)), 0)
+  const pairs = all.filter((o) => o.actors.length === 2 && !o.ready)
+  const best = pairs.reduce<TogetherOption | null>((top, o) => (!top || power(o) > power(top) ? o : top), null)
+  return best ? [...combos, { actors: best.actors, combo: null, ready: false, hint: null }] : combos
 }
 
 // ---------- acting ----------
@@ -228,10 +248,8 @@ function refill(g: Game, f: FieldState): Mon[] {
     if (f.out.length >= MAX_OUT) break
     if (m.hp <= 0 || f.out.includes(m.id)) continue
     f.out.push(m.id)
-    f.at[m.id] = settle(f, m.id, {
-      x: f.centre.x + toPlayer.x * 40,
-      y: f.centre.y + toPlayer.y * 40,
-    })
+    const slot = teamSlots(f.centre, toPlayer).find((q) => f.out.every((id) => id === m.id || !f.at[id] || dist(f.at[id]!, q) >= MATE_GAP))
+    f.at[m.id] = settle(f, m.id, slot ?? { x: f.centre.x + toPlayer.x * 40, y: f.centre.y + toPlayer.y * 40 })
     joined.push(m)
   }
   return joined
@@ -306,7 +324,7 @@ function foeTurn(g: Game, events: FxEvent[], opts: { dodged?: boolean; held?: bo
   if (!opts.dodged) f.shield = 0
   const dealt = Math.min(target.hp, damage - blocked)
   target.hp -= dealt
-  events.push({ kind: 'hit', target: targetId, amount: dealt, blocked })
+  events.push({ kind: 'hit', target: targetId, amount: dealt, blocked, missed: !!opts.dodged })
   let log = lead + foeName + ' used ' + plan.name + ' on ' + nameOf(target) + '.'
   if (boost.factor >= BOOSTED) log += ' ' + boost.why
   log += opts.dodged ? ' Dodged the big hit!' : dealt ? ' Took ' + dealt + ' damage.' : ' Hit blocked!'

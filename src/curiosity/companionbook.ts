@@ -9,6 +9,7 @@ import { PLACES, placeAt } from './geography'
 import { RULES, progressOf } from './emergence'
 import { LORE } from './lore'
 import { COMBOS } from '../clash/combos'
+import { comboStill, ELEMENT_COMPANION } from '../clash/still'
 import type { ComboDef } from '../clash/types'
 
 const esc = (text: string | number) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
@@ -66,18 +67,29 @@ const COMBO_LOOK: Record<string, string[]> = {
 const lookOf = (combo: ComboDef) => COMBO_LOOK[combo.id] ?? [...new Set(combo.members)].map((e) => ELEMENT_COLOR[e])
 const stripe = (colors: string[]) => `linear-gradient(115deg, ${colors.map((c, i) => `${c} ${Math.round((i / colors.length) * 100)}% ${Math.round(((i + 1) / colors.length) * 100)}%`).join(', ')})`
 
-/** A small drawing of a combo: its colours, with its members' elements as dots. */
-export function comboBanner(combo: ComboDef): string {
-  return `<div class="combo-art" style="background:${stripe(lookOf(combo))}" role="img" aria-label="${esc(combo.name)} colours"></div>`
+/** A small picture of a combo: a still from its own animation with the companions that make it. */
+export function comboBanner(combo: ComboDef, who?: Id[]): string {
+  const url = comboStill(combo.id, who && who.length ? who : combo.members.map((e) => ELEMENT_COMPANION[e]))
+  return url
+    ? `<img class="combo-art" src="${url}" width="340" height="170" alt="${esc(combo.name)}: ${esc(combo.why)}">`
+    : `<div class="combo-art" style="background:${stripe(lookOf(combo))}" role="img" aria-label="${esc(combo.name)} colours"></div>`
 }
 
 /** The card shown the first time a combo is found. `who` are the companions that made it. */
 export function comboCard(combo: ComboDef, who: { id: Id; name: string; art: string }[]): string {
-  return `<div class="combo-card">${comboBanner(combo)}
+  return `<div class="combo-card">${comboBanner(combo, who.map((w) => w.id))}
     <p class="combo-name">${esc(combo.name)}</p>
     <div class="combo-faces">${who.map((w) => w.art).join('<b>+</b>')}</div>
     <p class="fb-small">${esc(who.map((w) => w.name).join(' and '))}</p>
     <p class="card-why">${esc(combo.why)}</p></div>`
+}
+
+/** The small picture beside a found combo on the Together page. */
+function comboPic(c: ComboDef): string {
+  const url = comboStill(c.id, c.members.map((e) => ELEMENT_COMPANION[e]))
+  return url
+    ? `<img class="combo-pic" src="${url}" width="88" height="44" alt="">`
+    : `<span class="combo-chip" style="background:${stripe(lookOf(c))}"></span>`
 }
 
 /** The Together page of the field book: found combos with their why, unfound ones as silhouettes with a hint. */
@@ -87,7 +99,7 @@ export function togetherPage(g: Game): string {
     const names = (c.members as string[]).join(' + ')
     return found.has(c.id)
       ? `<article class="fb-card found" id="fb-together-${c.id}">
-          <header><span class="combo-chip" style="background:${stripe(lookOf(c))}"></span><div><h2>${esc(c.name)}</h2><small>${esc(names)}</small></div>
+          <header>${comboPic(c)}<div><h2>${esc(c.name)}</h2><small>${esc(names)}</small></div>
             <span class="fb-badge found">Found</span></header>
           <p>${esc(c.why)}</p></article>`
       : `<article class="fb-card locked" id="fb-together-${c.id}">

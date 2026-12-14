@@ -49,6 +49,8 @@ import { distance, halfH, halfW } from './land'
 import { movementKeys, targetName, targets, world, type Target } from './world'
 import { renderBattle } from './battle'
 import { createBattleView } from './clash/view'
+import './playtest.css'
+import { PLAYTEST_SEED, enterPlaytest, playtestFrom, playtestGame, showPlaytestBadge } from './playtest'
 import { startField } from './clash/engine'
 import { comboCard } from './curiosity/companionbook'
 import { renderStudy } from './study'
@@ -88,7 +90,11 @@ const canvas = find<HTMLCanvasElement>('#world'),
 // A tap on a message puts it away.
 notice.addEventListener('click', () => (notice.textContent = ''))
 find<HTMLLinkElement>('link[rel="icon"]').href = portraitSrc({ id: 'pip' })
-const saved = loadGame() ?? newGame()
+// A playtest link (#playtest=river and the like) starts a separate game under its own storage key: the real save is
+// never read, written or touched while it is on.
+const playtest = playtestFrom(location.hash)
+if (playtest) enterPlaytest()
+const saved = playtest ? playtestGame(playtest) : (loadGame() ?? newGame())
 // A save from before the living world, and a new one, get a clock and weather of their own here.
 let greet = !saved.living
 saved.living ??= freshLiving(Math.floor(Math.random() * 2 ** 31))
@@ -98,12 +104,12 @@ setSoundOn(g.audio)
 // Evolutions already seen. A companion that grows later gets its card once.
 const grownShown = new Set(g.team.filter(evolved).map((m) => m.id))
 // A dev-only pin for screenshots: `#t=<minutes>` and optionally `&seed=<n>` hold the game clock at that moment.
-const pin = import.meta.env.DEV ? /[#&]t=(\d+)/.exec(location.hash) : null
+const pin = playtest ? ['', String(playtest.t)] : import.meta.env.DEV ? /[#&]t=(\d+)/.exec(location.hash) : null
 // What the pin overwrites is kept, so the save never receives the pinned time or seed.
 const unpinned = { t: g.living.t, seed: g.living.seed }
 if (pin) {
   g.living.t = Number(pin[1])
-  g.living.seed = Number(/[#&]seed=(\d+)/.exec(location.hash)?.[1] ?? g.living.seed)
+  g.living.seed = playtest ? PLAYTEST_SEED : Number(/[#&]seed=(\d+)/.exec(location.hash)?.[1] ?? g.living.seed)
 }
 let current: Target | undefined, currentSpec: Specimen | undefined
 let quiet = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -1257,6 +1263,12 @@ function openDestination() {
 }
 openDestination()
 window.addEventListener('hashchange', openDestination)
+if (playtest) {
+  // A wild one about 100 units from the hero, ready to tap. The badge says this is not the real game.
+  field.placeWild(playtest.foe, { x: playtest.at.x + 100, y: playtest.at.y })
+  showPlaytestBadge(playtest)
+  window.addEventListener('hashchange', () => location.reload())
+}
 // Dev only: the world's curiosity events, callable from the console and browser tests.
 if (import.meta.env.DEV)
   Object.assign(window, {
@@ -1284,7 +1296,7 @@ if (import.meta.env.DEV)
     },
   })
 window.addEventListener('pageshow', (e) => {
-  if (!e.persisted || notified) return
+  if (!e.persisted || notified || playtest) return
   const restored = loadGame()
   if (restored && JSON.stringify(restored) !== JSON.stringify(g)) {
     Object.assign(g, restored)

@@ -140,7 +140,7 @@ export interface FieldState {
 }
 
 export const METER_FULL = 2
-export const RING_RADIUS = 90
+export const RING_RADIUS = 120
 export const MAX_OUT = 3
 /** A boost at or above this fills the Together meter and makes the button glow. */
 export const BOOSTED = 1.15
@@ -168,7 +168,7 @@ export type FxEvent =
       damage: number
     }
   | { kind: 'combo'; id: string; actors: Id[]; from: Point[]; to: Point; damage: number; found: boolean }
-  | { kind: 'hit'; target: Who; amount: number; blocked: number }
+  | { kind: 'hit'; target: Who; amount: number; blocked: number; missed?: boolean }
   | { kind: 'heal'; who: Id; amount: number }
   | { kind: 'dazzle'; who: Who }
   | { kind: 'faint'; who: Who }

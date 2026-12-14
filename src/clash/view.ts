@@ -5,13 +5,13 @@
 import './view.css'
 import { flee, maxHp, nameOf, evolved, type Game, type Id } from '../game'
 import { portrait } from '../art/icons'
-import { act, fieldMoves, togetherOptions } from './engine'
+import { act, fieldMovesAt, togetherOptions } from './engine'
 import { createFx, COLOR, type Fx, type FxEnv } from './fx'
 import { createScene, newUnit, type Scene } from './scene'
-import { sizeOf } from './stage'
+import { lastPlates, sizeOf } from './stage'
 import { BOOSTED, METER_FULL, type Action, type ComboDef, type Element, type FxEvent, type Outcome, type Point } from './types'
 
-type Move = ReturnType<typeof fieldMoves>[number]
+type Move = ReturnType<typeof fieldMovesAt>[number]
 
 export interface BattleHooks {
   game: Game
@@ -84,6 +84,7 @@ export function createBattleView(h: BattleHooks): BattleView {
 
   let log = ''
   let picking = false
+  let logOpen = false
   let note: string | null = null
   let noteKey = ''
   let signature = ''
@@ -118,7 +119,7 @@ export function createBattleView(h: BattleHooks): BattleView {
     const dx = mx - f.foeAt.x,
       dy = my - f.foeAt.y,
       d = Math.hypot(dx, dy) || 1
-    scene.heroSpot = { x: mx + (dx / d) * 36, y: my + (dy / d) * 22 }
+    scene.heroSpot = { x: mx + (dx / d) * 58, y: my + (dy / d) * 46 }
     log = g.battle!.log
     picking = false
     note = null
@@ -171,6 +172,7 @@ export function createBattleView(h: BattleHooks): BattleView {
   function run(action: Action) {
     if (fx.busy() || !field() || h.blocked()) return
     picking = false
+    logOpen = false
     note = null
     const out = act(g, action)
     addBench()
@@ -273,15 +275,10 @@ export function createBattleView(h: BattleHooks): BattleView {
     const f = field(),
       id = scene.selected
     if (!f || !id) return []
+    // While a companion walks, the buttons follow where it is now, not where it will end up.
     const u = scene.units.get(id),
-      walking = fx.walking() === id,
-      real = f.at[id]
-    if (walking && u) f.at[id] = { x: u.x, y: u.y }
-    try {
-      return fieldMoves(g, id)
-    } finally {
-      if (walking && real) f.at[id] = real
-    }
+      at = fx.walking() === id && u ? { x: u.x, y: u.y } : (f.at[id] ?? g.position)
+    return fieldMovesAt(g, id, at)
   }
 
   function moveButton(m: Move, i: number, off: boolean) {
@@ -322,26 +319,42 @@ export function createBattleView(h: BattleHooks): BattleView {
           max = maxHp(m),
           frac = Math.max(0, Math.min(1, hp / max)),
           faint = m.hp <= 0
-        return `<button type="button" class="cb-chip ${id === scene.selected ? 'on' : ''} ${faint ? 'out' : ''}" data-pick="${id}" ${faint ? 'disabled' : ''} aria-pressed="${id === scene.selected}">
+        return `<button type="button" class="cb-chip ${id === scene.selected ? 'on' : ''} ${faint ? 'out' : ''}" data-pick="${id}" ${faint ? 'disabled' : ''} aria-pressed="${id === scene.selected}" aria-label="${esc(nameOf(m))}, ${faint ? 'resting' : hp + ' of ' + max + ' health'}">
           ${portrait(m)}<span class="cb-who"><b>${esc(nameOf(m))}</b><span class="cb-hp"><i style="width:${Math.round(frac * 100)}%" class="${frac > 0.5 ? 'g' : frac > 0.25 ? 'y' : 'r'}"></i></span><small>${faint ? 'Resting' : hp + '/' + max}</small></span></button>`
       })
       .join('')
   }
 
-  function picker(f: NonNullable<ReturnType<typeof field>>) {
+  /** The last whole sentences of the log that fit two lines. Nothing is ever cut in the middle of a sentence. */
+  function shortLog(text: string) {
+    if (logOpen) return text
+    const budget = window.innerWidth <= 560 ? 84 : 168
+    const parts = text.match(/[^.!?]+[.!?]+(?:\s|$)|[^.!?]+$/g)?.map((x) => x.trim()) ?? [text]
+    let out = ''
+    for (let i = parts.length - 1; i >= 0; i--) {
+      const next = parts[i] + (out ? ' ' + out : '')
+      if (next.length > budget && out) break
+      out = next
+    }
+    return out
+  }
+
+  function picker(_f: NonNullable<ReturnType<typeof field>>) {
     const opts = togetherOptions(g)
     if (!opts.length) return `<p class="cb-empty">No pair is ready.</p>`
-    return `<div class="cb-pick"><p class="cb-pick-title">Who works together?</p>${opts
+    const rows = opts
       .map((o, i) => {
         const found = !!o.combo && !!g.together?.includes(o.combo.id)
         const sparkle = !!o.combo && o.ready && !found
-        const name = found ? o.combo!.name : sparkle ? '?' : 'Team up'
-        return `<button type="button" class="cb-opt ${sparkle ? 'spark' : ''} ${found ? 'found' : ''}" data-opt="${i}">
+        const locked = !!o.combo && !o.ready
+        const name = !o.combo ? 'Team up' : found ? o.combo.name : '?'
+        const sub = !o.combo ? 'Hit together' : locked ? (o.hint ?? '') : ''
+        return `<button type="button" class="cb-opt ${sparkle ? 'spark' : ''} ${found && !locked ? 'found' : ''} ${locked ? 'locked' : ''} ${!o.combo ? 'plain' : ''}" data-opt="${i}">
           <span class="cb-faces">${o.actors.map((id) => portrait({ id })).join('<b>+</b>')}</span>
-          <span class="cb-opt-name">${sparkle ? '<span class="sp">✦</span> ? <span class="sp">✦</span>' : esc(name)}</span>
-          ${o.hint && !sparkle ? `<small>${esc(o.hint)}</small>` : ''}</button>`
+          <span class="cb-opt-text"><span class="cb-opt-name">${sparkle ? '<span class="sp">✦</span> ? <span class="sp">✦</span>' : esc(name)}</span>${sub ? `<small>${esc(sub)}</small>` : ''}</span></button>`
       })
-      .join('')}<button type="button" class="cb-back" data-back>Back</button></div>`
+      .join('')
+    return `<div class="cb-pick"><div class="cb-pick-head"><p class="cb-pick-title">Who works together?</p><button type="button" class="cb-back" data-back>Back</button></div><div class="cb-pick-list">${rows}</div></div>`
   }
 
   function build() {
@@ -355,8 +368,8 @@ export function createBattleView(h: BattleHooks): BattleView {
       : `<div class="cb-moves">${moves.map((m, i) => moveButton(m, i, off)).join('')}</div>`
     const shown = noteKey ? noteFor(Number(noteKey.slice(1))) : ''
     root.innerHTML = `
-      <div class="cb-top"><p class="cb-log" role="status">${esc(log)}</p>
-        <span class="cb-step ${f.stepped ? 'used' : ''}">${f.stepped ? 'Moved' : 'Tap the ground to move'}</span></div>
+      <span class="cb-step ${f.stepped ? 'used' : ''}">${f.stepped ? 'Moved' : 'Tap the ground to move'}</span>
+      ${picking ? '' : `<div class="cb-top"><p class="cb-log ${logOpen ? 'open' : ''}" role="status" data-log title="Tap to read it all">${esc(shortLog(log))}</p></div>`}
       <div class="cb-chips">${chips(f)}</div>
       ${body}
       <div class="cb-note" ${shown ? '' : 'hidden'}>${shown}</div>
@@ -385,6 +398,7 @@ export function createBattleView(h: BattleHooks): BattleView {
       fx.busy(),
       h.blocked(),
       log,
+      logOpen,
       picking,
       noteKey,
       f.out.map((id) => Math.ceil(scene.units.get(id)?.hp ?? 0)),
@@ -393,9 +407,12 @@ export function createBattleView(h: BattleHooks): BattleView {
   }
 
   root.addEventListener('click', (e) => {
-    const t = (e.target as HTMLElement).closest<HTMLElement>('[data-move],[data-pick],[data-why],[data-together],[data-run],[data-opt],[data-back]')
+    const t = (e.target as HTMLElement).closest<HTMLElement>('[data-move],[data-pick],[data-why],[data-together],[data-run],[data-opt],[data-back],[data-log]')
     if (!t) return
-    if (t.dataset.move !== undefined) useMove(Number(t.dataset.move))
+    if (t.dataset.log !== undefined) {
+      logOpen = !logOpen
+      signature = ''
+    } else if (t.dataset.move !== undefined) useMove(Number(t.dataset.move))
     else if (t.dataset.pick) select(t.dataset.pick as Id)
     else if (t.dataset.why !== undefined) {
       const key = 'm' + t.dataset.why
@@ -496,6 +513,8 @@ export function createBattleView(h: BattleHooks): BattleView {
       stepped: field()?.stepped ?? false,
       units: [...scene.units.values()].map((u) => ({ who: u.who, x: u.x, y: u.y, hp: u.hp })),
       ring: scene.ring,
+      field: field() && { centre: field()!.centre, radius: field()!.radius },
+      plates: lastPlates.map((p) => ({ ...p })),
       last: last && { log: last.log, events: last.events.map((e) => e.kind) },
       picking,
     }),

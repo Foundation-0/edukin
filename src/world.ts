@@ -619,7 +619,8 @@ export function world(
       css = canvas.clientHeight / canvas.height || 1,
       free = canvas.height - events.battle!.inset() / css
     const x = Math.min(halfW - canvas.width, Math.max(-halfW, sc.centre.x - canvas.width / 2))
-    const y = Math.min(halfH - canvas.height, Math.max(-halfH - inset, sc.centre.y - 12 - free / 2))
+    // The view may run past the map's bottom edge by as much as the panel covers, so a ring at the coast is framed too.
+    const y = Math.min(halfH - free, Math.max(-halfH - inset, sc.centre.y - 26 - free / 2))
     return { x: Math.floor(x), y: Math.floor(y) }
   }
   function camera() {
@@ -1837,6 +1838,25 @@ export function world(
     }
 
     const mobs: Mob[] = []
+    const battle = fighting() ? events.battle!.scene : undefined
+    /** How much a thing that hangs over the ring (a crown, a roof) fades while a battle is on: down to 30%. */
+    const fade = (m: Placed) => {
+      if (!battle || battle.ring <= 0 || m.cast === 'flat') return 1
+      const k = m.specimen.kind
+      if (k !== 'tree' && k !== 'structure' && k !== 'shrub') return 1
+      const w = m.art.width * m.scale,
+        h = m.art.height * m.scale,
+        r = battle.radius,
+        c = battle.centre
+      // Only what stands in front of the ring's back edge can cover anyone in it.
+      if (m.y < c.y - r * 0.6 || m.y - h > c.y + r || m.y > c.y + r + 120) return 1
+      if (m.x + w / 2 < c.x - r - 6 || m.x - w / 2 > c.x + r + 6) return 1
+      // The picture's box must reach into the ring's disc.
+      const nx = Math.max(m.x - w / 2, Math.min(c.x, m.x + w / 2)),
+        ny = Math.max(m.y - h, Math.min(c.y, m.y))
+      if (Math.hypot(nx - c.x, ny - c.y) > r + 4) return 1
+      return 1 - 0.7 * Math.min(1, battle.ring)
+    }
     const marks: Array<() => void> = []
     // Tells are drawn over the scene before the light of the hour is laid on, so they dim with it.
     const cues: Array<() => void> = []
@@ -1851,8 +1871,13 @@ export function world(
       if (moving.has(it.taxon)) s = { ...p, art: specimenSprite(it, lookOf(it, sky, moisture, living, motion())) }
       const w = s.art.width * s.scale,
         h = s.art.height * s.scale
+      const faded = fade(s)
       mobs.push(
-        hero.y < s.y && s.y - hero.y < h - 3 && Math.abs(hero.x - s.x) < w * 0.4 ? { ...s, alpha: 0.6 } : s,
+        hero.y < s.y && s.y - hero.y < h - 3 && Math.abs(hero.x - s.x) < w * 0.4
+          ? { ...s, alpha: Math.min(0.6, faded) }
+          : faded < 1
+            ? { ...s, alpha: faded }
+            : s,
       )
       if (tagged.has(it.id)) continue
       const d = distance(it, hero)
@@ -1997,7 +2022,7 @@ export function world(
     }
     let head = partner.y - 30
     if (companionHere() && !fighting()) head = animated(partner.x, partner.y, 0.77, g.lead, true)
-    const scene = fighting() ? events.battle!.scene : undefined
+    const scene = battle
     if (scene) {
       // The ring lies on the ground under everything; the creatures stand in the depth order of the valley.
       for (const u of scene.units.values())
@@ -2035,6 +2060,8 @@ export function world(
       ctx.globalAlpha = 1
       ctx.globalCompositeOperation = 'source-over'
     }
+    // The ring is painted on the ground, under every creature and everything standing in the valley.
+    if (scene) drawRing(ctx, scene, still)
     mobs.sort((a, b) => (a.priority ?? a.y) - (b.priority ?? b.y))
     for (const m of mobs) if (m.paint) m.paint()
     else stamp(ctx, m)
@@ -2291,9 +2318,7 @@ export function world(
     }
     if (!scene) for (const mark of marks) mark()
     if (scene) {
-      // The ring and a faint ghost of each creature go over the crowns, so nobody is lost behind a tree.
-      drawRing(ctx, scene, still)
-      for (const u of scene.units.values()) drawUnit(ctx, scene, u, still, true)
+      // The plates and the moves play over the lit scene.
       drawOverlay(ctx, scene, still)
       events.battle!.fx.draw(ctx, fxEnv())
     }
@@ -2338,6 +2363,14 @@ export function world(
         return d < 0.05 ? { x: 0, y: 0 } : { x: -gx / d, y: -gy / d }
       },
       reduced: events.reduced(),
+      // The hour's light, eased halfway to white: effects sit in the scene without going dim as the evening does.
+      light: tint.map((c) => 1 - (1 - c) * 0.5) as [number, number, number],
+      view: {
+        x0: cam.x,
+        y0: cam.y,
+        x1: cam.x + canvas.width,
+        y1: cam.y + (events.battle ? canvas.height - events.battle.inset() / (canvas.clientHeight / canvas.height || 1) : canvas.height),
+      },
     }
   }
   function frame(ms: number) {
@@ -2457,6 +2490,25 @@ export function world(
     /** For tests: the battle view (state, buttons, tap, move, together). */
     get battle() {
       return events.battle
+    },
+    /** Puts wild `id` on the nearest open, dry, walkable ground to `near` (playtest games start with one close by). */
+    placeWild(id: Id, near: Point) {
+      const w = wild.find((x) => x.id === id)
+      if (!w) return null
+      let best: Point | undefined
+      for (let r = 0; r <= 90 && !best; r += 6)
+        for (let k = 0; k < 16 && !best; k++) {
+          const a = (k / 16) * Math.PI * 2,
+            x = Math.round(near.x + Math.cos(a) * r),
+            y = Math.round(near.y + Math.sin(a) * r)
+          if (openHere(x, y)) best = { x, y }
+        }
+      best ??= { x: Math.round(near.x), y: Math.round(near.y) }
+      w.x = best.x
+      w.y = best.y
+      const home = roam.get(w)
+      if (home) (home.home = { ...best }), (home.to = { ...best })
+      return best
     },
     /** After a battle is won the wild one has hopped away; it stays out of sight for a while. */
     hideWild(id: Id, seconds = 40) {

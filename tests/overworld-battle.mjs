@@ -61,13 +61,39 @@ try {
   assert.ok((await page.locator('.cb-move').count()) >= 4, 'four move buttons')
   const tall = await page.locator('.cb-btn').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height))
   assert.ok(tall.every((h) => h >= 64), 'move buttons are at least 64 px tall: ' + tall)
+
+  // The panel stays small, nothing in it is cut off, and the whole ring shows above it.
+  const panel = await page.locator('.cb-hud').boundingBox()
+  assert.ok(panel.height <= viewport.height * 0.42, `the panel is at most 42% of the screen: ${panel.height} of ${viewport.height}`)
+  const clipped = await page.locator('.cb-hud').evaluate((root) =>
+    [...root.querySelectorAll('.cb-name,.cb-who b,.cb-who small,.cb-tag,.cb-tl')].filter((e) => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 2).map((e) => e.textContent),
+  )
+  assert.deepEqual(clipped, [], 'no text in the panel is cut off')
+  const lines = await page.locator('.cb-log').evaluate((e) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)))
+  assert.ok(lines <= 2, 'the log is at most two lines: ' + lines)
+  assert.ok(s.field.radius >= 120, 'the ring is wide')
+  for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
+    const at = await page.evaluate((p) => window.edumonWorld.toScreen(p), { x: s.field.centre.x + dx * s.field.radius, y: s.field.centre.y + dy * s.field.radius })
+    assert.ok(at.x >= 0 && at.x <= viewport.width, `the ring edge is on screen (x ${at.x})`)
+    assert.ok(at.y >= 0 && at.y <= panel.y + 4, `the ring edge is above the panel (y ${at.y}, panel ${panel.y})`)
+  }
+  // Name plates never overlap.
+  const overlaps = (a, b) => Math.abs(a.x - b.x) < (a.w + b.w) / 2 && Math.abs(a.y - b.y) < (a.h + b.h) / 2
+  const crowded = (list) => list.flatMap((a, i) => list.slice(i + 1).filter((b) => overlaps(a, b)).map((b) => a.who + '/' + b.who))
+  assert.equal(s.plates.length, 4, 'one plate for each creature')
+  assert.deepEqual(crowded(s.plates), [], 'name plates do not overlap')
+  // The team is spread, not clustered.
+  const units = s.units
+  for (let i = 0; i < units.length; i++)
+    for (let j = i + 1; j < units.length; j++)
+      assert.ok(Math.hypot(units[i].x - units[j].x, units[i].y - units[j].y) >= 34, `${units[i].who} and ${units[j].who} are not on top of each other`)
   await shot('01-ring')
 
   // The Together button is not ready, and says why.
   await press(page.locator('[data-together]'))
   assert.match((await state()).log, /meter/i)
 
-  // Walk the water companion to the river: a water move lights up there.
+  // Walk the water companion to the river: a water move lights up there, and the buttons follow the walk.
   await press(page.locator('[data-pick="dew"]'))
   assert.equal((await state()).selected, 'dew')
   const before = await state()
@@ -107,26 +133,33 @@ try {
   }
   s = await state()
   console.log('meter', s.meter, 'log', s.log)
-  if (s.active && s.meter >= 2) {
-    await page.keyboard.press('t')
-    await wait(300)
-    assert.ok(await page.locator('.cb-opt').count(), 'the picker lists the pairs')
-    await shot('04-together-picker')
-    const opts = page.locator('.cb-opt')
-    const n = await opts.count()
-    await press(opts.nth(n - 1))
-    for (let i = 0; i < 40 && !(await state()).busy; i++) await wait(50)
-    assert.equal((await state()).busy, true, 'the combo plays')
-    await wait(900)
-    await shot('05-combo')
-    await idle()
-    if (await dialog().count()) {
-      console.log('card:', (await dialog().innerText()).replace(/\s+/g, ' ').slice(0, 160))
-      await shot('06-discovery')
-      await press(dialog().locator('[data-do="close"]').last())
-    }
-    assert.equal((await state()).meter, 0, 'the meter is spent')
-  }
+  assert.ok(s.active && s.meter >= 2, 'boosted moves fill the Together meter')
+  await page.keyboard.press('t')
+  await wait(300)
+  const rows = await page.locator('.cb-opt').evaluateAll((els) => els.map((e) => ({ plain: e.classList.contains('plain'), locked: e.classList.contains('locked'), spark: e.classList.contains('spark'), text: e.textContent.replace(/\s+/g, ' ').trim() })))
+  console.log('picker', JSON.stringify(rows))
+  assert.ok(rows.length >= 2, 'the picker lists the pairs')
+  assert.equal(rows.filter((r) => r.plain).length, 1, 'only one Team up entry')
+  assert.ok(rows.at(-1).plain, 'Team up is last')
+  const kind = (r) => (r.plain ? 3 : r.locked ? 2 : 0)
+  assert.deepEqual(rows.map(kind), [...rows.map(kind)].sort(), 'ready combos come before the ones that need something, Team up last')
+  const panel2 = await page.locator('.cb-hud').boundingBox()
+  assert.ok(panel2.height <= viewport.height * 0.46, 'the picker does not grow the panel: ' + panel2.height)
+  await shot('04-together-picker')
+  await press(page.locator('.cb-opt').first())
+  for (let i = 0; i < 40 && !(await state()).busy; i++) await wait(50)
+  assert.equal((await state()).busy, true, 'the combo plays')
+  await wait(900)
+  await shot('05-combo')
+  await idle()
+  assert.ok(await dialog().count(), 'the first time it is found there is a card')
+  console.log('card:', (await dialog().innerText()).replace(/\s+/g, ' ').slice(0, 160))
+  const art = dialog().locator('img.combo-art')
+  assert.equal(await art.count(), 1, 'the card shows a picture of the move, not colour stripes')
+  assert.ok((await art.evaluate((e) => e.naturalWidth)) > 100, 'the picture loaded')
+  await shot('06-discovery')
+  await press(dialog().locator('[data-do="close"]').last())
+  assert.equal((await state()).meter, 0, 'the meter is spent')
 
   // Win.
   for (let i = 0; i < 40; i++) {
@@ -159,6 +192,35 @@ try {
   assert.equal(g.battle, null)
   assert.ok(g.wins >= 1)
   console.log('found together:', JSON.stringify(g.together))
+
+  // A playtest game (#playtest=river) lives under its own key: the real save is never read, written or touched.
+  const real = await page.evaluate(() => localStorage.getItem('edumon.save.v1'))
+  assert.ok(real, 'the real game has a save')
+  const play = await context.newPage()
+  play.on('pageerror', (error) => errors.push('pageerror: ' + error.message))
+  await play.goto(`${BASE}/#playtest=river`)
+  await play.locator('.playtest-badge').waitFor()
+  await play.keyboard.down('ArrowLeft')
+  await wait(700)
+  await play.keyboard.up('ArrowLeft')
+  await wait(500)
+  const played = await play.evaluate(() => ({
+    real: localStorage.getItem('edumon.save.v1'),
+    test: JSON.parse(localStorage.getItem('edumon.playtest.v1') ?? 'null'),
+    t: window.edumonDev.g.living.t,
+  }))
+  assert.equal(played.real, real, 'the real save is untouched by the playtest game')
+  assert.ok(played.test, 'the playtest game has its own save')
+  assert.equal(played.test.team.length, 6, 'all six companions are on the team')
+  assert.ok(played.test.team.every((m) => m.level >= 8 && m.mastery === 3), 'level 8 with every move')
+  assert.equal(played.t, 120, 'the clock is held at the preset minute')
+  assert.match(await play.locator('.playtest-badge').innerText(), /Playtest/)
+  if (shots) await play.screenshot({ path: `${shots}/08-playtest-badge-${mobile ? 'mobile' : 'desktop'}.png` })
+  const wildNear = await play.evaluate(() => window.edumonWorld.wildHere().find((w) => w.id === 'stone'))
+  assert.ok(wildNear, 'a wild one is placed to tap')
+  await play.locator('.playtest-badge button').click()
+  await play.waitForFunction(() => !location.hash && !document.querySelector('.playtest-badge'))
+  assert.equal(await play.evaluate(() => localStorage.getItem('edumon.save.v1')), real, 'leaving the playtest leaves the real save as it was')
 } finally {
   await browser.close()
 }

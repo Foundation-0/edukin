@@ -554,7 +554,11 @@ export function berry(g: Game, id = g.lead) {
   return g.battle ? respond(g, message) : message
 }
 
-const saveKey = 'edumon.save.v1'
+let saveKey = 'edumon.save.v1'
+/** Saves go under another key (a playtest game): the real save is then never read or written. */
+export const setSaveKey = (key: string) => {
+  saveKey = key
+}
 type Store = Pick<Storage, 'getItem' | 'setItem'>
 
 function count(n: number) {

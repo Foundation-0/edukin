@@ -9,7 +9,8 @@ import { oldStart } from './old-start'
 import { surroundingsAt, surroundings } from '../src/clash/surroundings'
 import { boostFor, elementOf } from '../src/clash/boosts'
 import { COMBOS, comboFor, combosFor } from '../src/clash/combos'
-import { act, fieldMoves, restoreField, startField, togetherOptions } from '../src/clash/engine'
+import { act, fieldMoves, fieldMovesAt, restoreField, startField, togetherOptions } from '../src/clash/engine'
+import { crowding, ringCentre } from '../src/clash/ring'
 import { BOOSTED, METER_FULL, MAX_OUT, RING_RADIUS, type Element, type Point } from '../src/clash/types'
 
 const SEED = 7
@@ -364,9 +365,14 @@ test('three together: Bloom heals the team; the triple is offered', () => {
     dew: { x: RIVER.x - 5, y: RIVER.y + 40 },
   })
   const options = togetherOptions(g)
-  assert.equal(options.length, 4)
-  assert.equal(options.at(-1)!.actors.length, 3)
-  assert.equal(options.at(-1)!.combo?.id, 'bloom')
+  // Combos first (ready ones, then the others), and one plain Team up last, which is always a pair.
+  assert.ok(options.length <= 4)
+  assert.equal(options.filter((o) => !o.combo).length, 1, 'only one plain Team up')
+  assert.equal(options.at(-1)!.combo, null)
+  assert.equal(options.at(-1)!.actors.length, 2)
+  const triple = options.find((o) => o.actors.length === 3)!
+  assert.equal(triple.combo?.id, 'bloom')
+  assert.ok(options.findIndex((o) => o.ready) < options.findIndex((o) => o.combo && !o.ready) || !options.some((o) => o.combo && !o.ready))
   g.team[0].hp -= 10
   f.meter = METER_FULL
   const r = act(g, { kind: 'together', actors: ['pip', 'ember', 'dew'] })
@@ -511,4 +517,67 @@ test('surroundingsAt costs well under a millisecond a call', () => {
   }
   const each = (performance.now() - start) / 200
   assert.ok(each < 1, 'average ' + each.toFixed(3) + ' ms')
+})
+
+test('fieldMovesAt is pure: it previews a spot without moving anyone, and fieldMoves is the same call at the ring spot', () => {
+  const g = setup(['dew'], 'stone', NIGHT, HEATH)
+  const f = g.battle!.field!
+  const before = JSON.stringify(f)
+  const far = fieldMovesAt(g, 'dew', HEATH)
+  const bank = fieldMovesAt(g, 'dew', RIVER)
+  assert.equal(far[0].boost.factor, 1, 'plain on the heath')
+  assert.ok(bank[0].boost.factor >= BOOSTED, 'Splash Kick lights up on the river bank')
+  assert.ok(bank[0].damage > far[0].damage)
+  assert.equal(JSON.stringify(f), before, 'nothing moved')
+  assert.deepEqual(fieldMovesAt(g, 'dew', f.at.dew!), fieldMoves(g, 'dew'))
+  assert.deepEqual(fieldMovesAt(g, 'pip', RIVER), [], 'not on the team')
+})
+
+test('the ring is wider, clear of trees and the river, and the team fans out facing the wild one', () => {
+  assert.equal(RING_RADIUS, 120)
+  const g = setup(['pip', 'ember', 'dew'], 'stone', MORNING, RIVER, { x: RIVER.x + 60, y: RIVER.y })
+  const f = g.battle!.field!
+  assert.ok(Math.hypot(f.foeAt.x - f.centre.x, f.foeAt.y - f.centre.y) < RING_RADIUS - 30, 'the wild one stands well inside')
+  const spots = f.out.map((id) => f.at[id]!)
+  for (let i = 0; i < spots.length; i++)
+    for (let j = i + 1; j < spots.length; j++) assert.ok(Math.hypot(spots[i].x - spots[j].x, spots[i].y - spots[j].y) >= 36, 'mates do not crowd')
+  // The chosen centre is never more crowded than the plain midpoint.
+  const foe = { x: RIVER.x + 60, y: RIVER.y }
+  const c = ringCentre(foe, RIVER)
+  assert.ok(crowding(c) <= crowding({ x: (foe.x + RIVER.x) / 2, y: (foe.y + RIVER.y) / 2 }) + 1e-9)
+})
+
+test('name plates that come close are nudged apart and never overlap', async () => {
+  const { nudgePlates } = await import('../src/clash/plates')
+  const box = (x: number, y: number, depth: number) => ({ x, y, w: 60, h: 26, depth })
+  const plates = nudgePlates([box(100, 50, 60), box(112, 52, 80), box(106, 48, 40), box(400, 50, 10)])
+  for (let i = 0; i < plates.length; i++)
+    for (let j = i + 1; j < plates.length; j++) {
+      const a = plates[i],
+        b = plates[j]
+      assert.ok(Math.abs(a.x - b.x) >= (a.w + b.w) / 2 || Math.abs(a.y - b.y) >= (a.h + b.h) / 2, `plates ${i} and ${j} overlap`)
+    }
+  assert.equal(plates[3].x, 400, 'a plate far from the rest stays where it is')
+})
+
+test('playtest presets: every preset makes a valid game with all six companions, and the save is separate', async () => {
+  const { PRESETS, PLAYTEST_KEY, playtestFrom, playtestGame } = await import('../src/playtest')
+  assert.deepEqual(PRESETS.map((p) => p.id), ['river', 'rainbow', 'summit', 'lodestone', 'coast', 'storm', 'night'])
+  assert.equal(playtestFrom('#playtest=river')?.id, 'river')
+  assert.equal(playtestFrom('#playtest=nope'), null)
+  assert.equal(playtestFrom('#t=540'), null)
+  assert.notEqual(PLAYTEST_KEY, 'edumon.save.v1')
+  for (const p of PRESETS) {
+    const g = playtestGame(p)
+    assert.equal(g.team.length, 6)
+    assert.ok(g.team.every((m) => m.level >= 8 && m.mastery === 3 && m.hp === maxHp(m)))
+    assert.equal(g.living!.t, p.t)
+    assert.equal(g.living!.seed, 7)
+    assert.deepEqual(g.position, p.at)
+    for (const id of ids) assert.ok(g.curiosity!.emerged[id] !== undefined, id + ' has emerged')
+    const store = new Map<string, string>()
+    const fake = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) }
+    assert.ok(saveGame(g, fake as never), p.id + ' saves')
+    assert.equal(loadGame(fake as never)?.team.length, 6)
+  }
 })
