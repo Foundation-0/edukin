@@ -14,12 +14,14 @@
 //   child's own numbers always agree with the conclusion.
 // - `thirsty-trees` needs each tree's distance to the water, and the other two trees must stand at least 20 m
 //   farther from it than the willow or alder.
+// - `companion` of each pattern is taken from LORE[id].evolvePatterns (see the loop after the table).
 // - `warm-wings` asks for both counts in a wind of 8 m/s or less, the wind at which the game halves visits.
 import { fieldXp } from '../game'
 import type { Game } from '../game'
 import { skyAt } from './almanac'
 import { DAY } from './types'
 import type { Pattern, PatternId, PatternProgress, PatternSlot, Reading, Living } from './types'
+import { LORE } from '../curiosity/lore'
 import { DECEMBER_SUNRISE, EQUINOX_SUNRISE, JUNE_SUNRISE } from './specimens'
 
 const src = (label: string, url: string) => ({ label, url })
@@ -124,8 +126,8 @@ export const patterns: Record<PatternId, Pattern> = {
       answer: 1,
       why: 'At midday the Sun is due south and as high as it climbs that day, so shadows point north and are at their shortest.',
     },
-    companion: 'volt',
-    reward: 'Your compass work shows the whole team how to find north from the Sun.',
+    companion: 'luna',
+    reward: 'Horolune learns that a midday shadow points north, so the Sun can tell you which way you are facing.',
     sources: [noonSun],
   },
   'one-sun': {
@@ -148,8 +150,8 @@ export const patterns: Record<PatternId, Pattern> = {
       answer: 2,
       why: 'One Sun lights every tree at the same angle, so shadow length grows with height. That is why the stick can measure the tree.',
     },
-    companion: 'luna',
-    reward: 'Horolune learns that one Sun gives one angle, so shadows can tell time and height.',
+    companion: 'pip',
+    reward: 'Spriglet learns that every tree stands under the same Sun, so each one\'s shadow can tell you its height.',
     sources: [sticks],
   },
   'thirsty-trees': {
@@ -364,8 +366,8 @@ export const patterns: Record<PatternId, Pattern> = {
       answer: 1,
       why: 'Insects need warm muscles to fly. Honeybees start to gather food at about 10 to 13 °C. Big furry bumblebees warm themselves up by shivering, so they can fly in cooler air, down to about 4 to 7 °C. The warmer it gets, the more insects you see.',
     },
-    companion: 'pip',
-    reward: 'Spriglet learns that flowers depend on the weather as much as the bees do.',
+    companion: 'ember',
+    reward: 'Cindrift learns that warmth wakes small animals up, so a warm day is a busy one.',
     sources: [bees],
   },
   'long-winter-shadow': {
@@ -446,11 +448,11 @@ export const patterns: Record<PatternId, Pattern> = {
     title: 'Where the cold settles',
     wonder: 'Why is the air at dawn colder in the hollows than on higher ground?',
     slots: [
-      slot('In a hollow', 'air-temp', 'at dawn in shade, in a hollow at least 2 m deep'),
-      slot('On open ground', 'air-temp', 'at dawn in shade, on open ground, not in a hollow'),
+      slot('In a hollow', 'air-temp', 'at dawn in shade, in a hollow at least 2 m deep (the reading says "in a hollow" when you are in one)'),
+      slot('On open ground', 'air-temp', 'at dawn in shade, on open ground or a dip under 2 m deep'),
     ],
     fairness:
-      'Both in shade within 2 hours after sunrise, on the same morning within 30 minutes. The hollow reading is the cooler one, even though the open ground is no lower.',
+      'Both in shade within 1 hour after sunrise (the pooling fades once the Sun is about 10 degrees up), on the same morning within 30 minutes. The hollow reading is the cooler one, even though the open ground is no lower.',
     conclusion: {
       question:
         'On a clear, still dawn the air in the hollow was colder than on open ground nearby. Why?',
@@ -495,8 +497,8 @@ export const patterns: Record<PatternId, Pattern> = {
     title: 'The wheel and the rain',
     wonder: 'Does the mill wheel turn faster after rain?',
     slots: [
-      slot('Dry spell', 'wheel-turns', 'under 2 mm of rain in 48 hours'),
-      slot('After rain', 'wheel-turns', '10 mm or more of rain in 48 hours'),
+      slot('Dry spell', 'wheel-turns', 'the river at its normal, low flow, with no recent rain'),
+      slot('After rain', 'wheel-turns', 'the river running high after heavy, recent rain'),
     ],
     fairness: 'The same wheel, once after a dry spell and once after heavy rain.',
     conclusion: {
@@ -514,6 +516,11 @@ export const patterns: Record<PatternId, Pattern> = {
     sources: [watermills, storm],
   },
 }
+
+// One source of truth for who cares about a pattern: LORE[id].evolvePatterns. The `companion` written in each
+// entry above is overwritten here, so the Patterns page, the lens and evolution can never disagree.
+for (const [id, lore] of Object.entries(LORE))
+  for (const p of lore.evolvePatterns) patterns[p].companion = id as Pattern['companion']
 
 const order = Object.keys(patterns) as PatternId[]
 
@@ -567,6 +574,8 @@ interface Rule {
   /** Null when the set is fair, otherwise the reason. */
   fair(rs: Reading[], ctx: Ctx): string | null
 }
+export const WHEEL_DRY_FACTOR = 1.05
+export const WHEEL_WET_FACTOR = 1.17
 const always = () => null
 const sameSpecimen = (a: Reading, b: Reading) => a.specimen === b.specimen
 
@@ -583,8 +592,8 @@ const rules: Record<PatternId, Rule> = {
   'cold-air-pools': {
     fits: (i, r) =>
       num(r, 'inSun') === 0 &&
-      between(num(r, 'sinceSunrise'), 0, 2) &&
-      (i === 0 ? num(r, 'hollow') >= 2 : !(num(r, 'hollow') > 0)),
+      between(num(r, 'sinceSunrise'), 0, 1) &&
+      (i === 0 ? num(r, 'hollow') >= 2 : !(num(r, 'hollow') >= 2)),
     fair: ([hollow, open]) =>
       day(hollow) !== day(open) || gap(hollow, open) > 30
         ? 'Take both readings on the same morning, within 30 minutes of each other.'
@@ -600,7 +609,15 @@ const rules: Record<PatternId, Rule> = {
       day(a) === day(b) ? 'Count on two different days.' : null,
   },
   'wheel-and-rain': {
-    fits: (i, r) => (i === 0 ? num(r, 'rain48') < 2 : num(r, 'rain48') >= 10),
+    // Judged by the river factor the wheel itself follows (rain weighted with an 18 hour decay), so the label
+    // matches the count. The wheel turns round(3 + 9 x (factor - 1)) times in 30 s (up to 7): a factor under
+    // 1.05 gives the dry count of 3, and 1.17 or more gives 5 or more, always at least two turns above it.
+    // Older readings without a logged factor fall back to the 48 hour rain total.
+    fits: (i, r) => {
+      const f = num(r, 'factor')
+      if (Number.isFinite(f)) return i === 0 ? f < WHEEL_DRY_FACTOR : f >= WHEEL_WET_FACTOR
+      return i === 0 ? num(r, 'rain48') < 2 : num(r, 'rain48') >= 10
+    },
     fair: ([dry, wet]) =>
       !sameSpecimen(dry, wet)
         ? 'Count the same wheel both times.'
@@ -711,7 +728,15 @@ const rules: Record<PatternId, Rule> = {
     fair: always,
   },
   'after-rain': {
-    fits: (i, r) => (i === 0 ? num(r, 'rain48') < 2 : num(r, 'rain48') >= 10),
+    // Judged by the river factor the wheel itself follows (rain weighted with an 18 hour decay), so the label
+    // matches the count. The wheel turns round(3 + 9 x (factor - 1)) times in 30 s (up to 7): a factor under
+    // 1.05 gives the dry count of 3, and 1.17 or more gives 5 or more, always at least two turns above it.
+    // Older readings without a logged factor fall back to the 48 hour rain total.
+    fits: (i, r) => {
+      const f = num(r, 'factor')
+      if (Number.isFinite(f)) return i === 0 ? f < WHEEL_DRY_FACTOR : f >= WHEEL_WET_FACTOR
+      return i === 0 ? num(r, 'rain48') < 2 : num(r, 'rain48') >= 10
+    },
     fair: ([dry, wet]) =>
       !sameSpecimen(dry, wet)
         ? 'Time the river at the same spot both times.'

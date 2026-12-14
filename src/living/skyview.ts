@@ -31,7 +31,7 @@ import {
 } from './almanac'
 import type { BookHooks } from './fieldbook'
 import { instruments, pending } from './kit'
-import { heightAt, PLACES } from '../curiosity/geography'
+import { heightAt, PLACES, placeAt } from '../curiosity/geography'
 import { seenWonders } from '../curiosity/mapbook'
 import { WONDERS } from '../curiosity/wonders'
 import type { Place, WonderId } from '../curiosity/types'
@@ -777,13 +777,27 @@ export interface WonderChance {
 }
 
 const SCAN_STEP = 20
+/** Short spells (mist, dew webs, the chorus) live near sunrise and sunset, so the scan looks closer there. */
+const FINE_STEP = 5
+const NEAR_HORIZON = 12 // degrees of Sun height either side of the horizon
 const SCAN_DAYS = 3
 const chanceCache = new WeakMap<object, { key: string; list: WonderChance[] }>()
 
-/** Where to check a wonder: its own place if it has one, else where the player stands. */
+/**
+ * Where to check a wonder: its own place if it has one, else where the player stands. Standing in Echo Cave
+ * counts as being outdoors, just outside it, because place-free wonders (dawn chorus, mist) happen outdoors.
+ */
 function placeFor(g: Game, where: string): Place {
-  const spot = where in PLACES ? PLACES[where as keyof typeof PLACES] : g.position
+  const own = where in PLACES
+  const outside = !own && placeAt(g.position) === 'echo-cave'
+  const spot = own ? PLACES[where as keyof typeof PLACES] : outside ? PLACES.waterfall : g.position
   return { x: spot.x, y: spot.y, altitude: Math.max(0, heightAt(spot.x, spot.y)) }
+}
+
+/** The words that say which spot a chance is for. */
+function spotWords(g: Game, where: string): string {
+  if (where in PLACES) return ` at ${PLACES[where as keyof typeof PLACES].name}`
+  return placeAt(g.position) === 'echo-cave' ? ' just outside the cave' : ' here'
 }
 
 /**
@@ -805,10 +819,13 @@ export function wonderChances(g: Game): WonderChance[] {
     const at = placeFor(g, def.where)
     if (def.strength(now, living.seed, at) > 0)
       return { id, name: def.name, now: true, line: `${def.name}: happening now` }
-    for (let t = now + SCAN_STEP; t <= now + SCAN_DAYS * DAY; t += SCAN_STEP)
+    const spot = spotWords(g, def.where)
+    for (let t = now + SCAN_STEP; t <= now + SCAN_DAYS * DAY; ) {
       if (def.strength(t, living.seed, at) > 0)
-        return { id, name: def.name, now: false, next: t, line: `${def.name} chance: ${whenText(now, t).replace(/^(today|tomorrow)/, (w) => `${w} about`)}`.replace(/ at (\d\d:\d\d)/, ' $1') }
-    return { id, name: def.name, now: false, line: `${def.name}: not in the next ${SCAN_DAYS} days. Look for it: ${def.when}` }
+        return { id, name: def.name, now: false, next: t, line: `${def.name} chance${spot}: ${whenText(now, t).replace(/^(today|tomorrow)/, (w) => `${w} about`)}`.replace(/ at (\d\d:\d\d)/, ' $1') }
+      t += Math.abs(skyAt(t, living.seed).sun.elevation) < NEAR_HORIZON ? FINE_STEP : SCAN_STEP
+    }
+    return { id, name: def.name, now: false, line: `${def.name}: not in the next ${SCAN_DAYS} days${spot}. Look for it: ${def.when}` }
   })
   chanceCache.set(g, { key, list })
   return list

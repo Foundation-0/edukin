@@ -32,7 +32,8 @@ test('junk never throws and yields a clean state', () => {
   )
   assert.deepEqual(c.emerged, { volt: 12, pip: 0 })
   assert.deepEqual(c.signs, { luna: 9 })
-  assert.deepEqual(c.wonders.rainbow, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].slice(-8))
+  // The first sighting is kept for good, then the newest seven.
+  assert.deepEqual(c.wonders.rainbow, [1, 4, 5, 6, 7, 8, 9, 10])
   assert.equal((c.wonders as Record<string, unknown>).nothing, undefined)
   assert.equal(c.explored.length, 512)
   assert.equal(c.explored, 'A'.repeat(512))
@@ -45,7 +46,7 @@ test('a good explored string is kept, a bad character resets it, at most 8 minut
   assert.equal(restoreCuriosity({ explored: good }, []).explored, good)
   assert.equal(restoreCuriosity({ explored: '!' + good.slice(1) }, []).explored, 'A'.repeat(512))
   const many = Array.from({ length: 20 }, (_, i) => i)
-  assert.deepEqual(restoreCuriosity({ wonders: { rainbow: many } }, []).wonders.rainbow, many.slice(-8))
+  assert.deepEqual(restoreCuriosity({ wonders: { rainbow: many } }, []).wonders.rainbow, [0, ...many.slice(-7)])
 })
 
 test('restore is idempotent', () => {

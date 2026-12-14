@@ -27,6 +27,14 @@ import { progress } from './living/patterns'
 import { paintDial } from './living/skyview'
 import { specimenName } from './living/specimens'
 import type { Specimen } from './living/types'
+import { SIGN_WORDS, newestSign, progressCount } from './curiosity/emergence'
+import { PLACES } from './curiosity/geography'
+import type { Id } from './game'
+
+const progressText = (g: Game, id: Id) => {
+  const { have, need } = progressCount(g, id)
+  return `${have}/${need}`
+}
 
 export const svg = (i: IconNode, size = 22) =>
   createElement(i, { width: size, height: size, 'stroke-width': 2.8, 'aria-hidden': 'true' }).outerHTML
@@ -36,7 +44,18 @@ export const closeIcon = svg(X),
   forward = svg(ChevronRight),
   back = svg(ArrowLeft),
   check = svg(Check, 18)
+/**
+ * The goal pill. While a companion is stirring, it names the newest sign and where it is ("A pebble clinks in
+ * Crystal Grove · 1/3"), so the thread of the story is always in sight; otherwise the usual steps.
+ */
 export function goal(g: Game) {
+  const sign = g.living ? newestSign(g) : null
+  if (sign) {
+    const where = PLACES[sign.place].name
+    return sign.stage === 'ready'
+      ? `${SIGN_WORDS[sign.id]} in ${where} · go and look`
+      : `${SIGN_WORDS[sign.id]} in ${where} · ${progressText(g, sign.id)}`
+  }
   if (!g.team.length) return 'Look closely at the plants'
   if (!g.team.some((m) => m.mastery)) return 'Learn a new move'
   if (g.team.length < 3) return 'Notice more companions · ' + g.team.length + '/6'

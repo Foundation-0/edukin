@@ -7,7 +7,7 @@ import { river, riverWidth, trails } from '../land'
 import { dateText } from '../living/almanac'
 import { investigations } from '../living/investigations'
 import { specimen } from '../living/specimens'
-import { METRES_PER_UNIT, type InvestigationId, type PatternId } from '../living/types'
+import { METRES_PER_UNIT, type InvestigationId, type PatternId, type TaxonId } from '../living/types'
 import { CELL_SIZE, EXPLORE_COLS, EXPLORE_ROWS, exploredFraction, isExplored } from './explore'
 import type { Curiosity, PlaceId, WonderId } from './types'
 
@@ -24,6 +24,8 @@ export interface WonderText extends WonderLook {
   look: string[]
 }
 export type QuestionTable = Partial<Record<InvestigationId | PatternId, { ask: string; near: unknown }>>
+/** Returns the image source for a taxon's picture. Passed in so this module stays free of the canvas. */
+export type TaxonPicture = (taxon: TaxonId) => string
 
 const emptyCuriosity = (): Curiosity => ({
   emerged: {},
@@ -165,7 +167,7 @@ export function renderMapPage(g: Game, wonders: Partial<Record<WonderId, WonderL
  * Questions the companions have wondered aloud. Each one points at the investigation or pattern that
  * answers it, and is ticked once the player has a reading or has found the pattern.
  */
-export function renderWonderingsPage(g: Game, questions: QuestionTable): string {
+export function renderWonderingsPage(g: Game, questions: QuestionTable, picture?: TaxonPicture): string {
   const c = curiosityOf(g),
     living = g.living
   const heard = c.wonderings.filter((id) => questions[id])
@@ -176,12 +178,23 @@ export function renderWonderingsPage(g: Game, questions: QuestionTable): string 
     (living.patterns.includes(id as PatternId) || living.readings.some((r) => r.investigation === id))
   const done = heard.filter(answered).length
   const isPattern = (id: string) => !(id in investigations)
+  // The picture is of the thing the companion was looking at: the first one near that the child has named,
+  // else the first near. A question about no particular thing falls back to a plain mark.
+  const known = living?.known ?? []
+  const subject = (id: InvestigationId | PatternId): TaxonId | undefined => {
+    const near = (questions[id]?.near ?? []) as TaxonId[]
+    return Array.isArray(near) ? (near.find((t) => known.includes(t)) ?? near[0]) : undefined
+  }
   const card = (id: InvestigationId | PatternId) => {
     const ok = answered(id),
       q = questions[id]!
     const target = isPattern(id) ? 'patterns' : 'readings'
+    const what = picture ? subject(id) : undefined
+    const lead = what
+      ? `<span class="mb-tick mb-pic" aria-hidden="true"><img class="pixel" alt="" src="${esc(picture!(what))}">${ok ? '<i>&#10003;</i>' : ''}</span>`
+      : `<span class="mb-tick" aria-hidden="true">${ok ? '&#10003;' : '?'}</span>`
     return `<li class="mb-wondering${ok ? ' done' : ''}">
-      <span class="mb-tick" aria-hidden="true">${ok ? '&#10003;' : '?'}</span>
+      ${lead}
       <div><p>${esc(q.ask)}</p>
         <small>${ok ? 'You found the answer.' : isPattern(id) ? 'A pattern answers this one.' : 'A reading answers this one.'}</small>
         ${ok ? '' : `<button class="action ghost" data-act="wondering" data-id="${esc(id)}" data-tab="${target}">Where to look</button>`}</div></li>`

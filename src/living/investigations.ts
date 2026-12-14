@@ -220,7 +220,7 @@ export const investigations: Record<InvestigationId, Investigation> = {
     title: 'Air temperature',
     asks: 'Read the air temperature here, in the shade or in the Sun.',
     instrument: 'thermometer',
-    kinds: ['structure'],
+    kinds: ['structure', 'water'],
   },
   'shadow-bearing': {
     id: 'shadow-bearing',
@@ -308,6 +308,8 @@ export function investigationsFor(s: Specimen): Investigation[] {
     if (inv.id === 'wheel-turns') return s.taxon === 'waterwheel'
     if (inv.id === 'log-count') return s.taxon === 'deadlog'
     if (inv.id === 'pond-dip') return s.taxon === 'pond'
+    // The pond bowl is a hollow a child would pick, so it offers the air reading too (cold-air-pools).
+    if (inv.id === 'air-temp' && s.kind === 'water') return s.taxon === 'pond'
     if (inv.id === 'drip-time') return s.feature === 'stalactite'
     return true
   })
@@ -1555,7 +1557,7 @@ function planAirTemp(s: Specimen, sky: Sky, living: Living, inSun?: boolean): Pr
     result: {
       value: v,
       unit: '°C',
-      text: `${v} °C in the ${where === 'sun' ? 'Sun' : 'shade'}, ${Math.round(s.altitude)} m up`,
+      text: `${v} °C in the ${where === 'sun' ? 'Sun' : 'shade'}, ${Math.round(s.altitude)} m up${hollow >= 2 ? `, in a hollow ${Math.round(hollow)} m deep` : ''}`,
       extra: {
         inSun: where === 'sun' ? 1 : 0,
         altitude: Math.round(s.altitude),
@@ -1567,7 +1569,7 @@ function planAirTemp(s: Specimen, sky: Sky, living: Living, inSun?: boolean): Pr
     meaning:
       where === 'sun'
         ? `${v} °C in direct Sun. Compare it with your shade reading.`
-        : `${v} °C in the shade, ${Math.round(s.altitude)} m above the meadow. When the Sun is out, take another reading in the sunshine and compare.`,
+        : `${v} °C in the shade, ${Math.round(s.altitude)} m above the meadow${hollow >= 2 ? `, down in a hollow ${Math.round(hollow)} m deep where cold air can pool` : ''}. When the Sun is out, take another reading in the sunshine and compare.`,
     identifies: false,
   }
 }
@@ -1841,7 +1843,8 @@ const swingAt = (metres: number, k: number) => (Math.atan(k / metres ** 3) * 180
  * compass-swing. Sends scene `lodestone` with `deflection` (signed degrees, + with the boulder on the right: the
  * compass sits west of it), `distance` (cm, 100 then 200), `division` (the dial's step in degrees), and for
  * reference `swing` (= deflection), `swingNear` and `swingFar`, `target` ('near' or 'far') and `max`. The player reads the needle at 1 m and at
- * 2 m, then divides to see how many times smaller the far swing is. Result: the swing at 1 m, extras `far` (the
+ * 2 m, then divides to see how many times smaller the far swing is (about 3.4: the angle is tan^-1 of the pull,
+ * so it shrinks less than the pull, which falls 8 times; the meaning says so). Result: the swing at 1 m, extras `far` (the
  * swing at 2 m) and `ratio`.
  */
 function planCompassSwing(s: Specimen): Procedure {
@@ -1908,25 +1911,33 @@ function planCompassSwing(s: Specimen): Procedure {
       text: `The needle swung ${round(near, 0)}° at 1 m and ${round(far, 0)}° at 2 m`,
       extra: { far: round(far, 0), ratio: round(ratio, 1) },
     },
-    meaning: `The stone is a natural magnet, and its pull on the needle fades fast with distance. Moving twice as far away cut the swing from ${round(near, 0)}° to ${round(far, 0)}°. A magnet's pull falls off very quickly, much faster than doubling the distance would suggest, so only a close needle feels it.`,
+    meaning: `The stone is a natural magnet, and its pull on the needle fades fast with distance. Moving twice as far away cut the swing from ${round(near, 0)}° to ${round(far, 0)}°, about ${round(ratio, 1)} times smaller. The pull itself fell more than that: doubling the distance makes a magnet's pull about 8 times weaker. A needle tugged hard swings almost sideways whatever you do, so its angle shrinks by less than the pull does. Only a close needle feels the stone.`,
     identifies: false,
   }
 }
 
-/** Revolutions a minute the wheel turns in normal flow. A working mill wheel turns at a few to about 10 a minute. */
-const WHEEL_RPM = 8
+/**
+ * Revolutions a minute the wheel turns in normal flow. A working mill wheel turns at a few to about 10 a minute.
+ * Simplification: a wheel's speed rises with the water pushing it, but the game makes the response steeper than the
+ * river's own rise (WHEEL_GAIN) so a wet week and a dry week differ by several turns in 30 s, enough to count,
+ * and caps the speed at WHEEL_MAX_RPM, the top of the real range.
+ */
+const WHEEL_RPM = 6
+const WHEEL_GAIN = 3
+const WHEEL_MAX_RPM = 14
 
 /**
  * wheel-turns. Sends scene `waterwheel` with `turns` (the true count in 30 s, the answer), `seconds` (30, the
  * real length of the watch), `flow` (0 to 1: how full the race runs, from the river factor) and for reference
  * `rpm` (turns a minute now) and `factor` (the river factor). The wheel turns `WHEEL_RPM` times a minute in
- * normal flow and faster with the river: rpm = 8 x river factor, so turns in 30 s = rpm / 2, rounded. The
+ * normal flow and faster with the river: rpm = min(14, 6 x (1 + 3 x (factor - 1))), so turns in 30 s = rpm / 2, rounded
+ * (3 in a dry week, up to 7 after heavy rain). The
  * player taps each time the red paddle reaches the top (one tappable spot per turn). Result: the count, extras
  * `rain48` (mm in 48 h) and `factor`.
  */
 function planWheelTurns(s: Specimen, living: Living): Procedure {
   const factor = riverFactor(living.t, living.seed)
-  const rpm = WHEEL_RPM * factor
+  const rpm = Math.min(WHEEL_MAX_RPM, WHEEL_RPM * (1 + WHEEL_GAIN * (factor - 1)))
   const turns = Math.round(rpm / 2)
   const sc = sceneOf('waterwheel', s, {
     turns,
@@ -2020,9 +2031,11 @@ function planLogCount(s: Specimen, sky: Sky, living: Living): Procedure {
   }
 }
 
-const POND_SPAWN: [number, number] = [59, 99] // March to early April (Wildlife Trusts: spawn laid in spring)
-const POND_TADPOLES: [number, number] = [95, 180] // April to June, about three weeks after the spawn
-const POND_FROGLETS: [number, number] = [165, 212] // late June to July: about 14 weeks after hatching
+// The windows meet and never overlap, and they match the frogspawn wonder in wonders.ts (spawn 1 March to 9 April,
+// tadpoles 10 April to 30 June), so the stage graded is the stage the tray shows.
+const POND_SPAWN: [number, number] = [59, 98] // March to 9 April (Wildlife Trusts: spawn laid in spring)
+const POND_TADPOLES: [number, number] = [99, 180] // 10 April to 30 June, about three weeks after the spawn
+const POND_FROGLETS: [number, number] = [181, 212] // July: about 14 weeks after hatching
 const POND_NEWTS: [number, number] = [60, 212] // adult newts are in the water from about March to July, then leave
 const within = (d: number, [a, b]: [number, number]) => d >= a && d <= b
 

@@ -12,6 +12,7 @@ import { painter, sheet } from '../art/pixel'
 import { taxonIcon } from '../art/specimens'
 import { species, type Game, type Id } from '../game'
 import { RULES, isEmerged, progressOf, stageOf } from '../curiosity/emergence'
+import { unmetCompanionClues } from '../curiosity/companionbook'
 import { LORE } from '../curiosity/lore'
 import { renderMapPage, renderWonderingsPage, renderWondersPage } from '../curiosity/mapbook'
 import { QUESTIONS } from '../curiosity/questions'
@@ -491,7 +492,7 @@ export function openFieldbook(panel: HTMLElement, g: Game, hooks: BookHooks, tab
         : `<p class="fb-blocked">${esc(p.blocked ?? '')}</p>`
     return `<article class="fb-card${p.found ? ' found' : ready ? ' ready' : ''}" id="fb-${key.replace(':', '-')}" tabindex="-1">
       <header>${isEmerged(g, pattern.companion) ? portrait({ id: pattern.companion }) : `<span class="mb-silhouette">${portrait({ id: pattern.companion })}</span>`}<div><h2>${esc(pattern.title)}</h2>
-        <small>${species[pattern.companion].name} wants to know</small></div>${badge}</header>
+        <small>${isEmerged(g, pattern.companion) ? `${species[pattern.companion].name} wants to know` : 'Someone in the valley wants to know'}</small></div>${badge}</header>
       <p class="fb-wonder">${esc(pattern.wonder)}</p>
       <ol class="fb-slots">${slots}</ol>
       <p class="fb-fair"><b>Fair test</b> ${esc(pattern.fairness)}</p>
@@ -563,10 +564,6 @@ export function openFieldbook(panel: HTMLElement, g: Game, hooks: BookHooks, tab
       const stage = stageOf(g, id),
         sp = species[id],
         lore = LORE[id]
-      if (stage === 'hidden')
-        return `<article class="fb-card locked" id="fb-companion-${id}" tabindex="-1">
-          <header><span class="mb-silhouette">${portrait({ id })}</span><div><h2>Someone is out here</h2>
-            <small>Something is waiting to be noticed</small></div></header></article>`
       if (stage === 'emerged')
         return `<article class="fb-card found" id="fb-companion-${id}" tabindex="-1">
           <header>${portrait({ id })}<div><h2>${esc(sp.name)}</h2><small>${esc(sp.domain)}</small></div>
@@ -574,17 +571,11 @@ export function openFieldbook(panel: HTMLElement, g: Game, hooks: BookHooks, tab
           <p>${esc(lore.emergeLine)}</p>
           <p class="fb-fair"><b>First words</b> ${esc(lore.firstWords)}</p>
           <div class="fb-explain"><b>It helps you learn</b><p>${esc(lore.helps)}</p></div></article>`
-      const lines = progressOf(g, id)
-        .map(
-          (n) =>
-            `<li class="${n.done ? '' : 'empty'}"><b>${esc(n.label)}</b><span>${n.done ? 'Done' : `${n.have} of ${n.need}`}</span></li>`,
-        )
-        .join('')
-      return `<article class="fb-card ready" id="fb-companion-${id}" tabindex="-1">
-        <header><span class="mb-silhouette">${portrait({ id })}</span><div><h2>Something is stirring</h2>
-          <small>${esc(lore.sign)}</small></div>
-          <span class="fb-badge ready">${stage === 'ready' ? 'Almost here' : 'Stirring'}</span></header>
-        <ol class="fb-slots">${lines}</ol>
+      return `<article class="fb-card ${stage === 'hidden' ? 'locked' : 'ready'}" id="fb-companion-${id}" tabindex="-1">
+        <header><span class="mb-silhouette">${portrait({ id })}</span><div><h2>${stage === 'hidden' ? 'Someone is out here' : 'Something is stirring'}</h2>
+          <small>${esc(sp.domain)}</small></div>
+          <span class="fb-badge ready">${stage === 'ready' ? 'Almost here' : stage === 'hidden' ? 'Hiding' : 'Stirring'}</span></header>
+        ${unmetCompanionClues(g, id, book.t)}
         ${stage === 'ready' ? `<p class="fb-fair">${esc(RULES[id].waitHint)}</p>` : ''}</article>`
     }
     const out = ids.filter((id) => stageOf(g, id) === 'emerged').length
@@ -623,7 +614,7 @@ export function openFieldbook(panel: HTMLElement, g: Game, hooks: BookHooks, tab
             : view.tab === 'map'
               ? renderMapPage(g, WONDERS)
               : view.tab === 'wonderings'
-                ? renderWonderingsPage(g, QUESTIONS)
+                ? renderWonderingsPage(g, QUESTIONS, (id) => taxonIcon(id, true))
                 : view.tab === 'wonders'
                   ? renderWondersPage(g, WONDERS)
                   : view.tab === 'companions'

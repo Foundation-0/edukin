@@ -102,6 +102,15 @@ export function soundOn(): boolean {
 export function setSoundOn(next: boolean) {
   on = next
   applyAmbient()
+  if (layers && ctx) {
+    // Sound back on with layers wanted: the tick must run again. Sound off: it stops once the fade ends.
+    const g = ambientGains(wanted, on)
+    if (g.dawnChorus > 0 || g.rain > 0 || g.river > 0 || g.wind > 0) ensureTimer()
+    else stopTimerWhenQuiet()
+  }
+}
+function ensureTimer() {
+  if (!timer && typeof setInterval === 'function') timer = setInterval(tick, 250)
 }
 
 /**
@@ -373,6 +382,28 @@ function tick() {
   }
 }
 
+/** Keeps the tick until the fade ends, then stops it if every layer is still silent. */
+function stopTimerWhenQuiet() {
+  const t = timer
+  if (!t) return
+  const silent = () => {
+    const g = ambientGains(wanted, on)
+    return !(g.dawnChorus > 0 || g.rain > 0 || g.river > 0 || g.wind > 0)
+  }
+  if (!silent()) return
+  setTimeout(() => {
+    if (timer === t && silent()) {
+      clearInterval(t)
+      timer = undefined
+    }
+  }, AMBIENT_FADE * 1000 + 200)
+}
+
+/** True while the 250 ms ambient tick is running (for tests). */
+export function ambientTimerRunning(): boolean {
+  return timer !== undefined
+}
+
 /** Cross-fade the ambient layers (each 0 to 1). Safe without WebAudio; silent when sound is off. */
 export function setAmbient(a: AmbientLevels) {
   wanted = { dawnChorus: clamp01(a.dawnChorus), rain: clamp01(a.rain), river: clamp01(a.river), wind: clamp01(a.wind) }
@@ -386,18 +417,8 @@ export function setAmbient(a: AmbientLevels) {
     if (!c) return
     layers ??= build(c)
     applyAmbient()
-    if (!timer && typeof setInterval === 'function') timer = setInterval(tick, 250)
-    if (quiet && timer) {
-      // Keep the timer until the fade ends, then stop it.
-      const t = timer
-      setTimeout(() => {
-        const g = ambientGains(wanted, on)
-        if (timer === t && !(g.dawnChorus > 0 || g.rain > 0 || g.river > 0 || g.wind > 0)) {
-          clearInterval(t)
-          timer = undefined
-        }
-      }, AMBIENT_FADE * 1000 + 200)
-    }
+    if (!quiet) ensureTimer()
+    else stopTimerWhenQuiet()
   } catch {
     /* No audio output. */
   }

@@ -42,17 +42,17 @@ function lightMove(t: Minutes, seed: number, fire: boolean): MoveFactor {
   let why: string
   if (sky.sun.elevation <= 0) {
     why = fire ? 'The Sun is down, so there is no sunlight to gather.' : 'Plants make sugar from light. No light, no sugar.'
-  } else if (sky.weather.cover >= 0.7) {
+  } else if (sky.weather.cover >= 0.7 && make(f, '').factor < 1) {
+    // Only when the move really is weaker, so the reason follows the factor.
     why = `Thick cloud hides the Sun, which is ${deg(sky.sun.elevation)} up, so little light gets through.`
+  } else if (sky.weather.cover >= 0.7) {
+    why = `The Sun is ${deg(sky.sun.elevation)} up, and some light still gets through the cloud.`
   } else if (g >= 0.75) {
     why = `The Sun is ${deg(sky.sun.elevation)} up in a bright sky, so there is plenty of light.`
   } else {
     why = `The Sun is only ${deg(sky.sun.elevation)} up, so the light is gentle.`
   }
-  if (fire && sky.weather.rain > 0) {
-    f *= 0.9
-    why = 'Water carries heat away fast, and rain is falling.'
-  }
+  // Rain is damped once, by the caller (see Solar Flare), not here.
   return make(f, why)
 }
 
@@ -68,16 +68,20 @@ const WET = 'Water carries heat away fast, and it is wet here.'
 function nightWeight(t: Minutes, seed: number) {
   const sky = skyAt(t, seed)
   const dark = clamp(-sky.sun.elevation / 12, 0, 1) // full dark by 12 degrees below the horizon
-  const moon = sky.moon.elevation > 0 ? sky.moon.lit * clamp(sky.moon.elevation / 25, 0, 1) : 0
+  // The Moon's term counts only when the sky is dark; in daylight the factor sits at the floor its reason names.
+  const moon = dark > 0 && sky.moon.elevation > 0 ? sky.moon.lit * clamp(sky.moon.elevation / 25, 0, 1) : 0
   return { sky, dark, moon }
 }
 
 const WEIGHTS: Record<string, [dark: number, moon: number]> = {
-  'Star Dust': [0.6, 0.2],
+  'Star Dust': [0.6, -0.2], // a bright Moon washes the faint stars out
   'Peak Pulse': [0.4, 0.4],
   'Slow Time': [0.5, 0.3],
   'Orbit Shift': [0.3, 0.5],
 }
+
+/** Air temperature in C at which the ground is warm enough to boost Heat Tap. */
+export const HEAT_TAP_WARM = 12
 
 const ROCKS = 'Rocks change over thousands of years, not hours.'
 
@@ -100,7 +104,9 @@ export function moveFactor(species: Id, move: string, t: Minutes, seed: number, 
     case 'Heat Tap': {
       const r = rainDamp(t, seed)
       const sky = skyAt(t, seed)
-      const sunny = sky.sun.elevation > 0 && sky.weather.cover < 0.6
+      // The rock is warm only when the Sun has been on it and the air is warm too.
+      const warm = airTemperature(t, seed, { altitude: at.altitude }) >= HEAT_TAP_WARM
+      const sunny = sky.sun.elevation > 0 && sky.weather.cover < 0.6 && warm
       if (r.wet) return make(0.9 * r.mul, WET)
       return make(sunny ? 1.15 : 1, sunny ? 'Warm rock passes heat on fast when it touches something.' : 'Touch carries heat only as fast as the things touching are warm.')
     }
@@ -114,7 +120,7 @@ export function moveFactor(species: Id, move: string, t: Minutes, seed: number, 
     case 'Solar Flare': {
       const r = rainDamp(t, seed)
       const m = lightMove(t, seed, true)
-      return r.wet ? make(m.factor * r.mul, WET) : m
+      return r.wet ? make(m.factor * r.mul, WET) : m // the rain damp is applied here once
     }
     // Water
     case 'Splash Kick':
@@ -186,7 +192,13 @@ export function moveFactor(species: Id, move: string, t: Minutes, seed: number, 
       const why =
         dark === 0
           ? 'Its light is the light of the night sky, and the Sun is up.'
-          : moon > 0.2
+          : move === 'Star Dust' && moon > 0.2
+            ? `It is night, but the Moon is ${Math.round(sky.moon.lit * 100)} out of 100 lit and ${deg(sky.moon.elevation)} up, and its glow washes out the faint stars Star Dust needs.`
+            : move === 'Star Dust'
+              ? sky.moon.elevation > 0
+                ? 'It is night and the Moon is thin or low, so the faint stars shine bright.'
+                : 'It is night and the Moon is down, so the sky is full of faint stars.'
+              : moon > 0.2
             ? `It is night and the Moon is ${Math.round(sky.moon.lit * 100)} out of 100 lit and ${deg(sky.moon.elevation)} up, so there is moonlight to draw on.`
             : sky.moon.elevation > 0
               ? 'It is night, but the Moon is thin or low, so there is little moonlight.'

@@ -13,9 +13,14 @@ export const halfW = 1240,
   halfH = 936
 export const home = { x: -155, y: -61 },
   sign = { x: 45, y: -36 }
+/**
+ * Where wild companions live once their kind has emerged, each in a place that suits it: Spriglets among the
+ * Old Wood bluebells and the orchard, Rillips by the river, the pond and the plunge pool, Cindrifts on warm
+ * heath and grove ground, Shardles among the grove rocks and by the cave mouth, Zipfinches at the lodestone
+ * side and the mill, Horolunes at the stone ring and on the summit. Each wanders a little round its spot
+ * (WILD_WANDER) on walkable ground.
+ */
 export const wild: (Point & { id: Id })[] = [
-  { id: 'ember', x: -103, y: 46 },
-  { id: 'volt', x: 82, y: -75 },
   { id: 'dew', x: 111, y: 73 },
   { id: 'stone', x: -369, y: -114 },
   { id: 'luna', x: -77, y: -327 },
@@ -24,7 +29,17 @@ export const wild: (Point & { id: Id })[] = [
   { id: 'ember', x: -224, y: 273 },
   { id: 'volt', x: -415, y: 122 },
   { id: 'dew', x: 138, y: 286 },
+  // The wider valley.
+  { id: 'pip', x: 760, y: -560 },
+  { id: 'dew', x: -424, y: 640 },
+  { id: 'dew', x: 180, y: -744 },
+  { id: 'ember', x: -960, y: 60 },
+  { id: 'stone', x: 176, y: -796 },
+  { id: 'volt', x: 360, y: 640 },
+  { id: 'luna', x: -247, y: -860 },
 ]
+/** How far (world units) a wild companion wanders from its spot. */
+export const WILD_WANDER = 26
 export const bridges = [-260, 4, 264]
 export const river = (y: number) =>
   180 + 20 * Math.sin(y * 0.018 + 0.3) + 14 * Math.sin(y * 0.036 - 1) + y * 0.075

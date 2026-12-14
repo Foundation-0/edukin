@@ -42,14 +42,13 @@ const lessonFor: Partial<Record<InstrumentId, { who: Id; lesson: number }>> = {
 
 /**
  * Where each instrument lies in the world, waiting to be found. The spot is a place on the map, a point in it
- * and one line the child reads when they get close. The stick and the lens come with the game, so their spots
- * (the cottage and the start) only say where they could be seen again. `place` is what `placeAt` says for
+ * and one line the child reads when they get close. The stick comes with the game, so its spot (the cottage)
+ * only says where it could be seen again. The lens is in every kit from the start and has no spot. `place` is what `placeAt` says for
  * the point.
  */
 export const INSTRUMENT_SPOTS: Partial<
   Record<InstrumentId, { place: PlaceId; x: number; y: number; look: string }>
 > = {
-  lens: { place: 'sunleaf-meadow', x: 14, y: 18, look: 'A hand lens lies in the grass, its glass catching the light.' },
   tally: { place: 'sunleaf-meadow', x: -24, y: -22, look: 'A little brass counter sits on a flat stone. Click, click.' },
   stick: { place: 'sunleaf-meadow', x: -132, y: -40, look: 'A straight stick and a roll of tape lean against the cottage wall.' },
   thermometer: { place: 'sunleaf-meadow', x: -170, y: -40, look: 'A thermometer hangs by the cottage door, its red line sitting still.' },

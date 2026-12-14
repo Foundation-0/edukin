@@ -30,7 +30,7 @@ export function renderOrigins(
     const id = picks[i]
     return id
       ? `<button data-remove="${i}" aria-label="Remove ${origins[id].name}">${sprite(id)}${origins[id].name}<small>${title(id)}</small></button>`
-      : `<span><i>?</i>Partner ${i + 1}</span>`
+      : `<span><i>+</i>Idea ${i + 1}</span>`
   }
 
   function outcome(d: Discovery) {
@@ -53,10 +53,10 @@ export function renderOrigins(
     const d = pairFor(picks[0], picks[1])
     const guide =
       picks.length === 0
-        ? 'Pick two Edumon. Then choose the conditions.'
+        ? 'Pick two ideas. Then choose the conditions.'
         : picks.length === 1
-          ? 'Pick another partner. Tap a partner to remove it.'
-          : 'No discovery for this pair yet. Swap a partner.'
+          ? 'Pick another idea. Tap an idea to remove it.'
+          : 'No discovery for this pair yet. Swap one idea.'
     return `<div class="or-sky">${slot(0)}<b>+</b>${slot(1)}</div>
       ${
         d
@@ -85,17 +85,17 @@ export function renderOrigins(
     const complete = allOrigins(g)
     root.innerHTML = `<div class="or-lab">
       <div class="or-progress"><span>${g.origins.length} / ${discoveries.length} found</span>
-      <p>${complete ? 'Your cottage now refills 7 orbs!' : 'Find all six for an extra orb at each rest.'}</p></div>
+      <p>${complete ? 'You found every discovery!' : 'Pair ideas to find all six.'}</p></div>
       ${result ? outcome(result) : board(available, suggestion)}
       <div class="or-book"><h2>Family album</h2>
       <div>${discoveries
         .map((d) =>
           g.origins.includes(d.id)
             ? `<button data-family="${d.id}" aria-label="Review ${origins[d.id].name}">${sprite(d.id)}${origins[d.id].name}</button>`
-            : '<span aria-label="Undiscovered">?</span>',
+            : '',
         )
-        .join('')}</div></div>
-      <p class="or-note">Edumon are imaginary. Each pair shows how real forces, materials and energy work together. Keep every discovery. Zaplet and Flickeroot can each lead to a new one.</p>
+        .join('')}${g.origins.length ? '' : '<p>Nothing found yet.</p>'}</div></div>
+      <p class="or-note">These little characters are imaginary. Each pair shows how real forces, materials and energy work together. Keep every discovery. Zaplet and Flickeroot can each lead to a new one.</p>
       </div>`
     if (focus) {
       const el = root.querySelector<HTMLElement>(focus)

@@ -14,7 +14,6 @@ import {
   berry,
   berryCapacity,
   canEncounter,
-  capture,
   completeProject,
   encounter,
   evolveReady,
@@ -60,7 +59,8 @@ import { openSky } from './living/skyview'
 import { specimensOf } from './living/specimens'
 import { advance, freshLiving } from './living/state'
 import { DAY, type InstrumentId, type Living, type Specimen, type TaxonId } from './living/types'
-import { foundInstrument, instruments } from './living/kit'
+import { instruments } from './living/kit'
+import { findInstrument, finishCalibration } from './main-found'
 import { investigations } from './living/investigations'
 import { patterns } from './living/patterns'
 import { skyAt } from './living/almanac'
@@ -71,6 +71,8 @@ import { WONDERS } from './curiosity/wonders'
 import { PLACES } from './curiosity/geography'
 import { wildShown } from './curiosity/wild'
 import { freshCuriosity } from './curiosity/state'
+import { isExplored, EXPLORE_COLS, EXPLORE_ROWS } from './curiosity/explore'
+import { SUMMIT_LINE, chipMayShow, chipText, createCardQueue, recordSighting } from './main-cards'
 import type { Curiosity, WonderId } from './curiosity/types'
 
 const find = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!
@@ -133,6 +135,19 @@ function persist() {
   }
 }
 let inFlight = false
+// Cards that arrived while another was open wait here, so none covers or replaces another.
+const cards = createCardQueue()
+// Wonder chips wait until the greeting has been read and the hero has settled after arriving anywhere.
+let greetHold = 0,
+  quietUntil = 0
+const wonderChips: WonderId[] = []
+let chipEl: HTMLButtonElement | undefined, chipTimer = 0
+const busy = () => inFlight || !!g.battle || !overlay.hidden
+/** Shows a card now when the screen is free, otherwise after the open one closes. */
+function showCard(key: string, show: () => void) {
+  if (!busy() && !cards.size) show()
+  else cards.push(key, show)
+}
 const field = world(canvas, g, {
   paused: () => inFlight || !!g.battle || !overlay.hidden,
   moved: persist,
@@ -159,6 +174,7 @@ const field = world(canvas, g, {
     if (!pin) clock(g.living.t + minutes)
     if (greet && !notice.textContent) {
       greet = false
+      greetHold = performance.now() + 7000
       toast(
         hasCompanion(g)
           ? 'Tap a tree or rock to look closer.'
@@ -174,18 +190,14 @@ const field = world(canvas, g, {
   revealed: (id) => reveal(id),
   wonder: (id, strength) => sawWonder(id, strength),
   instrument: (id) => found(id),
-  wondering: (key) => {
-    const c = g.curiosity
-    if (!c.wonderings.includes(key)) c.wonderings.push(key)
-    persist()
-    const q = QUESTIONS[key]
-    if (q) toast(q.ask + ' (Saved in your field book.)', 8000)
-  },
+  wondering: (key, extra?: { companion?: Id; specimen?: string }) => wonderingCard(key, extra),
   place: (id) => {
     const c = g.curiosity
     if (!c.places.includes(id)) c.places.push(id)
     persist()
-    toast(PLACES[id].name, 2500)
+    quietUntil = performance.now() + 4000
+    if (id === 'ridge-summit') toast(PLACES[id].name + '. ' + SUMMIT_LINE, 9000)
+    else toast(PLACES[id].name, 2500)
   },
 })
 /** Moves the game clock on to `t` and brings the dial, the world and the save up to date with it. */
@@ -256,31 +268,34 @@ function reveal(id: Id) {
   persist()
   if (g.audio) playMotif(LORE[id].sound)
   const lore = LORE[id]
-  panel(
-    species[id].name + ' came out!',
-    'leaf',
-    `<div class="reveal">${portrait(m, 'celebrate')}</div>
+  showCard('reveal:' + id, () =>
+    panel(
+      species[id].name + ' came out!',
+      'leaf',
+      `<div class="reveal">${portrait(m, 'celebrate')}</div>
     <p>${lore.emergeLine}</p>
     <blockquote>“${lore.firstWords}”</blockquote>
     <p class="card-why"><b>${species[id].name} helps with</b> ${lore.helps}</p>
     ${first ? '<p>It will travel with you now. Tap it, or press T, to study together.</p>' : ''}
     ${action('partner:' + id, 'Meet ' + species[id].name)}${action('close', 'Keep exploring', 'secondary')}`,
-    'result',
+      'result',
+    ),
   )
 }
-/** A wonder is in sight. The first time it goes in the field book with a chime and a small card. */
+/**
+ * A wonder is in sight. Every sighting is remembered (the first one is kept for good). The first time, a
+ * small chip appears in the world with a soft chime; the card opens only when the child taps it.
+ */
 function sawWonder(id: WonderId, _strength: number) {
   const c = g.curiosity
   const t = Math.floor(g.living.t)
   const seen = c.wonders[id]
-  if (seen?.length) {
-    if (seen[seen.length - 1] !== t) c.wonders[id] = [...seen, t].slice(-8)
-    persist()
-    return
-  }
-  c.wonders[id] = [t]
+  c.wonders[id] = recordSighting(seen, t)
   persist()
-  effects('learn')
+  if (seen?.length) return
+  if (!wonderChips.includes(id)) wonderChips.push(id)
+}
+function wonderCard(id: WonderId) {
   const w = WONDERS[id]
   panel(
     w.name,
@@ -290,19 +305,72 @@ function sawWonder(id: WonderId, _strength: number) {
     'result',
   )
 }
-/** An instrument found lying in the world: into the kit, one calibration question, then what it measures. */
-function found(id: InstrumentId) {
-  const had = g.living.kit.includes(id)
-  const result = foundInstrument(g, id)
-  if (!result.ok) {
-    toast(result.message, 6000)
+/** Puts the next waiting wonder chip in the world, if it is the right moment. It never stops the walk. */
+function wonderChip() {
+  const now = performance.now()
+  const may = chipMayShow(now, { greeting: greet || now < greetHold, quietUntil, busy: busy() })
+  if (chipEl) {
+    chipEl.hidden = busy()
     return
   }
-  if (had) {
-    toast(result.message)
-    return
+  if (!may || !wonderChips.length) return
+  const id = wonderChips.shift()!
+  effects('learn')
+  const el = (chipEl = document.createElement('button'))
+  el.className = 'wonder-chip'
+  el.type = 'button'
+  el.textContent = chipText(WONDERS[id].name)
+  const done = () => {
+    clearTimeout(chipTimer)
+    el.remove()
+    if (chipEl === el) chipEl = undefined
   }
+  el.onclick = () => {
+    done()
+    effects('tap')
+    showCard('wonder:' + id, () => wonderCard(id))
+  }
+  // Unread, it stays in the field book. The chip itself does not nag.
+  chipTimer = window.setTimeout(done, 20000)
+  notice.after(el)
+}
+/** What waits for a free screen: queued cards first, then the next wonder chip. */
+function pump() {
+  if (cards.size && !busy()) cards.take()!()
+  else wonderChip()
+}
+window.setInterval(pump, 400)
+/** The companion asks a question aloud: a speech card with its portrait, in the style of its lens remarks. */
+function wonderingCard(key: string, extra?: { companion?: Id; specimen?: string }) {
+  const c = g.curiosity
+  if (!c.wonderings.includes(key as never)) c.wonderings.push(key as never)
   persist()
+  const q = QUESTIONS[key as keyof typeof QUESTIONS]
+  if (!q) return
+  const mate = (extra?.companion && g.team.find((m) => m.id === extra.companion)) || (hasCompanion(g) ? active(g) : null)
+  if (!mate) {
+    toast(q.ask + ' (Saved in your field book.)', 8000)
+    return
+  }
+  effects('tap')
+  showCard('wondering:' + key, () =>
+    panel(
+      nameOf(mate) + ' wonders',
+      'leaf',
+      `<div class="lens-says wonder-says">${portrait(mate)}<p><b>${nameOf(mate)}</b> ${q.ask}</p></div>
+      <p class="card-why">Saved in your field book, on the Wonderings page.</p>
+      ${action('close', 'Keep looking')}${action('fieldbook:wonderings', 'Open the field book', 'secondary')}`,
+      'result',
+    ),
+  )
+}
+/** An instrument found lying in the world: one calibration question first, then into the kit, then what it measures. */
+function found(id: InstrumentId) {
+  const r = findInstrument(g, id)
+  if (r.kind !== 'ask') {
+    toast(r.message, r.kind === 'refused' ? 6000 : undefined)
+    return
+  }
   effects('learn')
   calibrate(id)
 }
@@ -327,6 +395,8 @@ function calibrate(id: InstrumentId) {
         return
       }
       effects('learn')
+      finishCalibration(g, id)
+      persist()
       const uses = Object.values(investigations)
         .filter((inv) => inv.instrument === id)
         .map((inv) => inv.title.replace(/\.$/, ''))
@@ -392,6 +462,8 @@ function board() {
     },
   })
 }
+/** Origins' creature roster does not match the valley, so its entry points are off. Set true to bring it back. */
+const ORIGINS_ON = false
 const chimes = { tap: 'tap', right: 'learn', wrong: 'miss', win: 'catch' } as const
 const bookHooks: BookHooks = {
   close: () => closeAction(),
@@ -501,14 +573,6 @@ function study(m: Mon, index: number, after: () => void) {
     done,
   )
 }
-const greetings: Record<Id, string> = {
-  pip: 'My tail grows a new leaf every spring. This one is yours.',
-  ember: 'I’ll keep the soup hot. You find us a spoon that stays cool.',
-  dew: 'I lost my puddle this morning. Think we can find it in a cloud?',
-  volt: 'When I get excited, all the lanterns in the valley light up.',
-  stone: 'See these stripes? I remember when every one of them was sand.',
-  luna: 'My wings keep time. Why do they beat faster on the mountain?',
-}
 function battleAction(command: string, trail?: Trail) {
   const b = g.battle
   if (!b) return
@@ -525,40 +589,30 @@ function battleAction(command: string, trail?: Trail) {
   }
   let message = ''
   if (command.startsWith('fight:')) message = fight(g, Number(command.slice(6)), trail)
-  else if (command === 'catch') message = capture(g)
   else if (command === 'run') message = flee(g)
   else if (command === 'berry') message = berry(g)
   persist()
   render()
   if (g.battle) {
-    effects(command === 'catch' ? 'miss' : command === 'berry' ? 'heal' : 'hit')
+    effects(command === 'berry' ? 'heal' : 'hit')
   } else if (command === 'run') {
     effects('run')
     toast(message)
   } else {
     const victory = g.wins > wins
-    const caught = victory && command === 'catch'
     const changed = g.team.filter((m) => evolved(m) && !before.includes(m.id))
-    const reward = caught ? b.foe : player
+    // This card shows the change, so the evolution card must not show it again.
+    for (const m of changed) grownShown.add(m.id)
     effects(victory ? 'catch' : 'miss')
-    const headline = caught ? 'New companion!' : victory ? 'Victory!' : 'Time to rest'
     const transformation = changed
       .map((m) => `<div class="evolution">${portrait({ id: m.id })} ${forward} ${portrait(m)}</div>`)
       .join('')
-    const encounterArt =
-      caught || !changed.length ? '<div class="reveal">' + portrait(reward, 'celebrate') + '</div>' : ''
-    const greeting = caught ? '<blockquote>“' + greetings[reward.id] + '”</blockquote>' : ''
-    const site =
-      caught &&
-      (sites.find((s) => s.project.id === b.fromProject && projectState(g, s.project) !== 'done') ??
-        nextSite(g, reward.id))
-    const guardian = caught && g.team.length === 3 ? '<p>Horolune has awakened on Starfall Ridge!</p>' : ''
+    const encounterArt = changed.length ? '' : '<div class="reveal">' + portrait(player, 'celebrate') + '</div>'
+    const told = victory ? `<p><b>${nameOf(player)} won the battle.</b></p>` : ''
     panel(
-      headline,
-      caught ? 'orb' : 'star',
-      `${encounterArt}${greeting}${transformation}<p>${message}</p>${guardian}
-      ${site ? projectLink(g, site) : ''}
-      ${caught ? action('partner:' + reward.id, 'Meet ' + nameOf(reward), 'secondary') : ''}
+      victory ? 'Victory!' : 'Time to rest',
+      'star',
+      `${encounterArt}${transformation}${told}<p>${message}</p>
       ${action('close', 'Keep exploring')}`,
       'result',
     )
@@ -647,9 +701,14 @@ function journal() {
         const m = g.team.find((m) => m.id === id),
           info = species[id],
           stage = stageOf(g, id)
-        const hint = stage === 'hidden' ? 'Not noticed yet' : stage === 'ready' ? 'Almost here' : 'Stirring'
-        return `<button class="species ${m ? '' : 'unknown'}" data-do="${m ? 'journal:' + id : 'fieldbook:companions'}">
-        ${portrait(m || { id })}<strong>${m ? nameOf(m) : stage === 'hidden' ? '???' : info.name}</strong><span>${info.domain}</span>
+        const hint =
+          stage === 'hidden'
+            ? 'Explore ' + info.domain.toLowerCase() + ' to find it'
+            : stage === 'ready'
+              ? 'Almost here'
+              : 'Stirring'
+        return `<button class="species ${m ? '' : 'unknown'} ${!m && stage === 'hidden' ? 'shadow' : ''}" data-do="${m ? 'journal:' + id : 'fieldbook:companions'}">
+        ${portrait(m || { id })}<strong>${m ? nameOf(m) : stage === 'hidden' ? 'A shadow' : info.name}</strong><span>${info.domain}</span>
         <small>${m ? (evolved(m) ? 'Evolved' : m.mastery + '/3 mastered') : hint}</small></button>`
       })
       .join('')}</div>`,
@@ -790,7 +849,18 @@ function map(showSites = false) {
     'valley',
   )
   const mapCanvas = p.querySelector('canvas')!
-  mapCanvas.getContext('2d')!.drawImage(field.overview, 0, 0)
+  const mc = mapCanvas.getContext('2d')!
+  mc.drawImage(field.overview, 0, 0)
+  fogMap(mc, mapCanvas.width, mapCanvas.height)
+}
+/** Covers every map cell the child has not walked through, like the field book map. */
+function fogMap(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  const cw = w / EXPLORE_COLS,
+    ch = h / EXPLORE_ROWS
+  ctx.fillStyle = '#e8dcb8'
+  for (let row = 0; row < EXPLORE_ROWS; row++)
+    for (let col = 0; col < EXPLORE_COLS; col++)
+      if (!isExplored(g.curiosity, col, row)) ctx.fillRect(col * cw - 0.5, row * ch - 0.5, cw + 1, ch + 1)
 }
 function quest() {
   panel(
@@ -816,7 +886,7 @@ function settings() {
     <p>No creature is handed to you. Each one comes out once you have learned enough about its part of the valley. Your field book shows what is stirring.</p>
     <p>Every tree, bush, flower, rock and stretch of river can be examined. Walk up to one and press E, or tap it. Measure it with the tools in your kit and your readings go into your field book.</p>
     <p>Time passes while you walk: one second is one minute in the valley. The Sun, the Moon, the weather and the seasons all move with the clock. Open the sky view to see them or to wait for a later hour. A rest at the cottage lasts until 06:00.</p>
-    <p>T opens your team, B your bag, J your journal, N your field book, Y the sky view, F fieldwork, G the Breeding Garden, O Origins and M your map. K boards the airship and P opens your skill tree. Escape closes a menu.</p>
+    <p>T opens your team, B your bag, J your journal, N your field book, Y the sky view, F fieldwork, G the Breeding Garden and M your map. K boards the airship and P opens your skill tree. Escape closes a menu.</p>
     <p>In battle, guide the blue light through stars to the other creature. Each star adds two damage. Touch a star and avoid every cloud to dodge. The arrows on each move show how today's sky makes it stronger or weaker. Tap the small i to read why.</p>
     <p>Learn a move to split the trail. Drag through the path that meets the goal for four extra damage. Release early or press Backspace to try a different route.</p>
     <p>You can also press 1 to 4 for moves, L to learn, B for a berry or T to switch.</p>
@@ -910,7 +980,7 @@ function dispatch(cmd: string, source?: HTMLElement) {
       break
     case 'garden':
     case 'origins':
-      garden(key === 'origins')
+      garden(ORIGINS_ON && key === 'origins')
       break
     case 'fieldwork':
       fieldwork()
@@ -1064,7 +1134,7 @@ document.addEventListener('keydown', (e) => {
       y: 'skyview',
       f: 'fieldwork',
       g: 'garden',
-      o: 'origins',
+      ...(ORIGINS_ON ? { o: 'origins' } : {}),
       m: 'map',
       escape: 'settings',
     } as Record<string, string>
@@ -1092,8 +1162,8 @@ function openDestination() {
   } else if (hash === '#skybound' || g.sky?.aboard) {
     board()
     if (hash !== '#skybound') return
-  } else if (hash === '#origins' || hash === '#breeding') {
-    garden(hash === '#origins')
+  } else if ((ORIGINS_ON && hash === '#origins') || hash === '#breeding') {
+    garden(ORIGINS_ON && hash === '#origins')
   } else if (hash === '#fieldbook') {
     fieldbook()
   } else if (hash === '#sky') {
@@ -1116,7 +1186,7 @@ window.addEventListener('hashchange', openDestination)
 // Dev only: the world's curiosity events, callable from the console and browser tests.
 if (import.meta.env.DEV)
   Object.assign(window, {
-    edumonDev: { g, reveal, sawWonder, found, render, persist, sign: (id: Id) => toast(LORE[id].signHint, 7000) },
+    edumonDev: { g, reveal, sawWonder, wondering: wonderingCard, found, render, persist, sign: (id: Id) => toast(LORE[id].signHint, 7000) },
   })
 window.addEventListener('pageshow', (e) => {
   if (!e.persisted || notified) return

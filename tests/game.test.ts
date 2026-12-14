@@ -44,7 +44,7 @@ function meet(g: Game, id: Id) {
 
 function catchWithSkill(g: Game, id: Id) {
   meet(g, id)
-  for (let i = 0; i < 4 && catchChance(g) < 100; i++) fight(g, 1)
+  g.battle!.foe.hp = 1 // worn down by earlier turns
   assert.equal(catchChance(g), 100)
   capture(g, () => 0.99999)
   assert.equal(g.battle, null)
@@ -88,7 +88,7 @@ test('any ordinary species can be the first catch, even without a lesson', () =>
   }
 })
 
-test('moves respond to enemy intent, and the precision move never takes the last HP', () => {
+test('moves respond to enemy intent, and the big hit can finish the wild one', () => {
   const g = oldStart()
   learn(g, 0)
   learn(g, 1)
@@ -98,11 +98,8 @@ test('moves respond to enemy intent, and the precision move never takes the last
   const hp = active(g).hp
   fight(g, 2)
   assert.equal(active(g).hp, hp - 2)
-  fight(g, 1)
-  fight(g, 1)
-  assert.equal(g.battle?.foe.hp, 1)
-  assert.equal(catchChance(g), 100)
-  fight(g, 0)
+  for (let i = 0; i < 6 && g.battle; i++) fight(g, 1)
+  assert.equal(g.battle, null)
   assert.equal(g.wins, 1)
   assert.equal(g.battle, null)
   assert.equal(active(g).level, 6)
@@ -199,6 +196,7 @@ test('missed throws, healing, escape and a full loss do not erase learning', () 
   berry(g)
   assert.equal(g.bag.berries, 1)
   meet(g, 'stone')
+  g.battle!.foe.hp = 999 // a foe too strong to beat, so the team takes a break
   for (let i = 0; i < 10 && g.battle; i++) fight(g, 1)
   assert.equal(m.hp, maxHp(m))
   assert.equal(m.mastery, 1)
@@ -213,6 +211,7 @@ test('a tired lead is replaced and can recover with a berry', () => {
   learn(g, 0)
   catchWithSkill(g, 'dew')
   meet(g, 'volt')
+  active(g).hp = 1
   fight(g, 0)
   fight(g, 0)
   fight(g, 0)

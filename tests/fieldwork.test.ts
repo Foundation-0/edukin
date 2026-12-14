@@ -23,7 +23,7 @@ import {
 import { oldStart, reloaded } from './old-start'
 import {
   berryHealing,
-  catchThreshold,
+  tellRange,
   guard,
   missingNeeds,
   projectState,
@@ -48,7 +48,7 @@ function collect(except?: Id) {
     if (id === 'pip' || id === except) continue
     rest(g)
     encounter(g, id)
-    for (let i = 0; i < 4 && catchChance(g) < 100; i++) fight(g, 0)
+    g.battle!.foe.hp = 1
     assert.equal(catchChance(g), 100)
     capture(g, () => 0.99999)
     assert.equal(g.team.at(-1)?.id, id)
@@ -117,24 +117,15 @@ test('both applied choices are required and only the two partners gain XP, once'
   assert.deepEqual(g, before)
 })
 
-test('either project grants rank one, and catch odds agree with throws at each threshold', () => {
+test('either project grants rank one, and each rank lets a tell be spotted one tile farther', () => {
   const tasks = forSkill('observation')
   const target = ids.find((id) => id !== 'pip' && tasks.every((p) => p.needs.every((n) => n.id !== id)))!
   for (const order of [tasks, [...tasks].reverse()]) {
     const g = collect(target)
-    for (const [i, threshold] of [40, 45, 50].entries()) {
+    for (const [i, range] of [96, 112, 128].entries()) {
       if (i) earn(g, order[i - 1])
       assert.equal(rank(g, 'observation'), i)
-      assert.equal(catchThreshold(g), threshold)
-      const trial = structuredClone(g)
-      encounter(trial, target)
-      const foe = trial.battle!.foe
-      foe.hp = Math.floor((maxHp(foe) * threshold) / 100) + 1
-      assert.ok(catchChance(trial) < 100)
-      foe.hp--
-      assert.equal(catchChance(trial), 100)
-      capture(trial, () => 0.99999)
-      assert.equal(trial.team.at(-1)?.id, target)
+      assert.equal(tellRange(g), range)
     }
   }
 })

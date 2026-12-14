@@ -308,12 +308,12 @@ test('tells: each specimen kind has one, they are brief and rare, and rock glint
   const kinds = ['tree', 'shrub', 'flower', 'moss', 'fungus', 'rock', 'water', 'structure'] as const
   const seen = new Set(kinds.map((k) => art.tellKindFor(k)))
   assert.deepEqual([...seen].sort(), ['creak', 'glint', 'leaf', 'pollen', 'ripple', 'spore'])
-  // On for under a fifth of the time for any specimen.
+  // On for about a third of the time at most for any specimen: long enough to catch, still now and then.
   for (let seed = 0; seed < 30; seed++) {
     let on = 0
     const N = 4000
     for (let i = 0; i < N; i++) if (art.tellPhase(i * 0.05, seed) !== null) on++
-    assert.ok(on / N < 0.2 && on / N > 0.05, `seed ${seed} on ${on / N}`)
+    assert.ok(on / N < 0.42 && on / N > 0.2, `seed ${seed} on ${on / N}`)
   }
   for (const kind of ['leaf', 'pollen', 'glint', 'ripple', 'spore', 'creak'] as const) {
     const f = fakeCtx()

@@ -20,7 +20,10 @@ export function wildHidden(g: Game, id: Id, sky: Sky): string | null {
     case 'stone':
       return null
     case 'luna':
-      return sky.sun.elevation < -6 ? null : 'Horolunes are too faint to see until the sky is dark.'
+      // The same sky its reveal asks for: dark, the Moon up and the cloud broken enough to see it.
+      if (sky.sun.elevation >= -6) return 'Horolunes are too faint to see until the sky is dark.'
+      if (sky.moon.elevation <= 0) return 'Horolunes come out when the Moon is up.'
+      return w.cover < 0.5 ? null : 'Horolunes stay hidden when cloud covers the Moon.'
   }
   return null
 }

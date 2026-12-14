@@ -132,4 +132,9 @@ export interface Curiosity {
   places: PlaceId[]
   /** Wonderings (questions) heard, by investigation or pattern id they lead to. */
   wonderings: (InvestigationId | PatternId)[]
+  /**
+   * Minute each species' learning was first all done. Once stamped it stays ready even if old readings are
+   * later trimmed from the log. Optional: older saves have none.
+   */
+  ready?: Partial<Record<Id, number>>
 }

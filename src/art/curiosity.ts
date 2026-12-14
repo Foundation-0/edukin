@@ -141,10 +141,11 @@ export function tellKindFor(kind: SpecimenKind): TellKind {
 
 /**
  * When a tell shows. Returns the phase (0 to 1) while it is on, null while it rests. Each specimen
- * (by seed) has its own rhythm, so they never pulse together: about 1.8 seconds on in every 9 to 15.
+ * (by seed) has its own rhythm, so they never pulse together: about 3.2 seconds on in every 8 to 12, long
+ * enough for a child walking past to catch it.
  */
-export function tellPhase(time: number, seed: number, window = 1.8): number | null {
-  const period = 9 + hash(seed, 1) * 6
+export function tellPhase(time: number, seed: number, window = 3.2): number | null {
+  const period = 8 + hash(seed, 1) * 4
   const t = (time + hash(seed, 2) * period) % period
   return t < window ? t / window : null
 }
@@ -163,14 +164,33 @@ export interface TellParams {
   light?: number
   /** Half width of the specimen, how far out the glint sits. Default 8. */
   reach?: number
+  /** How big to draw it: 2 draws every speck as a 2 by 2 block, twice as far out. Default 1. */
+  size?: number
 }
 
+/**
+ * A tell: a short burst of the specimen's own kind of life (falling leaves, pollen, a glint, a ripple,
+ * spores, a creak and a bird), always crowned with a white twinkle so it never reads as the ordinary bees
+ * and butterflies of the meadow.
+ */
 export function drawTell(ctx: Ctx, p: TellParams, time: number) {
   const ph = p.phase
   if (!(ph > 0 && ph < 1)) return
+  const k = p.size ?? 1
+  if (k !== 1) {
+    ctx.save()
+    ctx.translate(Math.round(p.x), Math.round(p.y))
+    ctx.scale(k, k)
+    drawTell(ctx, { ...p, x: 0, y: 0, size: 1, reach: (p.reach ?? 8) / k }, time)
+    ctx.restore()
+    return
+  }
   const env = Math.sin(Math.PI * ph)
   const x = Math.round(p.x),
     y = Math.round(p.y)
+  // The twinkle: a four-point star that swells and fades once, above the middle of the tell.
+  const tw = Math.sin(Math.PI * clamp01((ph - 0.15) / 0.7))
+  if (tw > 0) star4(ctx, x + (p.kind === 'glint' ? 0 : 1), y - (p.kind === 'leaf' ? 8 : 12), 1 + Math.round(tw * 2), '#fffbe0', '#fffef6', tw)
   switch (p.kind) {
     case 'leaf': {
       // Two leaves shake loose and drift down, and the canopy flickers where they left.
@@ -191,14 +211,8 @@ export function drawTell(ctx: Ctx, p: TellParams, time: number) {
         const u = clamp01(ph * 1.1 - i * 0.04)
         box(ctx, x - 6 + hash(p.seed, i) * 12 + Math.sin(u * 7 + i) * 2, y - 3 - u * 14, 1, 1, i % 2 ? '#ffe27a' : '#fff5a1', env)
       }
-      if (p.seed % 2 === 0) {
-        // A bee on a looping trip over the flowers.
-        const bx = x + Math.cos(ph * TAU * 1.2) * 8,
-          by = y - 8 + Math.sin(ph * TAU * 2.4) * 3
-        box(ctx, bx, by, 3, 2, '#ffd23f', env)
-        box(ctx, bx + 1, by, 1, 2, '#352941', env)
-        box(ctx, bx, by - 1 + (Math.floor(time * 30) % 2), 2, 1, '#e9fbff', env * 0.9)
-      }
+      // A golden puff where the pollen lifted off (no bee: the meadow's own bees are not tells).
+      if (ph < 0.4) disc(ctx, x, y - 3, 1 + ph * 6, '#ffe27a', (0.4 - ph) * 1.5)
       break
     }
     case 'glint': {
@@ -260,6 +274,72 @@ export function drawTell(ctx: Ctx, p: TellParams, time: number) {
       break
     }
   }
+}
+
+const rims = new WeakMap<HTMLCanvasElement, Map<number, HTMLCanvasElement>>()
+/**
+ * A two-pixel outline of light round a picture drawn at `scale`, made once per picture and size: a bright
+ * inner line and a softer gold one outside it.
+ */
+function rimOf(art: HTMLCanvasElement, scale: number) {
+  let bySize = rims.get(art)
+  if (!bySize) rims.set(art, (bySize = new Map()))
+  const key = Math.round(scale * 1000)
+  let rim = bySize.get(key)
+  if (rim) return rim
+  const w = Math.max(1, Math.round(art.width * scale)),
+    h = Math.max(1, Math.round(art.height * scale)),
+    pad = 2,
+    W = w + pad * 2,
+    H = h + pad * 2
+  const src = sheet(W, H)
+  src.imageSmoothingEnabled = false
+  src.drawImage(art, pad, pad, w, h)
+  const a = src.getImageData(0, 0, W, H).data
+  const out = sheet(W, H),
+    img = out.createImageData(W, H),
+    d = img.data
+  const solid = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && a[(y * W + x) * 4 + 3] > 100
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      if (solid(x, y)) continue
+      let near = 0
+      for (let dy = -2; dy <= 2 && near < 1; dy++)
+        for (let dx = -2; dx <= 2; dx++)
+          if (solid(x + dx, y + dy)) {
+            near = Math.max(Math.abs(dx), Math.abs(dy)) === 1 ? 1 : Math.max(near, 0.5)
+            if (near === 1) break
+          }
+      if (!near) continue
+      const i = (y * W + x) * 4
+      d[i] = 255
+      d[i + 1] = near === 1 ? 250 : 214
+      d[i + 2] = near === 1 ? 214 : 110
+      d[i + 3] = near === 1 ? 235 : 130
+    }
+  out.putImageData(img, 0, 0)
+  rim = out.canvas
+  if (bySize.size > 4) bySize.clear()
+  bySize.set(key, rim)
+  return rim
+}
+/**
+ * Lights the outline of a specimen's own picture for a tell, the way a low Sun catches an edge. The picture
+ * stands with its feet at (x, y) at `scale`, as world.ts stamps it; `alpha` 0 to 1 fades it in and out.
+ */
+export function drawRim(ctx: Ctx, art: HTMLCanvasElement, x: number, y: number, scale: number, alpha: number, flip = false) {
+  if (alpha <= 0.02) return
+  const rim = rimOf(art, scale),
+    w = Math.round(art.width * scale),
+    h = Math.round(art.height * scale)
+  const old = ctx.globalAlpha
+  ctx.save()
+  ctx.globalAlpha = old * Math.min(1, alpha)
+  ctx.translate(Math.round(x), Math.round(y))
+  if (flip) ctx.scale(-1, 1)
+  ctx.drawImage(rim, -Math.floor(w / 2) - 2, -h - 2)
+  ctx.restore()
+  ctx.globalAlpha = old
 }
 
 /** A small brown bird. Feet at (x, y). `flapping` swaps in raised wings. */
@@ -354,6 +434,8 @@ export interface NoticeParams {
   age: number
   /** Seconds the bubble stays before it should be dropped. Fades over its last 0.5 s. Default 3. */
   life?: number
+  /** Size: 2 draws the bubble twice as big, for a child to spot from across the screen. Default 1. */
+  scale?: number
 }
 /** The thought bubble. No text, an icon only. Returns false once its life is over. */
 export function drawNotice(ctx: Ctx, p: NoticeParams, time: number): boolean {
@@ -362,9 +444,10 @@ export function drawNotice(ctx: Ctx, p: NoticeParams, time: number): boolean {
   const art = noticeSprite(p.icon)
   const pop = p.age < 0.25 ? ease(p.age / 0.25) : 1
   const fade = clamp01((life - p.age) / 0.5)
-  const w = Math.max(1, Math.round(art.width * (0.4 + 0.6 * pop))),
-    h = Math.max(1, Math.round(art.height * (0.4 + 0.6 * pop)))
-  const bob = Math.round(Math.sin(time * 3))
+  const k = p.scale ?? 1
+  const w = Math.max(1, Math.round(art.width * k * (0.4 + 0.6 * pop))),
+    h = Math.max(1, Math.round(art.height * k * (0.4 + 0.6 * pop)))
+  const bob = Math.round(Math.sin(time * 3) * k)
   const old = ctx.globalAlpha
   ctx.globalAlpha = old * fade
   ctx.drawImage(art, Math.round(p.x) - 3 - Math.floor(w / 3), Math.round(p.y) - h + bob, w, h)
@@ -667,11 +750,20 @@ export function drawFairyRing(ctx: Ctx, p: RingParams, time: number) {
   const rx = p.r,
     ry = p.r * 0.42
   const n = 16
-  // The grass is a deeper green where the threads feed it.
-  for (let i = 0; i < n * 3; i++) {
-    const a = (i / (n * 3)) * TAU + hash(p.seed, i) * 0.1
-    box(ctx, p.x + Math.cos(a) * (rx + 1), p.y + Math.sin(a) * (ry + 1), 2, 1, '#4f8f3a', 0.4 * p.strength)
-  }
+  // The grass is a deeper, lusher green in a band where the threads feed it, a little paler just inside,
+  // and nothing else grows in the band: no flowers, only grass.
+  const band = Math.max(3, Math.round(rx * 0.16)),
+    ox = Math.ceil(rx + band),
+    oy = Math.ceil(ry + band)
+  const grass = cached(`ringgrass:${Math.round(rx)}:${p.seed}`, ox * 2 + 1, oy * 2 + 1, (_c, pen) => {
+    for (let j = -oy; j <= oy; j++)
+      for (let i = -ox; i <= ox; i++) {
+        const across = (Math.hypot(i / rx, j / ry) - 1) * rx
+        if (Math.abs(across) <= band / 2 + 0.5) pen.box(ox + i, oy + j, 1, 1, hash(p.seed, i + 99, j + 99) < 0.3 ? '#2f6a2a' : '#3b7a2f')
+        else if (across < -band / 2 && across > -band * 1.6) pen.box(ox + i, oy + j, 1, 1, '#9fcf6359')
+      }
+  })
+  blit(ctx, grass, p.x - ox, p.y - oy, 0.5 + 0.4 * clamp01(p.strength * 2))
   const shown = Math.max(1, Math.ceil(n * p.strength))
   const order: { i: number; y: number }[] = []
   for (let i = 0; i < n; i++) order.push({ i, y: Math.sin((i / n) * TAU) })

@@ -243,7 +243,8 @@
   grid-auto-rows: 1fr;
   gap: var(--battle-gap);
 }
-.battle-moves > :nth-child(3):last-child {
+.battle-moves > :nth-child(3):last-child,
+.battle-items > :nth-child(3):last-child {
   grid-column: 1/-1;
 }
 .battle-btn {
@@ -286,10 +287,6 @@
 .battle-learn {
   --face: #abebfa;
   --edge: #5db5d6;
-}
-.battle-catch {
-  --face: #c5f4c5;
-  --edge: #88c688;
 }
 .battle-btn:disabled {
   --face: #c4ccce;
@@ -335,8 +332,11 @@
     grid-template-columns: 1fr;
   }
   .battle-items {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 5px;
+  }
+  .battle-items > :nth-child(3):last-child {
+    grid-column: auto;
   }
   .battle-items .battle-btn {
     flex-direction: column;

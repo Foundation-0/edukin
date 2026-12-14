@@ -9,6 +9,9 @@
 // - The almanac keeps one cloud cover number for the whole sky, so a rainbow cannot wait for a gap in
 //   the cloud. See RAIN_GAP_COVER and the rainbow entry.
 // - The almanac has one high cloud genus, 'cirrus'. See the Moon halo entry.
+// - The life-cycle dates (frogspawn, swallows, bluebells, mayflies) come from British sources. The valley sits near
+//   45 degrees north, where spring runs somewhat earlier, and we have no source for the exact shift, so the
+//   field book says the dates are close, not exact.
 // - Place.altitude is metres above the meadow, the same unit the almanac's `altitude` argument uses.
 import { DAY, type Minutes } from '../living/types'
 import { airTemperature, dewPoint, rainSince, skyAt, waterTemperature, weatherAt } from '../living/almanac'
@@ -352,13 +355,13 @@ export const WONDERS: Record<WonderId, WonderDefW> = {
     name: 'Rainbow',
     strength: rainbowStrength,
     where: 'sky',
-    when: 'Just after rain, when the Sun peeks out and is lower than 42 degrees.',
+    when: 'Within half an hour of rain, when the Sun is showing and is lower than 42 degrees.',
     source: 'Met Office, "How rainbows form" (https://www.metoffice.gov.uk/weather/learn-about/weather/optical-effects/rainbows)',
     explain:
       'Sunlight went into raindrops, bounced inside them and came out split into colours. Red bends least, so it sits on the outside. The bow is a circle around the spot opposite the Sun, where your shadow\'s head points, and its edge is 42 degrees from that spot.',
     look: [
-      'Rain has just fallen, or is still falling in the distance.',
-      'The Sun shines through a gap in the cloud.',
+      'Rain fell here in the last half hour.',
+      'The Sun is showing, even if the sky is still pale and thin with cloud.',
       'The Sun is low, under 42 degrees up. Stand with your back to it.',
     ],
     relates: ['shadow-bearing'],
@@ -403,7 +406,7 @@ export const WONDERS: Record<WonderId, WonderDefW> = {
     when: 'At dawn after a clear, calm night, when the air fell to 0 degrees or less.',
     source: 'Met Office, "Frost" (https://www.metoffice.gov.uk/weather/learn-about/weather/types-of-weather/frost)',
     explain:
-      'Frost is dew that froze. Water vapour touched a surface colder than 0 degrees and turned straight into ice crystals, which grow into feathery shapes. It melts when the Sun climbs.',
+      'Frost is not frozen dew. When a surface is colder than 0 degrees, water vapour in the air turns straight into ice crystals on it, with no drops in between, and the crystals grow into feathery shapes. It melts when the Sun climbs.',
     look: [
       'The night was clear and calm.',
       'The air at dawn is 0 degrees or colder.',
@@ -416,7 +419,7 @@ export const WONDERS: Record<WonderId, WonderDefW> = {
     name: 'Meteor shower',
     strength: meteorStrength,
     where: 'sky',
-    when: 'Perseids from 17 July to 24 August (best 12 to 13 August). Geminids from 4 to 17 December (best 13 to 14 December).',
+    when: 'Perseids from about 17 July to 24 August (best around 12 to 13 August). Geminids from about 4 to 17 December (best around 13 to 14 December).',
     source: 'International Meteor Organization shower calendar (https://www.imo.net/resources/calendar/)',
     explain:
       'Comets leave trails of dust. Each year Earth crosses the same trail on about the same dates, and the dust grains burn up high in the air as bright streaks, so the shower comes back every year.',
@@ -462,7 +465,7 @@ export const WONDERS: Record<WonderId, WonderDefW> = {
     name: 'Frogspawn and tadpoles',
     strength: frogStrength,
     where: 'reed-pond',
-    when: 'Frogspawn in March and early April. Tadpoles from April to June.',
+    when: 'Frogspawn in March and early April. Tadpoles from April to June. Dates come from Britain, so treat them as close, not exact.',
     source: 'Woodland Trust, "Common frog" (https://www.woodlandtrust.org.uk/trees-woods-and-wildlife/animals/amphibians/common-frog/)',
     explain:
       'Frogs lay their eggs in still, shallow water in early spring. Each egg grows into a tadpole, then grows legs, then loses its tail and climbs out as a tiny frog. Spring warmth sets the whole clock.',
@@ -508,7 +511,7 @@ export const WONDERS: Record<WonderId, WonderDefW> = {
     name: 'Swallows',
     strength: swallowStrength,
     where: 'sunleaf-meadow',
-    when: 'About 10 April to about 20 September, in daylight.',
+    when: 'About 10 April to about 20 September, in daylight. Dates come from Britain, so treat them as close, not exact.',
     source: 'British Trust for Ornithology, "Swallow" (https://www.bto.org/understanding-birds/birdfacts/swallow)',
     explain:
       'Swallows spend the winter in Africa and fly thousands of kilometres north to nest here, because summer insects are plentiful. They catch flies on the wing, low over meadows and water. In autumn they fly south again.',
@@ -523,7 +526,7 @@ export const WONDERS: Record<WonderId, WonderDefW> = {
     name: 'Bluebell carpet',
     strength: bluebellStrength,
     where: 'old-wood',
-    when: 'Mid April to late May, in the Old Wood.',
+    when: 'Mid April to late May, in the Old Wood. Dates come from Britain, so treat them as close, not exact.',
     source: 'Woodland Trust, "Bluebell" (https://www.woodlandtrust.org.uk/trees-woods-and-wildlife/plants/wild-flowers/bluebell/)',
     explain:
       'Bluebells flower in spring, before the trees put on their leaves. They use those bright weeks to make food and flower, then the shade closes in and they rest underground as bulbs until next year.',
@@ -539,7 +542,7 @@ export const WONDERS: Record<WonderId, WonderDefW> = {
     name: 'Mayfly swarm',
     strength: mayflyStrength,
     where: 'near-water',
-    when: 'May and June, on a calm, warm, dry evening near sunset.',
+    when: 'May and June, on a calm, warm, dry evening near sunset. Dates come from Britain, so treat them as close, not exact.',
     source: 'Freshwater Biological Association (https://www.fba.org.uk/) and the Wildlife Trusts, "Mayflies"',
     explain:
       'Mayflies spend a year or more underwater as young. Then they climb out, grow wings and live as adults for only a day or two, just long enough to dance in the air, mate and lay eggs. They do not even eat.',

@@ -123,10 +123,15 @@ export function restoreCuriosity(raw: unknown, team: Id[]): Curiosity {
       for (const [id, t] of Object.entries(r.emerged)) if (has(SPECIES, id) && minute(t)) c.emerged[id] = t
     if (isObject(r.signs))
       for (const [id, t] of Object.entries(r.signs)) if (has(SPECIES, id) && minute(t)) c.signs[id] = t
+    if (isObject(r.ready))
+      for (const [id, t] of Object.entries(r.ready))
+        if (has(SPECIES, id) && minute(t)) (c.ready ??= {})[id] = t
     if (isObject(r.wonders))
       for (const [id, times] of Object.entries(r.wonders)) {
         if (!has(WONDERS, id)) continue
-        const kept = list(times).filter(minute).slice(-MAX_WONDER_MINUTES)
+        // The first sighting is kept for good, then the newest ones.
+        const all = list(times).filter(minute)
+        const kept = all.length > MAX_WONDER_MINUTES ? [all[0], ...all.slice(-(MAX_WONDER_MINUTES - 1))] : all
         if (kept.length) c.wonders[id] = kept
       }
     if (typeof r.explored === 'string' && r.explored.length === EXPLORED_LENGTH && BASE64.test(r.explored))

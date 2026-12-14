@@ -5,18 +5,17 @@ import { restoreBeds, type BeanBeds } from './bean-model'
 import { jobIds, qualified, type JobId } from './skills'
 import { restoreSky, type Sky } from './sky/state'
 import type { Living } from './living/types'
-import type { Curiosity, MoveFactor, Place } from './curiosity/types'
+import type { Curiosity, MoveFactor, Place, PlaceId } from './curiosity/types'
 import { freshCuriosity, restoreCuriosity } from './curiosity/state'
 import { canEvolve } from './curiosity/emergence'
 import { moveFactor } from './curiosity/conditions'
-import { heightAt } from './curiosity/geography'
+import { heightAt, placeAt } from './curiosity/geography'
 import { restoreLiving } from './living/state'
 import { earnedOrigins, orbCapacity, type DiscoveryId } from './origin-rules'
 import { earnedGarden, type ChildId } from './breeding'
 import { lessons } from './lessons'
 import {
   berryHealing,
-  catchThreshold,
   earnedProjects,
   guard,
   projectState,
@@ -220,6 +219,29 @@ export function battlePlace(g: Game): Place {
   return { x, y, altitude: Math.max(0, heightAt(x, y)) }
 }
 
+/** The look of the battle backdrop. Each one is drawn to fit the part of the valley where the meeting happens. */
+export type Backdrop = 'meadow' | 'heath' | 'wood' | 'water' | 'falls' | 'cave' | 'mill' | 'summit' | 'grove'
+const backdrops: Record<PlaceId, Backdrop> = {
+  'echo-cave': 'cave',
+  waterfall: 'falls',
+  'ridge-summit': 'summit',
+  'stepping-stones': 'water',
+  'old-mill': 'mill',
+  'reed-pond': 'water',
+  'coast-path': 'water',
+  'old-wood': 'wood',
+  heath: 'heath',
+  'starfall-ridge': 'summit',
+  'crystal-grove': 'grove',
+  'willow-banks': 'water',
+  'amber-orchard': 'meadow',
+  'sunleaf-meadow': 'meadow',
+}
+/** The backdrop for a place in the valley. */
+export const backdropFor = (place: PlaceId): Backdrop => backdrops[place]
+/** The backdrop for where the battle is happening, from the player's spot. */
+export const battleBackdrop = (g: Game): Backdrop => backdropFor(placeAt(g.position))
+
 /**
  * How today's real sky changes a move, at the battle place and the minute on the game clock. Null when the game
  * has no living world (then every move keeps its base power).
@@ -239,7 +261,7 @@ export function moves(m: Mon, b?: Battle | null, g?: Game): Move[] {
   const bonus = g?.garden.length ?? 0
   const base = [
     { name: names[0], damage: power + 4 + bonus, hint: bonus ? 'Garden +' + bonus : 'Quick hit' },
-    { name: names[1], damage: power + 7, hint: 'Leaves at least 1 HP' },
+    { name: names[1], damage: power + 7, hint: 'Big hit' },
     { name: names[2], damage: power + 2, hint: 'Blocks ' + guard(g) + ' damage' },
     { name: names[3], damage: power + 4 + special.boost, hint: special.hint },
   ].slice(0, m.mastery + 1)
@@ -335,7 +357,7 @@ export function canEncounter(g: Game, id: Id) {
 /** How a species that is not on the team yet comes to the player, in plain words. */
 export function howToMeet(g: Game, id: Id) {
   if (g.curiosity) return species[id].name + ' shows itself once you learn about its part of the valley.'
-  return canEncounter(g, id) ? 'Catch ' + species[id].name + ' first.' : 'Gather three companions to meet Horolune.'
+  return canEncounter(g, id) ? species[id].name + ' is waiting to be met.' : 'Gather three companions to meet Horolune.'
 }
 
 export function encounter(g: Game, id: Id, fromProject?: string) {
@@ -405,10 +427,9 @@ function finish(g: Game, message: string) {
   return [message, '+18 XP per participant.', ...growth].join(' ')
 }
 
-// Only a potential recruit needs a precision move. In a rematch or
-// with no orbs, the basic strike can finish the encounter.
+// A precision trail finishes with the companion's big hit once it knows one. Nothing leaves the wild one at 1 HP.
 export function trailMove(g: Game) {
-  return active(g).mastery > 0 && catchChance(g) > 0 ? 1 : 0
+  return active(g).mastery > 0 ? 1 : 0
 }
 
 export function fight(g: Game, index: number, trail?: Trail) {
@@ -422,8 +443,7 @@ export function fight(g: Game, index: number, trail?: Trail) {
     const key = practiceRoute(g, m, b.turn)?.key
     if (key && !g.applied?.includes(key)) (g.applied ??= []).push(key)
   }
-  const preserve = index === 1 || (trail && catchChance(g) > 0)
-  const damage = Math.min(move.damage + path.plus, b.foe.hp - (preserve ? 1 : 0))
+  const damage = Math.min(move.damage + path.plus, b.foe.hp)
   const effect = index === 3 ? signature(m.id, b) : null
   b.foe.hp -= damage
   // Only credit the part of a bonus that landed before the foe ran out of HP.
@@ -448,24 +468,29 @@ export function fight(g: Game, index: number, trail?: Trail) {
   return respond(g, message, index === 2 ? guard(g) : 0)
 }
 
+/**
+ * Old engine path, kept only so older saves and tests can still add a companion by hand. No screen offers it:
+ * companions now emerge from what the child learns (see curiosity/emergence).
+ */
 export function catchChance(g: Game) {
   const foe = g.battle?.foe
   if (!foe || g.team.some((m) => m.id === foe.id) || !g.bag.orbs) return 0
   const health = foe.hp / maxHp(foe)
-  return health <= catchThreshold(g) / 100 ? 100 : Math.round(15 + (1 - health) * 100)
+  return health <= 0.4 ? 100 : Math.round(15 + (1 - health) * 100)
 }
 
+/** Old engine path, see `catchChance`. */
 export function capture(g: Game, random = Math.random) {
   const foe = g.battle?.foe
-  if (!foe) return 'Find a wild companion first.'
+  if (!foe) return 'Meet a wild companion first.'
   if (g.team.some((m) => m.id === foe.id)) return 'Already on your team. Win for XP!'
-  if (!g.bag.orbs) return 'Rest at the cottage for more orbs.'
+  if (!g.bag.orbs) return 'Nothing left to try with.'
   participate(g)
   const chance = catchChance(g)
   g.bag.orbs--
-  if (random() * 100 >= chance) return respond(g, 'It slipped out! Lower its HP.')
+  if (random() * 100 >= chance) return respond(g, 'It slipped away! Lower its HP.')
   join(g, foe.id, g.living?.t ?? 0)
-  return finish(g, 'Caught ' + nameOf(foe) + '!')
+  return finish(g, 'Welcomed ' + nameOf(foe) + '!')
 }
 
 export function flee(g: Game) {
@@ -485,7 +510,7 @@ export function rest(g: Game) {
   for (const m of g.team) m.hp = maxHp(m)
   const full = supplies(g)
   g.bag = { berries: Math.max(g.bag.berries, full.berries), orbs: Math.max(g.bag.orbs, full.orbs) }
-  return 'Team healed! Berries and orbs refilled.'
+  return 'Team healed! Berries refilled.'
 }
 
 function heal(m: Mon, hp: number) {
@@ -551,7 +576,6 @@ function validGame(g: Game) {
     b === null ||
     (validMon(b?.foe) &&
       b.foe.hp > 0 &&
-      canEncounter(g, b.foe.id) &&
       count(b.turn) &&
       b.turn > 0 &&
       typeof b.log === 'string' &&
@@ -569,11 +593,21 @@ export function loadGame(store?: Store): Game | null {
     if (Array.isArray(g?.team) && (g as Partial<Game>).curiosity === undefined)
       for (const m of g.team)
         if (m && m.evolved === undefined && m.mastery === 3 && Number(m.battles) > 0) m.evolved = true
+    // Restore the curiosity record first: the rest of the save is checked against it, and a damaged or missing
+    // record must never cost the child their save.
+    const legacy = (g as Partial<Game>)?.curiosity === undefined
+    if (Array.isArray(g?.team))
+      g.curiosity = restoreCuriosity(
+        g.curiosity,
+        g.team.map((m) => m?.id),
+      )
     if (!validGame(g)) return null
-    g.curiosity = restoreCuriosity(
-      g.curiosity,
-      g.team.map((m) => m.id),
-    )
+    if (g.battle && !canEncounter(g, g.battle.foe.id)) {
+      // A save from before the Curious Valley met this wild one under the old rules, so it counts as met.
+      // Otherwise the saved encounter is dropped, never the whole save.
+      if (legacy) g.curiosity!.emerged[g.battle.foe.id] = 0
+      else g.battle = null
+    }
     if (g.findKit !== true) delete g.findKit
     g.completedProjects = earnedProjects(g)
     g.garden = earnedGarden(g)

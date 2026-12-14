@@ -10,6 +10,7 @@ import { QUESTIONS } from '../src/curiosity/questions'
 import { freshCuriosity } from '../src/curiosity/state'
 import type { Place } from '../src/curiosity/types'
 import { patterns } from '../src/living/patterns'
+import { LANDMARKS } from '../src/curiosity/geography'
 import { taxa } from '../src/living/taxa'
 
 const SEED = 7
@@ -109,7 +110,11 @@ test('Cindrift needs 3 readings and a pair', () => {
   h.living!.readings.push(reading('water-temp', T0), reading('water-temp', T0 + 1), reading('water-temp', T0 + 2))
   assert.equal(stageOf(h, 'ember'), 'stirring', 'water alone is no pair')
   h.living!.readings.push(reading('air-temp', T0 + 3, { inSun: 1 }))
-  assert.equal(stageOf(h, 'ember'), 'ready', 'one air and one water reading make a pair')
+  assert.equal(stageOf(h, 'ember'), 'stirring', 'one air and one water reading are not a sun and shade pair')
+  h.living!.readings.push(reading('air-temp', T0 + DAY, { inSun: 0 }))
+  assert.equal(stageOf(h, 'ember'), 'stirring', 'sun one day and shade the next are not a pair')
+  h.living!.readings.push(reading('air-temp', T0 + 60, { inSun: 0 }))
+  assert.equal(stageOf(h, 'ember'), 'ready', 'sun and shade within two hours make a pair')
 })
 
 test('Zipfinch needs a thunder timing and a compass swing', () => {
@@ -128,9 +133,12 @@ test('Horolune needs a noon shadow and Moon sightings on 2 different nights', ()
   assert.equal(stageOf(g, 'luna'), 'stirring')
   g.living!.readings.push(reading('stone-sight', T0), reading('stone-sight', T0 + DAY))
   assert.equal(stageOf(g, 'luna'), 'stirring', 'sightings of the Sun are not Moon sightings')
-  g.living!.readings.push(reading('stone-sight', night, moon), reading('stone-sight', night + 120, moon))
+  g.living!.readings.push(reading('stone-sight', night, moon), { ...reading('stone-sight', night + 120, moon), value: 140 })
   assert.equal(stageOf(g, 'luna'), 'stirring', '23:00 and 01:00 are the same night')
-  g.living!.readings.push(reading('stone-sight', night + DAY, moon))
+  g.living!.readings.splice(-1, 1)
+  g.living!.readings.push({ ...reading('stone-sight', night + DAY, moon), value: 4 })
+  assert.equal(stageOf(g, 'luna'), 'stirring', 'two nights with the Moon over the same place are not enough')
+  g.living!.readings.push({ ...reading('stone-sight', night + DAY + 30, moon), value: 160 })
   assert.equal(stageOf(g, 'luna'), 'ready')
   const moonNeed = progressOf(g, 'luna').find((p) => /Moon/.test(p.label))!
   assert.deepEqual([moonNeed.have, moonNeed.need, moonNeed.done], [2, 2, true])
@@ -138,7 +146,7 @@ test('Horolune needs a noon shadow and Moon sightings on 2 different nights', ()
   h.living!.readings.push(
     reading('shadow-bearing', T0, { hour: 9 }),
     reading('stone-sight', night, moon),
-    reading('stone-sight', night + DAY, moon),
+    { ...reading('stone-sight', night + DAY, moon), value: 120 },
   )
   assert.equal(stageOf(h, 'luna'), 'stirring', 'a morning shadow is not a noon shadow')
 })
@@ -232,10 +240,11 @@ test('Rillip, Cindrift and Zipfinch each get real chances in a year', () => {
     assert.ok(dew.hits < dew.steps * 0.5, 'not constantly')
     const ember = sweep('ember', spotOf('ember'), seed)
     assert.ok(ember.hits > 500, `ember ${seed}: ${ember.hits}`)
-    const volt = sweep('volt', RULES.volt.spots[0], seed)
+    const oak = { ...LANDMARKS.scarredOak, altitude: 0 }
+    const volt = sweep('volt', oak, seed)
     assert.ok(volt.hits > 20, `volt storm ${seed}: ${volt.hits}`)
     assert.ok(volt.hits < volt.steps * 0.2)
-    const lode = sweep('volt', RULES.volt.spots[1], seed)
+    const lode = sweep('volt', RULES.volt.spots[0], seed)
     assert.equal(lode.hits, lode.steps, 'lodestone any time')
   }
 })

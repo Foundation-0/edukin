@@ -76,7 +76,7 @@ function book(g: Game) {
             : !available
             ? 'Gather three companions to meet Horolune on Starfall Ridge.'
             : !m
-              ? `Catch ${name} to study ${lesson.title} together.`
+              ? `Meet ${name} to study ${lesson.title} together.`
               : next < index
                 ? `Study ${lessons[id][next].title} with ${name} on the way to ${lesson.title}.`
                 : `${name} says, “${ready ? lesson.why : lesson.clue}”`,

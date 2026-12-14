@@ -22,6 +22,8 @@ export function reloaded(g: Game): Game {
     undefined,
     g.team.map((m) => m.id),
   )
+  // A saved encounter from the old rules counts as met.
+  if (g.battle) g.curiosity.emerged[g.battle.foe.id] = 0
   for (const m of g.team) if (m.evolved === undefined && m.mastery === 3 && m.battles > 0) m.evolved = true
   return g
 }
