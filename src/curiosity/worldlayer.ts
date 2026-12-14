@@ -105,6 +105,10 @@ export function sitSpot(s: Point, from: Point, ok: (x: number, y: number) => boo
     [0, 12],
     [22 * side, 0],
     [-22 * side, 10],
+    [8 * side, 18],
+    [-8 * side, 18],
+    [28 * side, 12],
+    [-28 * side, 12],
   ])
     if (ok(s.x + dx, s.y + dy)) return { x: s.x + dx, y: s.y + dy }
   return { x: s.x + 16 * side, y: s.y + 6 }

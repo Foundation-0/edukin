@@ -1,4 +1,5 @@
 import { level } from './skills'
+import { ORIGINS_ON } from './flags'
 import { explorer } from './art/village'
 import { skyship } from './art/sky-world'
 import {
@@ -123,7 +124,7 @@ export function hud(g: Game, root: HTMLElement, near?: Target, spec?: Specimen) 
           ['team', 'Team', 'T'],
           ['bag', 'Bag', 'B'],
           ['guide', 'Journal', 'J'],
-          ['origins', 'Origins', 'O'],
+          ...(ORIGINS_ON ? [['origins', 'Origins', 'O'] as const] : []),
           ['map', 'Map', 'M'],
         ] as const
       )

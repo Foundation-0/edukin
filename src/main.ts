@@ -40,6 +40,7 @@ import {
 import { gardenBook, gardenQuestion, gardenResult, gardenTabs, showGarden } from './garden'
 import { recipes, type Recipe, hatch } from './breeding'
 import { renderOrigins } from './origins'
+import { ORIGINS_ON } from './flags'
 import { lessons } from './lessons'
 import { icon, portrait, portraitSrc, type Icon } from './art/icons'
 import { chime, playMotif, setSoundOn } from './audio'
@@ -187,7 +188,7 @@ const field = world(canvas, g, {
     effects('tap')
     toast(LORE[id].signHint, 7000)
   },
-  revealed: (id) => reveal(id),
+  revealed: (id, line) => reveal(id, line),
   wonder: (id, strength) => sawWonder(id, strength),
   instrument: (id) => found(id),
   wondering: (key, extra?: { companion?: Id; specimen?: string }) => wonderingCard(key, extra),
@@ -259,7 +260,7 @@ function understood(id: Id) {
   return p ? ' You worked out: ' + patterns[p].title + '.' : ''
 }
 /** A companion has shown itself in the world: it emerges, joins the team and says hello. */
-function reveal(id: Id) {
+function reveal(id: Id, line?: string) {
   if (g.team.some((m) => m.id === id)) return
   const t = Math.floor(g.living.t)
   emerge(g, id, t)
@@ -273,7 +274,7 @@ function reveal(id: Id) {
       species[id].name + ' came out!',
       'leaf',
       `<div class="reveal">${portrait(m, 'celebrate')}</div>
-    <p>${lore.emergeLine}</p>
+    <p>${line ?? lore.emergeLine}</p>
     <blockquote>“${lore.firstWords}”</blockquote>
     <p class="card-why"><b>${species[id].name} helps with</b> ${lore.helps}</p>
     ${first ? '<p>It will travel with you now. Tap it, or press T, to study together.</p>' : ''}
@@ -462,8 +463,6 @@ function board() {
     },
   })
 }
-/** Origins' creature roster does not match the valley, so its entry points are off. Set true to bring it back. */
-const ORIGINS_ON = false
 const chimes = { tap: 'tap', right: 'learn', wrong: 'miss', win: 'catch' } as const
 const bookHooks: BookHooks = {
   close: () => closeAction(),

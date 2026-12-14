@@ -672,15 +672,16 @@ export function world(
   }
   /** The front-most specimen whose drawn picture is under the pointer. */
   function specimenAt(p: Point) {
-    // A tap high in a tree's crown passes through to a rock, bush, flower or fungus drawn right under it: a
-    // child tapping the edge of a boulder under a canopy means the boulder. Otherwise the crown is the tree.
+    // A tap high in a tree's crown passes through to a boulder drawn right under it: a child tapping the edge
+    // of a boulder under a canopy means the boulder. Small flowers hidden behind a crown do not steal the tap,
+    // so the crown is the tree.
     let crown: Placed | undefined
     for (let i = placed.length - 1; i >= 0; i--) {
       const s = placed[i]
       // Nothing is drawn wider than 240 or taller than 260 units: skip the far ones before their pictures.
       if (Math.abs(p.x - s.x) > 120 || p.y > s.y + 20 || p.y < s.y - 260) continue
       const it = s.specimen
-      if (crown && (it.kind === 'tree' || it.kind === 'structure' || it.kind === 'water')) continue
+      if (crown && it.kind !== 'rock') continue
       if (!standable(it)) continue
       if (!drawnAt(s.art, s.x, s.y, s.scale, p)) continue
       if (!crown && it.kind === 'tree' && p.y < s.y - s.art.height * s.scale * 0.3) {
@@ -1078,7 +1079,11 @@ export function world(
     return { x: hero.x, y: hero.y, altitude: Math.max(0, altitudeAt('valley', hero.x, hero.y)) }
   }
   function thingAt(p: Point) {
-    return things.find((th) => Math.abs(p.x - th.x) <= 11 && p.y > th.y - 18 && p.y < th.y + 5)
+    // Signs are drawn twice as big as instruments, so their tap box is bigger too.
+    return things.find((th) => {
+      const k = th.kind === 'sign' ? 2 : 1
+      return Math.abs(p.x - th.x) <= 11 * k && p.y > th.y - 18 * k && p.y < th.y + 5
+    })
   }
   function closestThing() {
     let best: Thing | undefined,
@@ -1242,7 +1247,7 @@ export function world(
           age: 0,
           n: noticeCount++,
           // It trots over and sits beside it, turned to face it.
-          at: sitSpot(s, partner, (x, y) => paths.walkable(x, y) && !water(x, y)),
+          at: sitSpot(s, partner, openHere),
         }
         noticeWait = noticeGap(living.seed, noticeCount)
       } else noticeWait = 5
@@ -1788,9 +1793,14 @@ export function world(
         if (phase !== null) {
           const kind = tellKindFor(it.kind),
             ty = kind === 'leaf' ? s.y - h * (it.kind === 'tree' ? 0.6 : 0.5) : s.y
+          // The specimen's own outline catches the light. It is drawn just after the specimen, in depth order,
+          // so a companion or the hero standing in front still covers it.
+          if (it.kind !== 'water') {
+            const lit = Math.min(1, Math.sin(Math.PI * phase) * 1.4)
+            mobs.push({ ...s, y: s.y + 0.001, paint: () => drawRim(ctx, s.art, s.x, s.y, s.scale, lit, s.flip) })
+          }
           cues.push(() => {
-            // The specimen's own outline catches the light, then its tell plays, twice the old size.
-            if (it.kind !== 'water') drawRim(ctx, s.art, s.x, s.y, s.scale, Math.sin(Math.PI * phase) * 0.9, s.flip)
+            // Then its tell plays over the scene, twice the old size.
             drawTell(
               ctx,
               {
@@ -1892,8 +1902,19 @@ export function world(
       let paint: () => void
       if (th.kind === 'sign') {
         const id = th.id
-        // The river here runs south, so upstream is north.
-        paint = () => drawSign(ctx, id, { x, y, windFrom: weather.windFrom, upstream: { x: 0, y: -1 } }, wall)
+        // Twice the size it used to be, over a soft ring of light that swells and fades, so a child sees it from
+        // across the screen. The river here runs south, so upstream is north.
+        paint = () => {
+          const glow = 0.5 + 0.5 * Math.sin(wall * 2.2)
+          ctx.globalAlpha = 0.25 + 0.3 * glow
+          oval(x, y, 13 + 3 * glow, 5 + glow, '#fff3b8')
+          ctx.globalAlpha = 1
+          ctx.save()
+          ctx.translate(Math.round(x), Math.round(y))
+          ctx.scale(2, 2)
+          drawSign(ctx, id, { x: 0, y: 0, windFrom: weather.windFrom, upstream: { x: 0, y: -1 } }, wall)
+          ctx.restore()
+        }
       } else {
         const id = th.id
         paint = () => drawInstrument(ctx, id, { x, y }, wall)
@@ -2190,9 +2211,10 @@ export function world(
     prompt = undefined
     const thing = nearThing ?? hoverThing
     if (thing && !hover) {
-      const w = label(thing.x, thing.y - 22, thingName(thing)),
+      const lift = thing.kind === 'sign' ? 34 : 22,
+        w = label(thing.x, thing.y - lift, thingName(thing)),
         th = thing
-      if (th === nearThing) prompt = { x: th.x, y: th.y - 25.5, w, h: 17, act: () => examine(th) }
+      if (th === nearThing) prompt = { x: th.x, y: th.y - lift - 3.5, w, h: 17, act: () => examine(th) }
     } else if (nearSpec && !hover) {
       const p = above(nearSpec),
         w = label(p.x, p.y, specimenName(living, nearSpec)),
@@ -2288,7 +2310,7 @@ export function world(
   performance.mark('world:first-frame')
   requestAnimationFrame(frame)
   window.addEventListener('blur', stop)
-  return {
+  const api = {
     stop,
     keyboard,
     walkTo,
@@ -2309,6 +2331,10 @@ export function world(
     get signs() {
       return signs.map(({ id, x, y }) => ({ id, x, y, label: signLabel(g, id) }))
     },
+    /** For tests: what the lead companion is wondering about now, where it sits, and where it is. */
+    get notice() {
+      return notice ? { specimen: notice.s.id, at: notice.at, age: notice.age, partner: { ...partner } } : null
+    },
     /** For tests: where the camera's top left corner is. */
     get camera() {
       return { ...cam }
@@ -2318,4 +2344,7 @@ export function world(
       return !!shot
     },
   }
+  // Dev only: browser tests read the world from here (main's own dev hook has no handle on it).
+  if (import.meta.env?.DEV) Object.assign(window, { edumonWorld: api })
+  return api
 }

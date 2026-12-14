@@ -45,7 +45,7 @@ const grasses = [
 const heather = [0x55404c, 0x66495a, 0x77566a, 0x88647a, 0x946f80, 0x9f7b84, 0xa98a88]
 const bogGround = [0x2f4a35, 0x3a5b3c, 0x477044, 0x588a4a, 0x6ea352, 0x86bb5a, 0x9fd067]
 const woodFloor = [0x4a4326, 0x564b2a, 0x63552e, 0x706032, 0x7d6a37, 0x5f6b32, 0x78773b]
-const rockGround = [0x645f64, 0x757070, 0x878079, 0x988f85, 0xa89e91, 0xb7ac9c, 0xc6bba8]
+const rockGround = [0x7a757a, 0x8a8580, 0x9a948c, 0xaaa298, 0xb8aea0, 0xc5baa9, 0xd2c8b5]
 const highTurf = [0x58704b, 0x687f52, 0x7a915a, 0x8a9f64, 0x9aab70, 0xa5b07c, 0x8d8b75]
 const sandGround = [0xd4b878, 0xdcc185, 0xe5ca90, 0xecd49b, 0xf1dba6, 0xf5e3b2, 0xf8e9bf]
 
@@ -310,7 +310,8 @@ export function groundPainter(extras: GroundExtra[] = []): Ground {
           bl = color & 255
         const step = Math.round(sh * 9) / 9
         if (step !== 0) {
-          const k = 1 + step * 0.5
+          // Bare rock keeps at least 85% of its colour in shade, so the summit reads as stone, not mud.
+          const k = kind === 6 ? Math.max(0.85, 1 + step * 0.5) : 1 + step * 0.5
           r = Math.min(255, r * k)
           gr = Math.min(255, gr * k)
           bl = Math.min(255, bl * (1 + step * 0.42))

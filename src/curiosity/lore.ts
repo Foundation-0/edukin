@@ -6,7 +6,7 @@ import type { Lore } from './types'
 export const LORE: Record<Id, Lore> = {
   pip: {
     id: 'pip',
-    emergeLine: 'A leaf curls, unfurls, and a small green face looks out. It grew from the first plant you named.',
+    emergeLine: 'A leaf curls, unfurls, and a small green face looks out. It grew from a plant you named.',
     firstWords: 'You knew my name before I did. Shall we see who else is green?',
     helps: 'Plants: how leaves catch light, how trees drink, and why one tree is not like another.',
     evolveLine:

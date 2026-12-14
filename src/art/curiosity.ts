@@ -313,9 +313,9 @@ function rimOf(art: HTMLCanvasElement, scale: number) {
       if (!near) continue
       const i = (y * W + x) * 4
       d[i] = 255
-      d[i + 1] = near === 1 ? 250 : 214
-      d[i + 2] = near === 1 ? 214 : 110
-      d[i + 3] = near === 1 ? 235 : 130
+      d[i + 1] = near === 1 ? 248 : 200
+      d[i + 2] = near === 1 ? 168 : 64
+      d[i + 3] = near === 1 ? 255 : 200
     }
   out.putImageData(img, 0, 0)
   rim = out.canvas
