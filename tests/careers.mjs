@@ -10,6 +10,40 @@ const skills = new URL(base)
 skills.hash = 'skills'
 const saveKey = 'edumon.save.v1'
 const errors = []
+const WONDERS = ['rainbow', 'river-mist', 'dew-webs', 'hoar-frost', 'meteor-shower', 'moon-halo', 'fairy-ring', 'frogspawn', 'dawn-chorus', 'glow-worms', 'swallows', 'bluebells', 'mayfly-swarm']
+
+// Careers, skills and contracts are things an old save keeps, so every case here starts from one: Spriglet on
+// the team, no curiosity data, a Curious Valley game that is loaded as an old save. A new game starts with no
+// companion and is covered by journey.mjs and the unit tests. The save is made once in the dev build
+// (window.edumonDev) and then planted before each page loads. Wonders are marked seen so no card interrupts
+// a walk, and the clock is a dry afternoon so Cindrift, which hides from rain, is out.
+async function makeOldSave() {
+  const page = await browser.newPage({ viewport })
+  try {
+    await page.goto(base.href)
+    await page.waitForFunction(() => window.edumonDev)
+    await page.evaluate(() => {
+      const { g, persist } = window.edumonDev
+      delete g.curiosity
+      delete g.findKit
+      g.team = [{ id: 'pip', level: 5, mastery: 0, xp: 0, hp: 33, battles: 0 }]
+      g.lead = 'pip'
+      persist()
+    })
+    await page.reload() // loading restores curiosity with the team emerged
+    await page.waitForFunction(() => window.edumonDev)
+    await page.evaluate((wonders) => {
+      const { g, persist } = window.edumonDev
+      for (const id of wonders) g.curiosity.wonders[id] = [0]
+      g.living.t = 283080
+      g.living.seed = 7 // the dry week of seed 7
+      persist()
+    }, WONDERS)
+    return await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), saveKey)
+  } finally {
+    await page.close()
+  }
+}
 
 async function play(seed) {
   const page = await browser.newPage({ viewport, isMobile: mobile, hasTouch: mobile })
@@ -56,8 +90,9 @@ async function play(seed) {
 const companion = (id, level, mastery) => ({ id, level, mastery, xp: 0, hp: 18 + level * 3, battles: 0 })
 
 try {
-  const { page, saved, click, see, slider } = await play()
-  const fresh = await saved()
+  const fresh = await makeOldSave()
+  assert.equal(fresh.curiosity.emerged.pip, 0, 'an old save counts its team as emerged')
+  const { page, saved, click, see, slider } = await play(fresh)
   await see('Explorer Lv. 1')
   await click('Grower, locked')
   await click('Next · Study with Spriglet')
@@ -116,7 +151,7 @@ try {
   await see('Sunberries ×4')
   assert.deepEqual((await saved()).contracts, ['grower'])
   await page.close()
-  console.log('Passed fresh Spriglet, notebook, bean beds, Grower and cottage rest.')
+  console.log('Passed old-save Spriglet, notebook, bean beds, Grower and cottage rest.')
 
   // Each seeded save has only the prerequisites needed to reach its own contract.
   const cases = [
@@ -140,6 +175,7 @@ try {
       title: 'Millwright',
       sky: { solved: [0] },
       team: [companion('volt', 6, 1)],
+      emerged: ['ember'], // the effect below meets a wild Cindrift
       clue: 'Close the switch to complete the lamp circuit.',
       reading: '5 × 3 = 15 drops',
       solve: async ({ click, slider }) => {
@@ -147,14 +183,18 @@ try {
         await slider('Turns', 3)
         await click('Close switch')
       },
-      effect: async ({ click, press, button, see }) => {
+      effect: async ({ click, press, button, see, page }) => {
         await click('Open valley map')
         await press(button('Walk to Cindrift').first())
         await see('Wild Cindrift appeared!', 20000)
         await click(/^Twin Leaves.*Blocks 10$/)
-        await see('Big hit · 11 damage')
+        // Today's weather scales Cindrift's big hit, so read it and check the Wind brace blocks 10 of it.
+        const incoming = page.locator('.battle-log strong').filter({ hasText: /Big hit · \d+ damage/ })
+        await incoming.waitFor()
+        const big = Number((await incoming.innerText()).match(/Big hit · (\d+) damage/)[1])
+        assert.ok(big > 10, 'the big hit is more than the shield blocks')
         await click(/^Twin Leaves.*Blocks 10$/)
-        await see('Took 1 damage.')
+        await see('Took ' + (big - 10) + ' damage.')
       },
     },
     {
@@ -169,8 +209,10 @@ try {
         for (const lamp of [1, 2, 3, 4, 5]) await click('Lamp ' + lamp)
       },
       effect: async ({ click, see }) => {
-        await click('Bag')
-        await see('At 50% HP or less, a new species is sure to join you.')
+        // The bag no longer tells of a catch limit (catching is retired), but the fieldwork page still shows it.
+        await click('Journal')
+        await click(/^Fieldwork/)
+        await see('Sure catch at 50% HP or less')
       },
     },
   ]
@@ -180,6 +222,10 @@ try {
     const player = await play({
       ...fresh,
       team: [companion('pip', 5, trial.id === 'mill' ? 2 : 1), ...trial.team],
+      curiosity: {
+        ...fresh.curiosity,
+        emerged: { ...fresh.curiosity.emerged, ...Object.fromEntries((trial.emerged ?? []).map((id) => [id, 0])) },
+      },
       sky: trial.sky,
       ...(trial.id === 'beacon'
         ? {

@@ -1,34 +1,40 @@
 # Edumon
 
-[Play Edumon](https://foundation-0.github.io/edumon/) · [Try Origins](https://foundation-0.github.io/edumon/#origins) · [Breed companions](https://foundation-0.github.io/edumon/#breeding) · [Explore the roadmap](https://foundation-0.github.io/edumon/roadmap/)
+[Play Edumon](https://foundation-0.github.io/edumon/) · [Explore the roadmap](https://foundation-0.github.io/edumon/roadmap/)
 
-Edumon is an educational monster battler. Explore Sunleaf Valley with Spriglet, a fox with leaves for ears. Catch wild companions, try their science experiments and use what you learn in battle.
+Edumon is an educational monster battler where curiosity is the game. You start alone in Sunleaf Valley with a field book and a hand lens. Companions come out of what you learn, such as a leaf creature that appears once you have named three plants. Nothing is caught. Try their science experiments and use what you learn in battle.
 
 For offline play, download [Edumon.html](https://foundation-0.github.io/edumon/Edumon.html) and open it in a browser. The file contains the game, art, sound and fonts. The roadmap needs a connection.
 
 Saves stay in the current browser profile. Switching from the development server to the file, moving the file, clearing storage or changing browsers can start a separate save.
 
-## First encounter
+## Your first hour
 
-Walk up to Cindrift, the orange creature with the exclamation mark. Choose **Learn Sun Sip**. Drag across the bean plants to change how much light reaches the right window. Watch the sugar reading and make a prediction.
+There is no companion at the start. The hand lens glints toward the nearest plants. Walk up to a tree and press **E**. Choose **Look at a leaf** and answer three questions. Name three different plants, such as a tree, a shrub and a flower, and Spriglet, a fox with leaves for ears, comes out of the leaves and joins you.
 
-Back in battle, drag the blue light through the stars to Cindrift. When Spriglet needs sugar, take the sunny path. If the goal changes to pausing photosynthesis, try the dark path. Dodge the purple clouds on the way. When the ring turns gold, trace it to bring Cindrift home. Finish Spriglet’s other two lessons to see it evolve.
+Choose **Learn Sun Sip** from Spriglet. Drag across the bean plants to change how much light reaches the right window. Watch the sugar reading and make a prediction.
+
+In a battle, drag the blue light through the stars. When Spriglet needs sugar, take the sunny path. Dodge the purple clouds on the way. When the ring turns gold, trace it to ring the skybell. Catching is gone. You meet a wild one only for practice, once its kind has come out.
+
+Each of the other five companions comes out in its own part of the valley, after its own kind of learning. A sign beside the place hints at what to try. Examine the sign. The field book's **Companions** page shows what each one still needs.
+
+A companion evolves after its three lessons and a pattern you worked out yourself. No battle is needed.
 
 | Control | Action |
 | --- | --- |
 | Tap or click | Walk to a spot, interact with a creature, cottage or sign, or examine a tree, bush, flower, rock or stretch of river |
 | Arrow keys or WASD | Walk |
-| E or Space | Interact nearby, or examine the tree, bush, flower, rock or stretch of river beside you |
+| E or Space | Interact nearby, or examine the tree, bush, flower, rock or stretch of river beside you. Also picks up a lost instrument, reads a sign and lets your companion wonder aloud |
 | T, B, J, F, M | Open team, bag, journal, fieldwork or map |
 | P, K | Open your skill tree or fly to Skybound |
 | N, Y | Open your field book or the sky view |
 | Tap the clock | Open the sky view |
 | Tap in a close-up | Count fruit or insects. Drag along a tree core to count its rings |
 | Drag or use arrow keys in battle | Guide a trail. Release early or press Backspace to start over |
-| Trace the gold ring or press Enter | Catch a companion or ring the skybell |
+| Trace the gold ring or press Enter | Ring the skybell |
 | O, G | Open Origins or the Breeding Garden |
 | Escape | Close a panel or open settings in the field |
-| 1 to 4, L, C, B, T | Choose a move, learn, catch, use a berry or switch in battle |
+| 1 to 4, L, B, T | Choose a move, learn, use a berry or switch in battle |
 
 ## Examine the valley
 
@@ -36,15 +42,25 @@ Every tree, bush, flower, rock and stretch of river is a real kind with its own 
 
 If the Sun is out, go back to the list and choose **How tall is it?** Read where the stick’s shadow ends on the tape, then the tree’s shadow, and divide one by the other. A miss costs nothing. You get a hint and another try.
 
-Press **N** for your field book. It keeps every reading, the kinds you have named, the patterns you can work out from your readings and the instruments in your kit. Lessons with your companions earn more instruments, such as a thermometer from Cindrift and a stopwatch from Rillip.
+Press **N** for your field book. It keeps every reading, the kinds you have named, the patterns you can work out from your readings and the instruments in your kit. You find ten more instruments lying around the valley, such as a thermometer by the cottage door, a stopwatch by the middle bridge and a lantern at the old mill. Each asks one question when you pick it up. A wrong answer costs nothing.
 
-Press **Y** or tap the clock to see the Sun, the Moon and the weather. One second of walking is one minute in the valley, so shadows turn and the seasons pass as you play. **Wait one hour** moves the clock on, and a rest at the cottage lasts until 06:00.
+The field book has eight pages: Guide, Readings, Patterns, Kit, Map, Wonderings, Wonders and Companions. The Map keeps fog over places you have not walked, and names each place when you first reach it. Your companion wonders aloud about what it notices, and each question goes in Wonderings.
+
+Things you have not examined give a small tell, such as a flutter of leaves, a glint on a rock or a ripple. Press **Y** or tap the clock to see the Sun, the Moon and the weather. One second of walking is one minute in the valley, so shadows turn and the seasons pass as you play. **Wait one hour** moves the clock on, and a rest at the cottage lasts until 06:00.
+
+## The wider valley
+
+The valley is four times the size of the first one. It has 14 named places, from the Amber Orchard and Old Wood to Crystal Grove, Echo Cave, a waterfall and a summit. Rare real events show up when the weather and season allow: rainbows, river mist, frost, glow-worms, meteor showers and more. The first time you see one it is saved as a wonder.
+
+Sound follows the valley too. Each companion has its own motif, and the dawn chorus, rain, river and wind come and go with the weather.
+
+A save from before this change keeps its team. Every companion on it counts as already out, and the others come out by the same rules.
 
 ## Above the valley
 
 Press **K** or board the airship. Fly with the arrow keys, tap an island or use the chart. Try **Observe** at Windmill Reach. Reverse the wind and fly the same route again. After you repair the pump, the gauge shows how the wind changes your speed over the ground.
 
-Fix the windmill, balance the bell pools and restore the festival lights in any order. Each guardian can lead your next duel and evolve after a win. Bring all three to Stormcrown to light the beacon. The sky crew stays aboard and helps your valley partner recover after a win.
+Fix the windmill, balance the bell pools and restore the festival lights in any order. Each guardian can lead your next duel. Bring all three to Stormcrown to light the beacon. The sky crew stays aboard and helps your valley partner recover after a win.
 
 ## Your skills and jobs
 
@@ -56,11 +72,11 @@ Each skill suggests something to try outside the game and a career to explore. W
 
 ## Origins and breeding
 
-Open **Origins** in the field. Choose Fluxi and Breezip. What could make a spark jump through air? If you discover Zaplet, try pairing it with Kindlit. Every discovery goes in your family album. Find all six to get an extra catch orb whenever you rest.
+Open **Origins** in the field. Choose Fluxi and Breezip. What could make a spark jump through air? If you discover Zaplet, try pairing it with Kindlit. Every discovery goes in your family album. Find all six to fill your family album.
 
 In **Breeding**, study one lesson with each parent. Try Spriglet and Cindrift, then follow the clues on the other eggs. The five hatchlings live in the garden and add power to your team’s basic attacks. Two hatchlings can even have a child of their own.
 
-The [roadmap](https://foundation-0.github.io/edumon/roadmap/) includes an interactive preview of the living collection. Grow a sample collection to see how one idea connects plants, heat and magnets.
+The roadmap includes an interactive preview of the living collection. Grow a sample collection to see how one idea connects plants, heat and magnets.
 
 ## Fieldwork
 
@@ -85,6 +101,8 @@ Run the rules tests and build both the browser site and the portable game.
 npm test
 npm run build
 ```
+
+In a dev build only, open the game with `#t=<minute>&seed=<n>` to hold the clock at a moment, and use `window.edumonDev` in the console to trigger a reveal or a wonder.
 
 The browser tests use Chromium. Start Vite on port 5173 for journey, roadmap, skybound, flow, careers and experiments. The remaining tests default to the offline build. Set `BASE_URL` to test a hosted build.
 

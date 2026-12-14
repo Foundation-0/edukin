@@ -467,7 +467,7 @@ export function drawMoonHalo(ctx: Ctx, p: HaloParams, time: number) {
     c.fillStyle = '#fff'
   })
   const old = ctx.globalAlpha
-  ctx.globalAlpha = old * 0.4 * p.strength * (0.92 + 0.08 * Math.sin(time * 0.6))
+  ctx.globalAlpha = old * 0.55 * p.strength * (0.92 + 0.08 * Math.sin(time * 0.6))
   ctx.drawImage(art, Math.round(p.x) - r - 4, Math.round(p.y) - r - 4)
   ctx.globalAlpha = old
 }
@@ -623,16 +623,20 @@ export function drawMeteors(ctx: Ctx, p: MeteorParams, time: number) {
     const a = 0.45 + hash(p.seed, s, 2) * 0.5
     const dx = Math.cos(a),
       dy = Math.sin(a)
-    const len = 22 + hash(p.seed, s, 3) * 34
+    const len = 44 + hash(p.seed, s, 3) * 50
     const sx = p.x + hash(p.seed, s, 4) * p.w * 0.7,
       sy = p.y + hash(p.seed, s, 5) * p.h * 0.55
     const head = Math.min(u, 1) * len
     const fadeAll = u > 1 ? 1 - (u - 1) * 2 : 1
-    for (let i = 0; i < 12; i++) {
-      const d = head - i * 1.6
+    // A 2 px head, then a tail that thins from 2 px to 1 px and fades, bright enough to read at canvas scale.
+    for (let i = 0; i < 26; i++) {
+      const d = head - i * 2.2
       if (d < 0) break
-      const col = i === 0 ? '#ffffff' : i < 3 ? '#e4f4ff' : i < 7 ? '#a9cdf2' : '#6f8fc8'
-      box(ctx, sx + dx * d, sy + dy * d, 1, 1, col, (1 - i / 13) * fadeAll)
+      const col = i === 0 ? '#ffffff' : i < 5 ? '#f2fbff' : i < 12 ? '#bfdcff' : '#86a8e0'
+      const size = i < 9 ? 2 : 1
+      const alpha = Math.min(1, 1.2 - i / 28) * fadeAll
+      if (i === 0) box(ctx, sx + dx * d - 1, sy + dy * d - 1, 4, 4, '#bfe0ff', 0.3 * fadeAll)
+      box(ctx, Math.round(sx + dx * d), Math.round(sy + dy * d), size, size, col, alpha)
     }
   }
 }

@@ -62,10 +62,60 @@ try {
     await page.locator('.flow-loop').waitFor()
     await drag(path)
   }
-  await page.goto(process.env.BASE_URL || 'http://127.0.0.1:5173/')
+  // Cindrift can have more than one pin, and the first can sit under the cottage pin: take one a tap can reach.
+  async function walkToCindrift() {
+    await press('[data-do="map"]')
+    const pins = page.locator('[aria-label^="Walk to Cindrift"]')
+    await pins.first().waitFor()
+    const reachable = await pins.evaluateAll((all) =>
+      all.findIndex((pin) => {
+        const box = pin.getBoundingClientRect()
+        return pin.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+      }),
+    )
+    assert.ok(reachable >= 0, 'a Cindrift pin is reachable')
+    await (mobile ? pins.nth(reachable).tap() : pins.nth(reachable).click())
+    await page.locator('.battle-field').waitFor({ timeout: 24000 })
+  }
+  const mon = (id, level) => ({ id, level, mastery: 0, xp: 0, hp: 18 + level * 3, battles: 0 })
+  async function seedOldSave(team, emerged) {
+    await page.waitForFunction(() => window.edumonDev)
+    await page.evaluate((team) => {
+      const { g, persist } = window.edumonDev
+      delete g.curiosity
+      delete g.findKit
+      g.team = team
+      g.lead = team[0].id
+      persist()
+    }, team)
+    await page.reload() // loading an old save restores curiosity with the team emerged
+    await page.waitForFunction(() => window.edumonDev)
+    await page.evaluate(
+      ({ emerged, wonders }) => {
+        const { g, persist } = window.edumonDev
+        for (const id of emerged) g.curiosity.emerged[id] = 0
+        for (const id of wonders) g.curiosity.wonders[id] = [0]
+        persist()
+      },
+      { emerged, wonders: WONDERS },
+    )
+    // Pin a dry afternoon (day 196, 14:00) so Cindrift, which hides from rain, is always out.
+    await page.goto(base + '#t=283080&seed=7')
+    await page.reload()
+  }
+  const WONDERS = ['rainbow', 'river-mist', 'dew-webs', 'hoar-frost', 'meteor-shower', 'moon-halo', 'fairy-ring', 'frogspawn', 'dawn-chorus', 'glow-worms', 'swallows', 'bluebells', 'mayfly-swarm']
+  const base = process.env.BASE_URL || 'http://127.0.0.1:5173/'
+  await page.goto(base)
+  // A new game has no companion, so nothing wild is on the map yet.
   await press('[data-do="map"]')
-  await press('[aria-label^="Walk to Cindrift"]')
-  await page.locator('.battle-field').waitFor({ timeout: 24000 })
+  assert.equal(await page.locator('[aria-label^="Walk to Cindrift"]').count(), 0, 'Cindrift waits until it emerges')
+  await press('[data-do="close"]')
+  // The trails below are tested from an old save (Spriglet on the team, no curiosity data), which keeps its
+  // battles. Cindrift is marked emerged without joining: the one state in which the gold-ring catch loop can
+  // still be reached, because a Curious Valley companion joins the moment it emerges. Wonders are marked seen
+  // so their cards do not interrupt the walk. Dev build only (window.edumonDev), as it saves minutes of play.
+  await seedOldSave([mon('pip', 5)], ['ember'])
+  await walkToCindrift()
   const { start, stars } = await geometry()
   await drag([start, stars[0]])
   assert.equal((await save()).battle.turn, 1, 'releasing early costs no turn')
@@ -81,9 +131,7 @@ try {
   await loop()
   assert.ok((await save()).team.some((m) => m.id === 'ember'))
   await press('[data-do="close"]')
-  await press('[data-do="map"]')
-  await press('[aria-label^="Walk to Cindrift"]')
-  await page.locator('.battle-field').waitFor({ timeout: 24000 })
+  await walkToCindrift()
   await press('[data-command="learn"]')
   await press('.study-options button:nth-child(2)')
   await press('.study-done')

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { newGame } from '../src/game'
 import { BOUNDS, LANDMARKS, PLACES, heightAt, placeAt } from '../src/curiosity/geography'
 import { trailDistance, specimensOf, hollowDepth, onTrail } from '../src/living/specimens'
-import { water } from '../src/land'
+import { Trails, water } from '../src/land'
 import { INSTRUMENT_SPOTS, foundInstrument, instruments } from '../src/living/kit'
 import { freshLiving, NEW_GAME_START } from '../src/living/state'
 import { availability, plan, record } from '../src/living/investigations'
@@ -144,6 +144,19 @@ test('instrument spots lie inside the bounds and in the place they name', () => 
     assert.ok(spot.look.length > 10 && !spot.look.includes('—'), id)
   }
   assert.ok(INSTRUMENT_SPOTS.lantern && INSTRUMENT_SPOTS.net && INSTRUMENT_SPOTS.compass)
+})
+
+test('the tally counter sits off the path, in view of the start, clear of specimens and other instruments', () => {
+  const tally = INSTRUMENT_SPOTS.tally!
+  const start = { x: 0, y: 0 }
+  const d = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y)
+  assert.ok(new Trails([]).walkable(tally.x, tally.y))
+  assert.ok(d(tally, start) <= 45, 'plainly visible from the start')
+  assert.ok(trailDistance(tally.x, tally.y) >= 12, 'a few tiles off the path')
+  assert.ok(!water(tally.x, tally.y))
+  for (const s of all) assert.ok(d(s, tally) >= 30, `clear of ${s.taxon}`)
+  for (const [id, spot] of Object.entries(INSTRUMENT_SPOTS))
+    if (id !== 'tally') assert.ok(d(spot, tally) >= 30, `clear of ${id}`)
 })
 
 test('foundInstrument adds to the kit once; the almanac waits for the first dusk', () => {
@@ -420,4 +433,16 @@ test('wheel-and-rain: one wheel, a dry spell and a wet one, faster when wet', ()
   const mixed = freshLiving(SEED)
   mixed.readings.push(mk(w, 100, 3, 0.5), mk(other, 5000, 6, 14))
   assert.ok(blocked(mixed, 'wheel-and-rain'))
+})
+
+test('the fairy ring lies in open meadow grass, clear of specimens, the start and instruments', async () => {
+  const { WONDER_ANCHORS } = await import('../src/curiosity/worldlayer')
+  const ring = WONDER_ANCHORS['fairy-ring']!
+  const d = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y)
+  assert.ok(new Trails([]).walkable(ring.x, ring.y))
+  assert.equal(placeAt(ring), 'sunleaf-meadow')
+  assert.ok(!water(ring.x, ring.y))
+  assert.ok(d(ring, { x: 0, y: 0 }) > 60, 'something to find, not at the start')
+  for (const s of all) assert.ok(d(s, ring) >= 40, `clear of ${s.taxon}`)
+  for (const [id, spot] of Object.entries(INSTRUMENT_SPOTS)) assert.ok(d(spot, ring) >= 40, `clear of ${id}`)
 })

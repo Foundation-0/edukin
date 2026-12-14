@@ -48,6 +48,8 @@ try {
   }
 
   await page.goto(game)
+  // A new game opens with the spring swallows card (a wonder). Close it, as a player would.
+  await press(button('Keep watching')).catch(() => {})
   const originsButton = page.locator('#hud').getByRole('button', { name: 'Origins', exact: true })
   await press(originsButton)
   await see('0 / 6 found')
@@ -111,18 +113,23 @@ try {
   assert.deepEqual((await save()).origins, found)
 
   await click('Close')
+  // Catching is retired, so the bag no longer shows orbs. The orbs this reward refills are still kept in the save
+  // (the cottage tops them up at rest), so the cottage reward is checked in the save instead of on screen.
   await click('Bag')
-  await see('Catch orbs ×6')
+  await page.getByText('Sunberries ×3', { exact: true }).waitFor()
+  assert.equal(await page.getByText(/orb/i).count(), 0, 'the bag does not mention orbs')
+  assert.equal(await page.getByText(/catch/i).count(), 0, 'the bag does not mention catching')
+  assert.equal((await save()).bag.orbs, 6)
   await click('Visit cottage to restock')
   await button('Rest and restock').waitFor({ timeout: 22000 })
-  assert.match(await page.locator('.supplies').innerText(), /6 \/ 7 orbs/)
+  assert.match(await page.locator('.supplies').innerText(), /3 \/ \d+ berries/)
+  assert.equal(await page.getByText(/orb/i).count(), 0, 'the cottage does not mention orbs')
   await click('Rest and restock')
-  await click('Bag')
-  await see('Catch orbs ×7')
+  assert.equal((await save()).bag.orbs, 7, 'completing Origins raises the cottage refill to 7')
   await page.reload()
   assert.equal((await save()).bag.orbs, 7)
   assert.deepEqual(errors, [])
-  console.log('Passed: all six Origins pairs, feedback, follow-up pairs, family album, reload and cottage reward.')
+  console.log('Passed: all six Origins pairs, feedback, follow-up pairs, family album, reload and the saved cottage reward.')
 } finally {
   await browser.close()
 }

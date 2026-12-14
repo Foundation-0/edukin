@@ -3,7 +3,25 @@ import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 
 const browser = await chromium.launch()
+const base = process.env.BASE_URL || 'http://127.0.0.1:5173/'
+/** A save as it was before the Curious Valley: Spriglet on the team, and Cindrift already met (emerged). */
+async function legacySave() {
+  const page = await browser.newPage()
+  await page.goto(base)
+  await page.locator('#hud').waitFor()
+  const save = await page.evaluate(() => JSON.parse(localStorage.getItem('edumon.save.v1')))
+  await page.close()
+  save.curiosity = { ...save.curiosity, emerged: { pip: 0, ember: 0 }, wonders: { swallows: [save.living.t] } }
+  delete save.findKit
+  // A dry afternoon (day 196, 14:00, seed 7): Cindrift hides from rain and a new game's weather seed is random.
+  save.living.t = 283080
+  save.living.seed = 7
+  save.team = [{ id: 'pip', level: 5, mastery: 0, hp: 33, xp: 0, battles: 0 }]
+  save.lead = 'pip'
+  return save
+}
 try {
+  const fixture = await legacySave()
   for (const touch of [false, true]) {
     const page = await browser.newPage({
       viewport: touch ? { width: 390, height: 844 } : { width: 1280, height: 800 },
@@ -11,12 +29,13 @@ try {
       hasTouch: touch,
       reducedMotion: touch ? 'reduce' : 'no-preference',
     })
+    await page.addInitScript((save) => localStorage.setItem('edumon.save.v1', JSON.stringify(save)), fixture)
     page.setDefaultTimeout(10000)
     const press = (name) => {
       const button = page.getByRole('button', { name, exact: typeof name === 'string' }).first()
       return touch ? button.tap() : button.click()
     }
-    await page.goto(process.env.BASE_URL || 'http://127.0.0.1:5173/')
+    await page.goto(base)
     await press('Open valley map')
     await press(/^Walk to Cindrift/)
     await press(/^Learn Sun Sip/)

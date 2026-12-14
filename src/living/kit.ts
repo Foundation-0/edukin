@@ -50,7 +50,7 @@ export const INSTRUMENT_SPOTS: Partial<
   Record<InstrumentId, { place: PlaceId; x: number; y: number; look: string }>
 > = {
   lens: { place: 'sunleaf-meadow', x: 14, y: 18, look: 'A hand lens lies in the grass, its glass catching the light.' },
-  tally: { place: 'sunleaf-meadow', x: -14, y: 20, look: 'A little brass counter sits on a flat stone. Click, click.' },
+  tally: { place: 'sunleaf-meadow', x: -24, y: -22, look: 'A little brass counter sits on a flat stone. Click, click.' },
   stick: { place: 'sunleaf-meadow', x: -132, y: -40, look: 'A straight stick and a roll of tape lean against the cottage wall.' },
   thermometer: { place: 'sunleaf-meadow', x: -170, y: -40, look: 'A thermometer hangs by the cottage door, its red line sitting still.' },
   almanac: {

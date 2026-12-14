@@ -64,3 +64,52 @@ test('sound toggle', () => {
   setSoundOn(true)
   assert.equal(soundOn(), true)
 })
+
+test('no sound path creates the AudioContext before the first gesture', async () => {
+  const { noteGesture, audioUnlocked } = await import('../src/audio')
+  let made = 0
+  const g = globalThis as unknown as { AudioContext?: unknown }
+  class Fake {
+    state = 'running'
+    currentTime = 0
+    sampleRate = 8000
+    destination = {}
+    constructor() {
+      made++
+    }
+    resume() {
+      return Promise.resolve()
+    }
+    createBuffer(_c: number, len: number) {
+      return { sampleRate: 8000, getChannelData: () => new Float32Array(len) }
+    }
+    createOscillator() {
+      return { type: '', frequency: { value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {}, start() {}, stop() {} }
+    }
+    createGain() {
+      return { gain: { value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {}, cancelScheduledValues() {} }, connect() {} }
+    }
+    createBufferSource() {
+      return { connect() {}, start() {}, stop() {}, buffer: null, loop: false }
+    }
+    createBiquadFilter() {
+      return { type: '', frequency: { value: 0 }, Q: { value: 0 }, connect() {} }
+    }
+  }
+  g.AudioContext = Fake
+  try {
+    resetAudioForTests()
+    assert.equal(audioUnlocked(), false)
+    chime('learn')
+    playMotif({ notes: [300], wave: 'sine', gap: 0.1, decay: 0.2, noise: 'bubble' })
+    setAmbient({ dawnChorus: 1, rain: 1, river: 1, wind: 1 })
+    assert.equal(made, 0)
+    noteGesture()
+    assert.equal(audioUnlocked(), true)
+    chime('learn')
+    assert.equal(made, 1)
+  } finally {
+    delete g.AudioContext
+    resetAudioForTests()
+  }
+})

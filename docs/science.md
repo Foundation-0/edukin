@@ -2,7 +2,7 @@
 
 Edumon asks players ages 10 and up to make a prediction, then shows how the science explains the result. Each creature teaches three challenges. The first introduces an idea, the second asks players to apply one, and the third combines evidence, a condition, or two effects. The creatures and their powers belong to the story. The predictions use real science.
 
-Lessons live in [src/lessons.ts](../src/lessons.ts). The game uses the first lesson to unlock a move and the third, along with battle experience, to unlock evolution.
+Lessons live in [src/lessons.ts](../src/lessons.ts). The game uses the first lesson to unlock a move. The third lesson, together with a pattern the player works out in the valley, unlocks evolution.
 
 | Track | What the player reasons about | Sources |
 | --- | --- | --- |
@@ -54,9 +54,11 @@ The pools conserve drops during transfers. The beacon uses a fixed number of dro
 
 ## The living valley
 
-Sunleaf Valley sits at 45 degrees north. One second of walking is one valley minute, a year has 365 days and a new game starts at 08:00 on 22 March. The [almanac](../src/living/almanac.ts) works out the sky from the clock and a seed saved with the game, so the same moment always gives the same sky. Each tree, rock and river bank is a [specimen](../src/living/specimens.ts) with its own numbers.
+Sunleaf Valley sits at 45 degrees north. One second of walking is one valley minute, a year has 365 days and a new game starts at 08:00 on 15 May, when the trees are in leaf and the insects are flying. A save from before keeps its own clock.
 
-A [checker in Python](../tools/verify-almanac.py) shares no code with the game. It recomputes the Sun, the Moon, sunrise and sunset, the tide, shadows, the calendar and the pressure curve at 608 random moments across three years. All 29 checks pass in three Python modes, and the largest difference in any angle is 1.4e-13 degrees.
+The [almanac](../src/living/almanac.ts) works out the sky from the clock and a seed saved with the game, so the same moment always gives the same sky. Each tree, rock and river bank is a [specimen](../src/living/specimens.ts) with its own numbers.
+
+A [checker in Python](../tools/verify-almanac.py) shares no code with the game. It recomputes the Sun, the Moon, sunrise and sunset, the tide, shadows, the calendar and the pressure curve at 608 random moments across three years. All 48 checks pass in three Python modes, and the largest difference in any angle is 1.4e-13 degrees.
 
 That shows the code follows the formulas below. Each model then says where the formulas part from nature and which numbers have no opened source.
 
@@ -115,7 +117,7 @@ Weather follows one smooth pressure curve: `1013 + 9 sin(2πt / 5.3) + 6 sin(2π
 
 Rain starts only when the curve drops below 1005 hPa, so a falling barometer always comes first. A thunderstorm is one short burst inside such a spell, found by a hash of the hour, and more likely in the afternoon. Between bursts it is ordinary rain.
 
-Over a year with three seeds, about 1,040 to 1,070 mm of rain fell, the wettest day held under 50 mm and the longest storm lasted under an hour. That is in the range of a wet temperate valley, which gets very roughly 600 to 1,200 mm. Wind speed is `1 + 11 × min(1, change)` m/s, where `change` is the size of the pressure change in hPa an hour over the last three hours.
+Over a year with three seeds, about 1,035 to 1,066 mm of rain fell, the wettest day held under 50 mm and the longest storm lasted under an hour. That is in the range of a wet temperate valley, which gets very roughly 600 to 1,200 mm. Wind speed is `1 + 11 × min(1, change)` m/s, where `change` is the size of the pressure change in hPa an hour over the last three hours.
 
 A storm blows at 8 m/s or more. The wind comes from the south-west on average and swings with the pressure waves.
 
@@ -256,13 +258,13 @@ Every kind is a real species or rock. The [taxa file](../src/living/taxa.ts) hol
 | Dandelion, *Taraxacum officinale* | Yellow heads, March to October. The wind carries its seeds. Open meadow | [RHS](https://www.rhs.org.uk/weeds/dandelion), [Wildlife Trusts](https://www.wildlifetrusts.org/wildlife-explorer/wildflowers/common-dandelion) |
 | Oxeye daisy, *Leucanthemum vulgare* | White rays round a yellow disc of tiny flowers, May to September. Open meadow | [Woodland Trust](https://www.woodlandtrust.org.uk/trees-woods-and-wildlife/plants/wild-flowers/oxeye-daisy) |
 | Foxglove, *Digitalis purpurea* | Purple spikes, June to September. Poisonous. Woodland edges | [Woodland Trust](https://www.woodlandtrust.org.uk/trees-woods-and-wildlife/plants/wild-flowers/foxglove) |
-| White water lily, *Nymphaea alba* | White flowers, June to August. In still or slow water, on the slow inside of river bends | [Wildlife Trusts](https://www.wildlifetrusts.org/wildlife-explorer/wildflowers/white-water-lily) |
+| White water lily, *Nymphaea alba* | White flowers, June to August. In still water at Reed Pond | [Wildlife Trusts](https://www.wildlifetrusts.org/wildlife-explorer/wildflowers/white-water-lily) |
 | Fly agaric, *Amanita muscaria* | Joined to the roots of a birch, pine or spruce, within 12 m of one. Poisonous | [Wildlife Trusts](https://www.wildlifetrusts.org/wildlife-explorer/fungi/fly-agaric), [Woodland Trust](https://www.woodlandtrust.org.uk/trees-woods-and-wildlife/fungi-and-lichens/fly-agaric) |
 | Birch polypore, *Fomitopsis betulina* | A bracket that breaks down wood. Only on birch at least 40 years old | [Kent Wildlife Trust](https://www.kentwildlifetrust.org.uk/wildlife-explorer/fungi/birch-polypore) |
-| Granite | Igneous, with coarse crystals. Hardness 6.5, density 2.7 g/cm³. The ridge and the standing stones | [Geology.com](https://geology.com/rocks/granite.shtml) |
-| Basalt | Igneous, with fine crystals. Hardness 6, density 2.9 g/cm³. The far south | [Geology.com](https://geology.com/rocks/basalt.shtml), [Geology Science](https://geologyscience.com/rocks/basalt/) |
-| Sandstone | Sedimentary, sand grains in layers. Hardness 6, density 2.3 g/cm³. The western and central lowland | [Geology.com](https://geology.com/rocks/sandstone.shtml) |
-| Limestone | Sedimentary, shelly grains in layers, some with fossils. Hardness 3, density 2.7 g/cm³. Fizzes. Near the river and east of it | [Geology.com](https://geology.com/rocks/limestone.shtml) |
+| Granite | Igneous, with coarse crystals. Hardness 6.5, density 2.7 g/cm³. The ridge, the summit crags, the waterfall and the standing stones | [Geology.com](https://geology.com/rocks/granite.shtml) |
+| Basalt | Igneous, with fine crystals. Hardness 6, density 2.9 g/cm³. The south of the first valley, Old Mill and the Coast Path | [Geology.com](https://geology.com/rocks/basalt.shtml), [Geology Science](https://geologyscience.com/rocks/basalt/) |
+| Sandstone | Sedimentary, sand grains in layers. Hardness 6, density 2.3 g/cm³. The western and central lowland, the heath, Reed Pond and Old Wood | [Geology.com](https://geology.com/rocks/sandstone.shtml) |
+| Limestone | Sedimentary, shelly grains in layers, some with fossils. Hardness 3, density 2.7 g/cm³. Fizzes. Near the river and east of it, and in Old Wood | [Geology.com](https://geology.com/rocks/limestone.shtml) |
 | Marble | Metamorphic, from limestone, with sugary crystals. Hardness 3, density 2.7 g/cm³. Fizzes. Crystal Grove | [Geology.com](https://geology.com/rocks/marble.shtml) |
 | Slate | Metamorphic, from mudstone, in flat sheets that show as stripes (layered). Hardness 4, density 2.8 g/cm³. Crystal Grove | [Geology.com](https://geology.com/rocks/slate.shtml), [Geology Science](https://geologyscience.com/rocks/metamorphic-rocks/slate/) |
 | Quartz | A mineral, glassy. Hardness 7, density 2.65 g/cm³. Crystal Grove | [Geology.com](https://geology.com/minerals/quartz.shtml) |
@@ -284,17 +286,142 @@ Some numbers and details in the table have no opened source.
 
 ### The wider valley
 
-* **Thunder.** The flash is seen at once and the bang comes 3 seconds for each kilometre. Sound travels about 343 m/s, which is 2.9 s a kilometre, and the game uses the rule of thumb of 3. Each minute of a storm has a 30 percent chance of a flash 1 to 8.5 km away. The clue to stay indoors is in the text: never shelter under a tree. Source: [National Weather Service](https://www.weather.gov/safety/lightning-science-thunder). The 30 percent and the distances are game choices.
-* **Lodestone.** Magnetite is magnetic. A compass near it swings by an angle with `tan(swing) = K / r^3`, the fall-off of a small magnet's field, so the swing at 2 m is far smaller than at 1 m (the tangent is 8 times smaller). `K` is set so the swing at 1 m is about 72 degrees. Real boulders are not perfect dipoles, and the Earth's field is treated as a constant. Source for magnetite's hardness of 5.5 to 6.5, its density of 5.2 and its magnetism: [Geology.com](https://geology.com/minerals/magnetite.shtml).
-* **Cold air pools.** On a clear, still night the air near the ground cools, becomes dense and drains downhill, so hollows are colder than open ground. The model takes `min(3.5, 0.6 x depth)` °C off a hollow reading, only with cloud under 35 percent, wind under 3 m/s, no rain, and fading out as the Sun climbs past 10 degrees. Hollow depth comes from the pond bowl and from valleys cut into the ground 115 m to either side. The Met Office and the COLPEX project report that valleys are at least 1 °C colder than hilltops on about 45 percent of nights and more than 4 °C colder on about 12 percent. Sources: [Met Office](https://www.metoffice.gov.uk/blog/2026/why-frost-can-still-occur-in-late-spring), [COLPEX](https://eprints.whiterose.ac.uk/id/eprint/130494/). The 3.5 °C cap and the 0.6 per metre rate are game choices.
-* **Sphagnum.** Bog moss holds about 16 to 26 times its dry weight in water. The game gives each handful 17 to 23 times, and treats a squeeze as giving back all of it. One millilitre of water weighs one gram. Source: [iNaturalist](https://www.inaturalist.org/guide_taxa/1219651).
-* **Stalactites.** They grow about 0.1 to 0.25 mm a year, roughly a centimetre in a hundred years. Drips come every 4 to 20 s here, faster after wet weather. Real drip rates vary far more and often follow the season with a delay of weeks. Source: [Moore 1962, NSS Bulletin](https://legacy.caves.org/pub/journal/PDF/V24/v24n2-Moore.htm).
-* **The pond.** Frogspawn is laid in March, hatches to tadpoles in about three weeks, and the tadpoles become froglets from late June to July. The pond tray holds tadpoles from April to June and newts from March to July. Counts of snails, nymphs, beetles and shrimps are game numbers that fall in cold water. Source: [Wildlife Trusts](https://www.wildlifetrusts.org/wildlife-explorer/amphibians/common-frog).
-* **The mill wheel.** The wheel turns about 8 times a minute in normal flow and faster with the river factor, so it turns more after rain. The 8 a minute is a game choice. Source for how a water wheel works: [Britannica](https://www.britannica.com/technology/waterwheel).
-* **Woodlice.** They lose water through their skin, so they crowd into damp, dark places, and a log has more on its damp side. The counts are game numbers. Source: [Natural History Museum](https://www.nhm.ac.uk/discover/woodlice.html).
-* **The Moon over the stones.** At night the stone-sight sights the Moon along the stones, and keeps its azimuth and phase (0 to 1). It is not tied to the Sun's calendar of stones.
-* **Heights and rocks.** Granite lies on the ridge and the summit crags, limestone and calcite flowstone are in Echo Cave, sandstone is by the pond, the heath is peat over sandstone and the bog has no rock. Basalt stays in the south. These follow a simple map, not a survey.
-* **Found instruments.** Instruments lie in the world to be found. Old saves keep the ones they have. The almanac appears only after the first evening.
+The map is four times the area of the first valley: 1,240 m by 936 m, with the first valley in the middle at its old coordinates. One map unit is half a metre. [`BOUNDS` in geography.ts](../src/curiosity/geography.ts) holds the size and a test pins `land.ts` to it. The same file names the places and gives the ground its height.
+
+**The hill.** `heightAt` rises from the meadow to a summit 174 m above it, and the ground south of the ridge's foot (about 100 m north of the meadow) stays within 3 m of flat. The river drops about 16 to 19 m at the waterfall into the plunge pool. About 5 percent of the map is steeper than 30 degrees. That ground cannot be walked, except within 7 m of a trail.
+
+Tests in `curiosity-land.test.ts` pin the summit between 170 and 190 m, the fall between 15 and 20 m, under 6 percent steep ground and every trail under 30 degrees. The hill is a smooth model, not a survey. Trees stop above 110 m and nothing stands on a slope steeper than 35 degrees.
+
+**The river** begins at the waterfall, high on the ridge (the plunge pool is about 83 m up), and runs south through the first valley, where its course is the old one. Above the falls the ravine is dry. The plunge pool, Reed Pond and a mill race are the only other open water.
+
+**Stepping stones.** A row of flat stones crosses the river about 150 m north of the top bridge. They can be walked on only when the river factor is under 1.02 and no rain at all has fallen in the last seven days. The first rule is `steppingStonesOpen` in land.ts and the second is `stonesOpen` in worldlayer.ts.
+
+The factor is exactly 1 when no rain fell in the last 48 hours, and the factor rule alone holds on about 15 to 17 days of an average month. The seven dry days are a game rule with no source. [NOAA](https://www.weather.gov/safety/flood-turn-around-dont-drown) warns that 15 cm of fast water can knock an adult over, which is why the stones sit under water the rest of the time.
+
+**Places.** Fourteen places have names, and a name shows on the map only after the player walks there: Sunleaf Meadow, Willow Banks, Amber Orchard, Crystal Grove, Starfall Ridge, Ridge Summit, Old Wood, the Waterfall, Echo Cave, Reed Pond, Heath and Bog, Old Mill, Stepping Stones and Coast Path. Inside the first valley the old boundaries hold unless a new small place covers the point.
+
+**Rocks and plants by place.** Rock follows the place, with limited data behind it.
+
+* Granite lies on the ridge, the summit and the waterfall. Flowstone is in Echo Cave only.
+* Marble, slate and quartz lie in Crystal Grove. The lodestone is there too.
+* Sandstone lies by Reed Pond and across the heath and the western meadow. The bog has no rock, because it is peat over sandstone.
+* Old Wood has 60 percent sandstone and 40 percent limestone. Limestone also lies near the river and east of it.
+* Basalt lies in the south of the first valley, at Old Mill and on the Coast Path.
+* These follow a simple map, not a survey. The code is `rockFor` in specimens.ts.
+
+The valley now holds 1,671 specimens of 48 kinds. Old Wood has oak, beech, holly, birch, hazel, bramble, bluebells and fallen logs. The heath has heather, bilberry, bog moss and sundew. Reed Pond has willow, alder, reed and the water lilies, which moved there from the river.
+
+Four specimens carry a feature: a hollow oak in Old Wood, a lightning-scarred oak in the meadow, a cracked geode in Crystal Grove and a stalactite in Echo Cave.
+
+### New kinds
+
+The kinds added for the wider valley are in the table below. Each fact is in [the taxa file](../src/living/taxa.ts). Tree numbers are full height, yearly girth gain and usual oldest age.
+
+| Kind | What the game uses | Sources |
+| --- | --- | --- |
+| Beech, *Fagus sylvatica* | Smooth silver bark, oval wavy-edged leaves, nuts in prickly cases. 40 m, 2.3 cm, 300 years. Old Wood | [Woodland Trust](https://www.woodlandtrust.org.uk/trees-woods-and-wildlife/british-trees/a-z-of-british-trees/beech), [Ancient Tree Inventory](https://ati.woodlandtrust.org.uk/how-to-record/species-guides/beech/) |
+| Holly, *Ilex aquifolium* | Evergreen, spiny leaves, red berries on female trees. 15 m, 1.5 cm, 300 years. Old Wood | [Woodland Trust](https://www.woodlandtrust.org.uk/trees-woods-and-wildlife/british-trees/a-z-of-british-trees/holly) |
+| Heather, *Calluna vulgaris* | Purple flowers July to September, poor acid soil. The heath | [Woodland Trust](https://www.woodlandtrust.org.uk/trees-woods-and-wildlife/plants/wild-flowers/heather) |
+| Bluebell, *Hyacinthoides non-scripta* | Flowers April and May before the canopy closes. Old Wood | [Woodland Trust](https://www.woodlandtrust.org.uk/trees-woods-and-wildlife/plants/wild-flowers/bluebell) |
+| Round-leaved sundew, *Drosera rotundifolia* | Sticky red hairs hold insects. Flowers July and August. The bog | [Wildlife Trusts](https://www.wildlifetrusts.org/wildlife-explorer/wildflowers/round-leaved-sundew), [Plantlife](https://www.plantlife.org.uk/plants/round-leaved-sundew/) |
+| Common reed, *Phragmites australis* | A grass in shallow water, pollinated by wind. Reed Pond | [Wildlife Trusts](https://www.wildlifetrusts.org/wildlife-explorer/wildflowers/common-reed), [RSPB](https://www.rspb.org.uk/our-work/conservation/habitats/reedbeds/) |
+| Bog moss, *Sphagnum* | Holds 16 to 26 times its dry weight in water. The bog | [iNaturalist](https://www.inaturalist.org/guide_taxa/1219651), [IUCN UK Peatland Programme](https://www.iucn-uk-peatlandprogramme.org/about-peatlands) |
+| Fairy ring champignon, *Marasmius oreades* | A tan toadstool of grass that fruits in rings. From mid May to mid November in the game | [Wildlife Trusts](https://www.wildlifetrusts.org/wildlife-explorer/fungi/fairy-ring-champignon) |
+| Magnetite (lodestone) | Magnetic iron oxide. Hardness 6, density 5.2 g/cm³. One boulder in Crystal Grove | [Geology.com](https://geology.com/minerals/magnetite.shtml), [Britannica](https://www.britannica.com/science/lodestone) |
+| Flowstone | Banded calcite from dripping water. Hardness 3, density 2.7 g/cm³. Fizzes. Echo Cave | [National Park Service](https://www.nps.gov/ozar/learn/education/speleothems.htm), [Moore 1962](https://legacy.caves.org/pub/journal/PDF/V24/v24n2-Moore.htm) |
+| Pond | Still water, frogspawn in spring, snails and nymphs all year | [Freshwater Habitats Trust](https://freshwaterhabitats.org.uk/habitats/pond/), and the common frog page under The pond below |
+| Waterfall | A river dropping over hard rock into a plunge pool | [USGS](https://www.usgs.gov/special-topics/water-science-school/science/waterfalls-and-the-water-cycle), [Britannica](https://www.britannica.com/science/waterfall) |
+| Mill race, waterwheel | A channel from the river to a wheel that turns faster in fuller water | [Historic England](https://historicengland.org.uk/listing/selection-criteria/scheduling-selection/ihas-industrial/), [Britannica](https://www.britannica.com/technology/waterwheel), [USGS](https://www.usgs.gov/special-topics/water-science-school/science/streamflow-and-water-cycle) |
+| Millstone | Grooved stone pairs that crush grain | [Britannica](https://www.britannica.com/technology/millstone) |
+| Dead log | A home for woodlice, beetles and fungi | [Natural History Museum](https://www.nhm.ac.uk/discover/woodlice.html), [Woodland Trust](https://www.woodlandtrust.org.uk/trees-woods-and-wildlife/habitats/deadwood/) |
+
+Not on any page opened: the growth constant `k` and the girth rate of beech and holly, how bluebell and sundew seeds travel, and the champignon's moisture threshold of 0.4.
+
+Estimates: the end of the sundew's flowering, and the beech's leaf dates (open about 15 April, colour from about 17 October), which are set in the range Nature's Calendar gives. Magnetite's hardness of 6 is the middle of 5.5 to 6.5.
+
+### Storms, magnets and cold air
+
+* **Thunder.** The flash is seen at once and the bang comes 3 seconds for each kilometre. Sound travels about 343 m/s, which is 2.9 s a kilometre, and the game uses the rule of thumb of 3.
+* In a storm each minute has a 30 percent chance of a flash, 1 to 8.5 km away in half-kilometre steps (`thunderAt` in almanac.ts). The text says to stay indoors and never shelter under a tree. Source: [National Weather Service](https://www.weather.gov/safety/lightning-science-thunder). The 30 percent and the distances are game choices.
+* **Lodestone.** Magnetite is magnetic. A compass near it swings by an angle with `tan(swing) = K / r^3`, the fall-off of a small magnet's field, so the tangent at 2 m is 8 times smaller than at 1 m.
+* `K` is set so the swing at 1 m is about 70 to 73 degrees (the boulder's seed moves it 10 percent either way). At 2 m the swing is about 19 to 22 degrees. The compass sits due east of the stone, so the stone's field is square to the Earth's. Real boulders are not perfect dipoles. Magnetite's hardness, density and magnetism come from the Geology.com page in the table above. The code is `planCompassSwing` in investigations.ts.
+* **Cold air pools.** On a clear, still night the air near the ground cools, becomes dense and drains downhill, so hollows are colder than open ground. The model takes `min(3.5, 0.6 x depth)` °C off a hollow reading. It does this only with cloud under 35 percent, wind under 3 m/s and no rain.
+* The cooling is full while the Sun is at the horizon or below and gone by 10 degrees up (`coldPool` in almanac.ts). Hollow depth is the pond bowl (6 m at its centre) or any spot below the ground 115 m to either side (`hollowDepth` in specimens.ts).
+* The Met Office and the COLPEX project report that valleys are at least 1 °C colder than hilltops on about 45 percent of nights and more than 4 °C colder on about 12 percent. Sources: [Met Office](https://www.metoffice.gov.uk/blog/2026/why-frost-can-still-occur-in-late-spring), [COLPEX](https://eprints.whiterose.ac.uk/id/eprint/130494/). The 3.5 °C cap and the 0.6 per metre rate are game choices.
+* **Stone-sight by Moon.** At night the stone-sight keeps the Moon's azimuth and phase (0 to 1). The Moon must be at least 2 degrees up in a dark sky, with no fog and a clear or fair sky. It counts as over a stone within 4 degrees, as the Sun does. It never counts toward the stone calendar, which needs the Sun.
+
+### Mill, logs, pond, moss and cave
+
+* **The mill wheel.** The wheel turns 8 times a minute at normal flow and 8 times the river factor when the river is fuller. The count in 30 seconds is half of that, rounded. A factor of 1.8 after heavy rain gives about 14 turns a minute. The 8 a minute is a game choice. How a water wheel works is on the Britannica page in the table above. The code is `planWheelTurns`.
+* **Woodlice.** They lose water through their skin, so they crowd into damp, dark places, and a log has more on its damp side. The Natural History Museum page is in the table above. The counts are game numbers.
+* The damp side gets `5 + 13 x soil moisture`, plus up to 3. The dry side gets `1 + 3 x (1 - moisture)`, times a seeded 0.3 to 1. Each is times an activity factor of `(air + 2) / 12` held between 0.25 and 1. A quarter of the animals are beetles (`planLogCount`).
+* **The pond.** Frogspawn is laid in March and hatches in about three weeks, and the tadpoles become froglets from mid June. A net holds tadpoles from April to June and newts from March to July. Source: [Wildlife Trusts](https://www.wildlifetrusts.org/wildlife-explorer/amphibians/common-frog).
+* Counts of snails, nymphs, beetles and shrimps are game numbers. They fall in cold water, with activity `(water °C - 3) / 10` held between 0.3 and 1 (`planPondDip`). The tray's dates and the wonder's dates in wonders.ts differ by a few days.
+* **Sphagnum.** Bog moss holds about 16 to 26 times its dry weight in water (the iNaturalist page in the table above). The game gives each handful 17 to 23 times and treats a squeeze as giving back all of it. One millilitre of water weighs one gram. A dry handful weighs 4 to 8 g.
+* **Stalactites.** They grow about 0.1 to 0.25 mm a year, roughly a centimetre in a hundred years (the Moore 1962 paper in the table above). In the game a drip comes every `4 + 16 x (1 - soil moisture)` seconds, so about 4 s in soaked ground and 18 s in a dry spell.
+* Real drip rates vary far more and often follow the season with a delay of weeks. Echo Cave opens when the lantern is in the kit.
+
+### Wonders
+
+A wonder is a rare real event that the game shows only when the almanac's conditions hold. Each is a pure function of the minute, the save's seed and the place, in [wonders.ts](../src/curiosity/wonders.ts). A test sweeps a year on two seeds to check that each one happens and never outside its conditions. Dates count from 1 January in a 365 day year.
+
+The last column counts the hours a year a wonder is on at the place where it lives (the meadow for sky wonders), sampled every 5 minutes on seeds 7, 12345 and 99.
+
+| Wonder | The game shows it when | Function | Hours a year |
+| --- | --- | --- | --- |
+| Rainbow | Liquid rain fell in the last 29 minutes, the Sun is 0 to 42 degrees up and cloud cover is 0.92 or less. Brighter with a low Sun, fresh rain and thin cloud | `rainbowStrength` | 7 to 9 |
+| River mist | Within an hour of sunrise, wind under 2 m/s and air within 1 °C of its dew point, anywhere but the ridge, the summit and Echo Cave | `mistStrength` | 40 to 46 |
+| Dew on webs | From an hour before sunrise to an hour and a half after, a clear sky, wind under 2 m/s, air above 0.5 °C and within 1 °C of dew point | `dewStrength` | 11 to 19 |
+| Hoar frost | The same window and sky, with air at 0 °C or below | `frostStrength` | 5 to 16 |
+| Meteor shower | A clear sky, Sun 12 degrees below the horizon and after 22:00, on a shower night. A bright Moon cuts it by up to 55 percent | `meteorStrength` | 84 to 111 |
+| Moon halo | The almanac's high thin cloud, the Moon over 3 degrees up and at least a third lit, and a dark sky | `haloStrength` | 115 to 135 |
+| Fairy ring | 1 September to 30 November, at least 2 mm of rain in the last 72 hours, in the meadow | `fairyStrength` | 1,275 to 1,422 |
+| Frogspawn and tadpoles | Spawn from 1 March to 9 April, tadpoles from 10 April to 30 June, at Reed Pond | `frogStrength` | 2,928 |
+| Dawn chorus | 1 April to 30 June, from 30 minutes before sunrise to an hour after. Rain cuts it to 40 percent and wind over 8 m/s to 60 percent | `chorusStrength` | 136 |
+| Glow-worms | 15 June to 15 August, Sun 8 degrees below the horizon, 21:00 to 02:00, no rain and air above 10 °C, on the heath and in the orchard | `glowStrength` | 251 to 253 |
+| Swallows | 10 April to 20 September in daylight, over the meadow, Willow Banks, Old Mill and Reed Pond. Fewer in rain | `swallowStrength` | 2,345 |
+| Bluebell carpet | 15 April to 25 May in daylight in Old Wood | `bluebellStrength` | 582 |
+| Mayfly swarm | 1 May to 30 June, from 2 hours before sunset to half an hour after, wind under 2.5 m/s, no rain, air at 12 °C or more, in the meadow, Willow Banks, Stepping Stones and Old Mill | `mayflyStrength` | 17 to 48 |
+
+Meteor showers are the Perseids from 17 July to 24 August (best night 12 to 13 August) and the Geminids from 4 to 17 December (best night 13 to 14 December). Strength rises to the best night and falls after it.
+
+The dates and facts come from the sources named in the code. The windows and thresholds are game choices set inside those ranges. These pages were not reopened for this update.
+
+* Rainbows and halos: Met Office pages on [rainbows](https://www.metoffice.gov.uk/weather/learn-about/weather/optical-effects/rainbows) and [halos](https://www.metoffice.gov.uk/weather/learn-about/weather/optical-effects/halos).
+* Meteor showers: the [International Meteor Organization calendar](https://www.imo.net/resources/calendar/).
+* Fairy rings: the [RHS](https://www.rhs.org.uk/disease/fairy-rings).
+* Dawn chorus: the [RSPB](https://www.rspb.org.uk/birds-and-wildlife/advice/how-you-can-help-birds/dawn-chorus/).
+* Glow-worms: [Buglife](https://www.buglife.org.uk/bugs/bug-directory/glow-worm/).
+* Swallows: the [BTO](https://www.bto.org/understanding-birds/birdfacts/swallow).
+* Bluebells: the Woodland Trust bluebell page in the table above.
+
+Simplified or unsourced:
+
+* The almanac has one cloud number for the whole sky. Right after rain it stays at about 0.89, so the design's limit of 0.8 would never let a rainbow appear. The game accepts 0.92 (`RAIN_GAP_COVER`). A real bow needs the Sun to shine through a gap while rain falls elsewhere, and the game cannot show that gap.
+* The almanac has one high cloud kind, cirrus, and it shows only in a clear, high-pressure sky while the pressure falls. The halo reads that as the thin ice veil a real halo needs.
+* The 22 degree halo and the 42 degree bow are the real angles. The game draws them. The player does not measure them.
+* The Geminid window ends on 17 December. The International Meteor Organization's own window is wider.
+* Swallows, mayflies, glow-worms and the dawn chorus scale with warmth, rain and wind by game rules.
+* Seen wonders go in the sky view's "Rare sky events" list, which says when each is next likely in the coming three days. It uses the same functions, so it matches the world, and the words say "chance".
+
+### Battle and the sky
+
+A move's damage is scaled by a factor between 0.6 and 1.4 from the real sky at the place and minute of the meeting. The player's moves and the wild creature's moves both use it. The rules are in [conditions.ts](../src/curiosity/conditions.ts) and each shows one plain sentence in the battle screen.
+
+* **Sun Sip** follows the light: the Sun's height against 60 degrees, times the clear share of the sky. At night it is 0.6.
+* **Thermal Lift** uses the same light measure, because the Sun warms the ground and the ground heats the air above it.
+* **Solar Flare** follows the light too. Rain takes 10 percent off fire moves, and rain damps them more the heavier it falls. Heat Tap gains 15 percent on warm sunny rock.
+* **Vapor Veil** is strongest when the air is close to its dew point (1.4 at a gap of 0, 0.6 at 6 °C or more). **Cloud Cover** follows the cloud cover.
+* **Flash Flood** follows the river factor, from 0.6 at normal flow to 1.4 after heavy rain.
+* **Magnet Lift** weakens with distance from the lodestone, over 200 m. **Coil Surge** is strongest in a thunderstorm and when the air is dry, since dry air lets static build up.
+* **Horolune's moves** are stronger in the dark and with a bright Moon high up. Full dark needs the Sun 12 degrees down.
+* **Shardle's moves** are always 1: rocks change over thousands of years, not hours.
+
+These follow the direction of a real cause. The sizes are game choices with no source. Light is the Sun's height times the clear fraction of the sky and leaves out haze. The code cites the National Weather Service lightning page from the Origins table and the [USGS](https://www.usgs.gov/special-topics/water-science-school/science/humidity-and-water) on humidity.
+
+### Found instruments
+
+New games start with the stick and tape and the hand lens. The other ten instruments lie in the world to be found, and each asks one question about how it works. A wrong answer costs nothing. Old saves keep the instruments their lessons earned. The almanac appears on the cottage sill only after the first dusk of a new game.
 
 ### What the drawings leave out
 
@@ -303,7 +430,7 @@ Some numbers and details in the table have no opened source.
 * Snow is drawn falling when the air at that height is at or below 1 °C, and it does not settle on the ground.
 * Alder turns a dull olive in autumn and bilberry keeps green twigs in winter, after Trees for Life on [alder](https://treesforlife.org.uk/into-the-forest/trees-plants-animals/trees/alder/alder-facts/) and [bilberry](https://treesforlife.org.uk/into-the-forest/trees-plants-animals/plants/blaeberry/).
 * Grass takes one tint a season across the whole valley.
-* Leaves open and fall over weeks. Each species has a day of the year, shifted a week either way by the tree's seed: willow about 29 March, birch 6 April, apple 12 April, alder 15 April, oak 18 April. Leaves open over about 21 days in each species, and the tree's seed shifts its dates by up to a week either way.
+* Leaves open and fall over weeks. Each species has a day of the year, shifted a week either way by the tree's seed: willow about 29 March, birch 6 April, apple 12 April, alder and beech 15 April, oak 18 April. Leaves open over about 21 days in each species, and the tree's seed shifts its dates by up to a week either way.
 
   Colour starts between 29 September (birch) and 27 October (alder), leaves begin to fall 15 days later and are gone in 30 more. These dates are estimates in the ranges Nature's Calendar reports for Britain, not measurements for this valley. Evergreens keep their needles, and the specimen art draws crown and colour from the leaf fraction the almanac gives.
 * Light is one tint for the whole view, and fog is a veil round the player.

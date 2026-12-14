@@ -240,8 +240,8 @@ export function stonesOpen(riverFactor: number, rainLastWeek: number): boolean {
 
 /** A spot for each wonder that belongs to one place (drawn there, and its strength read there). */
 export const WONDER_ANCHORS: Partial<Record<WonderId, Point & { w: number; h: number }>> = {
-  // A ring in short grass west of the cottage path, clear of trails and trees.
-  'fairy-ring': { x: -250, y: 110, w: 60, h: 26 },
+  // A ring in open meadow grass south-west of the start, clear of trails, trees and instruments.
+  'fairy-ring': { x: -76, y: 30, w: 60, h: 26 },
   // The shallows at the pond's north-east edge, among the reeds.
   frogspawn: { x: LANDMARKS.pond.x + 30, y: LANDMARKS.pond.y - LANDMARKS.pond.ry + 6, w: 70, h: 22 },
   bluebells: { x: PLACES['old-wood'].x, y: PLACES['old-wood'].y, w: 520, h: 360 },

@@ -104,7 +104,35 @@ export function setSoundOn(next: boolean) {
   applyAmbient()
 }
 
+/**
+ * Browsers refuse to start audio before the player touches or presses something, and building the context
+ * early costs a long frame. So nothing here creates the context until the first pointerdown or keydown.
+ */
+let unlocked = false
+const GESTURES = ['pointerdown', 'keydown'] as const
+function onGesture() {
+  unlocked = true
+  for (const e of GESTURES) window.removeEventListener(e, onGesture, true)
+}
+function watchGestures() {
+  if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return
+  for (const e of GESTURES) window.addEventListener(e, onGesture, true)
+}
+watchGestures()
+
+/** True once the player has touched or pressed something. */
+export function audioUnlocked(): boolean {
+  return unlocked
+}
+
+/** The gesture itself, for code that sees it first and for tests. */
+export function noteGesture() {
+  if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') onGesture()
+  else unlocked = true
+}
+
 function audio(): AudioContext | undefined {
+  if (!unlocked) return undefined
   try {
     if (!ctx) {
       if (typeof AudioContext === 'undefined') return undefined
@@ -382,6 +410,7 @@ export function resetAudioForTests() {
   layers = undefined
   ctx = undefined
   noiseBuf = undefined
+  unlocked = false
   on = true
   wanted = { dawnChorus: 0, rain: 0, river: 0, wind: 0 }
   currentGains = { ...wanted }

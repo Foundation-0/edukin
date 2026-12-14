@@ -37,7 +37,7 @@ import {
   type NoticeIcon,
 } from './art/curiosity'
 import { GROUND_TILE } from './art/terrain'
-import { playMotif, setAmbient } from './audio'
+import { audioUnlocked, playMotif, setAmbient } from './audio'
 import { LANDMARKS, PLACES, RIVER_HEAD, placeAt } from './curiosity/geography'
 import { markExplored, revealAll } from './curiosity/explore'
 import { stageOf, spotsFor } from './curiosity/emergence'
@@ -963,10 +963,7 @@ export function world(
     shownWild = new Set<Target>()
   let summitSeen = false
   // Sound may only start after the player has touched or pressed something (the browser's rule).
-  let heard = false
-  const listen = () => (heard = true)
-  window.addEventListener('pointerdown', listen, { once: true })
-  window.addEventListener('keydown', listen, { once: true })
+  const heard = () => audioUnlocked()
 
   /** Wild ones are only there to be met when they show themselves. Everything else is always there. */
   const present = (t: Target) => !((t.id as string) in species) || shownWild.has(t)
@@ -1091,7 +1088,7 @@ export function world(
       if (due && !revealed.has(due.id)) {
         reveal = { ...due, age: 0 }
         notice = undefined
-        if (heard) playMotif(LORE[due.id].sound)
+        if (heard()) playMotif(LORE[due.id].sound)
       }
     }
     // The lead companion notices something now and then.
@@ -1113,7 +1110,7 @@ export function world(
     }
     // Wonders that came into view since the last second.
     for (const w of watch.update(happening, inView)) events.wonder?.(w.id, w.strength)
-    if (heard) {
+    if (heard()) {
       const snow = snowNow(),
         id = placeAt(hero)
       setAmbient(
@@ -1231,20 +1228,6 @@ export function world(
           if (!water(x + 24, y + 15) && trailDistance(x + 24, y + 15, 22) > 20) ctx.drawImage(tile, x, y)
       inView.add('hoar-frost')
     }
-    const dew = happening.get('dew-webs')
-    if (dew) {
-      // Webs hang on the shrubs and fences near the hero.
-      let n = 0
-      for (const p of placed) {
-        if (n >= 8) break
-        const k = p.specimen.kind
-        if ((k !== 'shrub' && p.specimen.taxon !== 'fence') || !visible(p) || distance(p, hero) > 260) continue
-        const h = p.art.height * p.scale
-        drawDewWeb(ctx, { x: p.x + 3, y: p.y - h * 0.45, seed: p.specimen.seed, strength: dew, sunny: sky.sunny }, wall)
-        n++
-      }
-      if (n) inView.add('dew-webs')
-    }
     const ring = happening.get('fairy-ring'),
       ra = WONDER_ANCHORS['fairy-ring']!
     if (ring && seen2(ra.x - 40, ra.y - 20, 80, 40)) {
@@ -1271,6 +1254,21 @@ export function world(
   }
   /** Wonders in the air over the ground: river mist, mayflies, swallows and the dawn chorus. */
   function airWonders(W: number, H: number) {
+    // Dew webs hang on shrubs and fences, so they go over the sprites.
+    const dew = happening.get('dew-webs')
+    if (dew) {
+      // Webs hang on the shrubs and fences near the hero.
+      let n = 0
+      for (const p of placed) {
+        if (n >= 8) break
+        const k = p.specimen.kind
+        if ((k !== 'shrub' && p.specimen.taxon !== 'fence') || !visible(p) || distance(p, hero) > 260) continue
+        const h = p.art.height * p.scale
+        drawDewWeb(ctx, { x: p.x + 3, y: p.y - h * 0.45, seed: p.specimen.seed, strength: dew, sunny: sky.sunny }, wall)
+        n++
+      }
+      if (n) inView.add('dew-webs')
+    }
     const mist = happening.get('river-mist')
     if (mist) {
       let any = false
