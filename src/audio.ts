@@ -208,6 +208,120 @@ export function chime(sound: keyof typeof notes = 'tap') {
   }
 }
 
+/**
+ * The rising tone under an evolution while the light gathers: two soft sines that climb together and swell, then
+ * fade. Gentle on purpose (the same loudness as a chime). Returns a function that fades it out early.
+ */
+export function evolveRise(seconds: number): () => void {
+  if (!on) return () => {}
+  try {
+    const c = audio()
+    if (!c) return () => {}
+    const t0 = c.currentTime + 0.02,
+      end = t0 + seconds
+    const out = c.createGain()
+    out.gain.setValueAtTime(0.0001, t0)
+    out.gain.exponentialRampToValueAtTime(0.06, t0 + seconds * 0.85)
+    out.gain.exponentialRampToValueAtTime(0.0001, end + 0.2)
+    out.connect(c.destination)
+    const voices = [c.createOscillator(), c.createOscillator()]
+    voices[0].type = 'sine'
+    voices[0].frequency.setValueAtTime(196, t0)
+    voices[0].frequency.exponentialRampToValueAtTime(784, end)
+    voices[1].type = 'triangle'
+    voices[1].frequency.setValueAtTime(294, t0)
+    voices[1].frequency.exponentialRampToValueAtTime(1175, end)
+    const tail = c.createGain()
+    tail.gain.value = 0.4
+    voices[0].connect(out)
+    voices[1].connect(tail)
+    tail.connect(out)
+    for (const v of voices) {
+      v.start(t0)
+      v.stop(end + 0.25)
+    }
+    // A twinkle now and then, faster as it climbs.
+    let at = 0.5,
+      gap = 0.55
+    while (at < seconds - 0.2) {
+      const o = c.createOscillator(),
+        v = c.createGain()
+      o.type = 'sine'
+      o.frequency.value = [1568, 1318.5, 1760, 1396.9][Math.floor(at * 7) % 4]
+      v.gain.setValueAtTime(0.0001, t0 + at)
+      v.gain.exponentialRampToValueAtTime(0.025, t0 + at + 0.01)
+      v.gain.exponentialRampToValueAtTime(0.0001, t0 + at + 0.16)
+      o.connect(v)
+      v.connect(c.destination)
+      o.start(t0 + at)
+      o.stop(t0 + at + 0.18)
+      at += gap
+      gap = Math.max(0.12, gap * 0.82)
+    }
+    return () => {
+      try {
+        const now = c.currentTime
+        out.gain.cancelScheduledValues(now)
+        out.gain.setValueAtTime(Math.max(0.0001, out.gain.value), now)
+        out.gain.exponentialRampToValueAtTime(0.0001, now + 0.15)
+      } catch {
+        /* Already finished. */
+      }
+    }
+  } catch {
+    return () => {}
+  }
+}
+
+/** The bright chord at the moment of change, with a shimmer. The species motif follows from the caller. */
+export function evolveChord() {
+  if (!on) return
+  try {
+    const c = audio()
+    if (!c) return
+    const t0 = c.currentTime + 0.01
+    for (const [i, f] of [523.25, 659.25, 783.99, 1046.5, 1318.5].entries()) {
+      const o = c.createOscillator(),
+        v = c.createGain()
+      o.type = i % 2 ? 'triangle' : 'sine'
+      o.frequency.value = f
+      v.gain.setValueAtTime(0.0001, t0 + i * 0.045)
+      v.gain.exponentialRampToValueAtTime(0.07, t0 + i * 0.045 + 0.02)
+      v.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.7)
+      o.connect(v)
+      v.connect(c.destination)
+      o.start(t0 + i * 0.045)
+      o.stop(t0 + 1.75)
+    }
+    burst(c, t0, 0.6, 0.05, 'highpass', 5000, 0.7)
+  } catch {
+    /* Play continues if the device has no audio output. */
+  }
+}
+
+/** One tick of a number counting up: higher each step. */
+export function evolveTick(step: number) {
+  if (!on) return
+  try {
+    const c = audio()
+    if (!c) return
+    const t0 = c.currentTime,
+      o = c.createOscillator(),
+      v = c.createGain()
+    o.type = 'sine'
+    o.frequency.value = 660 * 2 ** (Math.min(step, 12) / 12)
+    v.gain.setValueAtTime(0.0001, t0)
+    v.gain.exponentialRampToValueAtTime(0.06, t0 + 0.008)
+    v.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.07)
+    o.connect(v)
+    v.connect(c.destination)
+    o.start(t0)
+    o.stop(t0 + 0.08)
+  } catch {
+    /* Play continues if the device has no audio output. */
+  }
+}
+
 /** A creature's motif: its notes, then an optional soft noise layer. */
 export function playMotif(m: SoundMotif) {
   if (!on) return
@@ -436,4 +550,38 @@ export function resetAudioForTests() {
   wanted = { dawnChorus: 0, rain: 0, river: 0, wind: 0 }
   currentGains = { ...wanted }
   birdRand = seededRandom(2026)
+}
+
+/** The airship's horn: two low brassy notes, a fifth apart, then one more. Plays only when sound is on. */
+export function horn() {
+  if (!on) return
+  try {
+    const c = audio()
+    if (!c) return
+    for (const [at, freq, len] of [
+      [0, 98, 0.8],
+      [0, 147, 0.8],
+      [1, 98, 0.55],
+      [1, 147, 0.55],
+    ]) {
+      const o = c.createOscillator(),
+        v = c.createGain(),
+        f = c.createBiquadFilter()
+      o.type = 'sawtooth'
+      o.frequency.value = freq
+      f.type = 'lowpass'
+      f.frequency.value = 900
+      const start = c.currentTime + at
+      v.gain.setValueAtTime(0.0001, start)
+      v.gain.exponentialRampToValueAtTime(0.06, start + 0.08)
+      v.gain.exponentialRampToValueAtTime(0.0001, start + len)
+      o.connect(f)
+      f.connect(v)
+      v.connect(c.destination)
+      o.start(start)
+      o.stop(start + len + 0.02)
+    }
+  } catch {
+    /* No horn if the device has no audio output. */
+  }
 }

@@ -5,19 +5,22 @@ import { jobBoard, workshop } from './workshop'
 import { jobIds, qualified } from './skills'
 import { contracts } from './contracts'
 import { expedition } from './sky/expedition'
+import { freshSeen, freshSky } from './sky/state'
 import { openBeanBeds } from './valley-lab'
 import { renderCollection } from './connections'
 import './game.css'
 import './menus.css'
 import {
   active,
+  awaitingEvolution,
   berry,
   berryCapacity,
   canEncounter,
   completeProject,
   encounter,
+  bindGame,
+  companion,
   evolveReady,
-  evolved,
   fight,
   flee,
   guidance,
@@ -25,14 +28,17 @@ import {
   ids,
   join,
   loadGame,
+  markEvolutionSeen,
   maxHp,
   moves,
-  nameOf,
+  shownEvolved,
+  shownName,
   newGame,
   rest,
   saveGame,
   species,
   switchLead,
+  withoutEvolution,
   xpNeeded,
   type Id,
   type Mon,
@@ -40,14 +46,26 @@ import {
 import { gardenBook, gardenQuestion, gardenResult, gardenTabs, showGarden } from './garden'
 import { recipes, type Recipe, hatch } from './breeding'
 import { renderOrigins } from './origins'
-import { ORIGINS_ON } from './flags'
+import { ORIGINS_ON, OVERWORLD_BATTLES } from './flags'
 import { lessons } from './lessons'
-import { icon, portrait, portraitSrc, type Icon } from './art/icons'
-import { chime, playMotif, setSoundOn } from './audio'
+import { formPicture, icon, portrait, portraitSrc, type Icon } from './art/icons'
+import { chime, evolveTick, horn, playMotif, setSoundOn } from './audio'
 import { back, check, closeIcon, dial, forward, goal, health, hud, proximity, roadmapUrl } from './hud'
 import { distance, halfH, halfW } from './land'
 import { movementKeys, targetName, targets, world, type Target } from './world'
 import { renderBattle } from './battle'
+import { createBattleView } from './clash/view'
+import './playtest.css'
+import { PLAYTEST_SEED, enterPlaytest, playtestFrom, playtestGame, showPlaytestBadge } from './playtest'
+import { startField } from './clash/engine'
+import './field/view.css'
+import { createMomentView } from './field/view'
+import { isTaught, startGuidedCalm } from './field/guide'
+import { createBeacons } from './field/beacon'
+import { WAIT, eventSpot, rise } from './field/valley'
+import { startCalm, startEvent } from './field/sim'
+import type { Need, Point } from './field/types'
+import { comboCard } from './curiosity/companionbook'
 import { renderStudy } from './study'
 import { sites, type Site } from './sites'
 import { flag } from './art/flags'
@@ -85,22 +103,34 @@ const canvas = find<HTMLCanvasElement>('#world'),
 // A tap on a message puts it away.
 notice.addEventListener('click', () => (notice.textContent = ''))
 find<HTMLLinkElement>('link[rel="icon"]').href = portraitSrc({ id: 'pip' })
-const saved = loadGame() ?? newGame()
+// A playtest link (#playtest=river and the like) starts a separate game under its own storage key: the real save is
+// never read, written or touched while it is on.
+const playtest = playtestFrom(location.hash)
+if (playtest) enterPlaytest()
+const saved = playtest ? playtestGame(playtest) : (loadGame() ?? newGame())
 // A save from before the living world, and a new one, get a clock and weather of their own here.
 let greet = !saved.living
 saved.living ??= freshLiving(Math.floor(Math.random() * 2 ** 31))
 saved.curiosity ??= freshCuriosity()
 const g = saved as typeof saved & { living: Living; curiosity: Curiosity }
 setSoundOn(g.audio)
-// Evolutions already seen. A companion that grows later gets its card once.
-const grownShown = new Set(g.team.filter(evolved).map((m) => m.id))
+// What the player has watched decides which form the screens draw (a ready companion keeps its old look).
+bindGame(g)
 // A dev-only pin for screenshots: `#t=<minutes>` and optionally `&seed=<n>` hold the game clock at that moment.
-const pin = import.meta.env.DEV ? /[#&]t=(\d+)/.exec(location.hash) : null
+const pin = playtest ? ['', String(playtest.t)] : import.meta.env.DEV ? /[#&]t=(\d+)/.exec(location.hash) : null
 // What the pin overwrites is kept, so the save never receives the pinned time or seed.
 const unpinned = { t: g.living.t, seed: g.living.seed }
 if (pin) {
   g.living.t = Number(pin[1])
-  g.living.seed = Number(/[#&]seed=(\d+)/.exec(location.hash)?.[1] ?? g.living.seed)
+  g.living.seed = playtest ? PLAYTEST_SEED : Number(/[#&]seed=(\d+)/.exec(location.hash)?.[1] ?? g.living.seed)
+}
+// Dev only: `#playtest=voyage` lands straight in the sky with a companion, ready to try the takeoff-free voyage.
+if (import.meta.env.DEV && /[#&]playtest=voyage/.test(location.hash)) {
+  if (!g.team.length) {
+    g.team = [{ id: 'pip', level: 5, mastery: 0, xp: 0, hp: 33, battles: 0 }]
+    g.lead = 'pip'
+  }
+  g.sky = { ...freshSky(), aboard: true, seen: { ...freshSeen(), boarded: true } }
 }
 let current: Target | undefined, currentSpec: Specimen | undefined
 let quiet = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -115,6 +145,8 @@ const effects = (sound: Parameters<typeof chime>[0]) => {
   if (g.audio) chime(sound)
 }
 function toast(message: string, ms = 2700) {
+  // The battle panel owns the bottom of the screen: no toasts over it while a ring is up.
+  if (inField() || moments.active) return
   notice.textContent = message
   clearTimeout(timer)
   timer = window.setTimeout(() => (notice.textContent = ''), ms)
@@ -144,14 +176,50 @@ let greetHold = 0,
   quietUntil = 0
 const wonderChips: WonderId[] = []
 let chipEl: HTMLButtonElement | undefined, chipTimer = 0
-const busy = () => inFlight || !!g.battle || !overlay.hidden
+let ceremonyOn = false
+const busy = () => inFlight || !!g.battle || !overlay.hidden || ceremonyOn || moments.active
+/** A battle in the valley itself (the ring on the ground) rather than the old battle screen. */
+const inField = () => OVERWORLD_BATTLES && !!g.battle?.field
+// The battle panel and the animations that play over the world (battles in the valley).
+const battleView = createBattleView({
+  game: g,
+  parent: find('main'),
+  persist,
+  chime: (s) => effects(s),
+  blocked: () => !overlay.hidden || inFlight,
+  discovered: (combo, actors, next) => discoveryCard(combo, actors, next),
+  ended: (result, message, foe) => fieldEnded(result, message, foe),
+})
+// Kin moments in the valley (calming a wild kin, a grass fire, a flood, a frost night): no ring, a few small cards.
+const moments = createMomentView({
+  game: g,
+  parent: find('main'),
+  persist,
+  chime: (s) => effects(s),
+  toast: (m, ms) => toast(m, ms),
+  blocked: () => !overlay.hidden || inFlight || ceremonyOn,
+  reduced: () => quiet,
+  hideWild: (id, seconds) => field.hideWild(id, seconds),
+  openSpot: (p) => field.openSpot(p),
+  changed: () => render(),
+})
+// The valley's events seen from afar: signs, the arrow at the screen's edge, the things they protect.
+const beacons = createBeacons({ game: g, canvas, parent: find('main'), reduced: () => quiet })
+// A save made mid-battle whose ring was dropped on load: start it again at the wild one's spot.
+if (OVERWORLD_BATTLES && g.battle && !g.battle.field) {
+  const t = targets.find((x) => x.id === g.battle!.foe.id)
+  startField(g, t ? { x: t.x, y: t.y } : { x: g.position.x + 30, y: g.position.y - 20 })
+}
 /** Shows a card now when the screen is free, otherwise after the open one closes. */
 function showCard(key: string, show: () => void) {
   if (!busy() && !cards.size) show()
   else cards.push(key, show)
 }
 const field = world(canvas, g, {
-  paused: () => inFlight || !!g.battle || !overlay.hidden,
+  paused: () => inFlight || (!!g.battle && !inField()) || !overlay.hidden,
+  battle: battleView,
+  moment: moments,
+  beacons,
   moved: persist,
   interact,
   message: toast,
@@ -164,8 +232,13 @@ const field = world(canvas, g, {
     proximity(g, t, currentSpec)
   },
   pet: () => {
+    // A tap on a companion that is ready to grow starts the moment instead of opening its page.
+    const ready = awaitingEvolution(g)
+    if (ready && ready.id === g.lead && watchEvolution(ready.id)) return
     if (hasCompanion(g)) details(active(g))
   },
+  evolvePhase,
+  evolveCard,
   reduced: () => quiet,
   inspect: lens,
   nearby: (s) => {
@@ -213,11 +286,14 @@ function clock(t: number) {
 }
 function render() {
   stage.replaceChildren()
-  toolbar.hidden = canvas.inert = !!g.battle
-  stage.hidden = !g.battle
-  if (g.battle) renderBattle(g, stage, battleAction)
+  const classic = !!g.battle && !inField()
+  if (inField()) notice.textContent = ''
+  toolbar.hidden = !!g.battle || moments.active
+  canvas.inert = classic
+  stage.hidden = !classic
+  if (classic) renderBattle(g, stage, battleAction)
   else {
-    hud(g, toolbar, current, currentSpec)
+    if (!g.battle) hud(g, toolbar, current, currentSpec)
     field.draw()
   }
 }
@@ -225,40 +301,148 @@ function resume() {
   overlay.replaceChildren()
   overlay.hidden = true
   stage.inert = toolbar.inert = false
-  canvas.inert = !!g.battle
+  battleView.setInert(false)
+  canvas.inert = !!g.battle && !inField()
   persist()
   render()
   if (!g.battle) canvas.focus({ preventScroll: true })
-  if (!g.battle && !inFlight) evolutionCard(resume)
+  if (!g.battle && !inFlight && evolveReady(g).length) persist()
 }
-/**
- * Shows the card for a companion that has just evolved (by the understanding rule), then carries on with
- * `next`. Returns false when nobody has grown, so the caller goes on as usual.
- */
-function evolutionCard(next: () => void): boolean {
-  if (g.battle) return false
-  evolveReady(g)
-  const m = g.team.find((x) => evolved(x) && !grownShown.has(x.id))
-  if (!m) return false
-  grownShown.add(m.id)
-  persist()
-  effects('catch')
-  panel(
-    species[m.id].name + ' evolved!',
-    'star',
-    `<div class="evolution">${portrait({ id: m.id })} ${forward} ${portrait(m)}</div>
-    <p><b>${species[m.id].name} is now ${nameOf(m)}.</b> ${LORE[m.id].evolveLine}</p>
-    <p class="card-why">${canEvolve(g, m.id).why}${understood(m.id)}</p>
-    ${action('close', 'Keep exploring')}`,
-    'result',
-  )
-  closeAction = next
+/** The pattern a player worked out in a companion's part of the world, with one plain sentence of what it says. */
+function understood(id: Id): { title: string; says: string } | null {
+  const p = g.living.patterns.find((p) => LORE[id].evolvePatterns.includes(p))
+  return p ? { title: patterns[p].title, says: patterns[p].conclusion.why } : null
+}
+// ---------- the evolution moment ----------
+// A companion that is ready (evolved by the rules, not yet watched) glows in the world with a "!". The player
+// taps it, or the chip, and the world plays the ceremony (world.ts, ceremony.ts); its card comes last.
+let evolveChipEl: HTMLButtonElement | undefined
+let evolveBanner: HTMLElement | undefined, evolveHint: HTMLElement | undefined
+/** Starts the moment for a ready companion (or a replay). False when the world is busy with something else. */
+function watchEvolution(id: Id, replay = false) {
+  if (ceremonyOn || g.battle || !overlay.hidden || inFlight) return false
+  if (!field.startCeremony(id, replay)) return false
+  effects('learn')
   return true
 }
-/** The pattern in a companion's domain that the player worked out, in words for the evolution card. */
-function understood(id: Id) {
-  const p = g.living.patterns.find((p) => LORE[id].evolvePatterns.includes(p))
-  return p ? ' You worked out: ' + patterns[p].title + '.' : ''
+/** The big chip that says a companion is ready, until it is watched. It never covers a card or a battle. */
+function evolveChip() {
+  const ready = awaitingEvolution(g)
+  const show = !!ready && !busy() && !battleView.scene.active && !greet && performance.now() >= greetHold
+  if (!show) {
+    if (evolveChipEl) evolveChipEl.hidden = true
+    return
+  }
+  const text = `Something is happening to ${species[ready.id].name}! Tap to watch.`
+  if (!evolveChipEl) {
+    const el = (evolveChipEl = document.createElement('button'))
+    el.className = 'evolve-chip'
+    el.type = 'button'
+    el.onclick = () => {
+      const now = awaitingEvolution(g)
+      if (now) watchEvolution(now.id)
+    }
+    notice.after(el)
+    effects('learn')
+  }
+  if (evolveChipEl.textContent !== text) evolveChipEl.textContent = text
+  evolveChipEl.hidden = false
+}
+/** The world entered a phase of the ceremony: the chip steps aside, the banner and the hint come and go. */
+function evolvePhase(id: Id, phase: string, _replay: boolean) {
+  if (phase === 'focus') {
+    ceremonyOn = true
+    if (evolveChipEl) evolveChipEl.hidden = true
+    document.body.classList.add('evolving')
+  } else if (phase === 'gather') {
+    evolveHint?.remove()
+    const el = (evolveHint = document.createElement('div'))
+    el.className = 'evolve-hint'
+    el.textContent = 'Tap to hurry'
+    find('main').append(el)
+  } else if (phase === 'burst' || phase === 'reveal') {
+    evolveHint?.remove()
+    evolveHint = undefined
+    if (phase === 'reveal') showBanner(id)
+  } else if (phase === 'card') {
+    const old = evolveBanner
+    evolveBanner = undefined
+    if (old) {
+      old.classList.add('out')
+      window.setTimeout(() => old.remove(), 600)
+    }
+  }
+}
+/** "<Old> became <New>!" with its letters popping in one by one. */
+function showBanner(id: Id) {
+  evolveBanner?.remove()
+  const el = (evolveBanner = document.createElement('div'))
+  el.className = 'evolve-banner'
+  el.setAttribute('role', 'status')
+  const text = `${species[id].name} became ${species[id].evolution}!`
+  el.setAttribute('aria-label', text)
+  el.innerHTML = text
+    .split(' ')
+    .map(
+      (word, w, all) =>
+        `<span class="evo-word${w >= all.length - 2 ? ' new' : ''}" aria-hidden="true">${[...word]
+          .map((ch, i) => `<i style="animation-delay:${(text.indexOf(word) + i) * 0.045}s">${ch}</i>`)
+          .join('')}</span>`,
+    )
+    .join(' ')
+  find('main').append(el)
+}
+/** The ceremony reached its card: the two forms, what the player worked out, and what the change gives. */
+function evolveCard(id: Id, replay: boolean) {
+  const m = g.team.find((x) => x.id === id)
+  if (!m) return
+  // Watched: from now on every screen draws the new form and name.
+  if (!replay && markEvolutionSeen(g, id)) persist()
+  const s = species[id],
+    found = understood(id),
+    gains = [
+      { name: 'Max HP', to: 10, now: maxHp(m) },
+      { name: 'Power', to: 2, now: 0 },
+    ]
+  const frame = panel(
+    `${s.name} became ${s.evolution}!`,
+    'star',
+    `<div class="evo-forms">
+      <figure>${formPicture(id, false)}<figcaption>${s.name}</figcaption></figure>
+      <span class="evo-arrow" aria-hidden="true">${forward}</span>
+      <figure class="evo-new">${formPicture(id, true)}<figcaption>${s.evolution}</figcaption></figure>
+    </div>
+    <p class="evo-line">${LORE[id].evolveLine}</p>
+    <div class="evo-learned"><small>You worked out</small>
+      <strong>${found ? found.title : 'a pattern in its part of the valley'}</strong>
+      ${found ? `<p>${found.says}</p>` : `<p>${canEvolve(g, id).why}</p>`}</div>
+    <ul class="evo-gains" aria-label="What changed">
+      ${gains.map((x, i) => `<li data-to="${x.to}" data-step="${i}"><span>${x.name}</span><b>+${quiet ? x.to : 0}</b></li>`).join('')}
+      <li class="evo-look"><span>New look</span><b>Yes!</b></li>
+    </ul>
+    ${action('close', 'Keep exploring')}`,
+    'result evolve-card',
+  )
+  closeAction = () => {
+    ceremonyOn = false
+    document.body.classList.remove('evolving')
+    resume()
+    field.endCeremony()
+  }
+  if (!quiet) {
+    // The numbers count up, with a tick for each, once the card has settled.
+    let tick = 0
+    const rows = [...frame.querySelectorAll<HTMLElement>('.evo-gains li[data-to]')]
+    const next = (row: number, n: number) => {
+      if (!frame.isConnected || row >= rows.length) return
+      const to = Number(rows[row].dataset.to)
+      if (n > to) return void window.setTimeout(() => next(row + 1, 1), 260)
+      rows[row].querySelector('b')!.textContent = '+' + n
+      if (g.audio) evolveTick(tick++)
+      window.setTimeout(() => next(row, n + 1), to > 4 ? 70 : 220)
+    }
+    window.setTimeout(() => next(0, 1), 700)
+  }
 }
 /** A companion has shown itself in the world: it emerges, joins the team and says hello. */
 function reveal(id: Id, line?: string) {
@@ -336,10 +520,46 @@ function wonderChip() {
   chipTimer = window.setTimeout(done, 20000)
   notice.after(el)
 }
+/**
+ * The airship is ready as soon as a companion can travel with you. Until the first flight a big chip waits
+ * in the valley: it does not time out, and it hides while a card or battle is up.
+ */
+let shipChip: HTMLButtonElement | undefined
+function airshipChip() {
+  const waiting = hasCompanion(g) && g.sky?.seen?.boarded !== true && !g.sky?.aboard
+  if (!waiting || inFlight) {
+    shipChip?.remove()
+    shipChip = undefined
+    return
+  }
+  // It steps aside for the evolve chip, a ceremony, a battle or any card.
+  const aside = () => busy() || ceremonyOn || !!g.battle || (!!evolveChipEl && !evolveChipEl.hidden)
+  if (shipChip) {
+    shipChip.hidden = aside()
+    return
+  }
+  if (aside() || greet || performance.now() < greetHold || performance.now() < quietUntil) return
+  horn()
+  const el = (shipChip = document.createElement('button'))
+  el.className = 'wonder-chip airship-chip'
+  el.type = 'button'
+  el.setAttribute('role', 'status')
+  el.textContent = 'The airship is ready! Tap to go aboard.'
+  el.onclick = () => {
+    el.remove()
+    shipChip = undefined
+    board()
+  }
+  notice.after(el)
+}
 /** What waits for a free screen: queued cards first, then the next wonder chip. */
 function pump() {
+  // A companion can become ready between cards (a pattern worked out in the world), so the rule is checked here.
+  if (!g.battle && !ceremonyOn && evolveReady(g).length) persist()
+  evolveChip()
   if (cards.size && !busy()) cards.take()!()
   else wonderChip()
+  airshipChip()
 }
 window.setInterval(pump, 400)
 /** The companion asks a question aloud: a speech card with its portrait, in the style of its lens remarks. */
@@ -357,9 +577,9 @@ function wonderingCard(key: string, extra?: { companion?: Id; specimen?: string 
   effects('tap')
   showCard('wondering:' + key, () =>
     panel(
-      nameOf(mate) + ' wonders',
+      shownName(mate) + ' wonders',
       'leaf',
-      `<div class="lens-says wonder-says">${portrait(mate)}<p><b>${nameOf(mate)}</b> ${q.ask}</p></div>
+      `<div class="lens-says wonder-says">${portrait(mate)}<p><b>${shownName(mate)}</b> ${q.ask}</p></div>
       <p class="card-why">Saved in your field book, on the Wonderings page.</p>
       ${action('close', 'Keep looking')}${action('fieldbook:wonderings', 'Open the field book', 'secondary')}`,
       'result',
@@ -420,6 +640,7 @@ function modal(className: string, onClose = resume) {
   closeAction = onClose
   overlay.hidden = false
   stage.inert = toolbar.inert = canvas.inert = true
+  battleView.setInert(true)
   const panel = document.createElement('section')
   panel.className = className
   panel.tabIndex = -1
@@ -476,6 +697,10 @@ const bookHooks: BookHooks = {
   },
   // Waiting heals nobody. It only moves the clock, and the world follows.
   rest: (until) => clock(until),
+  watchEvolution: (id) => {
+    closeAction()
+    window.setTimeout(() => watchEvolution(id, true), 250)
+  },
 }
 function lens(s: Specimen) {
   field.stop()
@@ -548,16 +773,74 @@ function interact(t: Target) {
     toast('It looks at you, then away. Wild ones meet you once a companion travels with you.', 5000)
   } else if (!canEncounter(g, t.id)) {
     toast('Something is there, but you cannot quite see it yet. Keep learning about the valley.', 5000)
-  } else {
-    encounter(g, t.id, t.fromProject)
-    effects('battle')
-    resume()
+  } else calmWild(t.id as Id, { x: t.x, y: t.y })
+}
+/**
+ * A wild kin meets the player. If the real weather has it in trouble the kin moment starts where they stand; otherwise
+ * it just looks at the player and wanders off. (The ring battle is kept in the tree for the dev hook only.)
+ */
+function calmWild(id: Id, at: Point) {
+  if (moments.active || g.moment) return
+  if (!g.team.some((m) => m.hp > 0)) {
+    toast('Your kin need a rest before they can help.', 4000)
+    return
   }
+  const mid = { x: (g.position.x + at.x) / 2, y: (g.position.y + at.y) / 2 }
+  let m = startCalm(g, companion(id), mid)
+  // The first moment in a save is a guided calm, one step at a time (see field/guide.ts).
+  if (m && !isTaught(g, 'first')) m = startGuidedCalm(g, companion(id), mid) ?? m
+  if (!m) {
+    toast(species[id].name + ' looks at you, then wanders off.', 4000)
+    field.hideWild(id, 40)
+    return
+  }
+  effects('tap')
+  moments.begin(m, { wildAt: at })
+  resume()
+}
+const WILD_FOR: Record<Need, Id> = { hot: 'ember', coldwet: 'dew', fog: 'volt', mud: 'dew', fright: 'volt' }
+/**
+ * Starts a moment now, whatever the weather (playtest presets and the dev hook only). A calm starts beside the player;
+ * a valley event starts at its own place, with the player stood on open ground beside it.
+ */
+function startMomentNow(kind: 'fire' | 'flood' | 'frost' | `calm-${Need}`, wild?: Id, guided = false): string {
+  if (moments.active || g.moment) return 'busy'
+  let at = { ...g.position }
+  let m
+  if (kind.startsWith('calm-')) {
+    const need = kind.slice(5) as Need
+    const mon = companion(wild ?? WILD_FOR[need])
+    m = (guided && startGuidedCalm(g, mon, at)) || startCalm(g, mon, at, { need, force: true })
+  } else {
+    const spot = eventSpot(g, kind as 'fire' | 'flood' | 'frost')
+    const stand = field.openSpot(spot)
+    if (stand) Object.assign(g.position, stand)
+    at = { ...g.position }
+    if (g.valley) g.valley.brewing = null
+    m = startEvent(g, kind as 'fire' | 'flood' | 'frost', spot, { force: true })
+  }
+  if (!m || !m.units.some((u) => u.side === 'ally')) return 'none'
+  // A calm opens a short walk from the wild kin, so the player sees it from a little way off.
+  moments.begin(m, { wildAt: kind.startsWith('calm-') ? { x: at.x + 150, y: at.y - 14 } : undefined })
+  resume()
+  return ''
+}
+/** A valley event rises now at its place and waits for the player to walk there (playtest links and the dev hook). */
+function riseNow(kind: 'fire' | 'flood' | 'frost'): string {
+  if (moments.active || g.moment) return 'busy'
+  const t = g.living.t
+  const b = rise(g, kind, g.position, t)
+  b.until = t + WAIT
+  g.valley = { day: Math.floor(t / 1440), brewing: b }
+  toast(b.line, 8000)
+  persist()
+  return b.line
 }
 function study(m: Mon, index: number, after: () => void) {
   // A lesson can finish an evolution: its card comes first, then wherever the lesson was going.
   const done = () => {
-    if (!evolutionCard(after)) after()
+    evolveReady(g)
+    after()
   }
   const container = modal('lesson-shell', done)
   container.setAttribute('aria-label', lessons[m.id][index].title)
@@ -573,11 +856,54 @@ function study(m: Mon, index: number, after: () => void) {
     done,
   )
 }
+/** The first time a pair of companions makes something together: a big card, then the battle goes on. */
+function discoveryCard(combo: Parameters<typeof comboCard>[0], actors: Id[], next: () => void) {
+  effects('catch')
+  persist()
+  panel(
+    'You found something new!',
+    'star',
+    `${comboCard(combo, actors.map((id) => ({ id, name: shownName(g.team.find((m) => m.id === id) ?? { id, level: 1, xp: 0, hp: 1, mastery: 0, battles: 0 }), art: portrait({ id }) })))}
+    ${action('close', 'Keep going')}`,
+    'result',
+  )
+  closeAction = () => {
+    resume()
+    next()
+  }
+}
+/** A battle in the valley is over: the picture has finished, now the card. */
+function fieldEnded(result: 'won' | 'rested' | 'fled', message: string, foe: Id | null) {
+  persist()
+  if (result === 'fled') {
+    effects('run')
+    toast(message)
+    resume()
+    return
+  }
+  const victory = result === 'won'
+  if (victory && foe) field.hideWild(foe)
+  const player = active(g)
+  effects(victory ? 'catch' : 'miss')
+  const encounterArt = '<div class="reveal">' + portrait(player, 'celebrate') + '</div>'
+  const told = victory ? `<p><b>${shownName(player)} won the battle.</b></p>` : ''
+  panel(
+    victory ? 'Victory!' : 'Time to rest',
+    'star',
+    `${encounterArt}${told}<p>${withoutEvolution(message)}</p>${readyLine()}
+    ${action('close', 'Keep exploring')}`,
+    'result',
+  )
+}
+/** A line for the cards after a lesson or a fight: someone is ready to grow, and the moment waits for the player. */
+function readyLine() {
+  const ready = awaitingEvolution(g)
+  return ready ? `<p class="card-why"><b>${species[ready.id].name} is ready to grow!</b> Tap it in the valley to watch.</p>` : ''
+}
 function battleAction(command: string, trail?: Trail) {
   const b = g.battle
   if (!b) return
   const player = active(g),
-    before = g.team.filter(evolved).map((m) => m.id),
     wins = g.wins
   if (command === 'team') {
     team()
@@ -600,19 +926,13 @@ function battleAction(command: string, trail?: Trail) {
     toast(message)
   } else {
     const victory = g.wins > wins
-    const changed = g.team.filter((m) => evolved(m) && !before.includes(m.id))
-    // This card shows the change, so the evolution card must not show it again.
-    for (const m of changed) grownShown.add(m.id)
     effects(victory ? 'catch' : 'miss')
-    const transformation = changed
-      .map((m) => `<div class="evolution">${portrait({ id: m.id })} ${forward} ${portrait(m)}</div>`)
-      .join('')
-    const encounterArt = changed.length ? '' : '<div class="reveal">' + portrait(player, 'celebrate') + '</div>'
-    const told = victory ? `<p><b>${nameOf(player)} won the battle.</b></p>` : ''
+    const encounterArt = '<div class="reveal">' + portrait(player, 'celebrate') + '</div>'
+    const told = victory ? `<p><b>${shownName(player)} won the battle.</b></p>` : ''
     panel(
       victory ? 'Victory!' : 'Time to rest',
       'star',
-      `${encounterArt}${transformation}${told}<p>${message}</p>
+      `${encounterArt}${told}<p>${withoutEvolution(message)}</p>${readyLine()}
       ${action('close', 'Keep exploring')}`,
       'result',
     )
@@ -621,7 +941,7 @@ function battleAction(command: string, trail?: Trail) {
 
 function listMon(m: Mon, cmd: string, info: string, disabled = false) {
   return `<button class="party-row" data-do="${cmd}" ${disabled ? 'disabled' : ''}>${portrait(m)}
-    <div><strong>${nameOf(m)} <small>Lv. ${m.level}</small></strong>${health(m)}</div>
+    <div><strong>${shownName(m)} <small>Lv. ${m.level}</small></strong>${health(m)}</div>
     <span>${info}</span>${forward}</button>`
 }
 function team() {
@@ -658,7 +978,7 @@ function details(m: Mon, from = 'team') {
     available = moves(m, null, g),
     suggested = nextSite(g, m.id)
   panel(
-    nameOf(m),
+    shownName(m),
     'team',
     `
     <div class="bio">${portrait(m)}
@@ -680,7 +1000,7 @@ function details(m: Mon, from = 'team') {
     ${suggested ? projectLink(g, suggested) : ''}
     <details class="moves"><summary>Battle moves · ${available.length}/4</summary>
     ${available.map((a) => `<p><b>${a.name}</b> · ${a.damage} damage · ${a.hint}</p>`).join('')}</details>
-    ${m.id !== g.lead ? action('lead:' + m.id, 'Travel with ' + nameOf(m), '', !m.hp) : ''}
+    ${m.id !== g.lead ? action('lead:' + m.id, 'Travel with ' + shownName(m), '', !m.hp) : ''}
     ${m.hp < maxHp(m) && g.bag.berries ? action('berry:' + m.id, 'Give berry (' + g.bag.berries + ' left)', 'secondary') : ''}`,
     '',
     from,
@@ -708,8 +1028,8 @@ function journal() {
               ? 'Almost here'
               : 'Stirring'
         return `<button class="species ${m ? '' : 'unknown'} ${!m && stage === 'hidden' ? 'shadow' : ''}" data-do="${m ? 'journal:' + id : 'fieldbook:companions'}">
-        ${portrait(m || { id })}<strong>${m ? nameOf(m) : stage === 'hidden' ? 'A shadow' : info.name}</strong><span>${info.domain}</span>
-        <small>${m ? (evolved(m) ? 'Evolved' : m.mastery + '/3 mastered') : hint}</small></button>`
+        ${portrait(m || { id })}<strong>${m ? shownName(m) : stage === 'hidden' ? 'A shadow' : info.name}</strong><span>${info.domain}</span>
+        <small>${m ? (shownEvolved(m, g) ? 'Evolved' : m.mastery + '/3 mastered') : hint}</small></button>`
       })
       .join('')}</div>`,
     'journal',
@@ -797,7 +1117,7 @@ function runProject(site: Site, first?: number) {
         if (result.status !== 'earned') return project(site)
         persist()
         effects('catch')
-        panel(p.title, 'star', results(g, p, result.message), 'work-panel', 'fieldwork')
+        panel(p.title, 'star', results(g, p, withoutEvolution(result.message)), 'work-panel', 'fieldwork')
       }
     }
   }
@@ -871,7 +1191,7 @@ function quest() {
     <p>Each companion evolves when it knows its three lessons and you have found a pattern in its part of the valley.</p>
     <p>In battle the real sky matters. Sunlight, cloud, rain and the Moon make some moves stronger and some weaker. Each move says why.</p>
     <p>Look for flags to pair up for fieldwork. Two companions can earn a new skill for the whole team.</p>
-    ${hasCompanion(g) ? action('companion', 'Study with ' + nameOf(active(g))) : action('fieldbook:companions', 'Open the field book')}${action('fieldwork', 'Pair up for fieldwork', 'secondary')}${action('map', 'Explore the map', 'secondary')}`,
+    ${hasCompanion(g) ? action('companion', 'Study with ' + shownName(active(g))) : action('fieldbook:companions', 'Open the field book')}${action('fieldwork', 'Pair up for fieldwork', 'secondary')}${action('map', 'Explore the map', 'secondary')}`,
   )
 }
 function settings() {
@@ -1110,6 +1430,16 @@ document.addEventListener('keydown', (e) => {
     }
     return
   }
+  if (moments.active && !movementKeys.includes(k)) {
+    if (e.repeat && ['1', '2', '3', 'q', 'r', 'f', 'e', ' ', 'enter'].includes(k)) {
+      e.preventDefault()
+      return
+    }
+    if (moments.key(k)) {
+      e.preventDefault()
+      return
+    }
+  }
   if (g.battle) return
   if (movementKeys.includes(k)) {
     e.preventDefault()
@@ -1183,13 +1513,76 @@ function openDestination() {
 }
 openDestination()
 window.addEventListener('hashchange', openDestination)
+if (playtest) {
+  // A wild one about 100 units from the hero, ready to tap. The badge says this is not the real game.
+  if (playtest.moment) {
+    const pm = playtest.moment
+    // Stand in the open, as near the preset's spot as there is room.
+    const open = field.openSpot(playtest.at)
+    if (open) Object.assign(g.position, open)
+    // An event link starts the player a short walk away with the event brewing: the sign is up and the arrow is on.
+    if (pm.kind === 'calm') startMomentNow(`calm-${pm.need}` as `calm-${Need}`, pm.wild)
+    else riseNow(pm.kind)
+  } else field.placeWild(playtest.foe, { x: playtest.at.x + (playtest.fresh ? 150 : 100), y: playtest.at.y })
+  showPlaytestBadge(playtest)
+  window.addEventListener('hashchange', () => location.reload())
+}
 // Dev only: the world's curiosity events, callable from the console and browser tests.
 if (import.meta.env.DEV)
   Object.assign(window, {
-    edumonDev: { g, reveal, sawWonder, wondering: wonderingCard, found, render, persist, sign: (id: Id) => toast(LORE[id].signHint, 7000) },
+    edumonDev: {
+      g,
+      reveal,
+      sawWonder,
+      wondering: wonderingCard,
+      found,
+      render,
+      persist,
+      /**
+       * Makes a companion ready to evolve, as if the player had worked it all out: joins it if needed, gives it three
+       * lessons and the first pattern in its domain, and lets the rules evolve it. It stays unwatched until the
+       * ceremony has played. Returns whether it is waiting.
+       */
+      evolve(id: Id) {
+        const m = join(g, id, Math.floor(g.living.t))
+        m.mastery = 3
+        const found = g.living.patterns.find((p) => LORE[id].evolvePatterns.includes(p))
+        if (!found) g.living.patterns.push(LORE[id].evolvePatterns[0])
+        g.evolutionsSeen = (g.evolutionsSeen ?? []).filter((x) => x !== id)
+        m.evolved = false
+        evolveReady(g)
+        persist()
+        render()
+        return !!awaitingEvolution(g)
+      },
+      sign: (id: Id) => toast(LORE[id].signHint, 7000),
+      /** Starts a battle in the valley with wild `id`: the hero stands at `at`, the wild one `foe` away from it. */
+      startBattle(id: Id, at?: { x: number; y: number }, foe?: { x: number; y: number }) {
+        if (g.battle) return 'busy'
+        if (at) Object.assign(g.position, at)
+        g.curiosity.emerged[id] ??= 0
+        const spot = foe ?? { x: g.position.x + 26, y: g.position.y - 30 }
+        const said = encounter(g, id)
+        if (g.battle && OVERWORLD_BATTLES) startField(g, spot)
+        resume()
+        return said
+      },
+      battle: battleView,
+      /** The nearest open, walkable spot to a point (tests check the hero stands on one). */
+      openSpot: (p: { x: number; y: number }) => field.openSpot(p),
+      /** Kin moments: start one now (fire, flood, frost, calm-hot, calm-fog, calm-mud, calm-fright, calm-coldwet). */
+      moment(kind: Parameters<typeof startMomentNow>[0], wild?: Id, guided?: boolean) {
+        return startMomentNow(kind, wild, guided)
+      },
+      /** Runs the moment in progress to its end with the kin deciding for themselves, then shows the end card. */
+      /** A valley event rises at its place now and waits for the player (as a brewing one would). */
+      rise: (kind: 'fire' | 'flood' | 'frost') => riseNow(kind),
+      finishMoment: () => moments.finish(),
+      moments,
+    },
   })
 window.addEventListener('pageshow', (e) => {
-  if (!e.persisted || notified) return
+  if (!e.persisted || notified || playtest) return
   const restored = loadGame()
   if (restored && JSON.stringify(restored) !== JSON.stringify(g)) {
     Object.assign(g, restored)

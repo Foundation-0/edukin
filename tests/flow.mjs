@@ -62,21 +62,6 @@ try {
     await page.locator('.flow-loop').waitFor()
     await drag(path)
   }
-  // Cindrift can have more than one pin, and the first can sit under the cottage pin: take one a tap can reach.
-  async function walkToCindrift() {
-    await press('[data-do="map"]')
-    const pins = page.locator('[aria-label^="Walk to Cindrift"]')
-    await pins.first().waitFor()
-    const reachable = await pins.evaluateAll((all) =>
-      all.findIndex((pin) => {
-        const box = pin.getBoundingClientRect()
-        return pin.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
-      }),
-    )
-    assert.ok(reachable >= 0, 'a Cindrift pin is reachable')
-    await (mobile ? pins.nth(reachable).tap() : pins.nth(reachable).click())
-    await page.locator('.battle-field').waitFor({ timeout: 24000 })
-  }
   const mon = (id, level) => ({ id, level, mastery: 0, xp: 0, hp: 18 + level * 3, battles: 0 })
   async function seedOldSave(team, emerged) {
     await page.waitForFunction(() => window.edumonDev)
@@ -115,46 +100,27 @@ try {
   // companion would join the moment it emerged). Wonders are marked seen
   // so their cards do not interrupt the walk. Dev build only (window.edumonDev), as it saves minutes of play.
   await seedOldSave([mon('pip', 5)], ['ember'])
-  await walkToCindrift()
-  const { start, stars } = await geometry()
-  await drag([start, stars[0]])
-  assert.equal((await save()).battle.turn, 1, 'releasing early costs no turn')
-  await page.keyboard.press('ArrowRight')
-  await page.locator('.flow-moving').waitFor()
-  await page.keyboard.press('Backspace')
-  await collect()
-  const first = (await save()).battle
-  assert.equal(first.turn, 2)
-  assert.equal(first.foe.hp, 18)
-  await collect()
-  assert.equal((await save()).battle.foe.hp, 3)
-  // Catching is retired: there is no gold ring any more. The next trail finishes the fight and catches nothing.
-  assert.equal(await page.locator('.flow-loop').count(), 0, 'the valley trail has no catch ring')
-  await collect()
-  assert.equal((await save()).battle, null, 'a trail can win the fight')
-  assert.ok(!(await save()).team.some((m) => m.id === 'ember'), 'winning catches nothing')
-  await press('[data-do="close"]')
-  await walkToCindrift()
-  await press('[data-command="learn"]')
+  // The valley trail (a battle in the ring) is not covered here yet: the star trail is being rebuilt for ring
+  // battles and its checks come back with it. For now the star trail is checked where it still lives, in the
+  // Skybound island battles below. What the valley half also set up is one lesson learned and applied in a
+  // fight, so the Skill tree checks further down still have their state: learn it through the Study page and
+  // record it as applied with the dev hooks.
+  await press('[data-do="companion"]')
+  await press('.lesson-row:has-text("Learn")')
   await press('.study-options button:nth-child(2)')
   await press('.study-done')
+  await press('[data-do="close"]')
+  await page.evaluate(() => {
+    const { g, persist } = window.edumonDev
+    g.applied = ['pip1-0']
+    persist()
+  })
   async function fork(label) {
     const { start, stars, gates, end } = await geometry()
     assert.equal(stars.length, 2)
     assert.equal(gates.length, 2)
     await drag([start, stars[0], gates.find((g) => g.label === label).point, stars[1], end])
   }
-  await fork('Sun')
-  const earned = await save()
-  assert.match(earned.battle.log, /3★ \+4/)
-  // Sun Sip hits for 28 (it no longer spares the last HP): a 33 HP foe is left on 5.
-  assert.match(earned.battle.log, /Sun Sip dealt 28/)
-  assert.equal(earned.battle.foe.hp, 5)
-  assert.deepEqual(earned.applied, ['pip1-0'])
-  await page.locator('.flow-hint').filter({ hasText: 'Pause photosynthesis' }).waitFor()
-  await fork('Sun') // The goal is now to pause photosynthesis.
-  assert.equal((await save()).battle, null, 'the trail can finish a rematch after a lesson')
-  await press('[data-do="close"]')
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.reload()
   assert.deepEqual((await save()).applied, ['pip1-0'])
@@ -166,6 +132,8 @@ try {
   await page.getByText(/Teach Spriglet why/).waitFor()
   await press('[data-do="close"]')
   await press('[data-do="sky"]')
+  // The first takeoff plays before the sky controls appear.
+  await page.locator('.sk-bar [data-sky="chart"]').waitFor({ timeout: 25000 })
   await press('.sk-bar [data-sky="chart"]')
   await press('[data-sky="fly:0"]')
   await page.locator('[data-sky="trial:0"]').waitFor({ timeout: 18000 })

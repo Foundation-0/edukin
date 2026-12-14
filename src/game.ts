@@ -23,6 +23,12 @@ import {
   skillNames,
 } from './fieldwork'
 import { projects } from './projects'
+import type { FieldState } from './clash/types'
+import { restoreField } from './clash/engine'
+import { restoreTogether } from './clash/combos'
+import type { Moment, Noticing, Party } from './field/types'
+import type { ValleyState } from './field/places'
+import { restoreCalmed, restoreMoment, restoreNoticing, restoreParty, restoreReactions, restoreTaught, restoreValley } from './field/save'
 
 export type Id = 'pip' | 'ember' | 'dew' | 'volt' | 'stone' | 'luna'
 export const ids: Id[] = ['pip', 'ember', 'dew', 'volt', 'stone', 'luna']
@@ -95,7 +101,15 @@ export type Mon = {
   /** Grown into its second form. Set once, when it has done its lessons and the player found a pattern in its domain. */
   evolved?: boolean
 }
-export type Battle = { foe: Mon; turn: number; participants: Id[]; log: string; fromProject?: string }
+export type Battle = {
+  foe: Mon
+  turn: number
+  participants: Id[]
+  log: string
+  fromProject?: string
+  /** Battles in the valley: the ring on the ground. Absent in old saves and in the old fight() path. */
+  field?: FieldState
+}
 export type Game = {
   applied?: string[]
   notes?: Entry[]
@@ -117,13 +131,62 @@ export type Game = {
   completedProjects: string[]
   garden: ChildId[]
   origins: DiscoveryId[]
+  /** Together moves found so far (ids from clash/combos). Strictly restored: unknown ids are dropped. */
+  together?: string[]
+  /** Field rules (src/field): the moment in progress (a calm or a valley event), strictly restored. */
+  moment?: Moment
+  /** Valley events (src/field/valley): the game day of the last one and the one brewing. Strictly restored. */
+  valley?: ValleyState
+  /** Reactions found so far (ids from field/surfaces REACTIONS). Strictly restored: unknown ids are dropped. */
+  reactions?: string[]
+  /** Right answers per concept in noticing puzzles. Strictly restored. */
+  noticing?: Noticing
+  /** Team setup: who comes out, tempers, held things. Strictly restored. */
+  party?: Party
+  /** Wild kin calmed so far (the Kin book). Strictly restored. */
+  calmed?: Id[]
+  /** What the moment guide has taught so far (see field/guide.ts). Strictly restored; absent means nothing yet. */
+  taught?: string[]
+  /**
+   * Companions whose evolution the player has watched. A companion that is evolved by the rules but not in this
+   * list is still shown in its old form, glowing, until the player taps it and watches it grow. Strictly restored.
+   */
+  evolutionsSeen?: Id[]
 }
 
 /** The companion travelling with the player. Only call it when the team is not empty (see `hasCompanion`). */
 export const active = (g: Game) => g.team.find((m) => m.id === g.lead)!
 export const hasCompanion = (g: Game) => g.team.length > 0
 export const evolved = (m: Mon) => m.mastery === 3 && m.evolved === true
+/** The name by the rules: the evolved name as soon as the companion is evolved, whether or not it was watched. */
 export const nameOf = (m: Mon) => (evolved(m) ? species[m.id].evolution : species[m.id].name)
+// The game the screens belong to, so a picture or a name can ask what the player has seen without being handed it.
+let bound: Game | undefined
+export function bindGame(g: Game | undefined) {
+  bound = g
+}
+/** Evolved by the rules, and its change has been watched (or the game predates watching). */
+export function shownEvolved(m: Mon | Pick<Mon, 'id'>, g: Game | undefined = bound): boolean {
+  if (!('mastery' in m) || !evolved(m)) return false
+  return !g || g.evolutionsSeen === undefined || g.evolutionsSeen.includes(m.id)
+}
+/** The name the player has seen: the old name until the evolution has been watched. */
+export const shownName = (m: Mon, g?: Game) => (shownEvolved(m, g) ? species[m.id].evolution : species[m.id].name)
+/** The companion that evolved by the rules but has not been watched yet, if any. The lead goes first. */
+export function awaitingEvolution(g: Game): Mon | undefined {
+  const waiting = g.team.filter((m) => evolved(m) && !shownEvolved(m, g))
+  return waiting.find((m) => m.id === g.lead) ?? waiting[0]
+}
+/** The player watched this evolution. Returns whether anything changed. */
+export function markEvolutionSeen(g: Game, id: Id): boolean {
+  const seen = (g.evolutionsSeen ??= [])
+  if (seen.includes(id)) return false
+  seen.push(id)
+  return true
+}
+/** Takes the rules' sentence about a growth out of a message, so the surprise is kept for the ceremony. */
+export const withoutEvolution = (message: string) =>
+  message.replace(/ ?[A-Z][a-z]+ evolved into [A-Z][a-z]+!/g, '').trim()
 export const maxHp = (m: Mon) => 18 + m.level * 3 + (evolved(m) ? 10 : 0)
 export const xpNeeded = (m: Mon) => 14 + m.level * 2
 export const berryCapacity = (g?: Game) => (g?.contracts?.includes('grower') ? 4 : 3)
@@ -182,6 +245,7 @@ export function newGame(position = { x: 0, y: 0 }): Game {
     completedProjects: [],
     garden: [],
     origins: [],
+    evolutionsSeen: [],
   }
 }
 
@@ -194,7 +258,7 @@ export function guidance(m: Mon, g?: Game) {
 
 // Preview and resolution share a single calculation. A summary without a
 // battle shows base damage and describes the condition for the bonus.
-function signature(id: Id, b?: Battle | null) {
+export function signature(id: Id, b?: Battle | null) {
   const bigHit = b != null && b.turn % 3 === 2
   const charge = Math.min(2, (b?.turn ?? 1) - 1)
   switch (id) {
@@ -250,11 +314,11 @@ export function factorOf(g: Game | undefined, id: Id, move: string): MoveFactor 
   if (!g?.living) return null
   return moveFactor(id, move, Math.floor(g.living.t), g.living.seed, battlePlace(g))
 }
-const scaled = (damage: number, f: MoveFactor | null) => (f ? Math.max(1, Math.round(damage * f.factor)) : damage)
+export const scaled = (damage: number, f: MoveFactor | null) => (f ? Math.max(1, Math.round(damage * f.factor)) : damage)
 
 export type Move = { name: string; damage: number; hint: string; factor: MoveFactor | null }
-/** Moves the companion knows. In a battle each one's damage follows the real sky (`factorOf`). */
-export function moves(m: Mon, b?: Battle | null, g?: Game): Move[] {
+/** The companion's known moves at base power, before the sky or the place changes them. */
+export function baseMoves(m: Mon, b?: Battle | null, g?: Game): { name: string; damage: number; hint: string }[] {
   const power = Math.min(12, m.level) + (evolved(m) ? 2 : 0)
   const names = species[m.id].moves
   const special = signature(m.id, b)
@@ -265,7 +329,11 @@ export function moves(m: Mon, b?: Battle | null, g?: Game): Move[] {
     { name: names[2], damage: power + 2, hint: 'Blocks ' + guard(g) + ' damage' },
     { name: names[3], damage: power + 4 + special.boost, hint: special.hint },
   ].slice(0, m.mastery + 1)
-  return base.map((mv) => {
+  return base
+}
+/** Moves the companion knows. In a battle each one's damage follows the real sky (`factorOf`). */
+export function moves(m: Mon, b?: Battle | null, g?: Game): Move[] {
+  return baseMoves(m, b, g).map((mv) => {
     const factor = b ? factorOf(g, m.id, mv.name) : null
     return { ...mv, damage: scaled(mv.damage, factor), factor }
   })
@@ -277,12 +345,15 @@ function say(g: Game, message: string) {
   return message
 }
 
+/** Experience each kin gets for a finished field moment (the same small amount a project gives). */
+export const FIELD_XP = 3
+
 function grow(m: Mon, cause: 'lesson' | 'battle' | 'project') {
   const oldName = nameOf(m)
   const oldMax = maxHp(m)
   if (cause === 'lesson') m.mastery++
   if (cause === 'battle') m.battles++
-  m.xp += { lesson: 6, battle: 18, project: 3 }[cause]
+  m.xp += { lesson: 6, battle: 18, project: FIELD_XP }[cause]
   const messages: string[] = []
   if (m.xp >= xpNeeded(m)) {
     m.xp -= xpNeeded(m)
@@ -386,7 +457,8 @@ export function foeMove(g: Game) {
   const k = (b.turn - 1) % 3
   const name = species[b.foe.id].moves[k]
   const factor = factorOf(g, b.foe.id, name)
-  return { kind: ['Strike', 'Big hit', 'Light tap'][k], name, damage: scaled(b.foe.level + [1, 6, -2][k], factor), factor }
+  const base = b.foe.level + [1, 6, -2][k]
+  return { kind: ['Strike', 'Big hit', 'Light tap'][k], name, base, damage: scaled(base, factor), factor }
 }
 
 function incoming(g: Game) {
@@ -411,12 +483,17 @@ function respond(g: Game, message: string, shield = 0) {
     switchLead(g, next.id)
     return say(g, nameOf(m) + ' needs rest. Go, ' + nameOf(next) + '!')
   }
+  return teamBreak(g)
+}
+
+/** Everyone is out of HP: the encounter ends, the team rests and is restored. */
+export function teamBreak(g: Game) {
   g.battle = null
   for (const partner of g.team) partner.hp = maxHp(partner)
   return 'Your team took a break. HP restored. Try again when ready!'
 }
 
-function finish(g: Game, message: string) {
+export function finish(g: Game, message: string) {
   const { participants } = g.battle!
   g.battle = null
   g.wins++
@@ -513,7 +590,7 @@ export function rest(g: Game) {
   return 'Team healed! Berries refilled.'
 }
 
-function heal(m: Mon, hp: number) {
+export function heal(m: Mon, hp: number) {
   const amount = Math.min(hp, maxHp(m) - m.hp)
   m.hp += amount
   return amount
@@ -531,7 +608,11 @@ export function berry(g: Game, id = g.lead) {
   return g.battle ? respond(g, message) : message
 }
 
-const saveKey = 'edumon.save.v1'
+let saveKey = 'edumon.save.v1'
+/** Saves go under another key (a playtest game): the real save is then never read or written. */
+export const setSaveKey = (key: string) => {
+  saveKey = key
+}
 type Store = Pick<Storage, 'getItem' | 'setItem'>
 
 function count(n: number) {
@@ -584,6 +665,19 @@ function validGame(g: Game) {
   )
 }
 
+/**
+ * Which evolutions the player has watched. A save without the record (from before watching existed) counts every
+ * companion that is already evolved as watched, so nobody gets a surprise replay. A damaged record keeps only
+ * companions that are on the team, evolved and not repeated.
+ */
+export function restoreSeen(g: Pick<Game, 'team' | 'evolutionsSeen'>): Id[] {
+  const grown = g.team.filter(evolved).map((m) => m.id)
+  if (!Array.isArray(g.evolutionsSeen)) return grown
+  const out: Id[] = []
+  for (const id of g.evolutionsSeen) if (grown.includes(id) && !out.includes(id)) out.push(id)
+  return out
+}
+
 export function loadGame(store?: Store): Game | null {
   try {
     const raw = (store ?? localStorage).getItem(saveKey)
@@ -609,6 +703,38 @@ export function loadGame(store?: Store): Game | null {
       else g.battle = null
     }
     if (g.findKit !== true) delete g.findKit
+    if (g.battle?.field !== undefined) {
+      const field = restoreField(g.battle.field, g)
+      if (field) g.battle.field = field
+      else delete g.battle.field
+    }
+    if (g.together !== undefined) {
+      if (Array.isArray(g.together)) g.together = restoreTogether(g.together)
+      else delete g.together
+    }
+    // Field rules records. Each is dropped or cleaned on its own; none can cost the save.
+    if (g.reactions !== undefined) g.reactions = restoreReactions(g.reactions)
+    if (g.noticing !== undefined) g.noticing = restoreNoticing(g.noticing)
+    if (g.calmed !== undefined) g.calmed = restoreCalmed(g.calmed)
+    if (g.taught !== undefined) {
+      g.taught = restoreTaught(g.taught)
+      if (!g.taught.length) delete g.taught
+    }
+    if (g.party !== undefined) {
+      const party = restoreParty(g.party, g)
+      if (party) g.party = party
+      else delete g.party
+    }
+    if (g.moment !== undefined) {
+      const moment = restoreMoment(g.moment, g)
+      if (moment) g.moment = moment
+      else delete g.moment
+    }
+    if (g.valley !== undefined) {
+      const valley = restoreValley(g.valley)
+      if (valley) g.valley = valley
+      else delete g.valley
+    }
     g.completedProjects = earnedProjects(g)
     g.garden = earnedGarden(g)
     g.origins = earnedOrigins(g)
@@ -622,6 +748,7 @@ export function loadGame(store?: Store): Game | null {
       g.contracts = []
       for (const job of jobIds) if (earned.includes(job) && qualified(g, job)) g.contracts.push(job)
     }
+    g.evolutionsSeen = restoreSeen(g)
     return g
   } catch {
     return null

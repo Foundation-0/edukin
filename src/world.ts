@@ -1,12 +1,17 @@
 import { beanSprite } from './art/valley-lab'
 import { freshBeds } from './bean-model'
-import { skyship } from './art/sky-world'
-import { active, canEncounter, evolved, species, type Game, type Id } from './game'
+import { skyship, skyshipDusk } from './art/sky-world'
+import { active, awaitingEvolution, canEncounter, evolved, shownEvolved, species, type Game, type Id } from './game'
 import { dress, lookOf, stamp, scenery, STAKE_GAP, type Motion, type Placed, type Sprite } from './scenery'
 import { sites, type Site } from './sites'
 import { flag } from './art/flags'
 import { projectState } from './fieldwork'
 import { creature } from './art/creatures'
+import type { BattleView } from './clash/view'
+import type { MomentView, ViewEnv } from './field/view'
+import type { BeaconView } from './field/beacon'
+import type { FxEnv } from './clash/fx'
+import { drawOverlay, drawRing, drawUnit } from './clash/stage'
 import { explorer } from './art/village'
 import { painter, rng, sheet } from './art/pixel'
 import { silhouette, specimenSprite } from './art/specimens'
@@ -38,7 +43,30 @@ import {
   type NoticeIcon,
 } from './art/curiosity'
 import { GROUND_TILE } from './art/terrain'
-import { audioUnlocked, playMotif, setAmbient } from './audio'
+import { audioUnlocked, evolveChord, evolveRise, playMotif, setAmbient } from './audio'
+import { surroundingsAt } from './clash/surroundings'
+import {
+  FLIPS,
+  drawBang,
+  drawCeremony,
+  drawReady,
+  formDuringChange,
+  gatherPoints,
+  glowAt,
+  hurried,
+  TINT,
+  ownStatic,
+  dryAir,
+  zoomAt,
+  landing,
+  makeMotes,
+  phaseAt,
+  plan,
+  shake,
+  washed,
+  type Mote,
+  type Phase,
+} from './ceremony'
 import { LANDMARKS, PLACES, RIVER_HEAD, placeAt } from './curiosity/geography'
 import { markExplored, revealAll } from './curiosity/explore'
 import { revealLine, signAnchor, signLabel, stageOf, type Spot } from './curiosity/emergence'
@@ -344,10 +372,21 @@ export function world(
      * itself (within 70 units of the summit), and the world then pans slowly over the valley.
      */
     place?: (id: PlaceId) => void
+    /** Battles in the valley: the view that holds the ring, the creatures in it and the animation queue. */
+    battle?: BattleView
+    /** Kin moments in the valley (a calm, a fire, a flood, a frost night): drawn and run by the field view. */
+    moment?: MomentView
+    /** The valley's events seen from afar (signs, the arrow), what they protect, and marks over wild kin in trouble. */
+    beacons?: BeaconView
+    /** An evolution ceremony has entered a phase (focus, gather, change, burst, reveal, card). */
+    evolvePhase?: (id: Id, phase: Phase, replay: boolean) => void
+    /** The ceremony reached its card: the caller shows it and calls `endCeremony` when it is closed. */
+    evolveCard?: (id: Id, replay: boolean) => void
   },
 ) {
   performance.mark('world:start')
   const living = g.living
+  const fighting = () => !!events.battle?.scene.active
   let sky = skyAt(Math.floor(living.t), living.seed)
   const { ground, blocks: specimenBoxes } = scenery()
   const blocks = [...specimenBoxes, { x: beans.x, y: beans.y - 7, rx: 27, ry: 6 }]
@@ -579,7 +618,7 @@ export function world(
   /** The view centred on a point, kept inside the map. */
   function camAt(p: Point) {
     const x = Math.min(halfW - canvas.width, Math.max(-halfW, p.x - canvas.width / 2))
-    const y = Math.min(halfH - canvas.height, Math.max(-halfH - inset, p.y - canvas.height / 2 - 13))
+    const y = Math.min(halfH - canvas.height, Math.max(-halfH - inset, p.y - canvas.height / 2 - 13 + (events.moment?.bias() ?? 0)))
     return { x: Math.floor(x), y: Math.floor(y) }
   }
   // A camera move the world plays by itself (a companion showing itself, the view from the summit). While
@@ -603,15 +642,46 @@ export function world(
     stop()
     shot = { keys, age: 0, done }
   }
+  let fitInset = 0,
+    steerFrom: Point | undefined,
+    camDt = 0.016,
+    wasFighting = false
+  /** The camera while a battle is on: the ring, centred in the part of the world the panel leaves free. */
+  function battleCam(): Point {
+    const sc = events.battle!.scene,
+      css = canvas.clientHeight / canvas.height || 1,
+      free = canvas.height - events.battle!.inset() / css
+    const x = Math.min(halfW - canvas.width, Math.max(-halfW, sc.centre.x - canvas.width / 2))
+    // The view may run past the map's bottom edge by as much as the panel covers, so a ring at the coast is framed too.
+    const y = Math.min(halfH - free, Math.max(-halfH - inset, sc.centre.y - 26 - free / 2))
+    return { x: Math.floor(x), y: Math.floor(y) }
+  }
   function camera() {
-    return camAt(shot ? shotFocus() : hero)
+    return fighting() ? battleCam() : camAt(shot ? shotFocus() : hero)
+  }
+  /** Eases the camera toward the ring and, when the battle is over, back to the hero. */
+  function steer(want: Point): Point {
+    const on = fighting()
+    if (on && !steerFrom) steerFrom = { ...cam }
+    if (!steerFrom) return want
+    const k = events.reduced() ? 1 : 1 - Math.exp(-camDt * 4.5)
+    steerFrom = { x: steerFrom.x + (want.x - steerFrom.x) * k, y: steerFrom.y + (want.y - steerFrom.y) * k }
+    if (!on && Math.hypot(want.x - steerFrom.x, want.y - steerFrom.y) < 0.6) steerFrom = undefined
+    return steerFrom ? { x: Math.floor(steerFrom.x), y: Math.floor(steerFrom.y) } : want
   }
   function resize() {
     const w = canvas.offsetWidth,
       h = canvas.offsetHeight
     // A page laid out with no width or height (a hidden frame) keeps the last good size.
     if (w < 1 || h < 1) return
-    const scale = Math.max(w / 810, h / 590, Math.min(Math.max(w / 575, h / 394, 1.55), w / 270, h / 253))
+    let scale = Math.max(w / 810, h / 590, Math.min(Math.max(w / 575, h / 394, 1.55), w / 270, h / 253))
+    if (fighting()) {
+      // Frame the ring above the battle panel: on a phone it zooms in until the ring fills the width.
+      const r = events.battle!.scene.radius,
+        room = h - events.battle!.inset()
+      fitInset = events.battle!.inset()
+      scale = clamp(Math.min(w / (2 * r + 56), room / (2 * r + 92)), scale * 0.8, scale * 1.7)
+    }
     canvas.width = Math.max(1, Math.floor(w / scale))
     canvas.height = Math.max(1, Math.floor(h / scale))
     inset = w <= 610 ? Math.ceil(150 / scale) : 0
@@ -836,7 +906,7 @@ export function world(
     }
   }
   canvas.addEventListener('pointermove', (e) => {
-    if (e.pointerType === 'touch') return
+    if (e.pointerType === 'touch' || fighting()) return
     mouse = toWorld(e)
     const under = pick(mouse)
     ;({ t: hover, s: hoverSpec } = under)
@@ -850,8 +920,17 @@ export function world(
   // Taps act on click, after the finger lifts, so the click of the same touch cannot land on a panel that
   // the tap itself opened.
   canvas.addEventListener('click', (e) => {
+    // A tap while a companion changes hurries it along (after the first couple of seconds).
+    if (ceremony && !events.paused() && e.button === 0) return hurryCeremony()
     if (events.paused() || e.button !== 0 || shot) return
     const p = toWorld(e)
+    if (fighting()) return events.battle!.tap(p)
+    if (events.moment?.active) {
+      // In a moment a tap does what it lands on: the moment's own prompt, else it walks there. It never opens a card
+      // for a tree, a sign or the cottage, so a child tapping the ground sees nothing surprising happen.
+      if (!events.moment.tap(p)) walkTo(p)
+      return
+    }
     // The prompt beside a specimen is a button too, for players without a keyboard.
     if (prompt && Math.abs(p.x - prompt.x) <= prompt.w / 2 && Math.abs(p.y - prompt.y) <= prompt.h / 2) {
       const act = prompt.act
@@ -872,7 +951,8 @@ export function world(
     else walkTo(p, t)
   })
   function keyboard(key: string, isDown: boolean) {
-    if (isDown && shot) return
+    if (isDown && ceremony && (key === ' ' || key === 'enter')) hurryCeremony()
+    if (isDown && (shot || fighting())) return
     if (isDown) {
       route = []
       dest = destSpec = undefined
@@ -1012,6 +1092,20 @@ export function world(
   // The companion showing itself now, if any. Never two at once.
   let reveal: { id: Id; spot: Place; age: number } | undefined
   const revealed = new Set<Id>()
+  // The evolution ceremony in the world, if one is playing (see ceremony.ts for its timeline and look).
+  type Ceremony = {
+    id: Id
+    replay: boolean
+    age: number
+    spot: Point
+    motes: Mote[]
+    phase: Phase
+    stopRise?: () => void
+    /** The card has been closed: the light winds down over `leaving` 0 to 1. */
+    ending: boolean
+    leaving: number
+  }
+  let ceremony: Ceremony | undefined
   let things: Thing[] = [],
     signs: (Thing & { kind: 'sign' })[] = [],
     lensPlants: Specimen[] = [],
@@ -1022,7 +1116,7 @@ export function world(
   /** Wild companions amble a little round their spots on open ground, and stand still when the hero comes up. */
   function wander(dt: number) {
     for (const w of wild) {
-      if (!shownWild.has(w) || distance(hero, w) < 52) continue
+      if (!shownWild.has(w) || distance(hero, w) < 52 || (fighting() && events.battle!.scene.foe === w.id) || events.moment?.hides(w.id)) continue
       const r = roam.get(w)!,
         d = distance(w, r.to)
       if (d > 0.5) {
@@ -1071,7 +1165,10 @@ export function world(
   const heard = () => audioUnlocked()
 
   /** Wild ones are only there to be met when they show themselves. Everything else is always there. */
-  const present = (t: Target) => !((t.id as string) in species) || shownWild.has(t)
+  // A wild one that has bowed and hopped away after a battle stays out of sight a while.
+  const gone = new Map<Target, number>()
+  const present = (t: Target) =>
+    (!((t.id as string) in species) || shownWild.has(t)) && !((gone.get(t) ?? 0) > playSeconds)
   const companionHere = () => g.team.some((m) => m.id === g.lead)
   const listening = () => !!notice && notice.age < NOTICE_LISTEN
   const isThing = (t: Target | Specimen | Thing): t is Thing => 'kind' in t && (t.kind === 'sign' || t.kind === 'instrument') && !('taxon' in t)
@@ -1260,18 +1357,24 @@ export function world(
     if (heard()) {
       const snow = snowNow(),
         id = placeAt(hero)
-      setAmbient(
-        ambientLevels({
-          chorus: happening.get('dawn-chorus') ?? 0,
-          rain: sky.weather.rain,
-          snow,
-          water: waterDistance(hero.x, hero.y),
-          flow,
-          wind: sky.weather.windSpeed,
-          falls: id === 'waterfall',
-          cave: id === 'echo-cave',
-        }),
-      )
+      const levels = ambientLevels({
+        chorus: happening.get('dawn-chorus') ?? 0,
+        rain: sky.weather.rain,
+        snow,
+        water: waterDistance(hero.x, hero.y),
+        flow,
+        wind: sky.weather.windSpeed,
+        falls: id === 'waterfall',
+        cave: id === 'echo-cave',
+      })
+      // The world goes quiet while a companion changes.
+      const duck = ceremony && !ceremony.ending ? 0.2 : 1
+      setAmbient({
+        dawnChorus: levels.dawnChorus * duck,
+        rain: levels.rain * duck,
+        river: levels.river * duck,
+        wind: levels.wind * duck,
+      })
     }
   }
   /** The companion wonders aloud about what it noticed. The question goes to the field book; no answer. */
@@ -1299,7 +1402,135 @@ export function world(
     ])
   }
 
+  // ---------- the evolution ceremony ----------
+
+  const PHASES: Phase[] = ['focus', 'gather', 'change', 'burst', 'reveal', 'card']
+  /** The nearest few specimens of a kind round a point, for the light to stream in from. */
+  const nearest = (kind: Specimen['kind'], at: Point, within: number, n: number) =>
+    specimensOf('valley')
+      .filter((s) => s.kind === kind && Math.abs(s.x - at.x) < within && Math.abs(s.y - at.y) < within)
+      .map((s) => ({ x: s.x, y: s.y, d: distance(s, at) }))
+      .filter((s) => s.d < within)
+      .sort((a, b) => a.d - b.d)
+      .slice(0, n)
+  /**
+   * Starts the ceremony for a companion that is ready (or, with `replay`, one already seen). False when the
+   * moment is not free: a battle, another camera move, or a ceremony already playing.
+   */
+  function startCeremony(id: Id, replay = false): boolean {
+    if (ceremony || shot || fighting() || reveal || !g.team.some((m) => m.id === id)) return false
+    stop()
+    notice = undefined
+    // The lead stands where it is; another companion comes out beside the lead for the moment.
+    const spot =
+      id === g.lead ? { x: partner.x, y: partner.y } : { x: Math.round(partner.x + 36), y: Math.round(partner.y + 4) }
+    const s = surroundingsAt(spot, living.t, living.seed),
+      pick = rng(Math.floor(living.seed) + id.length * 131)
+    const sources = gatherPoints(id, spot, s, { trees: nearest('tree', spot, 170, 6), rocks: nearest('rock', spot, 150, 6) }, pick)
+    const quiet = events.reduced()
+    ceremony = {
+      id,
+      replay,
+      age: 0,
+      spot,
+      motes: quiet
+        ? []
+        : makeMotes(
+            sources,
+            spot,
+            Math.round((canvas.width < 520 ? 52 : 84) * (id === 'volt' && ownStatic(s) && dryAir(s) ? 1.3 : 1)),
+            Math.floor(living.seed) + id.length,
+            id === 'volt' && ownStatic(s),
+          ),
+      phase: 'focus',
+      ending: false,
+      leaving: 0,
+    }
+    const pan = quiet ? 0.5 : 0.9
+    film([
+      { at: 'hero', t: 0 },
+      { at: spot, t: pan },
+      { at: spot, t: 9999 },
+    ])
+    tock = 0
+    events.evolvePhase?.(id, 'focus', replay)
+    return true
+  }
+  /** The card is closed: the light winds down and the view goes back to the hero. */
+  function endCeremony() {
+    const c = ceremony
+    if (!c || c.ending) return
+    c.ending = true
+    c.stopRise?.()
+    film([
+      { at: c.spot, t: 0 },
+      { at: 'hero', t: 0.9 },
+    ])
+    tock = 0
+  }
+  function hurryCeremony() {
+    const c = ceremony
+    if (!c || c.ending) return
+    const was = c.age
+    c.age = hurried(c.age, events.reduced())
+    if (c.age !== was) c.stopRise?.()
+  }
+  function runCeremony(real: number) {
+    const c = ceremony
+    if (!c) return
+    const quiet = events.reduced()
+    if (c.ending) {
+      if ((c.leaving += real / 0.8) >= 1) {
+        ceremony = undefined
+        canvas.style.transform = ''
+        tock = 0
+      }
+      return
+    }
+    c.age += real
+    const now = phaseAt(c.age, quiet)
+    // Phases that were skipped by a hurry still do their one-off things, in order.
+    for (let i = PHASES.indexOf(c.phase) + 1; i <= PHASES.indexOf(now); i++) {
+      const ph = PHASES[i],
+        p = plan(quiet)
+      c.phase = ph
+      if (ph === 'gather' && !quiet && c.age < p.change) c.stopRise = evolveRise(p.burst - p.gather - (c.age - p.gather))
+      if (ph === (quiet ? 'reveal' : 'burst')) {
+        c.stopRise?.()
+        evolveChord()
+        const sound = LORE[c.id].sound
+        window.setTimeout(() => playMotif(sound), 380)
+      }
+      events.evolvePhase?.(c.id, ph, c.replay)
+      if (ph === 'card') events.evolveCard?.(c.id, c.replay)
+    }
+    const k = shake(c.age, quiet)
+    canvas.style.transform = k.x || k.y ? `translate(${k.x}px, ${k.y}px)` : ''
+  }
+
   function update(dt: number) {
+    camDt = dt
+    const on = fighting()
+    if (on !== wasFighting) {
+      wasFighting = on
+      stop()
+      notice = undefined
+      // The hero steps back to stand just behind the team.
+      const spot = events.battle?.scene.heroSpot
+      if (on && spot) {
+        // Somewhere dry and open, as near as can be to just behind the team.
+        for (const k of [1, 0.75, 0.5, 0.25, 0]) {
+          const c = events.battle!.scene.centre,
+            q = { x: c.x + (spot.x - c.x) * k, y: c.y + (spot.y - c.y) * k }
+          if (paths.walkable(q.x, q.y) && !water(q.x, q.y)) {
+            if (distance(hero, q) > 3) route = paths.route(hero, q)
+            break
+          }
+        }
+      }
+      resize()
+    } else if (on && Math.abs(events.battle!.inset() - fitInset) > 40) resize()
+    if (on) notice = undefined
     const held = (a: string, b: string) => Number(keys.has(a) || keys.has(b))
     let dx = held('d', 'arrowright') - held('a', 'arrowleft'),
       dy = held('s', 'arrowdown') - held('w', 'arrowup')
@@ -1321,6 +1552,14 @@ export function world(
       if (paths.walkable(hero.x + dx * m, hero.y)) hero.x += dx * m
       if (paths.walkable(hero.x, hero.y + dy * m)) hero.y += dy * m
     } else if (wasWalking) events.moved()
+    if (on && !walking) {
+      const foe = events.battle!.scene.units.get('foe')
+      if (foe) {
+        const fx = foe.x - hero.x,
+          fy = foe.y - hero.y
+        facing = Math.abs(fx) > Math.abs(fy) * 1.4 ? (fx > 0 ? 'right' : 'left') : fy > 0 ? 'down' : 'up'
+      }
+    }
     // The companion gives up on what it noticed once the child has looked at it, or has walked well away.
     if (notice && (seen.has(notice.s.id) || living.seen.includes(notice.s.id) || distance(hero, notice.at) > NOTICE_LEASH))
       notice = undefined
@@ -1383,7 +1622,7 @@ export function world(
       hover = hoverSpec = hoverThing = mouse = undefined
       canvas.style.cursor = 'crosshair'
     }
-    cam = camera()
+    cam = steer(camera())
   }
   const visible = (p: Point) =>
     p.x > cam.x - 75 &&
@@ -1585,6 +1824,8 @@ export function world(
       still = events.reduced()
     // Blowing toward: the wind's bearing turned round. East is +x and north is -y.
     const gust = { x: -Math.sin(weather.windFrom * RAD), y: Math.cos(weather.windFrom * RAD) }
+    // A companion that is ready to evolve glows, but only the one in the world (the lead) can.
+    const ready = awaitingEvolution(g)
     ctx.save()
     ctx.translate(-cam.x, -cam.y)
     // Paint any ground in view that is not painted yet (the rest is painted between frames).
@@ -1767,6 +2008,32 @@ export function world(
     }
 
     const mobs: Mob[] = []
+    const battle = fighting() ? events.battle!.scene : undefined
+    /** How much a thing that hangs over the ring (a crown, a roof) fades while a battle is on: down to 30%. */
+    const fade = (m: Placed) => {
+      if (events.moment?.active && m.cast !== 'flat') {
+        const k = m.specimen.kind
+        if (k === 'tree' || k === 'structure' || k === 'shrub') {
+          const f = events.moment.fadeFor({ x: m.x, y: m.y, w: m.art.width * m.scale, h: m.art.height * m.scale })
+          if (f < 1) return f
+        }
+      }
+      if (!battle || battle.ring <= 0 || m.cast === 'flat') return 1
+      const k = m.specimen.kind
+      if (k !== 'tree' && k !== 'structure' && k !== 'shrub') return 1
+      const w = m.art.width * m.scale,
+        h = m.art.height * m.scale,
+        r = battle.radius,
+        c = battle.centre
+      // Only what stands in front of the ring's back edge can cover anyone in it.
+      if (m.y < c.y - r * 0.6 || m.y - h > c.y + r || m.y > c.y + r + 120) return 1
+      if (m.x + w / 2 < c.x - r - 6 || m.x - w / 2 > c.x + r + 6) return 1
+      // The picture's box must reach into the ring's disc.
+      const nx = Math.max(m.x - w / 2, Math.min(c.x, m.x + w / 2)),
+        ny = Math.max(m.y - h, Math.min(c.y, m.y))
+      if (Math.hypot(nx - c.x, ny - c.y) > r + 4) return 1
+      return 1 - 0.7 * Math.min(1, battle.ring)
+    }
     const marks: Array<() => void> = []
     // Tells are drawn over the scene before the light of the hour is laid on, so they dim with it.
     const cues: Array<() => void> = []
@@ -1781,8 +2048,13 @@ export function world(
       if (moving.has(it.taxon)) s = { ...p, art: specimenSprite(it, lookOf(it, sky, moisture, living, motion())) }
       const w = s.art.width * s.scale,
         h = s.art.height * s.scale
+      const faded = fade(s)
       mobs.push(
-        hero.y < s.y && s.y - hero.y < h - 3 && Math.abs(hero.x - s.x) < w * 0.4 ? { ...s, alpha: 0.6 } : s,
+        hero.y < s.y && s.y - hero.y < h - 3 && Math.abs(hero.x - s.x) < w * 0.4
+          ? { ...s, alpha: Math.min(0.6, faded) }
+          : faded < 1
+            ? { ...s, alpha: faded }
+            : s,
       )
       if (tagged.has(it.id)) continue
       const d = distance(it, hero)
@@ -1833,10 +2105,28 @@ export function world(
         : sitting
           ? 0
           : Math.max(0, Math.sin(clock * 3.4 + (isPet ? 0 : x))) * (isPet && (walking || !!notice) ? 3 : 1.5)
-      const art = creature(id, isPet && evolved(active(g)))
+      const art = creature(id, isPet && shownEvolved(active(g), g))
       // The companion turns to look at what it has noticed, and sits still once it is there.
       const flip = isPet && notice ? notice.s.x < x : x < hero.x
+      if (isPet && ceremony?.id === id) {
+        // The ceremony paints this companion itself (see below).
+        return y - s * art.height
+      }
       mobs.push({ x, y: y - hop, art, scale: s, flip, priority: y, cast: 'round', ground: y })
+      if (isPet && !ceremony && ready?.id === id) {
+        // Ready to grow: a soft pulsing light behind it, sparkles, and a "!" over its head.
+        const top = y - hop - s * art.height,
+          h = s * art.height
+        mobs.push({
+          x,
+          y,
+          art: noArt,
+          scale: 1,
+          priority: y - 0.01,
+          paint: () => drawReady(ctx, id, Math.round(x), Math.round(y - hop), h, wall, still),
+        })
+        cues.push(() => drawBang(ctx, x, top - 7, wall, still))
+      }
       return y - hop - s * art.height
     }
     if (visible(beans)) {
@@ -1863,10 +2153,27 @@ export function world(
       // The hero walking behind the hull stays in sight.
       const behind =
         hero.y < y && hero.y > y - height - 48 && hero.y - 38 < y - height && Math.abs(hero.x - x) < 51
+      // The airship is asleep until a companion can travel with you: dim, lamps out. Then it wakes, lights its
+      // lamps and glows until the first flight.
+      const awake = g.team.length > 0
+      if (awake) {
+        for (const a of [-16, 16]) {
+          ctx.save()
+          ctx.globalAlpha = 0.3 + 0.12 * Math.sin(clock * 3)
+          oval(x + a, y - 6, 9, 9, '#ffe27a')
+          ctx.restore()
+        }
+        if (g.sky?.seen?.boarded !== true) {
+          ctx.save()
+          ctx.globalAlpha = 0.13 + 0.07 * Math.sin(clock * 2.4)
+          oval(x, y - 26, 44, 34, '#fff3b0')
+          ctx.restore()
+        }
+      }
       mobs.push({
         x,
         y: y - height,
-        art: skyship(clock * 10),
+        art: awake ? skyship(clock * 10) : skyshipDusk(clock * 10),
         scale: 1,
         alpha: behind ? 0.6 : undefined,
         priority: y,
@@ -1885,7 +2192,9 @@ export function world(
     const daylight = clamp((sky.light - 0.18) / 0.82, 0, 1),
       stormy = weather.thunder ? 1 : clamp((1012 - weather.pressure) / 16, 0, 1)
     for (const p of wild) {
-      if (!visible(p) || !shownWild.has(p)) continue
+      if (!visible(p) || !shownWild.has(p) || (gone.get(p) ?? 0) > playSeconds) continue
+      if (fighting() && events.battle!.scene.foe === p.id) continue
+      if (events.moment?.hides(p.id)) continue
       const { x, y, id } = p,
         flip = x > hero.x
       mobs.push({
@@ -1925,7 +2234,102 @@ export function world(
       mobs.push({ x, y, art: noArt, scale: 1, paint })
     }
     let head = partner.y - 30
-    if (companionHere()) head = animated(partner.x, partner.y, 0.77, g.lead, true)
+    if (companionHere() && !fighting()) head = animated(partner.x, partner.y, 0.77, g.lead, true)
+    if (ceremony) {
+      const c = ceremony,
+        old = creature(c.id, false),
+        grown = creature(c.id, true),
+        quiet = still,
+        p = plan(quiet),
+        flip = c.spot.x < hero.x
+      mobs.push({
+        x: c.spot.x,
+        y: c.spot.y,
+        art: c.age >= p.burst ? grown : old,
+        scale: 0.77,
+        flip,
+        priority: c.spot.y,
+        cast: 'round',
+        ground: c.spot.y,
+        paint: () => {
+          const age = c.age,
+            light = glowAt(age, quiet)
+          // Which picture, how it is washed, and how it moves, by phase.
+          let art = old,
+            wash: string | undefined,
+            rim: string | undefined,
+            alpha = 1,
+            sx = 1,
+            sy = 1,
+            dy = 0,
+            fade: HTMLCanvasElement | undefined
+          if (quiet) {
+            // Calm: the old form fades into the new one, nothing flashes.
+            const u = clamp((age - p.change) / (p.reveal - p.change), 0, 1)
+            if (u > 0) fade = grown
+            alpha = 1 - u
+            if (age >= p.reveal) art = grown
+          } else if (age >= p.burst) {
+            art = grown
+            const L = landing(age - p.burst, false)
+            sx = L.sx
+            sy = L.sy
+            dy = L.dy
+            if (age - p.burst < 0.35) wash = '#ffffff'
+          } else if (age >= p.change) {
+            const t = age - p.change,
+              which = formDuringChange(t)
+            art = which === 'new' ? grown : old
+            // Two clear outlines: the old one dark with a light rim, the new one white with a rim in its colour.
+            wash = which === 'new' ? '#ffffff' : '#262c52'
+            rim = which === 'new' ? TINT[c.id] : '#dfeaff'
+            const speed = 1 + FLIPS.filter((f) => t >= f).length * 0.3
+            sx = sy = 1 + 0.05 * Math.sin(age * 9 * speed)
+          } else if (age >= p.gather) {
+            // The creature trembles a little in its light.
+            sx = 1 + 0.015 * Math.sin(age * 12)
+            sy = 1 - 0.015 * Math.sin(age * 12)
+          }
+          const zoom = zoomAt(age, quiet, canvas.width < 520 ? 1.6 : 2)
+          const draw = (a: HTMLCanvasElement, al: number, w?: string, edge?: string) => {
+            const key = a === grown ? 'g' + c.id : 'o' + c.id,
+              picture = w ? washed(a, key, w) : a,
+              W = Math.round(a.width * 0.77 * sx * zoom),
+              H = Math.round(a.height * 0.77 * sy * zoom),
+              x = Math.round(c.spot.x),
+              y = Math.round(c.spot.y + dy * zoom),
+              o = Math.max(1, Math.round(zoom))
+            ctx.save()
+            ctx.globalAlpha = al
+            ctx.translate(x, y)
+            if (flip) ctx.scale(-1, 1)
+            if (edge) {
+              const rimmed = washed(a, key, edge)
+              for (const [ox, oy] of [[-o, 0], [o, 0], [0, -o], [0, o], [-o, -o], [o, o], [-o, o], [o, -o]])
+                ctx.drawImage(rimmed, -Math.round(W / 2) + ox, -H + oy, W, H)
+            }
+            ctx.drawImage(picture, -Math.round(W / 2), -H, W, H)
+            ctx.restore()
+          }
+          draw(art, alpha, wash, rim)
+          if (fade) draw(fade, 1 - alpha)
+          // While the light gathers the creature takes on a pulse of white.
+          if (!quiet && age >= p.gather && age < p.change)
+            draw(art, light * (0.2 + 0.2 * Math.sin(age * 10)), '#ffffff')
+        },
+      })
+    }
+    const scene = battle
+    if (scene) {
+      // The ring lies on the ground under everything; the creatures stand in the depth order of the valley.
+      for (const u of scene.units.values())
+        mobs.push({ x: u.x, y: u.y, art: noArt, scale: 1, cast: undefined, priority: u.y, paint: () => drawUnit(ctx, scene, u, still) })
+    }
+    if (events.beacons) for (const t of events.beacons.things(momentEnv())) mobs.push({ x: t.x, y: t.y, art: noArt, scale: 1, cast: undefined, priority: t.y, paint: () => t.paint(ctx) })
+    if (events.moment?.active) {
+      const env = momentEnv()
+      for (const u of events.moment.units(env)) mobs.push({ x: u.x, y: u.y, art: noArt, scale: 1, cast: undefined, priority: u.y, paint: () => u.paint(ctx) })
+    }
     mobs.push({
       ...hero,
       art: explorer(facing, walking ? [1, 0, 2, 0][Math.floor(step) % 4] : 0),
@@ -1958,10 +2362,16 @@ export function world(
       ctx.globalAlpha = 1
       ctx.globalCompositeOperation = 'source-over'
     }
+    // The ring is painted on the ground, under every creature and everything standing in the valley.
+    if (scene) drawRing(ctx, scene, still)
+    events.beacons?.ground(ctx, momentEnv())
+    if (events.moment?.active) events.moment.ground(ctx, momentEnv())
     mobs.sort((a, b) => (a.priority ?? a.y) - (b.priority ?? b.y))
     for (const m of mobs) if (m.paint) m.paint()
     else stamp(ctx, m)
     for (const cue of cues) cue()
+    events.beacons?.air(ctx, momentEnv())
+    if (events.moment?.active) events.moment.air(ctx, momentEnv())
     // A companion showing itself for the first time, over everything so it cannot be missed.
     if (reveal) drawReveal(ctx, reveal.id, reveal.spot.x, reveal.spot.y, Math.max(0, reveal.age) / REVEAL_SECONDS)
     // Before the first companion, the hand lens glints toward the nearest plants so nobody is lost.
@@ -2198,7 +2608,12 @@ export function world(
       const h = p.art.height * p.scale
       return { x: s.x, y: p.y - (s.kind === 'tree' ? h * 0.6 : h + 3) - 6 }
     }
-    if (hover) {
+    // A card or a modal on top owns the screen: world labels and prompt chips wait underneath it.
+    const covered = events.paused()
+    const labelsOff = !!scene || !!ceremony || covered || !!events.moment?.active
+    if (labelsOff) {
+      // No name labels while a fight is on, a moment is on, a companion changes or a card is open.
+    } else if (hover) {
       const familiar = g.team.some((m) => m.id === hover?.id)
       const labelText = familiar ? 'Practice · ' + targetName(hover) : targetName(hover)
       label(
@@ -2210,10 +2625,19 @@ export function world(
       const p = above(hoverSpec)
       label(p.x, p.y, specimenName(living, hoverSpec))
     }
-    for (const mark of marks) mark()
+    if (!labelsOff) for (const mark of marks) mark()
+    events.beacons?.top(ctx, momentEnv(), wild.filter((p) => shownWild.has(p) && (gone.get(p) ?? 0) <= playSeconds && !events.moment?.hides(p.id)))
+    if (events.moment?.active) events.moment.top(ctx, momentEnv())
+    if (scene) {
+      // The plates and the moves play over the lit scene.
+      drawOverlay(ctx, scene, still)
+      events.battle!.fx.draw(ctx, fxEnv())
+    }
     prompt = undefined
-    const thing = nearThing ?? hoverThing
-    if (thing && !hover) {
+    const thing = labelsOff ? undefined : (nearThing ?? hoverThing)
+    if (labelsOff) {
+      // nothing
+    } else if (thing && !hover) {
       const lift = thing.kind === 'sign' ? 34 : 22,
         w = label(thing.x, thing.y - lift, thingName(thing)),
         th = thing
@@ -2228,8 +2652,56 @@ export function world(
     if (notice && notice.age < NOTICE_LIFE && companionHere())
       drawNotice(ctx, { x: partner.x + 6, y: head - 2, icon: notice.icon, age: notice.age, life: NOTICE_LIFE, scale: 2 }, wall)
     ctx.restore()
+    // The evolution ceremony's light, over everything: it dims the world, gathers, flashes and rains confetti.
+    if (ceremony)
+      drawCeremony(ctx, {
+        id: ceremony.id,
+        age: ceremony.age,
+        reduced: still,
+        leaving: ceremony.leaving,
+        zoom: zoomAt(ceremony.age, still, canvas.width < 520 ? 1.6 : 2),
+        x: ceremony.spot.x - cam.x,
+        y: ceremony.spot.y - cam.y,
+        W,
+        H,
+        motes: ceremony.motes,
+      })
   }
   const thingName = (th: Thing) => (th.kind === 'instrument' ? instruments[th.id].name : signLabel(g, th.id))
+  /** What the kin moment needs to draw itself: the camera, the size of the view and the clock. */
+  function momentEnv(): ViewEnv {
+    return { cam, w: canvas.width, h: canvas.height, css: canvas.clientHeight / canvas.height || 1, wall, reduced: events.reduced() }
+  }
+  /** What the sky and the land are doing, for the battle's animations to follow. */
+  function fxEnv(): FxEnv {
+    const w = sky.weather,
+      az = sky.sun.azimuth * RAD,
+      h = (x: number, y: number) => altitudeAt('valley', x, y)
+    return {
+      sun: { x: Math.sin(az), y: -Math.cos(az) },
+      sunUp: sky.sun.elevation > 0,
+      wind: { x: -Math.sin(w.windFrom * RAD), y: Math.cos(w.windFrom * RAD) },
+      windSpeed: w.windSpeed,
+      stormy: w.thunder,
+      wet: w.rain > 0 || wet > 0.3,
+      night: sky.sun.elevation < -4,
+      downhill: (p) => {
+        const gx = h(p.x + 6, p.y) - h(p.x - 6, p.y),
+          gy = h(p.x, p.y + 6) - h(p.x, p.y - 6),
+          d = Math.hypot(gx, gy)
+        return d < 0.05 ? { x: 0, y: 0 } : { x: -gx / d, y: -gy / d }
+      },
+      reduced: events.reduced(),
+      // The hour's light, eased halfway to white: effects sit in the scene without going dim as the evening does.
+      light: tint.map((c) => 1 - (1 - c) * 0.5) as [number, number, number],
+      view: {
+        x0: cam.x,
+        y0: cam.y,
+        x1: cam.x + canvas.width,
+        y1: cam.y + (events.battle ? canvas.height - events.battle.inset() / (canvas.clientHeight / canvas.height || 1) : canvas.height),
+      },
+    }
+  }
   function frame(ms: number) {
     const real = Math.min(0.25, (ms - last) / 1000),
       dt = Math.min(0.035, real)
@@ -2287,6 +2759,10 @@ export function world(
         // Same rate as the wheel-turns reading (6 a minute at factor 1), so the eye and the count agree.
         wheel += (dt * wheelRpm(flow) * Math.PI * 2) / 60
       }
+      events.battle?.update(Math.min(real, 0.1), fxEnv())
+      events.moment?.update(real, momentEnv())
+      events.beacons?.update(momentEnv())
+      runCeremony(real)
       update(dt)
       draw()
       // The rest of the ground is painted a little at a time, nearest the hero first, then the pictures of
@@ -2296,6 +2772,13 @@ export function world(
         const until = performance.now() + 4
         while (warmed < placed.length && performance.now() < until) void placed[warmed++].art
       }
+    } else if (ceremony) {
+      // A card is open over the world: the ceremony's light and confetti play on behind it.
+      wall += real
+      if (!events.reduced()) clock += dt
+      runCeremony(real)
+      cam = camera()
+      draw()
     }
   }
   let groundDone = false,
@@ -2342,6 +2825,73 @@ export function world(
     /** For tests: where the camera's top left corner is. */
     get camera() {
       return { ...cam }
+    },
+    /** For tests: the battle view (state, buttons, tap, move, together). */
+    get battle() {
+      return events.battle
+    },
+    /** Puts wild `id` on the nearest open, dry, walkable ground to `near` (playtest games start with one close by). */
+    /** The nearest open, dry, walkable spot to `near` (playtest links stand the hero there). */
+    openSpot(near: Point): Point | null {
+      for (let r = 0; r <= 150; r += 6)
+        for (let k = 0; k < 16; k++) {
+          const a = (k / 16) * Math.PI * 2,
+            x = Math.round(near.x + Math.cos(a) * r),
+            y = Math.round(near.y + Math.sin(a) * r)
+          if (openHere(x, y)) return { x, y }
+        }
+      return null
+    },
+    placeWild(id: Id, near: Point) {
+      const w = wild.find((x) => x.id === id)
+      if (!w) return null
+      let best: Point | undefined
+      for (let r = 0; r <= 90 && !best; r += 6)
+        for (let k = 0; k < 16 && !best; k++) {
+          const a = (k / 16) * Math.PI * 2,
+            x = Math.round(near.x + Math.cos(a) * r),
+            y = Math.round(near.y + Math.sin(a) * r)
+          if (openHere(x, y)) best = { x, y }
+        }
+      best ??= { x: Math.round(near.x), y: Math.round(near.y) }
+      w.x = best.x
+      w.y = best.y
+      const home = roam.get(w)
+      if (home) (home.home = { ...best }), (home.to = { ...best })
+      return best
+    },
+    /** After a battle is won the wild one has hopped away; it stays out of sight for a while. */
+    hideWild(id: Id, seconds = 40) {
+      for (const w of wild) if (w.id === id) gone.set(w, playSeconds + seconds)
+    },
+    /** For tests: the hero's place, the wild ones' places, and the canvas scale (css pixels per world unit). */
+    get stage() {
+      return {
+        hero: { ...hero },
+        wild: wild.filter((w) => shownWild.has(w)).map((w) => ({ id: w.id, x: w.x, y: w.y })),
+        scale: canvas.clientWidth / canvas.width,
+        camera: { ...cam },
+        size: { w: canvas.width, h: canvas.height },
+      }
+    },
+    /** For tests: the wild ones that can be met now. */
+    wildHere: () => wild.filter((w) => present(w)).map((w) => ({ id: w.id, x: w.x, y: w.y })),
+    /** For tests: where a world point lands on the page, in css pixels. */
+    toScreen(p: Point) {
+      const r = canvas.getBoundingClientRect()
+      return {
+        x: r.left + ((p.x - cam.x) * canvas.clientWidth) / canvas.width,
+        y: r.top + ((p.y - cam.y) * canvas.clientHeight) / canvas.height,
+      }
+    },
+    startCeremony,
+    endCeremony,
+    hurryCeremony,
+    /** For tests: the evolution ceremony playing now (which companion, which phase, how far in), or null. */
+    get ceremony() {
+      return ceremony
+        ? { id: ceremony.id, phase: ceremony.phase, age: ceremony.age, replay: ceremony.replay, ending: ceremony.ending }
+        : null
     },
     /** For tests: whether the world is playing a camera move of its own (a reveal or the summit view). */
     get filming() {

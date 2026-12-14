@@ -1,6 +1,7 @@
 // Run against Vite or set BASE_URL to a preview. MOBILE=1 uses touch.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
+import { winBattle } from './lib/battle.mjs'
 
 const browser = await chromium.launch()
 const mobile = process.env.MOBILE === '1'
@@ -186,15 +187,10 @@ try {
       effect: async ({ click, press, button, see, page }) => {
         await click('Open valley map')
         await press(button('Walk to Cindrift').first())
-        await see('Wild Cindrift appeared!', 20000)
-        await click(/^Twin Leaves.*Blocks 10$/)
-        // Today's weather scales Cindrift's big hit, so read it and check the Wind brace blocks 10 of it.
-        const incoming = page.locator('.battle-log strong').filter({ hasText: /Big hit · \d+ damage/ })
-        await incoming.waitFor()
-        const big = Number((await incoming.innerText()).match(/Big hit · (\d+) damage/)[1])
-        assert.ok(big > 10, 'the big hit is more than the shield blocks')
-        await click(/^Twin Leaves.*Blocks 10$/)
-        await see('Took ' + (big - 10) + ' damage.')
+        // The Wind brace block itself is checked in tests/clash.test.ts; here the Millwright's reward is that the
+        // wild one can be met and calmed with the Millwright's companion. The kin moment goes through the shared helper.
+        await winBattle(page)
+        assert.equal(await page.evaluate(() => window.edumonDev.g.battle), null, 'the battle is over')
       },
     },
     {

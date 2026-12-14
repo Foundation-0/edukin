@@ -121,7 +121,8 @@ try {
     const questionMarks = () =>
       page.evaluate(() => {
         const found = []
-        for (const el of document.querySelectorAll('*')) {
+        // The dev server injects each stylesheet as a <style> element: its text is code, not the screen.
+        for (const el of document.querySelectorAll('*:not(style):not(script)')) {
           for (const a of el.attributes)
             if (!['src', 'href', 'style', 'class'].includes(a.name) && a.value.includes('?')) found.push(`${el.tagName}[${a.name}]`)
           for (const n of el.childNodes) if (n.nodeType === 3 && n.textContent.includes('?')) found.push(el.tagName + ': ' + n.textContent.trim())

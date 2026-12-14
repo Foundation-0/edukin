@@ -102,6 +102,8 @@ npm test
 npm run build
 ```
 
+Battles in the valley are tested with `npm run overworld` (and `MOBILE=1 npm run overworld`) against a dev server.
+
 In a dev build only, open the game with `#t=<minute>&seed=<n>` to hold the clock at a moment, and use `window.edumonDev` in the console to trigger a reveal or a wonder.
 
 The browser tests use Chromium. Start Vite on port 5173 for journey, roadmap, skybound, flow, careers and experiments. The remaining tests default to the offline build. Set `BASE_URL` to test a hosted build.
@@ -126,6 +128,36 @@ npm run careers
 MOBILE=1 npm run careers
 npm run experiments
 ```
+
+## Playtest v2 battles
+
+Battles happen in the valley itself: a ring on the ground, up to three companions out, boosts from the real surroundings, and Together moves.
+
+To try them without a late-game save, open one of these links. Each starts a separate playtest game with all six companions at level 8 with every move, the clock held at a set minute, and a wild one close by to tap. A "Playtest" badge stays on screen with a Leave button. Your real save is never read or changed.
+
+Playtest site: https://foundation-0.github.io/edukin-test/
+
+* [River](https://foundation-0.github.io/edukin-test/#playtest=river): water moves on the river bank, at night under the stars
+* [Rainbow](https://foundation-0.github.io/edukin-test/#playtest=rainbow): Rainbow Arc, with the Sun low behind you
+* [Summit](https://foundation-0.github.io/edukin-test/#playtest=summit): wind and rock moves at the top of the ridge
+* [Lodestone](https://foundation-0.github.io/edukin-test/#playtest=lodestone): Lodestone Pull by the magnet rock
+* [Coast](https://foundation-0.github.io/edukin-test/#playtest=coast): Moon Tide on the coast path
+* [Storm](https://foundation-0.github.io/edukin-test/#playtest=storm): a thunderstorm with the river running high
+* [Night](https://foundation-0.github.io/edukin-test/#playtest=night): Frost Lace on a clear, cold night
+
+Kin moments (a team of three at level 8, the moment already running beside you; no ring, a few small cards, keys 1 2 3 Q R F E and Space). Playtest site: https://foundation-0.github.io/edukin-test/
+
+* [Fire](https://foundation-0.github.io/edukin-test/#playtest=fire): a grass fire on a dry, breezy afternoon, heading for the orchard
+* [Flood](https://foundation-0.github.io/edukin-test/#playtest=flood): the river running high by the seed beds
+* [Frost](https://foundation-0.github.io/edukin-test/#playtest=frost): a frost night, save the seedlings
+* [Calm hot](https://foundation-0.github.io/edukin-test/#playtest=calm-hot): a Cindrift overheated in the Sun
+* [Calm fog](https://foundation-0.github.io/edukin-test/#playtest=calm-fog): a Zipfinch lost in the fog
+* [Calm mud](https://foundation-0.github.io/edukin-test/#playtest=calm-mud): a Rillip stuck in the mud
+* [Calm fright](https://foundation-0.github.io/edukin-test/#playtest=calm-fright): a Zipfinch frightened by the thunder
+
+`npm run moments` checks all of them in a browser (needs `npm run dev`; `MOBILE=1` for a phone-sized screen).
+
+On a local build use the same `#playtest=<preset>` on your own address. `npm run playtest` checks every preset against a built site (`npm run preview`).
 
 ## GitHub Pages
 

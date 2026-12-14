@@ -14,7 +14,7 @@ import {
 } from './backend/edumon-bridge'
 import { UnifiedConceptGraph } from './backend/graph'
 import { recipes } from './breeding'
-import { canEncounter, howToMeet, ids, nameOf, species, type Game } from './game'
+import { canEncounter, howToMeet, ids, shownName, species, type Game } from './game'
 import { forward } from './hud'
 import { lessons } from './lessons'
 import { discoveries, origins, starters } from './origin-rules'
@@ -58,7 +58,7 @@ function book(g: Game) {
         // Garden parents need the first lesson. Fieldwork specifies a lesson per partner.
         const index = ref.lessonIndex ?? 0
         const m = g.team.find((m) => m.id === id)
-        const name = m ? nameOf(m) : species[id].name
+        const name = m ? shownName(m) : species[id].name
         const ready = activities.has(edumonLessonActivityId(id, index))
         const lesson = lessons[id][index]
         const next = Math.min(m?.mastery ?? 0, index)

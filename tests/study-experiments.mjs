@@ -36,9 +36,8 @@ try {
       return touch ? button.tap() : button.click()
     }
     await page.goto(base)
-    await press('Open valley map')
-    await press(/^Walk to Cindrift/)
-    await press(/^Learn Sun Sip/)
+    await press('Study with Spriglet')
+    await press(/Sun Sip/)
     const scene = page.locator('.trial-scene canvas')
     const dial = page.getByRole('slider', { name: 'Right window' })
     await dial.press('Home')
@@ -58,8 +57,8 @@ try {
     await page.getByText('Try another prediction.').waitFor()
     await press('The leaf in the sunshine')
     await press('Continue')
-    await page.getByText('Turn 1', { exact: true }).waitFor()
-    await page.getByRole('button', { name: /^Sun Sip/ }).waitFor()
+    // The lesson is learned through the Study page now (no battle screen): the move is on the companion.
+    await page.waitForFunction(() => window.edumonDev.g.team[0].mastery >= 1, null, { timeout: 10000 })
     await page.close()
   }
 } finally {

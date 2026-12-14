@@ -16,6 +16,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { chromium } from 'playwright'
+import { battleOn, winBattle } from './lib/battle.mjs'
 
 // Where Spriglet shows itself: the first oak spot of its emergence rule, read from the game's own module.
 const oak = JSON.parse(
@@ -55,7 +56,6 @@ try {
     await page.waitForFunction(() => !window.edumonWorld.filming, null, { timeout: 20000 })
     await click('Open valley map')
     await press(destination(button(new RegExp('^Walk to ' + name))))
-    await page.getByText('Wild ' + name + ' appeared!').waitFor({ timeout: 20000 })
   }
   async function answer(choice, reward) {
     await click(choice)
@@ -136,10 +136,23 @@ try {
   )
 
   // ---- Battle and learning ----
+  // The encounter goes through the shared helper (tests/lib/battle.mjs), so a redesign of the moment only changes
+  // that file. A reload mid-moment keeps it; nothing is caught; calming it adds no companion.
   await travel('Cindrift', (pins) => pins.first())
-  assert.equal(await button(/^Sun Sip/).count(), 0)
-  assert.equal(await button(/^Catch/).count(), 0, 'there is no Catch button')
-  await click(/^Learn Sun Sip/)
+  await battleOn(page, 20000)
+  await page.waitForTimeout(600)
+  await page.reload()
+  await battleOn(page, 20000)
+  assert.ok(await page.evaluate(() => window.edumonDev.moments.active || !!window.edumonDev.g.battle), 'the encounter survives a reload')
+  await winBattle(page)
+  assert.equal((await save()).battle, null)
+  assert.equal((await save()).team.length, 2, 'winning catches nothing')
+  assert.equal((await save()).team[0].mastery ?? 0, 0, 'no lesson yet')
+
+  // ---- Three lessons, and evolution only by understanding ----
+  // The first lesson is learned on the Study page, with the experiment.
+  await click('Study with Spriglet')
+  await click(/Sun Sip/)
   await click(/Check for sugar/)
   await see('The sunny plant makes more sugar.')
   await click('The leaf in the shade')
@@ -147,26 +160,6 @@ try {
   assert.ok(await button('The leaf in the shade').isDisabled())
   await see('Mastery 0/3')
   await answer('The leaf in the sunshine', 'Sun Sip learned!')
-  await see('Turn 1')
-  await click(/^Sun Sip/)
-  await see('Turn 2')
-  await page.reload()
-  await see('Turn 2')
-  await see('Sun Sip dealt')
-  // The fight is won with attacks and berries; nothing is caught. Sun Sip spares the last HP, so the
-  // first move finishes it.
-  for (let turn = 0; turn < 12 && (await page.locator('.battle-screen').count()); turn++) {
-    const low = (await save()).team[0].hp < 14
-    if (low && (await button(/^Berry/).isEnabled())) await click(/^Berry/)
-    else await press(page.locator('[data-command="fight:0"]'))
-  }
-  await see('Victory!')
-  await click('Keep exploring')
-  assert.equal((await save()).battle, null)
-  assert.equal((await save()).team.length, 2, 'winning catches nothing')
-
-  // ---- Three lessons, and evolution only by understanding ----
-  await click('Study with Spriglet')
   assert.ok(await button(/Sugar Slows Down/).isDisabled())
   await click(/Garden Fair Test/)
   await answer('Same water, different light', 'Twin Leaves learned!')
@@ -184,11 +177,16 @@ try {
   })
   await click('Back')
   await click('Close') // closing the panel is when the game notices who has grown
-  await page.locator('.evolution').waitFor()
-  await see('Spriglet is now Canopine')
-  await see(/You worked out: One Sun for every tree/)
-  await click('Keep exploring')
+  // Ready: still Spriglet on every screen. A chip waits, and the ceremony plays in the world when it is tapped.
+  await page.locator('.evolve-chip').waitFor()
   assert.equal((await save()).team.find((m) => m.id === 'pip').evolved, true)
+  assert.equal(await page.locator('.evolution').count(), 0, 'no card until the player watches')
+  await page.locator('.evolve-chip').click()
+  await page.locator('.evolve-card').waitFor({ timeout: 20000 })
+  await see('Spriglet became Canopine!')
+  await see(/You worked out/)
+  await see('One Sun for every tree')
+  await click('Keep exploring')
 
   // ---- Team, reload and journal ----
   await click(/^Team/)

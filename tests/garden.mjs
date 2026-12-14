@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright'
+import { battleOn, winBattle } from './lib/battle.mjs'
 
 const game = process.env.BASE_URL || pathToFileURL(resolve('dist/Edumon.html')).href
 const saveKey = 'edumon.save.v1'
@@ -161,12 +162,17 @@ try {
 
   await trained.click('Open valley map')
   await trained.press(trained.button(/^Walk to Cindrift/).first())
-  await trained.page.getByText('Wild Cindrift appeared!', { exact: true }).waitFor({ timeout: 22000 })
-  const firstMove = trained.page.locator('[data-command="fight:0"]')
-  assert.match(await firstMove.innerText(), /14 damage/)
-  assert.match(await firstMove.innerText(), /Garden \+5/)
-  await trained.press(firstMove)
-  await trained.see(/Tail Sweep dealt 14/)
+  await battleOn(trained.page, 22000, { wild: 'ember' })
+  // The garden's hatchlings add power to the first move (5 hatched, Spriglet at level 5): checked on the move data,
+  // since the battle screen is being redesigned. The fight is then played through the shared helper.
+  const first = await trained.page.evaluate(async () => {
+    const game = await import('/src/game.ts')
+    const d = window.edumonDev
+    return game.baseMoves(d.g.team[0], d.g.battle, d.g)[0].hint
+  })
+  assert.equal(first, 'Garden +5', 'the garden adds +5 to the first move')
+  await winBattle(trained.page)
+  assert.equal(await trained.page.evaluate(() => window.edumonDev.g.battle), null, 'the fight is won')
   assert.deepEqual(errors, [])
   console.log('Passed: Garden study, all five hatchlings, retry, reload, review and battle bonus.')
 } finally {

@@ -37,18 +37,26 @@ try {
     await page.waitForURL(new URL('roadmap/', base).href)
     const stops = page.locator('#islands button')
     await stops.last().waitFor()
-    assert.equal(await stops.count(), 5)
+    assert.equal(await stops.count(), 10)
     await page.evaluate(() => document.fonts.ready)
-    for (const [i, title] of [
-      'Sunleaf Valley',
+    const titles = [
+      'Living valley',
+      'Evolution ceremony',
       'Field notes',
-      'Team trials',
-      'New shores',
+      'Skybound',
+      'Kin moments',
       'Living collection',
-    ].entries()) {
+      'Crafting with kin',
+      'Mechakin',
+      'Training small models',
+      'Robots and your own kin',
+    ]
+    const phases = ['now', 'now', 'now', 'now', 'wip', 'wip', 'later', 'later', 'later', 'later']
+    for (const [i, title] of titles.entries()) {
       await press(stops.nth(i))
       assert.equal(await page.locator('#stop h2').innerText(), title)
       assert.equal(await stops.nth(i).getAttribute('aria-pressed'), 'true')
+      assert.equal(await page.locator('#stop .phase').getAttribute('class'), 'phase phase-' + phases[i])
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
       assert.equal(
         await page.evaluate(
@@ -59,6 +67,9 @@ try {
         false,
       )
     }
+    // Stops that are only ideas for later have no link.
+    assert.equal(await page.locator('#stop a').count(), 0)
+    await press(stops.nth(5))
     await press(page.locator('#stop a'))
     await press(page.locator('#grow'))
     assert.equal(await page.locator('.node').count(), 2)
@@ -67,14 +78,15 @@ try {
     await press(page.locator('#grow'))
     assert.equal(await page.locator('.node').count(), 1)
     assert.equal(await save(), before)
+    await press(stops.nth(9))
     await press(page.locator('#next'))
-    await page.locator('#stop a[href="../#breeding"]').waitFor()
+    await page.locator('#stop a[href="../"]').waitFor()
     await stops.first().focus()
     await page.keyboard.press('ArrowRight')
-    assert.equal(await page.locator('#stop h2').innerText(), 'Field notes')
+    assert.equal(await page.locator('#stop h2').innerText(), 'Evolution ceremony')
     await press(page.locator('#prev'))
     await press(page.locator('#stop a'))
-    // Origins is switched off (ORIGINS_ON = false), so the first stop links to the garden, which lands in the game with no Origins panel.
+    // The first stop links to the valley, which lands in the game with no Origins panel (Origins is switched off).
     await page.locator('#hud .roadmap').waitFor()
     assert.equal(await page.locator('[data-origin]').count(), 0)
     assert.equal(await save(), before)
@@ -85,7 +97,7 @@ try {
     assert.deepEqual(errors, [])
     await page.close()
   }
-  console.log('Passed: game, five map stops, save, deep link and return at four widths.')
+  console.log('Passed: game, ten map stops, save, deep link and return at four widths.')
 } finally {
   await browser.close()
 }

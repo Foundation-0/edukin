@@ -151,6 +151,7 @@
   gap: 4px;
 }
 .sk-front {
+  z-index: 4;
   padding: 12px;
   display: grid;
   place-items: center;
@@ -824,5 +825,390 @@
   }
   .sk-arena {
     grid-template-rows: minmax(197px, 1fr) auto;
+  }
+}
+
+/* ---- The voyage: banners, the takeoff title, the sky log, the chip and the new-route chart ---- */
+.vy {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+  text-shadow: 0 2px #1d2644;
+  color: #fff9db;
+}
+.vy button {
+  pointer-events: auto;
+}
+.vy-stage {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: start center;
+  padding-top: 9%;
+}
+.vy-banner,
+.vy-title {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+  padding: 16px 30px 18px;
+  max-width: min(92vw, 720px);
+  border: 4px solid #f7db9e;
+  border-radius: 18px;
+  background: #162445e6;
+  box-shadow: 0 6px #101b3f66;
+  animation: vy-land 0.6s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+.vy-banner b {
+  font-size: 56px;
+  line-height: 1;
+  color: #ffe693;
+}
+.vy-banner span {
+  font-size: 30px;
+  line-height: 1.1;
+}
+.vy-good {
+  border-color: #9efcaf;
+}
+.vy-good b {
+  color: #b8ffc7;
+}
+.vy-new {
+  border-color: #ffe076;
+  background: #3a2a63f0;
+}
+.vy-guardian {
+  width: 96px;
+  height: 96px;
+  object-fit: contain;
+  filter: brightness(0.12) drop-shadow(0 0 6px #ffe69399);
+}
+.vy-title {
+  margin-top: -6%;
+  background: #0f1f4ab8;
+  padding: 14px 36px 18px;
+}
+.vy-title b {
+  font-size: 68px;
+  line-height: 0.95;
+  color: #fff3b0;
+  text-shadow: 0 4px #1d2644, 0 0 28px #ffe69399;
+}
+.vy-title span {
+  font-size: 32px;
+}
+.vy-out {
+  animation: vy-leave 0.45s ease-in forwards;
+}
+@keyframes vy-land {
+  from {
+    opacity: 0;
+    transform: translateY(-40px) scale(1.5);
+  }
+}
+@keyframes vy-leave {
+  to {
+    opacity: 0;
+    transform: translateY(-14px);
+  }
+}
+.vy-log {
+  position: absolute;
+  left: 50%;
+  bottom: calc(max(var(--safe), env(safe-area-inset-bottom)) + 150px);
+  transform: translateX(-50%);
+  width: min(92vw, 560px);
+  pointer-events: auto;
+  cursor: pointer;
+  display: grid;
+  gap: 4px;
+  padding: 12px 18px 14px;
+  border: 3px solid #9ceeb8;
+  border-radius: 14px;
+  background: #142b45f0;
+  box-shadow: 0 4px #101b3f66;
+  font-size: 23px;
+  line-height: 1.12;
+}
+.vy-log[hidden] {
+  display: none;
+}
+.vy-log small {
+  font-size: 17px;
+  color: #9ceeb8;
+}
+.vy-log b {
+  font-size: 30px;
+  color: #ffe693;
+}
+.vy-log.vy-in {
+  animation: vy-log 0.5s ease-out both;
+}
+@keyframes vy-log {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(26px);
+  }
+}
+.vy-boost {
+  position: absolute;
+  left: 50%;
+  bottom: calc(max(var(--safe), env(safe-area-inset-bottom)) + 84px);
+  transform: translateX(-50%);
+  padding: 7px 16px;
+  border-radius: 999px;
+  background: #2a7f5ee8;
+  border: 3px solid #bffbd0;
+  font-size: 22px;
+  white-space: nowrap;
+}
+.vy-boost[hidden] {
+  display: none;
+}
+.vy-chip-slot {
+  position: absolute;
+  left: 50%;
+  top: calc(max(var(--safe), env(safe-area-inset-top)) + 130px);
+  transform: translateX(-50%);
+}
+.vy-chip {
+  min-height: 60px;
+  padding: 10px 26px;
+  border: 4px solid #ffe693;
+  border-radius: 34px;
+  background: #4b3a9ef2;
+  color: #fff8e4;
+  font: 400 30px/1.1 var(--display);
+  box-shadow: 0 5px #1c263a80;
+  cursor: pointer;
+  animation: vy-chip 1.4s ease-in-out infinite;
+}
+@keyframes vy-chip {
+  50% {
+    box-shadow: 0 5px #1c263a80, 0 0 22px 6px #ffe69399;
+  }
+}
+.vy-skip {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  padding-bottom: calc(max(var(--safe), env(safe-area-inset-bottom)) + 20px);
+}
+.vy-skip span {
+  padding: 8px 20px;
+  border-radius: 999px;
+  background: #162445d0;
+  font: 400 24px/1 var(--display);
+  color: #fff9db;
+  animation: vy-land 0.4s ease-out both;
+}
+.vy-skip span[hidden] {
+  display: none;
+}
+.vy-card {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(94vw, 600px);
+  max-height: 94%;
+  overflow: auto;
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  padding: 16px 18px 18px;
+  border: 4px solid #f7db9e;
+  border-radius: 18px;
+  background: #162445f4;
+  box-shadow: 0 8px #101b3f80;
+  pointer-events: auto;
+  animation: vy-card 0.6s ease-out both;
+}
+.vy-card h2 {
+  margin: 0;
+  font-size: 42px;
+  line-height: 1;
+  text-align: center;
+  color: #ffe693;
+}
+.vy-card p {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.15;
+  text-align: center;
+}
+.vy-card svg {
+  width: 100%;
+  max-height: 34vh;
+  text-shadow: none;
+}
+.vy-paper {
+  fill: #f3e2b4;
+  stroke: #a9773f;
+  stroke-width: 4;
+}
+.vy-card circle {
+  fill: #8a7a62;
+  stroke: #5b4636;
+  stroke-width: 3;
+}
+.vy-known circle {
+  fill: #58b05a;
+}
+.vy-new circle {
+  fill: #ffcf4a;
+  stroke: #7b4a1d;
+}
+.vy-card text {
+  font: 400 22px var(--display);
+  fill: #4a3322;
+  stroke: none;
+}
+.vy-old {
+  stroke: #7a5b3d;
+  stroke-width: 3;
+  stroke-dasharray: 3 7;
+  stroke-linecap: round;
+}
+.vy-ink {
+  fill: none;
+  stroke: #1d3f8f;
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: vy-ink 2.2s 0.4s ease-in-out forwards;
+}
+.vy-still .vy-ink,
+.vy-card.vy-still .vy-ink {
+  animation: none;
+  stroke-dashoffset: 0;
+}
+@keyframes vy-ink {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes vy-card {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -46%);
+  }
+}
+.vy-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+}
+.vy-actions .action {
+  font-size: 26px;
+}
+.vy-still,
+.vy-still.vy-banner,
+.vy-still.vy-title,
+.vy-still.vy-chip {
+  animation: vy-fade 0.6s ease-out both;
+}
+@keyframes vy-fade {
+  from {
+    opacity: 0;
+  }
+}
+.sk-prompt:has(.sk-guide) {
+  width: min(94vw, 460px);
+  white-space: normal;
+  text-align: center;
+}
+.sk-prompt .sk-guide {
+  display: block;
+  background: #1f6a56e8;
+  border: 3px solid #bffbd0;
+  color: #fff9db;
+}
+.sk-guide.warn {
+  background: #8a4a22ea;
+  border-color: #ffd49a;
+}
+@media (max-width: 650px) {
+  .vy-stage {
+    padding-top: 22%;
+  }
+  .vy-banner {
+    padding: 12px 18px 14px;
+  }
+  .vy-banner b {
+    font-size: 40px;
+  }
+  .vy-banner span {
+    font-size: 23px;
+  }
+  .vy-guardian {
+    width: 72px;
+    height: 72px;
+  }
+  .vy-title b {
+    font-size: 44px;
+  }
+  .vy-title span {
+    font-size: 22px;
+  }
+  .vy-title {
+    padding: 14px 20px 16px;
+  }
+  .vy-log {
+    font-size: 20px;
+    bottom: calc(max(var(--safe), env(safe-area-inset-bottom)) + 214px);
+  }
+  .vy-log b {
+    font-size: 26px;
+  }
+  .vy-boost {
+    bottom: calc(max(var(--safe), env(safe-area-inset-bottom)) + 160px);
+    font-size: 19px;
+  }
+  .vy-chip {
+    font-size: 25px;
+    padding: 8px 18px;
+  }
+  .vy-card h2 {
+    font-size: 32px;
+  }
+  .vy-card p {
+    font-size: 21px;
+  }
+  .vy-card svg {
+    max-height: 30vh;
+  }
+}
+@media (max-height: 560px) {
+  .vy-stage {
+    padding-top: 4%;
+  }
+  .vy-banner b,
+  .vy-title b {
+    font-size: 40px;
+  }
+  .vy-guardian {
+    display: none;
+  }
+  .vy-log {
+    bottom: calc(max(var(--safe), env(safe-area-inset-bottom)) + 10px);
+    left: auto;
+    right: var(--safe);
+    transform: none;
+    width: 340px;
+  }
+  .vy-card svg {
+    max-height: 26vh;
   }
 }
