@@ -40,7 +40,7 @@ import {
 import { gardenBook, gardenQuestion, gardenResult, gardenTabs, showGarden } from './garden'
 import { recipes, type Recipe, hatch } from './breeding'
 import { renderOrigins } from './origins'
-import { ORIGINS_ON } from './flags'
+import { ORIGINS_ON, OVERWORLD_BATTLES } from './flags'
 import { lessons } from './lessons'
 import { icon, portrait, portraitSrc, type Icon } from './art/icons'
 import { chime, playMotif, setSoundOn } from './audio'
@@ -48,6 +48,9 @@ import { back, check, closeIcon, dial, forward, goal, health, hud, proximity, ro
 import { distance, halfH, halfW } from './land'
 import { movementKeys, targetName, targets, world, type Target } from './world'
 import { renderBattle } from './battle'
+import { createBattleView } from './clash/view'
+import { startField } from './clash/engine'
+import { comboCard } from './curiosity/companionbook'
 import { renderStudy } from './study'
 import { sites, type Site } from './sites'
 import { flag } from './art/flags'
@@ -115,6 +118,8 @@ const effects = (sound: Parameters<typeof chime>[0]) => {
   if (g.audio) chime(sound)
 }
 function toast(message: string, ms = 2700) {
+  // The battle panel owns the bottom of the screen: no toasts over it while a ring is up.
+  if (inField()) return
   notice.textContent = message
   clearTimeout(timer)
   timer = window.setTimeout(() => (notice.textContent = ''), ms)
@@ -145,13 +150,31 @@ let greetHold = 0,
 const wonderChips: WonderId[] = []
 let chipEl: HTMLButtonElement | undefined, chipTimer = 0
 const busy = () => inFlight || !!g.battle || !overlay.hidden
+/** A battle in the valley itself (the ring on the ground) rather than the old battle screen. */
+const inField = () => OVERWORLD_BATTLES && !!g.battle?.field
+// The battle panel and the animations that play over the world (battles in the valley).
+const battleView = createBattleView({
+  game: g,
+  parent: find('main'),
+  persist,
+  chime: (s) => effects(s),
+  blocked: () => !overlay.hidden || inFlight,
+  discovered: (combo, actors, next) => discoveryCard(combo, actors, next),
+  ended: (result, message, foe) => fieldEnded(result, message, foe),
+})
+// A save made mid-battle whose ring was dropped on load: start it again at the wild one's spot.
+if (OVERWORLD_BATTLES && g.battle && !g.battle.field) {
+  const t = targets.find((x) => x.id === g.battle!.foe.id)
+  startField(g, t ? { x: t.x, y: t.y } : { x: g.position.x + 30, y: g.position.y - 20 })
+}
 /** Shows a card now when the screen is free, otherwise after the open one closes. */
 function showCard(key: string, show: () => void) {
   if (!busy() && !cards.size) show()
   else cards.push(key, show)
 }
 const field = world(canvas, g, {
-  paused: () => inFlight || !!g.battle || !overlay.hidden,
+  paused: () => inFlight || (!!g.battle && !inField()) || !overlay.hidden,
+  battle: battleView,
   moved: persist,
   interact,
   message: toast,
@@ -213,11 +236,14 @@ function clock(t: number) {
 }
 function render() {
   stage.replaceChildren()
-  toolbar.hidden = canvas.inert = !!g.battle
-  stage.hidden = !g.battle
-  if (g.battle) renderBattle(g, stage, battleAction)
+  const classic = !!g.battle && !inField()
+  if (inField()) notice.textContent = ''
+  toolbar.hidden = !!g.battle
+  canvas.inert = classic
+  stage.hidden = !classic
+  if (classic) renderBattle(g, stage, battleAction)
   else {
-    hud(g, toolbar, current, currentSpec)
+    if (!g.battle) hud(g, toolbar, current, currentSpec)
     field.draw()
   }
 }
@@ -225,7 +251,8 @@ function resume() {
   overlay.replaceChildren()
   overlay.hidden = true
   stage.inert = toolbar.inert = false
-  canvas.inert = !!g.battle
+  battleView.setInert(false)
+  canvas.inert = !!g.battle && !inField()
   persist()
   render()
   if (!g.battle) canvas.focus({ preventScroll: true })
@@ -420,6 +447,7 @@ function modal(className: string, onClose = resume) {
   closeAction = onClose
   overlay.hidden = false
   stage.inert = toolbar.inert = canvas.inert = true
+  battleView.setInert(true)
   const panel = document.createElement('section')
   panel.className = className
   panel.tabIndex = -1
@@ -550,6 +578,8 @@ function interact(t: Target) {
     toast('Something is there, but you cannot quite see it yet. Keep learning about the valley.', 5000)
   } else {
     encounter(g, t.id, t.fromProject)
+    // The fight happens where you stand: a ring on the ground round the wild one, no change of screen.
+    if (OVERWORLD_BATTLES && g.battle) startField(g, { x: t.x, y: t.y })
     effects('battle')
     resume()
   }
@@ -571,6 +601,50 @@ function study(m: Mon, index: number, after: () => void) {
       effects(correct ? 'learn' : 'miss')
     },
     done,
+  )
+}
+/** The first time a pair of companions makes something together: a big card, then the battle goes on. */
+function discoveryCard(combo: Parameters<typeof comboCard>[0], actors: Id[], next: () => void) {
+  effects('catch')
+  persist()
+  panel(
+    'You found something new!',
+    'star',
+    `${comboCard(combo, actors.map((id) => ({ id, name: nameOf(g.team.find((m) => m.id === id) ?? { id, level: 1, xp: 0, hp: 1, mastery: 0, battles: 0 }), art: portrait({ id }) })))}
+    ${action('close', 'Keep going')}`,
+    'result',
+  )
+  closeAction = () => {
+    resume()
+    next()
+  }
+}
+/** A battle in the valley is over: the picture has finished, now the card. */
+function fieldEnded(result: 'won' | 'rested' | 'fled', message: string, foe: Id | null) {
+  persist()
+  if (result === 'fled') {
+    effects('run')
+    toast(message)
+    resume()
+    return
+  }
+  const victory = result === 'won'
+  if (victory && foe) field.hideWild(foe)
+  const player = active(g),
+    changed = g.team.filter((m) => evolved(m) && !grownShown.has(m.id))
+  for (const m of changed) grownShown.add(m.id)
+  effects(victory ? 'catch' : 'miss')
+  const transformation = changed
+    .map((m) => `<div class="evolution">${portrait({ id: m.id })} ${forward} ${portrait(m)}</div>`)
+    .join('')
+  const encounterArt = changed.length ? '' : '<div class="reveal">' + portrait(player, 'celebrate') + '</div>'
+  const told = victory ? `<p><b>${nameOf(player)} won the battle.</b></p>` : ''
+  panel(
+    victory ? 'Victory!' : 'Time to rest',
+    'star',
+    `${encounterArt}${transformation}${told}<p>${message}</p>
+    ${action('close', 'Keep exploring')}`,
+    'result',
   )
 }
 function battleAction(command: string, trail?: Trail) {
@@ -1186,7 +1260,28 @@ window.addEventListener('hashchange', openDestination)
 // Dev only: the world's curiosity events, callable from the console and browser tests.
 if (import.meta.env.DEV)
   Object.assign(window, {
-    edumonDev: { g, reveal, sawWonder, wondering: wonderingCard, found, render, persist, sign: (id: Id) => toast(LORE[id].signHint, 7000) },
+    edumonDev: {
+      g,
+      reveal,
+      sawWonder,
+      wondering: wonderingCard,
+      found,
+      render,
+      persist,
+      sign: (id: Id) => toast(LORE[id].signHint, 7000),
+      /** Starts a battle in the valley with wild `id`: the hero stands at `at`, the wild one `foe` away from it. */
+      startBattle(id: Id, at?: { x: number; y: number }, foe?: { x: number; y: number }) {
+        if (g.battle) return 'busy'
+        if (at) Object.assign(g.position, at)
+        g.curiosity.emerged[id] ??= 0
+        const spot = foe ?? { x: g.position.x + 26, y: g.position.y - 30 }
+        const said = encounter(g, id)
+        if (g.battle && OVERWORLD_BATTLES) startField(g, spot)
+        resume()
+        return said
+      },
+      battle: battleView,
+    },
   })
 window.addEventListener('pageshow', (e) => {
   if (!e.persisted || notified) return

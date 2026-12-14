@@ -12,7 +12,7 @@ import { painter, sheet } from '../art/pixel'
 import { taxonIcon } from '../art/specimens'
 import { species, type Game, type Id } from '../game'
 import { RULES, isEmerged, progressOf, stageOf } from '../curiosity/emergence'
-import { unmetCompanionClues } from '../curiosity/companionbook'
+import { togetherPage, unmetCompanionClues } from '../curiosity/companionbook'
 import { LORE } from '../curiosity/lore'
 import { renderMapPage, renderWonderingsPage, renderWondersPage } from '../curiosity/mapbook'
 import { QUESTIONS } from '../curiosity/questions'
@@ -53,7 +53,7 @@ export interface BookHooks {
   /** Move the game clock on to this moment. */
   rest(until: Minutes): void
 }
-type Tab = 'guide' | 'readings' | 'patterns' | 'kit' | 'map' | 'wonderings' | 'wonders' | 'companions'
+type Tab = 'guide' | 'readings' | 'patterns' | 'kit' | 'map' | 'wonderings' | 'wonders' | 'companions' | 'together'
 const TABS: [Tab, string][] = [
   ['guide', 'Guide'],
   ['readings', 'Readings'],
@@ -63,6 +63,7 @@ const TABS: [Tab, string][] = [
   ['wonderings', 'Wonderings'],
   ['wonders', 'Wonders'],
   ['companions', 'Companions'],
+  ['together', 'Together'],
 ]
 const KINDS: [SpecimenKind, string][] = [
   ['tree', 'Trees'],
@@ -620,7 +621,9 @@ export function openFieldbook(panel: HTMLElement, g: Game, hooks: BookHooks, tab
                   ? renderWondersPage(g, WONDERS)
                   : view.tab === 'companions'
                     ? companionsPage()
-                    : kitPage()
+                    : view.tab === 'together'
+                      ? togetherPage(g)
+                      : kitPage()
     counts()
     body.scrollTop = keepScroll ? scroll : 0
     if (!focus) return
