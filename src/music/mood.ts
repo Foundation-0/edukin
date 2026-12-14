@@ -229,10 +229,10 @@ export interface Levels {
 }
 export function levels(m: Mood): Levels {
   return {
-    pad: clamp((0.62 + 0.3 * m.night - 0.25 * m.energy) * (1 - 0.3 * m.hush)),
+    pad: clamp((0.62 - 0.1 * m.night - 0.25 * m.energy) * (1 - 0.3 * m.hush)),
     bass: smooth(Math.max(m.energy, m.urgency * 0.9), 0.34, 0.54) * (1 - m.hush),
     fig: clamp((0.85 - 0.35 * m.night) * (1 - 0.7 * m.hush)),
-    mel: m.voices.length ? clamp(1 - 0.85 * m.hush) : 0,
+    mel: m.voices.length ? clamp((1 - 0.3 * m.night) * (1 - 0.85 * m.hush)) : 0,
     spark: clamp(0.8 * (1 - 0.5 * m.hush)),
     tick: smooth(m.urgency, 0.4, 0.7),
   }

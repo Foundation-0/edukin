@@ -18,22 +18,22 @@ import {
   type Note,
   type Part,
 } from './compose'
-import type { Harmony } from './gestures'
+import { gesture, type GestureId, type Harmony } from './gestures'
 import { ease, levels, type Mood, type Singer } from './mood'
 import { hz, seeded } from './theory'
 
 /** How loud the whole of the music is at its bus. It sits under the game's own sounds. */
-export const MUSIC_GAIN = 0.5
+export const MUSIC_GAIN = 0.56
 /** Seconds the clock looks ahead when it schedules notes. */
 const AHEAD = 0.3
 /** The loudest a single note of each part is, before the part's own level. */
 const PEAK: Record<Part, number> = {
-  pad: 0.034,
-  bass: 0.085,
-  fig: 0.042,
-  mel: 0.07,
-  spark: 0.028,
-  tick: 0.014,
+  pad: 0.036,
+  bass: 0.052,
+  fig: 0.038,
+  mel: 0.05,
+  spark: 0.022,
+  tick: 0.012,
 }
 const PARTS: Part[] = ['pad', 'bass', 'fig', 'mel', 'spark', 'tick']
 
@@ -98,12 +98,22 @@ export function band(c: Ctx, out: AudioNode) {
   // The held chord goes through a filter that opens as more goes on.
   const veil = c.createBiquadFilter()
   veil.type = 'lowpass'
-  veil.frequency.value = 900
+  veil.frequency.value = 1300
   veil.Q.value = 0.4
   parts.pad.connect(veil)
   veil.connect(mix)
   for (const p of PARTS) if (p !== 'pad') parts[p].connect(mix)
   const noise = hiss(c)
+  // Plucked voices with some brightness above the note itself. A phone's speaker gives almost nothing below
+  // 400 Hz, so a voice that was only its lowest tone would vanish there; these still carry the tune.
+  const partials = (...amounts: number[]) =>
+    c.createPeriodicWave(new Float32Array(amounts.length + 1), new Float32Array([0, ...amounts]))
+  const voice = {
+    box: partials(1, 0.34, 0.15, 0.07, 0.03),
+    soft: partials(1, 0.24, 0.09, 0.03),
+    glass: partials(1, 0.14, 0.1, 0.02),
+    low: partials(1, 0.5, 0.24, 0.12, 0.05),
+  }
   const jitter = seeded(977)
   let live = 0
 
@@ -113,7 +123,7 @@ export function band(c: Ctx, out: AudioNode) {
     at: number,
     freq: number,
     peak: number,
-    wave: OscillatorType,
+    wave: OscillatorType | PeriodicWave,
     attack: number,
     hold: number,
     release: number,
@@ -123,7 +133,8 @@ export function band(c: Ctx, out: AudioNode) {
     if (peak < 0.0004) return
     const o = c.createOscillator(),
       v = c.createGain()
-    o.type = wave
+    if (wave instanceof PeriodicWave) o.setPeriodicWave(wave)
+    else o.type = wave
     o.frequency.value = freq
     if (detune) o.detune.value = detune
     v.gain.setValueAtTime(0.0001, at)
@@ -169,21 +180,43 @@ export function band(c: Ctx, out: AudioNode) {
       len = n.len * beat
     switch (n.part) {
       case 'pad': {
-        const swell = Math.min(1.4, len * 0.3)
-        tone(to, t, f, peak, 'triangle', swell, Math.max(0.05, len - swell), 1.6, -5)
-        tone(to, t, f, peak * 0.8, 'triangle', swell, Math.max(0.05, len - swell), 1.6, 6)
+        // Two voices a little apart in pitch. Each chord swells in as the last one dies away, so there is no
+        // gap between them.
+        const swell = Math.min(1.1, len * 0.25)
+        // The third voice is an octave up and quiet: it is what a small speaker lets through.
+        for (const [detune, share, octave] of [
+          [-5, 1, 1],
+          [6, 0.8, 1],
+          [2, 0.3, 2],
+        ] as const) {
+          const o = c.createOscillator(),
+            v = c.createGain()
+          o.type = octave === 1 ? 'triangle' : 'sine'
+          o.frequency.value = f * octave
+          o.detune.value = detune
+          v.gain.setValueAtTime(0, t)
+          v.gain.linearRampToValueAtTime(peak * share, t + swell)
+          v.gain.setTargetAtTime(0, t + len, 0.55)
+          o.connect(v)
+          v.connect(to)
+          o.start(t)
+          o.stop(t + len + 3.5)
+          live++
+          o.onended = () => {
+            live--
+            v.disconnect()
+          }
+        }
         break
       }
       case 'bass':
-        tone(to, t, f, peak, 'triangle', 0.012, 0, Math.min(1.3, len + 0.35))
-        // An octave above, so the bass can still be heard on a small speaker.
-        tone(to, t, f * 2, peak * 0.4, 'sine', 0.012, 0, Math.min(0.9, len + 0.2))
+        tone(to, t, f, peak, voice.low, 0.012, 0, Math.min(1.3, len + 0.35))
         break
       case 'fig':
-        tone(to, t, f, peak, 'triangle', 0.006, 0, Math.min(1.1, len * 0.9 + 0.25))
+        tone(to, t, f, peak, voice.soft, 0.006, 0, Math.min(1.1, len * 0.9 + 0.25))
         break
       case 'spark': {
-        const ring = mood && mood.rain <= 0.02 && mood.stars > 0.1 ? 1.9 : 0.5
+        const ring = mood && mood.rain <= 0.02 && mood.stars > 0.1 ? 1.4 : 0.5
         tone(to, t, f, peak, 'sine', 0.003, 0, ring)
         tone(to, t, f * 2.76, peak * 0.18, 'sine', 0.003, 0, ring * 0.35)
         break
@@ -222,7 +255,7 @@ export function band(c: Ctx, out: AudioNode) {
               Math.min(0.5, len * 0.4),
               ring,
               0,
-              Math.min(1400, f * 5),
+              Math.min(2200, f * 8),
             )
             break
           case 'square':
@@ -240,13 +273,11 @@ export function band(c: Ctx, out: AudioNode) {
             )
             break
           case 'sine':
-            tone(to, t, f, peak * shy, 'sine', 0.01, 0, ring)
-            tone(to, t, f * 3, peak * 0.1 * shy, 'sine', 0.01, 0, ring * 0.4)
+            tone(to, t, f, peak * shy, voice.glass, 0.01, 0, ring)
             break
           default:
-            // A music box: the note and a quieter one an octave above that dies sooner.
-            tone(to, t, f, peak * shy, 'triangle', 0.006, 0, ring)
-            tone(to, t, f * 2, peak * 0.22 * shy, 'sine', 0.006, 0, ring * 0.45)
+            // A music box.
+            tone(to, t, f, peak * shy, voice.box, 0.006, 0, ring)
         }
       }
     }
@@ -257,7 +288,7 @@ export function band(c: Ctx, out: AudioNode) {
     const want = levels(mood)
     for (const p of PARTS) parts[p].gain.setTargetAtTime(want[p], at, seconds / 3)
     send.gain.setTargetAtTime(0.12 + 0.75 * mood.space, at, seconds)
-    veil.frequency.setTargetAtTime(700 + 900 * mood.energy + 300 * (1 - mood.night), at, seconds)
+    veil.frequency.setTargetAtTime(1000 + 1100 * mood.energy + 500 * (1 - mood.night), at, seconds)
   }
 
   return { bus, play, shape, voices: () => live }
@@ -279,37 +310,71 @@ export interface Live {
   gust: number
 }
 
+/** What one bar of a rendered score is told: the mood wanted then, and anything that happens in it. */
+export interface Told {
+  mood: Mood
+  /** The gust through the bar, 0 to 1. */
+  gust?: number
+  cue?: Cue
+  /** Gestures played in this bar: which, on which eighth, and in whose voice. */
+  play?: { id: GestureId; step: number; who?: Singer }[]
+}
+
+/** The mood each bar is really written in: like the live music, it moves toward what is wanted a bar at a time. */
+function eased(told: (bar: number) => Told, bars: number): Mood[] {
+  const out: Mood[] = []
+  let mood: Mood | undefined
+  for (let bar = 0; bar < bars; bar++) {
+    mood = mood ? ease(mood, told(bar).mood, 0.5) : told(bar).mood
+    out.push(mood)
+  }
+  return out
+}
+
+const LEAD_IN = 0.1,
+  TAIL = 2.5
+
+/** How long `bars` bars of a told score last, in seconds, with the ring of the last notes. */
+export function secondsOf(told: (bar: number) => Told, bars: number): number {
+  return eased(told, bars).reduce((t, m) => t + (60 / m.tempo / 2) * STEPS_IN_BAR, LEAD_IN + TAIL)
+}
+
 /**
- * Renders `bars` bars of a mood into an offline context, from the first bar. Used by the checks and to make a
- * preview of a mood. Returns when every note has been scheduled; the caller starts the rendering.
+ * Writes `bars` bars into an offline context, from the first bar, the way the live music would play them. Used by
+ * the checks and to hear a mood, or a whole walk, without playing the game. Returns when every note has been
+ * scheduled; the caller starts the rendering. `starts` is when each bar begins, in seconds.
  */
-export function renderInto(
-  c: OfflineAudioContext,
-  mood: Mood,
-  bars: number,
-  seed: number,
-  gust = 0.5,
-  cues: Record<number, Cue> = {},
-) {
+export function renderInto(c: OfflineAudioContext, told: (bar: number) => Told, bars: number, seed: number) {
   const b = band(c, c.destination)
   b.bus.gain.value = MUSIC_GAIN
-  b.shape(mood, 0, 0.01)
+  const moods = eased(told, bars)
   let mem: Memory | undefined,
-    t = 0.1
-  const written: Bar[] = []
+    t = LEAD_IN
+  const written: Bar[] = [],
+    starts: number[] = []
   for (let bar = 0; bar < bars; bar++) {
+    const now = told(bar),
+      mood = moods[bar],
+      gust = now.gust ?? 0.5
+    b.shape(now.mood, Math.max(0, t - 0.05), bar === 0 ? 0.01 : 0.9)
     const beat = 60 / mood.tempo / 2
-    const out = composeBar(mood, bar, seed, mem, cues[bar])
+    const out = composeBar(mood, bar, seed, mem, now.cue)
     mem = out.memory
     written.push(out)
-    const live = { wind: windLevel(mood, gust), drops: dropLevel(mood) }
+    starts.push(t)
+    const wind = windLevel(mood, gust),
+      drops = dropLevel(mood)
     for (const n of out.notes) {
-      if (n.gate !== undefined && n.gate > (n.part === 'fig' ? live.wind : live.drops)) continue
-      b.play(n, t + stepTime(n.step, beat, mood.swing), beat, mood)
+      if (n.gate !== undefined && n.gate > (n.part === 'fig' ? wind : drops)) continue
+      const swell = n.part === 'fig' ? 0.75 + 0.5 * gust : 1
+      b.play({ ...n, vel: Math.min(1, n.vel * swell) }, t + stepTime(n.step, beat, mood.swing), beat, mood)
     }
+    for (const g of now.play ?? [])
+      for (const n of gesture(g.id, { key: out.key, chord: out.chord }, g.who))
+        b.play(n, t + (g.step + n.step) * beat, beat, mood, g.who ? [g.who] : mood.voices)
     t += beat * STEPS_IN_BAR
   }
-  return { seconds: t + 2.5, written }
+  return { seconds: t + TAIL, written, starts }
 }
 
 export interface EngineState {
