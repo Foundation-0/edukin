@@ -5,6 +5,7 @@ import { jobBoard, workshop } from './workshop'
 import { jobIds, qualified } from './skills'
 import { contracts } from './contracts'
 import { expedition } from './sky/expedition'
+import { freshSeen, freshSky } from './sky/state'
 import { openBeanBeds } from './valley-lab'
 import { renderCollection } from './connections'
 import './game.css'
@@ -43,7 +44,7 @@ import { renderOrigins } from './origins'
 import { ORIGINS_ON, OVERWORLD_BATTLES } from './flags'
 import { lessons } from './lessons'
 import { icon, portrait, portraitSrc, type Icon } from './art/icons'
-import { chime, playMotif, setSoundOn } from './audio'
+import { chime, horn, playMotif, setSoundOn } from './audio'
 import { back, check, closeIcon, dial, forward, goal, health, hud, proximity, roadmapUrl } from './hud'
 import { distance, halfH, halfW } from './land'
 import { movementKeys, targetName, targets, world, type Target } from './world'
@@ -104,6 +105,14 @@ const unpinned = { t: g.living.t, seed: g.living.seed }
 if (pin) {
   g.living.t = Number(pin[1])
   g.living.seed = Number(/[#&]seed=(\d+)/.exec(location.hash)?.[1] ?? g.living.seed)
+}
+// Dev only: `#playtest=voyage` lands straight in the sky with a companion, ready to try the takeoff-free voyage.
+if (import.meta.env.DEV && /[#&]playtest=voyage/.test(location.hash)) {
+  if (!g.team.length) {
+    g.team = [{ id: 'pip', level: 5, mastery: 0, xp: 0, hp: 33, battles: 0 }]
+    g.lead = 'pip'
+  }
+  g.sky = { ...freshSky(), aboard: true, seen: { ...freshSeen(), boarded: true } }
 }
 let current: Target | undefined, currentSpec: Specimen | undefined
 let quiet = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -363,10 +372,41 @@ function wonderChip() {
   chipTimer = window.setTimeout(done, 20000)
   notice.after(el)
 }
+/**
+ * The airship is ready as soon as a companion can travel with you. Until the first flight a big chip waits
+ * in the valley: it does not time out, and it hides while a card or battle is up.
+ */
+let shipChip: HTMLButtonElement | undefined
+function airshipChip() {
+  const waiting = hasCompanion(g) && g.sky?.seen?.boarded !== true && !g.sky?.aboard
+  if (!waiting || inFlight) {
+    shipChip?.remove()
+    shipChip = undefined
+    return
+  }
+  if (shipChip) {
+    shipChip.hidden = busy()
+    return
+  }
+  if (busy() || greet || performance.now() < greetHold || performance.now() < quietUntil) return
+  horn()
+  const el = (shipChip = document.createElement('button'))
+  el.className = 'wonder-chip airship-chip'
+  el.type = 'button'
+  el.setAttribute('role', 'status')
+  el.textContent = 'The airship is ready! Tap to go aboard.'
+  el.onclick = () => {
+    el.remove()
+    shipChip = undefined
+    board()
+  }
+  notice.after(el)
+}
 /** What waits for a free screen: queued cards first, then the next wonder chip. */
 function pump() {
   if (cards.size && !busy()) cards.take()!()
   else wonderChip()
+  airshipChip()
 }
 window.setInterval(pump, 400)
 /** The companion asks a question aloud: a speech card with its portrait, in the style of its lens remarks. */

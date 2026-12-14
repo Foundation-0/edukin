@@ -166,6 +166,8 @@ try {
   await page.getByText(/Teach Spriglet why/).waitFor()
   await press('[data-do="close"]')
   await press('[data-do="sky"]')
+  // The first takeoff plays before the sky controls appear.
+  await page.locator('.sk-bar [data-sky="chart"]').waitFor({ timeout: 25000 })
   await press('.sk-bar [data-sky="chart"]')
   await press('[data-sky="fly:0"]')
   await page.locator('[data-sky="trial:0"]').waitFor({ timeout: 18000 })

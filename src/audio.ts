@@ -437,3 +437,37 @@ export function resetAudioForTests() {
   currentGains = { ...wanted }
   birdRand = seededRandom(2026)
 }
+
+/** The airship's horn: two low brassy notes, a fifth apart, then one more. Plays only when sound is on. */
+export function horn() {
+  if (!on) return
+  try {
+    const c = audio()
+    if (!c) return
+    for (const [at, freq, len] of [
+      [0, 98, 0.8],
+      [0, 147, 0.8],
+      [1, 98, 0.55],
+      [1, 147, 0.55],
+    ]) {
+      const o = c.createOscillator(),
+        v = c.createGain(),
+        f = c.createBiquadFilter()
+      o.type = 'sawtooth'
+      o.frequency.value = freq
+      f.type = 'lowpass'
+      f.frequency.value = 900
+      const start = c.currentTime + at
+      v.gain.setValueAtTime(0.0001, start)
+      v.gain.exponentialRampToValueAtTime(0.06, start + 0.08)
+      v.gain.exponentialRampToValueAtTime(0.0001, start + len)
+      o.connect(f)
+      f.connect(v)
+      v.connect(c.destination)
+      o.start(start)
+      o.stop(start + len + 0.02)
+    }
+  } catch {
+    /* No horn if the device has no audio output. */
+  }
+}

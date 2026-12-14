@@ -14,11 +14,11 @@ export function score() {
     0, 0, 66, 69, 74, 0, 76, 78, 81, 0, 78, 0, 73, 0, 69, 0, 0, 0, 71, 0, 74, 79, 0, 78, 76, 0, 73, 0, 76, 0,
     69, 0, 0, 0,
   ]
-  function note(midi: number, at: number, duration: number, volume: number, triangle = false) {
+  function note(midi: number, at: number, duration: number, volume: number, wave: boolean | OscillatorType = false) {
     if (!midi || !audio || !output) return
     const osc = audio.createOscillator(),
       env = audio.createGain()
-    osc.type = triangle ? 'triangle' : 'sine'
+    osc.type = wave === true ? 'triangle' : wave === false ? 'sine' : wave
     osc.frequency.value = 440 * 2 ** ((midi - 69) / 12)
     env.gain.setValueAtTime(0.0001, at)
     env.gain.exponentialRampToValueAtTime(volume, at + 0.025)
@@ -75,5 +75,38 @@ export function score() {
       stop()
     }
   }
-  return { play, stop }
+  /**
+   * One-off sounds for the big moments, played over the tune. They need the score to be running, which is
+   * so whenever sound is on. `i` picks the step for the climbing islands cue.
+   */
+  function cue(kind: 'horn' | 'swell' | 'fanfare' | 'cheer' | 'island' | 'lamp' | 'bump', i = 0) {
+    if (!audio || audio.state !== 'running') return
+    const now = audio.currentTime + 0.03
+    if (kind === 'horn') {
+      note(43, now, 0.9, 0.11, 'sawtooth')
+      note(50, now + 0.02, 0.9, 0.08, 'sawtooth')
+      note(43, now + 1.0, 0.6, 0.1, 'sawtooth')
+    } else if (kind === 'swell') {
+      ;[62, 66, 69, 74, 78, 81].forEach((m, k) => {
+        note(m, now + k * 0.3, 2.2, 0.03 + k * 0.01, 'triangle')
+        note(m - 12, now + k * 0.3, 2.2, 0.02 + k * 0.006)
+      })
+    } else if (kind === 'fanfare') {
+      ;[[74, 0], [74, 0.16], [74, 0.32], [78, 0.5], [81, 0.8], [86, 1.15]].forEach(([m, d], k) => {
+        note(m, now + d, k === 5 ? 1.6 : 0.3, 0.07, 'triangle')
+        note(m - 12, now + d, k === 5 ? 1.6 : 0.3, 0.05, 'sawtooth')
+      })
+    } else if (kind === 'cheer') {
+      ;[79, 83, 86, 91].forEach((m, k) => note(m, now + k * 0.09, 0.3, 0.045, 'triangle'))
+    } else if (kind === 'island') {
+      note([74, 78, 81, 86][i % 4], now, 1.4, 0.07, 'triangle')
+      note([62, 66, 69, 74][i % 4], now, 1.4, 0.05)
+    } else if (kind === 'lamp') {
+      note(88, now, 0.8, 0.05)
+      note(93, now + 0.1, 0.8, 0.035)
+    } else {
+      note(40, now, 0.22, 0.09, 'triangle')
+    }
+  }
+  return { play, stop, cue }
 }

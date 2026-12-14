@@ -1,6 +1,6 @@
 import { beanSprite } from './art/valley-lab'
 import { freshBeds } from './bean-model'
-import { skyship } from './art/sky-world'
+import { skyship, skyshipDusk } from './art/sky-world'
 import { active, canEncounter, evolved, species, type Game, type Id } from './game'
 import { dress, lookOf, stamp, scenery, STAKE_GAP, type Motion, type Placed, type Sprite } from './scenery'
 import { sites, type Site } from './sites'
@@ -1933,10 +1933,27 @@ export function world(
       // The hero walking behind the hull stays in sight.
       const behind =
         hero.y < y && hero.y > y - height - 48 && hero.y - 38 < y - height && Math.abs(hero.x - x) < 51
+      // The airship is asleep until a companion can travel with you: dim, lamps out. Then it wakes, lights its
+      // lamps and glows until the first flight.
+      const awake = g.team.length > 0
+      if (awake) {
+        for (const a of [-16, 16]) {
+          ctx.save()
+          ctx.globalAlpha = 0.3 + 0.12 * Math.sin(clock * 3)
+          oval(x + a, y - 6, 9, 9, '#ffe27a')
+          ctx.restore()
+        }
+        if (g.sky?.seen?.boarded !== true) {
+          ctx.save()
+          ctx.globalAlpha = 0.13 + 0.07 * Math.sin(clock * 2.4)
+          oval(x, y - 26, 44, 34, '#fff3b0')
+          ctx.restore()
+        }
+      }
       mobs.push({
         x,
         y: y - height,
-        art: skyship(clock * 10),
+        art: awake ? skyship(clock * 10) : skyshipDusk(clock * 10),
         scale: 1,
         alpha: behind ? 0.6 : undefined,
         priority: y,
