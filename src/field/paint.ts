@@ -289,28 +289,71 @@ function blob(ctx: Ctx, x: number, y: number, r: number, color: string, alpha: n
   ctx.fillRect(x - r, y - r, r * 2, r * 2)
 }
 
+/**
+ * Flood water as one smooth shape: every flooded cell is a soft round blob, drawn in three passes (a pale rim, the water,
+ * and a deeper middle where the neighbours are wet too), so the edge is round and shallow water at the edge is lighter.
+ * The blobs breathe a little with the clock so the edge laps; `t` is 0 when motion is reduced. One fill per pass.
+ */
+function paintFlood(ctx: Ctx, f: Moment, t: number) {
+  const g = f.grid
+  const wet: number[] = []
+  const isWater = (i: number) => g.ground[i] === 'flood' || g.ground[i] === 'water'
+  for (let i = 0; i < COLS * ROWS; i++) if (g.ground[i] === 'flood') wet.push(i)
+  if (!wet.length) return
+  const deep = wet.filter((i) => {
+    const c = i % COLS,
+      r = Math.floor(i / COLS)
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const cc = c + dx,
+          rr = r + dy
+        if (cc < 0 || rr < 0 || cc >= COLS || rr >= ROWS) continue
+        if (!isWater(rr * COLS + cc)) return false
+      }
+    return true
+  })
+  const pass = (cells: number[], radius: number, fill: string) => {
+    const path = new Path2D()
+    for (const i of cells) {
+      const c = i % COLS,
+        r = Math.floor(i / COLS),
+        x = g.origin.x + c * CELL + CELL / 2 + Math.sin(t * 0.9 + c * 1.3 + r * 0.7) * 1.2,
+        y = g.origin.y + r * CELL + CELL / 2 + Math.cos(t * 0.8 + c * 0.6 + r * 1.1) * 1,
+        rad = radius * (1 + 0.07 * Math.sin(t * 1.7 + c * 0.9 - r * 1.4))
+      path.moveTo(x + rad, y)
+      path.arc(x, y, rad, 0, TAU)
+    }
+    ctx.fillStyle = fill
+    ctx.fill(path)
+  }
+  ctx.save()
+  pass(wet, CELL * 0.98, 'rgba(150,212,246,0.26)')
+  pass(wet, CELL * 0.8, 'rgba(70,150,222,0.42)')
+  if (deep.length) pass(deep, CELL * 0.78, 'rgba(34,98,184,0.3)')
+  // A few light ripples, drifting across the deeper water.
+  ctx.strokeStyle = 'rgba(224,244,255,0.5)'
+  ctx.lineWidth = 1
+  ctx.beginPath()
+  for (const i of deep) {
+    if (hash(i, f.seed + 3) > 0.45) continue
+    const x0 = g.origin.x + (i % COLS) * CELL,
+      y0 = g.origin.y + Math.floor(i / COLS) * CELL,
+      sh = (t * 5 + hash(i, 5) * 16) % 16
+    ctx.moveTo(x0 + 2, y0 + sh)
+    ctx.quadraticCurveTo(x0 + 6, y0 + sh - 2, x0 + 9, y0 + sh)
+    ctx.quadraticCurveTo(x0 + 12, y0 + sh + 2, x0 + 14, y0 + sh)
+  }
+  ctx.stroke()
+  ctx.restore()
+}
+
 /** The land: what is on every cell, as soft marks on the ground. Drawn under the creatures. */
 export function paintSurfaces(ctx: Ctx, f: Moment, env: GroundEnv) {
   const g = f.grid,
     t = env.reduced ? 0 : env.t,
     fire = f.goal.kind === 'fire'
   ctx.save()
-  // Flood water is one soft sheet, so neighbouring cells leave no seams.
-  const sheet = new Path2D()
-  let any = false
-  for (let i = 0; i < COLS * ROWS; i++)
-    if (g.ground[i] === 'flood') {
-      sheet.rect(g.origin.x + (i % COLS) * CELL + 1, g.origin.y + Math.floor(i / COLS) * CELL + 1, CELL - 2, CELL - 2)
-      any = true
-    }
-  if (any) {
-    ctx.fillStyle = 'rgba(52,130,214,0.5)'
-    ctx.shadowColor = 'rgba(52,130,214,0.7)'
-    ctx.shadowBlur = 9
-    ctx.fill(sheet)
-    ctx.shadowBlur = 0
-    ctx.shadowColor = 'transparent'
-  }
+  paintFlood(ctx, f, t)
   for (let i = 0; i < COLS * ROWS; i++) {
     const k = g.ground[i],
       col = i % COLS,
@@ -413,15 +456,6 @@ export function paintSurfaces(ctx: Ctx, f: Moment, env: GroundEnv) {
       ctx.fillStyle = '#6ccf5c'
       ell(ctx, x0 + 5, y0 + 7, 2.4, 1.4)
       ell(ctx, x0 + 11, y0 + 8, 2.4, 1.4)
-    } else if (k === 'flood') {
-      ctx.strokeStyle = 'rgba(214,240,255,0.55)'
-      ctx.lineWidth = 1
-      const flow = (t * 6 + h * 16) % 16
-      ctx.beginPath()
-      ctx.moveTo(x0 + 1, y0 + flow)
-      ctx.quadraticCurveTo(x0 + 5, y0 + flow - 2, x0 + 8, y0 + flow)
-      ctx.quadraticCurveTo(x0 + 12, y0 + flow + 2, x0 + 15, y0 + flow)
-      ctx.stroke()
     } else if (k === 'bank') {
       ctx.fillStyle = 'rgba(80,56,30,0.5)'
       ell(ctx, cx, cy + 3, 8.5, 3)

@@ -98,6 +98,8 @@ export const CALM_TUNE = {
   steady: 0.5,
   curious: 0.3,
   near: 0.05,
+  /** Seconds a calm moment stays quiet at the start: the kin look and arrive before anything is urgent. */
+  quiet: 4,
   /** Per trouble: how many kin can fix it and how fast differs, so the same care takes about the same time. */
   help: { hot: 17, coldwet: 20, fog: 24, mud: 15, fright: 20 } as Record<Need, number>,
 }

@@ -9,6 +9,7 @@ import { freshCuriosity } from './curiosity/state'
 import { freshLiving } from './living/state'
 import type { Point } from './curiosity/types'
 import type { Need } from './field/types'
+import { TAUGHT_IDS } from './field/save'
 
 export const PLAYTEST_KEY = 'edumon.playtest.v1'
 export const PLAYTEST_SEED = 7
@@ -23,6 +24,10 @@ export interface Preset {
   foe: Id
   /** A kin moment that starts at once beside the player, with a team of three at level 8. */
   moment?: MomentSetup
+  /** The team when there is no moment (default: all six). */
+  team?: Id[]
+  /** A fresh save: the moment guide has taught nothing, so the first calm is the guided one. */
+  fresh?: boolean
 }
 
 export interface MomentSetup {
@@ -47,6 +52,7 @@ export const PRESETS: Preset[] = [
   { id: 'fire', about: 'A grass fire on a dry, breezy afternoon, heading for the orchard', at: { x: -109, y: 365 }, t: 123260, foe: 'dew', moment: { kind: 'fire', team: ['dew', 'stone', 'pip'] } },
   { id: 'flood', about: 'The river running high by the seed beds', at: { x: 129, y: 0 }, t: 120420, foe: 'stone', moment: { kind: 'flood', team: ['stone', 'pip', 'dew'] } },
   { id: 'frost', about: 'A frost night: save the seedlings', at: { x: -1, y: 39 }, t: 60, foe: 'stone', moment: { kind: 'frost', team: ['pip', 'dew', 'ember'] } },
+  { id: 'first', about: 'A fresh game: walk up to the hot wild kin for the guided first moment', at: { x: 129, y: 0 }, t: 252900, foe: 'ember', team: ['dew', 'pip'], fresh: true },
   { id: 'calm-hot', about: 'Calm a Cindrift that is overheated in the Sun', at: { x: 129, y: 0 }, t: 252900, foe: 'ember', moment: { kind: 'calm', need: 'hot', wild: 'ember', team: ['dew', 'pip', 'luna'] } },
   { id: 'calm-fog', about: 'Calm a Zipfinch lost in the fog', at: { x: 129, y: 0 }, t: 7740, foe: 'volt', moment: { kind: 'calm', need: 'fog', wild: 'volt', team: ['luna', 'pip', 'stone'] } },
   { id: 'calm-mud', about: 'Calm a Rillip stuck in the mud', at: { x: 129, y: 0 }, t: 13700, foe: 'dew', moment: { kind: 'calm', need: 'mud', wild: 'dew', team: ['stone', 'pip', 'ember'] } },
@@ -74,13 +80,15 @@ export function playtestGame(p: Preset): Game {
   g.curiosity = freshCuriosity()
   g.living = freshLiving(PLAYTEST_SEED)
   g.living.t = p.t
-  for (const id of p.moment ? p.moment.team : ids) {
+  for (const id of p.moment ? p.moment.team : (p.team ?? ids)) {
     const m = join(g, id, 0)
     m.level = Math.max(m.level, 8)
     m.mastery = 3
     m.hp = maxHp(m)
   }
-  g.lead = p.moment ? p.moment.team[0] : 'pip'
+  g.lead = p.moment ? p.moment.team[0] : (p.team?.[0] ?? 'pip')
+  // Every preset but `first` marks the guide done, so the full controls show and can be tested.
+  if (!p.fresh) g.taught = [...TAUGHT_IDS]
   return g
 }
 

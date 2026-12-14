@@ -565,6 +565,8 @@ export function tickSurfaces(f: Moment, dt: number) {
   // Fire spreads every half second to dry neighbours, faster downwind and slower upwind.
   const burning: number[] = []
   for (let i = 0; i < SIZE; i++) if (g.ground[i] === 'fire') burning.push(i)
+  // A fire starts small: it spreads slowly for its first half minute, then at its full rate.
+  const ramp = f.goal.kind === 'fire' ? clamp(0.6 + (0.4 * f.time) / 30, 0.6, 1) : 1
   for (const i of burning) {
     const ci = cellCentre(g, i)
     for (const j of neighbours(i)) {
@@ -576,7 +578,7 @@ export function tickSurfaces(f: Moment, dt: number) {
       const factor = clamp(1 + 2.2 * cos * Math.min(ws, 9) / 6, 0.12, 3.5) * (d > CELL * 1.2 ? 0.7 : 1)
       const k = g.ground[j]
       if (flammable(k)) {
-        if (kindle(f, j, FIRE_TUNE.spread * factor)) tell(f, 'spread', cj, spreadWhy(f))
+        if (kindle(f, j, FIRE_TUNE.spread * factor * ramp)) tell(f, 'spread', cj, spreadWhy(f))
       } else if (isWet(k) || k === 'ice' || k === 'frost') tell(f, 'wetStops', cj)
     }
   }

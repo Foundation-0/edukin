@@ -31,6 +31,13 @@ export function restoreCalmed(raw: unknown): Id[] {
   return out
 }
 
+/** What the moment guide has taught: known lesson ids, once each, in lesson order. */
+export const TAUGHT_IDS = ['first', 'pick', 'come', 'bold', 'focus'] as const
+export function restoreTaught(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return []
+  return TAUGHT_IDS.filter((id) => raw.includes(id))
+}
+
 export function restoreNoticing(raw: unknown): Noticing {
   const out: Noticing = { right: {} }
   if (typeof raw !== 'object' || raw === null) return out
