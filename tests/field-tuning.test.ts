@@ -5,6 +5,7 @@ import { test } from 'node:test'
 import { startCalm, startEvent, step } from '../src/field/sim'
 import { PRESETS, playtestGame } from '../src/playtest'
 import { companion } from '../src/game'
+import { eventSpot } from '../src/field/valley'
 import type { Id } from '../src/game'
 import type { Need } from '../src/field/types'
 
@@ -58,7 +59,7 @@ test('tuning: a grass fire, a flood and a frost night each last long enough to p
   for (const [id, min] of [['fire', 40], ['flood', 55], ['frost', 60]] as const) {
     const p = PRESETS.find((x) => x.id === id)!
     const g = playtestGame(p)
-    const m = startEvent(g, id, g.position, { force: true })!
+    const m = startEvent(g, id, eventSpot(g, id), { force: true })!
     while (!m.over && m.time < 300) step(m, 0.5)
     assert.ok(m.time >= min && m.time <= 125, `${id} lasted ${m.time}s`)
   }

@@ -9,6 +9,7 @@ import { projectState } from './fieldwork'
 import { creature } from './art/creatures'
 import type { BattleView } from './clash/view'
 import type { MomentView, ViewEnv } from './field/view'
+import type { BeaconView } from './field/beacon'
 import type { FxEnv } from './clash/fx'
 import { drawOverlay, drawRing, drawUnit } from './clash/stage'
 import { explorer } from './art/village'
@@ -375,6 +376,8 @@ export function world(
     battle?: BattleView
     /** Kin moments in the valley (a calm, a fire, a flood, a frost night): drawn and run by the field view. */
     moment?: MomentView
+    /** The valley's events seen from afar (signs, the arrow), what they protect, and marks over wild kin in trouble. */
+    beacons?: BeaconView
     /** An evolution ceremony has entered a phase (focus, gather, change, burst, reveal, card). */
     evolvePhase?: (id: Id, phase: Phase, replay: boolean) => void
     /** The ceremony reached its card: the caller shows it and calls `endCeremony` when it is closed. */
@@ -2322,6 +2325,7 @@ export function world(
       for (const u of scene.units.values())
         mobs.push({ x: u.x, y: u.y, art: noArt, scale: 1, cast: undefined, priority: u.y, paint: () => drawUnit(ctx, scene, u, still) })
     }
+    if (events.beacons) for (const t of events.beacons.things(momentEnv())) mobs.push({ x: t.x, y: t.y, art: noArt, scale: 1, cast: undefined, priority: t.y, paint: () => t.paint(ctx) })
     if (events.moment?.active) {
       const env = momentEnv()
       for (const u of events.moment.units(env)) mobs.push({ x: u.x, y: u.y, art: noArt, scale: 1, cast: undefined, priority: u.y, paint: () => u.paint(ctx) })
@@ -2360,11 +2364,13 @@ export function world(
     }
     // The ring is painted on the ground, under every creature and everything standing in the valley.
     if (scene) drawRing(ctx, scene, still)
+    events.beacons?.ground(ctx, momentEnv())
     if (events.moment?.active) events.moment.ground(ctx, momentEnv())
     mobs.sort((a, b) => (a.priority ?? a.y) - (b.priority ?? b.y))
     for (const m of mobs) if (m.paint) m.paint()
     else stamp(ctx, m)
     for (const cue of cues) cue()
+    events.beacons?.air(ctx, momentEnv())
     if (events.moment?.active) events.moment.air(ctx, momentEnv())
     // A companion showing itself for the first time, over everything so it cannot be missed.
     if (reveal) drawReveal(ctx, reveal.id, reveal.spot.x, reveal.spot.y, Math.max(0, reveal.age) / REVEAL_SECONDS)
@@ -2620,6 +2626,7 @@ export function world(
       label(p.x, p.y, specimenName(living, hoverSpec))
     }
     if (!labelsOff) for (const mark of marks) mark()
+    events.beacons?.top(ctx, momentEnv(), wild.filter((p) => shownWild.has(p) && (gone.get(p) ?? 0) <= playSeconds && !events.moment?.hides(p.id)))
     if (events.moment?.active) events.moment.top(ctx, momentEnv())
     if (scene) {
       // The plates and the moves play over the lit scene.
@@ -2754,6 +2761,7 @@ export function world(
       }
       events.battle?.update(Math.min(real, 0.1), fxEnv())
       events.moment?.update(real, momentEnv())
+      events.beacons?.update(momentEnv())
       runCeremony(real)
       update(dt)
       draw()

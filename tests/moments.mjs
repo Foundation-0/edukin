@@ -30,6 +30,28 @@ try {
     const shot = async (name) => shots && (await page.screenshot({ path: `${shots}/${name}-${tag}.png` }))
     const state = () => page.evaluate(() => window.edumonDev.moments.state())
     await page.goto(`${BASE}/#playtest=${id}`)
+    if (['fire', 'flood', 'frost'].includes(id)) {
+      // An event link starts the player a short walk away: the event is brewing, the sign is up and the arrow is on.
+      await page.locator('.valley-arrow:not([hidden])').waitFor()
+      assert.ok(await page.evaluate(() => typeof window.edumonDev === 'object'), 'this needs a dev build (npm run dev)')
+      const link = await page.evaluate(() => {
+        const d = window.edumonDev
+        const p = d.moments.state().pending
+        return { pending: p, hero: { ...d.g.position }, active: d.moments.state().active, arrow: document.querySelector('.valley-arrow').textContent }
+      })
+      assert.equal(link.active, false, id + ': the moment is not on yet')
+      assert.equal(link.pending?.kind, id, id + ': the event is brewing')
+      const away = Math.hypot(link.hero.x - link.pending.at.x, link.hero.y - link.pending.at.y)
+      assert.ok(away > 250 && away < 480, id + ': the player starts about 350 units away: ' + away)
+      assert.ok(Math.hypot(link.pending.at.x + 155, link.pending.at.y + 61) > 600, id + ': the event is far from home')
+      assert.match(link.arrow, /\d+ m$/, id + ': the arrow gives metres: ' + link.arrow)
+      assert.match(link.pending.line, /Look (north|south|east|west)/, id + ': the line has a compass word')
+      // The arrow stays on the screen and off the HUD while the player walks toward it.
+      const box = await page.locator('.valley-arrow').boundingBox()
+      assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= viewport.width && box.y + box.height <= viewport.height, id + ': the arrow is wholly on screen')
+      // Walk in (a jump to the place): the moment starts there.
+      await page.evaluate((at) => Object.assign(window.edumonDev.g.position, { x: at.x + 30, y: at.y + 30 }), link.pending.at)
+    }
     await page.locator('.km-hud:not([hidden])').waitFor()
     assert.ok(await page.evaluate(() => typeof window.edumonDev === 'object'), 'this needs a dev build (npm run dev)')
     await wait(1200)
@@ -82,7 +104,7 @@ try {
     }, smallest)
     assert.deepEqual(small, [], id + ': HUD text is at least ' + smallest + ' px')
     const goal = await page.locator('.km-goal').innerText()
-    assert.match(goal, /Calm \d+%|Orchard safe|Beds dry|Seedlings \d of \d/, id + ': a goal line: ' + goal)
+    assert.match(goal, /Calm \d+%|Orchard safe|Beehives safe|Beds dry|Nests dry|Seedlings \d of \d|Cuttings \d of \d/, id + ': a goal line: ' + goal)
     if (id === 'calm-hot' || id === 'fire') await shot(id)
     else if (id === 'flood' || id === 'frost') await shot(id)
 
@@ -228,7 +250,7 @@ try {
       d.g.position.y = 0
       const valley = await import('/src/field/valley.ts')
       const at = valley.eventSpot(d.g, 'fire')
-      d.moments.setBrewing({ kind: 'fire', at, line: 'Smoke on the wind, from the orchard side. Look south.', until: d.g.living.t + 240 })
+      d.moments.setBrewing({ kind: 'fire', at, line: 'Smoke on the wind, over the heath. Look west.', from: d.g.living.t, until: d.g.living.t + 240 })
       return { at }
     })
     await wait(800)
@@ -239,6 +261,30 @@ try {
     assert.equal(s.active, true, 'walking to the smoke starts the fire moment')
     assert.equal(s.kind, 'fire')
     await page.close()
+  }
+  // The dev hook still starts a moment at once, at the event's own place.
+  if (!only) {
+    const fresh = await browser.newContext({ viewport, isMobile: mobile, hasTouch: mobile })
+    const page = await fresh.newPage()
+    page.on('pageerror', (e) => errors.push('hook pageerror: ' + e.message))
+    await page.goto(`${BASE}/#t=123260&seed=7`)
+    await page.locator('#hud .dial').waitFor()
+    const said = await page.evaluate(async () => {
+      const game = await import('/src/game.ts')
+      const d = window.edumonDev
+      d.g.team = ['dew', 'stone', 'pip'].map((id) => {
+        const m = game.companion(id)
+        m.mastery = 3
+        return m
+      })
+      d.g.lead = 'dew'
+      return d.moment('fire')
+    })
+    assert.equal(said, '', 'edumonDev.moment(fire) starts the fire')
+    const s = await page.evaluate(() => window.edumonDev.moments.state())
+    assert.equal(s.active, true)
+    assert.equal(s.kind, 'fire')
+    await fresh.close()
   }
   assert.ok(asked.length >= Math.min(4, presets.length), 'puzzles opened in: ' + asked.join(', '))
   console.log('moments ok in', BASE, tag, '(puzzle answered in ' + asked.join(', ') + ')')

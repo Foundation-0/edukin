@@ -14,12 +14,13 @@ import {
   applyEffect, cellAt, cellCentre, cellsWithin, clamp, dist, EFFECT_RADIUS, push, seedGrid, stepRolls, surr, tickSurfaces, SIZE,
 } from './surfaces'
 import { defaultTemper } from './traits'
+import { CUTTINGS, HIVES, NESTS, atSite, inHollow, type EventKind } from './places'
 import {
   COLS, CELL, MAX_OUT, ROWS, TICK,
   type Area, type Command, type Effect, type FieldEvent, type Goal, type ItemId, type Moment, type MomentResult, type Need, type Point, type Sky, type Unit,
 } from './types'
 
-export type EventKind = 'fire' | 'flood' | 'frost'
+export type { EventKind } from './places'
 export interface StartOpts {
   /** Kin to bring out (default: the party setup, else the healthy team, lead first). */
   out?: Id[]
@@ -42,6 +43,15 @@ function clock(g: Game) {
   return { t0: g.living?.t ?? DEFAULT_T, seed: g.living?.seed ?? DEFAULT_SEED }
 }
 
+/**
+ * Cold air is heavy: on a still, clear night it drains into low ground and pools there, so the Reed Pond hollow is
+ * colder than the open ground round it. This is how many degrees colder (0 anywhere else, or with wind or cloud).
+ */
+export const COLD_POOL = 2
+export function coldPool(sky: Sky, at: Point): number {
+  return inHollow(at) && sky.windSpeed < 2 && sky.cover < 0.3 ? COLD_POOL : 0
+}
+
 /** Why this moment cannot happen here and now, or null when the real weather allows it. */
 export function eventPossible(g: Game, kind: EventKind, at: Point, sky?: Sky): string | null {
   const { t0, seed } = clock(g)
@@ -60,7 +70,7 @@ export function eventPossible(g: Game, kind: EventKind, at: Point, sky?: Sky): s
     if (k.rain <= 0 && s.water.riverFactor <= 1.1) return 'The river is running low and calm, so it will not flood.'
     return null
   }
-  if (!k.night || k.air >= 0) return 'A frost needs a night with the air below 0 degrees.'
+  if (!k.night || k.air - coldPool(k, at) >= 0) return 'A frost needs a night with the air below 0 degrees.'
   if (k.cover >= 0.5) return 'Cloud keeps the heat in, so frost needs a clear sky.'
   return null
 }
@@ -162,17 +172,24 @@ export function startCalm(g: Game, wild: Mon, at: Point, opts: StartOpts = {}): 
 /** A valley event: a grass fire, a flood or a frost night. Null if the real weather does not allow it (unless forced). */
 export function startEvent(g: Game, kind: EventKind, at: Point, opts: StartOpts = {}): Moment | null {
   const { t0, seed } = clock(g)
-  const sky: Sky = { ...surroundingsAt(at, t0, seed).sky, ...(opts.sky ?? {}) }
+  let sky: Sky = { ...surroundingsAt(at, t0, seed).sky, ...(opts.sky ?? {}) }
+  const place = atSite(kind, at)
   if (!opts.force && eventPossible(g, kind, at, sky)) return null
   const area = (name: string, p: Point, r: number): Area => ({ name, at: p, r, hits: [], fuel: 0 })
   if (kind === 'fire') {
     const to = (sky.windFrom + 180) * (Math.PI / 180)
-    const p = { x: at.x + Math.sin(to) * FIRE_SETUP.orchardAhead, y: at.y - Math.cos(to) * FIRE_SETUP.orchardAhead }
-    return build(g, at, { kind: 'fire', areas: [area('the orchard', p, 36)], limit: 120 }, opts)
+    // At the heath the beehives are where they are; anywhere else the protected patch lies downwind of the centre.
+    const p = place ? { ...HIVES } : { x: at.x + Math.sin(to) * FIRE_SETUP.orchardAhead, y: at.y - Math.cos(to) * FIRE_SETUP.orchardAhead }
+    return build(g, at, { kind: 'fire', areas: [area(place ? 'the beehives' : 'the orchard', p, 36)], limit: 120 }, opts)
   }
   if (kind === 'frost') {
+    // The hollow pools cold air on a still, clear night.
+    if (!opts.sky || opts.sky.air === undefined) {
+      sky = { ...sky, air: sky.air - coldPool(sky, at) }
+      opts = { ...opts, sky: { ...(opts.sky ?? {}), air: sky.air } }
+    }
     const seedlings = [0, 1, 2, 3].map((i) => ({
-      at: { x: at.x + 40 + (i % 2) * 22, y: at.y + 20 + Math.floor(i / 2) * 22 },
+      at: place ? { ...CUTTINGS[i] } : { x: at.x + 40 + (i % 2) * 22, y: at.y + 20 + Math.floor(i / 2) * 22 },
       temp: sky.air, cover: 0, spray: 0, rock: false, hurt: 0, lost: false,
     }))
     return build(g, at, { kind: 'frost', seedlings, limit: 100 }, opts)
@@ -182,6 +199,11 @@ export function startEvent(g: Game, kind: EventKind, at: Point, opts: StartOpts 
   const water: number[] = []
   for (let i = 0; i < SIZE; i++) if (m.grid.ground[i] === 'water') water.push(i)
   if (!water.length) return null
+  const goal = m.goal as Extract<Goal, { kind: 'flood' }>
+  if (place) {
+    goal.areas.push(area('the willow nests', { ...NESTS }, 28))
+    return m
+  }
   let best = -1,
     bestScore = Infinity
   for (let i = 0; i < SIZE; i++) {
@@ -197,7 +219,6 @@ export function startEvent(g: Game, kind: EventKind, at: Point, opts: StartOpts 
     }
   }
   if (best < 0) return null
-  const goal = m.goal as Extract<Goal, { kind: 'flood' }>
   goal.areas.push(area('the seed beds', cellCentre(m.grid, best), 28))
   return m
 }

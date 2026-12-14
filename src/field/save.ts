@@ -9,6 +9,7 @@ import {
   AIRS, GROUNDS, ITEMS, SOILS, TEMPERS, COLS, ROWS,
   type Area, type Goal, type Moment, type Need, type Noticing, type Party, type Point, type Seedling, type Unit,
 } from './types'
+import { HIVES, KINDS, SITE, type Brewing, type EventKind, type ValleyState } from './places'
 
 const num = (x: unknown, lo = -1e6, hi = 1e6): x is number => typeof x === 'number' && Number.isFinite(x) && x >= lo && x <= hi
 const isPoint = (p: unknown): p is Point => typeof p === 'object' && p !== null && num((p as Point).x, -1e5, 1e5) && num((p as Point).y, -1e5, 1e5)
@@ -207,4 +208,28 @@ export function restoreMoment(raw: unknown, g: Game): Moment | undefined {
     over: null,
     score: num(r.score, 0, 1) ? (r.score as number) : 0,
   }
+}
+
+/**
+ * What the valley remembers of its events: the game day of the last one and the one that is brewing. Anything damaged
+ * is dropped (no record, so the valley starts afresh); a brewing event must be one of the valley's own, at its place,
+ * with a sane time window.
+ */
+export function restoreValley(raw: unknown): ValleyState | undefined {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return undefined
+  const r = raw as Record<string, unknown>
+  if (!Number.isInteger(r.day) || !num(r.day, -1, 1e7)) return undefined
+  const day = r.day as number
+  if (r.brewing === null) return { day, brewing: null }
+  const b = r.brewing as Record<string, unknown>
+  if (typeof b !== 'object' || b === null || Array.isArray(b)) return { day, brewing: null }
+  if (!KINDS.includes(b.kind as EventKind) || !isPoint(b.at) || typeof b.line !== 'string' || b.line.length > 120) return { day, brewing: null }
+  if (!num(b.from, 0, 1e9) || !num(b.until, 0, 1e9) || (b.until as number) <= (b.from as number) || (b.until as number) - (b.from as number) > 1440) return { day, brewing: null }
+  const kind = b.kind as EventKind,
+    at = b.at as Point
+  // Fixed places are where they are; the fire's centre lies within a fire's reach of the beehives.
+  const home = kind === 'fire' ? HIVES : SITE[kind]
+  if (Math.hypot(at.x - home.x, at.y - home.y) > (kind === 'fire' ? 101 : 160)) return { day, brewing: null }
+  const brewing: Brewing = { kind, at: pt(at), line: b.line, from: b.from as number, until: b.until as number }
+  return { day, brewing }
 }

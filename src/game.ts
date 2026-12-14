@@ -27,7 +27,8 @@ import type { FieldState } from './clash/types'
 import { restoreField } from './clash/engine'
 import { restoreTogether } from './clash/combos'
 import type { Moment, Noticing, Party } from './field/types'
-import { restoreCalmed, restoreMoment, restoreNoticing, restoreParty, restoreReactions, restoreTaught } from './field/save'
+import type { ValleyState } from './field/places'
+import { restoreCalmed, restoreMoment, restoreNoticing, restoreParty, restoreReactions, restoreTaught, restoreValley } from './field/save'
 
 export type Id = 'pip' | 'ember' | 'dew' | 'volt' | 'stone' | 'luna'
 export const ids: Id[] = ['pip', 'ember', 'dew', 'volt', 'stone', 'luna']
@@ -134,6 +135,8 @@ export type Game = {
   together?: string[]
   /** Field rules (src/field): the moment in progress (a calm or a valley event), strictly restored. */
   moment?: Moment
+  /** Valley events (src/field/valley): the game day of the last one and the one brewing. Strictly restored. */
+  valley?: ValleyState
   /** Reactions found so far (ids from field/surfaces REACTIONS). Strictly restored: unknown ids are dropped. */
   reactions?: string[]
   /** Right answers per concept in noticing puzzles. Strictly restored. */
@@ -726,6 +729,11 @@ export function loadGame(store?: Store): Game | null {
       const moment = restoreMoment(g.moment, g)
       if (moment) g.moment = moment
       else delete g.moment
+    }
+    if (g.valley !== undefined) {
+      const valley = restoreValley(g.valley)
+      if (valley) g.valley = valley
+      else delete g.valley
     }
     g.completedProjects = earnedProjects(g)
     g.garden = earnedGarden(g)

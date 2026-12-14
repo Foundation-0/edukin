@@ -190,7 +190,7 @@ const toward = (from: Point, to: Point, by: number): Point => {
  * Where the grass fire sits: the orchard this far downwind of the moment's centre, the fire starting this far upwind of
  * the orchard in a patch of this radius, and the seconds with no flame left before the fire counts as out.
  */
-export const FIRE_SETUP = { orchardAhead: 100, startBack: 200, startRadius: 70, coolDown: 18 }
+export const FIRE_SETUP = { orchardAhead: 100, startBack: 200, startRadius: 70, startWithin: 150, coolDown: 18 }
 
 const fireDef: GoalDef = {
   prepare(f) {
@@ -204,7 +204,9 @@ const fireDef: GoalDef = {
     // The fire starts upwind of the area, so the wind carries it toward it.
     const w = windToward(f.sky)
     const a = g.areas[0]
-    const start = { x: a.at.x - w.x * FIRE_SETUP.startBack, y: a.at.y - w.y * FIRE_SETUP.startBack }
+    let start = { x: a.at.x - w.x * FIRE_SETUP.startBack, y: a.at.y - w.y * FIRE_SETUP.startBack }
+    // The patch must lie on the moment's ground, even if the wind has turned since the event rose.
+    if (dist(start, f.centre) > FIRE_SETUP.startWithin) start = toward(f.centre, start, FIRE_SETUP.startWithin)
     for (const i of cellsWithin(grid, start, FIRE_SETUP.startRadius)) if (flammable(grid.ground[i])) setGround(f, i, 'fire', 6)
   },
   objectives(f) {
@@ -267,7 +269,7 @@ const fireDef: GoalDef = {
 // ---- Flood ----------------------------------------------------------------------------------------------------------
 
 /** How fast the river spreads over low ground: the chance per half second that a wet cell floods a neighbour (before downhill). */
-export const FLOOD_TUNE = { spread: 0.06 }
+export const FLOOD_TUNE = { spread: 0.06, /** The river rises gradually: seconds to full speed, and the share of it at the start. */ opening: 40, slowStart: 0.3 }
 
 const floodDef: GoalDef = {
   prepare() {},
@@ -290,6 +292,7 @@ const floodDef: GoalDef = {
     g.rise -= dt
     if (!half) return
     if (g.rise > 0) {
+      const ease = clamp(FLOOD_TUNE.slowStart + (1 - FLOOD_TUNE.slowStart) * (f.time / FLOOD_TUNE.opening), FLOOD_TUNE.slowStart, 1)
       const wet: number[] = []
       for (let i = 0; i < SIZE; i++) if (grid.ground[i] === 'water' || grid.ground[i] === 'flood') wet.push(i)
       for (const i of wet) {
@@ -301,7 +304,7 @@ const floodDef: GoalDef = {
           const d = dist(ci, cj)
           const dot = ((cj.x - ci.x) * grid.downX[i] + (cj.y - ci.y) * grid.downY[i]) / d
           const align = dot > 0.3 ? 1.6 : dot < -0.3 ? 0.4 : 1
-          if (rand(f) > FLOOD_TUNE.spread * align) continue
+          if (rand(f) > FLOOD_TUNE.spread * align * ease) continue
           if (k === 'rocks' || k === 'bank') {
             tell(f, 'divert', cj)
             continue
@@ -334,6 +337,8 @@ const floodDef: GoalDef = {
 // ---- Frost night ------------------------------------------------------------------------------------------------------
 
 export const HURT_LIMIT = 12
+/** A frost settles: the cuttings start this many degrees warmer than the air, and the cold closes in over `opening` seconds. */
+export const FROST_TUNE = { settle: 6, opening: 30 }
 const frostDef: GoalDef = {
   prepare(f) {
     const g = f.goal
@@ -342,7 +347,7 @@ const frostDef: GoalDef = {
     const day = skyAt(m - 12 * 60, f.seed)
     const warmDay = day.sun.elevation > 20 && day.weather.cover < 0.6
     for (const s of g.seedlings) {
-      s.temp = f.sky.air
+      s.temp = f.sky.air + FROST_TUNE.settle
       const rock = surr(f, s.at).ground.nearRock
       s.rock = !!rock && dist(rock, s.at) <= 36 && warmDay
     }
@@ -370,7 +375,7 @@ const frostDef: GoalDef = {
       if (s.lost) continue
       s.cover = Math.max(0, s.cover - dt)
       s.spray = Math.max(0, s.spray - dt)
-      let eq = f.sky.air + (s.cover > 0 ? 2.5 : 0) + (s.rock ? 2 : 0)
+      let eq = f.sky.air + (s.cover > 0 ? 2.5 : 0) + (s.rock ? 2 : 0) + FROST_TUNE.settle * Math.max(0, 1 - f.time / FROST_TUNE.opening)
       if (s.spray > 0) eq = Math.max(eq, -0.5)
       s.temp += (eq - s.temp) * 0.2 * dt
       if (s.temp <= -2) s.hurt += dt
