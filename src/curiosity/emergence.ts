@@ -4,9 +4,8 @@
 // conditions read the almanac. Pure and deterministic: no DOM, no Math.random.
 //
 // Choices worth knowing (for docs/science.md):
-// - The living world records no Moon observation, so Horolune's "watch the sky on 2 nights" is two
-//   stone-sight readings on 2 different days (the Sun against the standing stones at dawn or dusk).
-//   If W2 adds a Moon reading, swap that need for it.
+// - Horolune's "watch the Moon on 2 nights" is two stone-sight readings taken on the Moon (`extra.moon === 1`)
+//   on 2 different nights. A night runs from noon to noon, so 23:00 and 01:00 are the same night.
 // - Rillip's "wet reading" is any water reading or air temperature taken when rain, fog or dew was in the
 //   air at that minute (read back from the almanac), because no investigation is called "dew".
 // - Cindrift's pair is a sun vs shade pair of air readings, or one air and one water reading. A thermometer
@@ -99,7 +98,15 @@ const RULE_WORLD: Record<Id, (t: Minutes, seed: number, at: Place) => boolean> =
 // ---------- Learning conditions ----------
 
 /** Needs the contract's Need union cannot say, checked against the readings directly. */
-type ExtraNeed = { label: string; count: number; test: (r: Reading, seed: number) => boolean }
+type ExtraNeed = {
+  label: string
+  count: number
+  test: (r: Reading, seed: number) => boolean
+  /** Count distinct keys instead of readings (for example one per night). */
+  key?: (r: Reading) => number
+}
+/** Which night a minute belongs to: nights run from noon to noon. */
+const nightOf = (r: Reading) => Math.floor((r.t - DAY / 2) / DAY)
 const noonHour = (r: Reading) => {
   const h = Number(r.extra?.hour)
   return Number.isFinite(h) && h >= 11.5 && h <= 12.5
@@ -114,6 +121,12 @@ const EXTRA: Partial<Record<Id, ExtraNeed[]>> = {
     },
   ],
   luna: [
+    {
+      label: 'Sight the Moon along the standing stones on 2 different nights',
+      count: 2,
+      test: (r) => r.investigation === 'stone-sight' && r.extra?.moon === 1,
+      key: nightOf,
+    },
     {
       label: 'Read a shadow at noon',
       count: 1,
@@ -169,7 +182,7 @@ export const RULES: Record<Id, EmergenceRule> = {
   },
   luna: {
     id: 'luna',
-    needs: [{ kind: 'readings', investigation: 'stone-sight', count: 2, distinctDays: true }],
+    needs: [],
     worldReady: RULE_WORLD.luna,
     spots: [onSpecimen(stoneRing().centre)],
     waitHint: 'Horolune comes to the stone ring on a clear night, when the Moon is up.',
@@ -181,7 +194,6 @@ const READING_LABEL: Partial<Record<InvestigationId, string>> = {
   'water-speed': 'Time the speed of the river',
   'thunder-time': 'Time a thunderclap after its flash',
   'compass-swing': 'Read the compass swing at the lodestone',
-  'stone-sight': 'Sight along the standing stones on 2 different days',
   'air-temp': 'temperatures',
   'water-temp': 'temperatures',
 }
@@ -241,7 +253,8 @@ export function progressOf(g: Game, id: Id): NeedProgress[] {
   const seed = seedOf(g)
   const out = rule.needs.map((n) => needProgress(g, n))
   for (const x of EXTRA[id] ?? []) {
-    const have = readingsOf(g).filter((r) => x.test(r, seed)).length
+    const hits = readingsOf(g).filter((r) => x.test(r, seed))
+    const have = x.key ? new Set(hits.map(x.key)).size : hits.length
     out.push({ label: x.label, have: Math.min(have, x.count), need: x.count, done: have >= x.count })
   }
   return out

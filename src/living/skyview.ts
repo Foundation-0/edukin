@@ -31,6 +31,10 @@ import {
 } from './almanac'
 import type { BookHooks } from './fieldbook'
 import { instruments, pending } from './kit'
+import { heightAt, PLACES } from '../curiosity/geography'
+import { seenWonders } from '../curiosity/mapbook'
+import { WONDERS } from '../curiosity/wonders'
+import type { Place, WonderId } from '../curiosity/types'
 import { altitudeAt } from './specimens'
 import {
   DAY,
@@ -761,6 +765,63 @@ function outlook(living: Living, sky: Sky): string {
     <p class="sv-small">Temperatures are for the meadow floor, in the shade.</p></section>`
 }
 
+// ---------- chances of the wonders you have seen ----------
+
+export interface WonderChance {
+  id: WonderId
+  name: string
+  now: boolean
+  /** The next minute it looks likely, found by reading the almanac forward. */
+  next?: Minutes
+  line: string
+}
+
+const SCAN_STEP = 20
+const SCAN_DAYS = 3
+const chanceCache = new WeakMap<object, { key: string; list: WonderChance[] }>()
+
+/** Where to check a wonder: its own place if it has one, else where the player stands. */
+function placeFor(g: Game, where: string): Place {
+  const spot = where in PLACES ? PLACES[where as keyof typeof PLACES] : g.position
+  return { x: spot.x, y: spot.y, altitude: Math.max(0, heightAt(spot.x, spot.y)) }
+}
+
+/**
+ * For each wonder the player has already seen (never the others): is it happening now, and when is the
+ * next chance in the next three days? The almanac is deterministic, so the scan is honest, but the words
+ * say "chance". Unseen wonders are not listed and not scanned.
+ */
+export function wonderChances(g: Game): WonderChance[] {
+  const living = g.living
+  if (!living || !g.curiosity) return []
+  const ids = seenWonders(g.curiosity)
+  if (!ids.length) return []
+  const now = living.t
+  const key = `${Math.floor(now / SCAN_STEP)}|${ids.join()}|${Math.round(g.position.x)},${Math.round(g.position.y)}|${living.seed}`
+  const hit = chanceCache.get(g)
+  if (hit && hit.key === key) return hit.list
+  const list = ids.map((id): WonderChance => {
+    const def = WONDERS[id]
+    const at = placeFor(g, def.where)
+    if (def.strength(now, living.seed, at) > 0)
+      return { id, name: def.name, now: true, line: `${def.name}: happening now` }
+    for (let t = now + SCAN_STEP; t <= now + SCAN_DAYS * DAY; t += SCAN_STEP)
+      if (def.strength(t, living.seed, at) > 0)
+        return { id, name: def.name, now: false, next: t, line: `${def.name} chance: ${whenText(now, t).replace(/^(today|tomorrow)/, (w) => `${w} about`)}`.replace(/ at (\d\d:\d\d)/, ' $1') }
+    return { id, name: def.name, now: false, line: `${def.name}: not in the next ${SCAN_DAYS} days. Look for it: ${def.when}` }
+  })
+  chanceCache.set(g, { key, list })
+  return list
+}
+
+function wonderSection(g: Game): string {
+  const list = wonderChances(g)
+  if (!list.length) return ''
+  return `<section class="sv-wonders"><h2>Rare sky events</h2><ul>${list
+    .map((w) => `<li class="${w.now ? 'sv-now-on' : ''}">${esc(w.line)}</li>`)
+    .join('')}</ul><p class="sv-small">These are chances, not promises. Go and look.</p></section>`
+}
+
 /** Opens the sky view in a dialog panel. It redraws itself whenever the game clock has moved. */
 export function openSky(panel: HTMLElement, g: Game, hooks: BookHooks): void {
   panel.setAttribute('aria-label', 'Sky')
@@ -831,6 +892,7 @@ export function openSky(panel: HTMLElement, g: Game, hooks: BookHooks): void {
         }
       </section>
       ${almanac ? outlook(living, sky) : ''}
+      ${wonderSection(g)}
     </div>`
     const canvas = panel.querySelector<HTMLCanvasElement>('.sv-frame canvas')!
     const ctx = canvas.getContext('2d')!

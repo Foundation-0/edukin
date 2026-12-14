@@ -31,9 +31,12 @@ function pick(g: Game, id: ParentId) {
       : mon
         ? 'Study'
         : sleeping
-          ? 'Need 3 species'
+          ? g.curiosity
+            ? 'Not met yet'
+            : 'Need 3 species'
           : 'Find'
-  const action = !r && !mon ? 'data-do="' + (sleeping ? 'quest' : 'find:' + id) + '"' : ''
+  const sleepAction = g.curiosity ? 'fieldbook:companions' : 'quest'
+  const action = !r && !mon ? 'data-do="' + (sleeping ? sleepAction : 'find:' + id) + '"' : ''
   return `<button class="garden-pick ${ready ? '' : 'waiting'}" data-parent="${id}" ${action} ${ready ? 'aria-pressed="false"' : ''}>
     ${art(g, id)}<strong>${name(g, id)}</strong><small>${hint}</small></button>`
 }

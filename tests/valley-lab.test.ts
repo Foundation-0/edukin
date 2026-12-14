@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { answer, loadGame, newGame, saveGame } from '../src/game'
+import { oldStart } from './old-start'
 import { lessons } from '../src/lessons'
 import { qualified } from '../src/skills'
 import { comparison, freshBeds, growWeek, observe, restoreBeds } from '../src/bean-model'
@@ -63,7 +64,7 @@ test('restoring a trial preserves the setup and evidence and rejects bad data', 
 })
 
 test('a saved fair test and Leaf Kitchen together unlock grower work', () => {
-  const g = newGame()
+  const g = oldStart()
   g.beds = growWeek({ ...freshBeds(), left: { light: 0, extraCO2: false } })
   assert.equal(qualified(g, 'grower'), false)
   answer(g, 'pip', 0, lessons.pip[0].answer)

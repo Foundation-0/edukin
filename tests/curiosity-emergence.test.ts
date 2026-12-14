@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { newGame, ids, type Game, type Id } from '../src/game'
+import { companion, join, newGame, ids, type Game, type Id } from '../src/game'
 import { freshLiving } from '../src/living/state'
 import { skyAt } from '../src/living/almanac'
 import { DAY, type InvestigationId, type Reading, type TaxonId } from '../src/living/types'
@@ -120,16 +120,26 @@ test('Zipfinch needs a thunder timing and a compass swing', () => {
   assert.equal(stageOf(g, 'volt'), 'ready')
 })
 
-test('Horolune needs a noon shadow and sightings on 2 different days', () => {
+test('Horolune needs a noon shadow and Moon sightings on 2 different nights', () => {
+  const moon = { moon: 1, phase: 0.4 }
+  const night = 100 * DAY + 23 * 60
   const g = game()
   g.living!.readings.push(reading('shadow-bearing', T0, { hour: 12.1 }))
   assert.equal(stageOf(g, 'luna'), 'stirring')
-  g.living!.readings.push(reading('stone-sight', T0), reading('stone-sight', T0 + 30))
-  assert.equal(stageOf(g, 'luna'), 'stirring', 'same day twice counts once')
-  g.living!.readings.push(reading('stone-sight', T0 + DAY))
+  g.living!.readings.push(reading('stone-sight', T0), reading('stone-sight', T0 + DAY))
+  assert.equal(stageOf(g, 'luna'), 'stirring', 'sightings of the Sun are not Moon sightings')
+  g.living!.readings.push(reading('stone-sight', night, moon), reading('stone-sight', night + 120, moon))
+  assert.equal(stageOf(g, 'luna'), 'stirring', '23:00 and 01:00 are the same night')
+  g.living!.readings.push(reading('stone-sight', night + DAY, moon))
   assert.equal(stageOf(g, 'luna'), 'ready')
+  const moonNeed = progressOf(g, 'luna').find((p) => /Moon/.test(p.label))!
+  assert.deepEqual([moonNeed.have, moonNeed.need, moonNeed.done], [2, 2, true])
   const h = game()
-  h.living!.readings.push(reading('shadow-bearing', T0, { hour: 9 }), reading('stone-sight', T0), reading('stone-sight', T0 + DAY))
+  h.living!.readings.push(
+    reading('shadow-bearing', T0, { hour: 9 }),
+    reading('stone-sight', night, moon),
+    reading('stone-sight', night + DAY, moon),
+  )
   assert.equal(stageOf(h, 'luna'), 'stirring', 'a morning shadow is not a noon shadow')
 })
 
@@ -141,6 +151,7 @@ test('a found pattern counts as a first discovery', () => {
 
 test('old saves without curiosity data: team members are emerged', () => {
   const g = newGame()
+  g.team = [companion('pip')]
   delete g.curiosity
   assert.equal(stageOf(g, 'pip'), 'emerged')
   assert.notEqual(stageOf(g, 'luna'), 'emerged')
@@ -149,7 +160,7 @@ test('old saves without curiosity data: team members are emerged', () => {
 test('canEvolve wants three lessons and one found pattern in the domain', () => {
   const g = newGame()
   g.living = freshLiving(SEED)
-  const m = g.team[0]
+  const m = join(g, 'pip')
   assert.equal(m.id, 'pip')
   assert.equal(canEvolve(g, 'pip').ok, false)
   assert.match(canEvolve(g, 'pip').why, /3 lessons/)

@@ -37,12 +37,11 @@ export const closeIcon = svg(X),
   back = svg(ArrowLeft),
   check = svg(Check, 18)
 export function goal(g: Game) {
-  if (g.team.length === 1) return 'Catch your first Edumon'
+  if (!g.team.length) return 'Look closely at the plants'
   if (!g.team.some((m) => m.mastery)) return 'Learn a new move'
-  if (g.team.length < 3) return 'Collect 3 species · ' + g.team.length + '/3'
-  if (!g.team.some((m) => m.id === 'luna')) return 'Find Horolune on the ridge'
+  if (g.team.length < 3) return 'Notice more companions · ' + g.team.length + '/6'
   if (!g.team.some(evolved)) return 'Evolve a companion'
-  if (g.team.length < 6) return 'Collect all species · ' + g.team.length + '/6'
+  if (g.team.length < 6) return 'Notice every companion · ' + g.team.length + '/6'
   const total = g.team.filter(evolved).length
   return total === 6 ? 'All six companions evolved!' : 'Evolve your team · ' + total + '/6'
 }
@@ -58,9 +57,26 @@ export function dial(g: Game) {
   const canvas = document.querySelector<HTMLCanvasElement>('#hud .dial canvas')
   if (canvas && g.living) paintDial(canvas, skyAt(Math.floor(g.living.t), g.living.seed))
 }
+/** The lead companion's card, or before the first one comes out, the field book and lens with a gentle line. */
+function leadCard(g: Game) {
+  if (!g.team.length)
+    return `<button class="frame lead looking" data-do="fieldbook:companions" aria-label="Open the field book">
+      <span class="medallion">${icon('lens')}</span>
+      <div class="lead-info"><div class="lead-name">Look closely</div>
+        <p class="lead-hint">Plants, rocks, water. Something small may be watching.</p></div>
+    </button>`
+  const lead = active(g)
+  return `<button class="frame lead" data-do="companion" aria-label="Study with ${nameOf(lead)}">
+      <span class="medallion">${portrait(lead)}</span>
+      <div class="lead-info">
+        <div class="lead-name">${nameOf(lead)} <span>Lv. ${lead.level}</span></div>
+        ${health(lead)}
+        <div class="xp"><span>XP</span><i><b style="width:${(100 * lead.xp) / xpNeeded(lead)}%"></b></i></div>
+      </div>
+    </button>`
+}
 export function hud(g: Game, root: HTMLElement, near?: Target, spec?: Specimen) {
-  const lead = active(g),
-    news = bookNews(g)
+  const news = bookNews(g)
   root.innerHTML = `
     <div class="location">
       <div class="here">
@@ -81,14 +97,7 @@ export function hud(g: Game, root: HTMLElement, near?: Target, spec?: Specimen) 
       <button class="frame tool" data-do="audio" title="${g.audio ? 'Mute sounds' : 'Enable sounds'}" aria-label="${g.audio ? 'Mute sounds' : 'Enable sounds'}">${svg(g.audio ? Volume2 : VolumeX, 26)}</button>
       <button class="frame tool" data-do="settings" title="Settings" aria-label="Settings">${svg(Settings, 26)}</button>
     </div>
-    <button class="frame lead" data-do="companion" aria-label="Study with ${nameOf(lead)}">
-      <span class="medallion">${portrait(lead)}</span>
-      <div class="lead-info">
-        <div class="lead-name">${nameOf(lead)} <span>Lv. ${lead.level}</span></div>
-        ${health(lead)}
-        <div class="xp"><span>XP</span><i><b style="width:${(100 * lead.xp) / xpNeeded(lead)}%"></b></i></div>
-      </div>
-    </button>
+    ${leadCard(g)}
     <nav class="dock" aria-label="Adventure">
       ${(
         [

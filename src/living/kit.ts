@@ -318,11 +318,13 @@ const order = Object.keys(instruments) as InstrumentId[]
 
 /**
  * Which instruments the save qualifies for: the two starting ones, anything already in the kit (found in the
- * world), and, so old saves lose nothing, one per lesson the team has passed.
+ * world), and, so old saves lose nothing, one per lesson the team has passed. Games begun in the Curious Valley
+ * (`g.findKit`) only ever find their instruments in the world.
  */
 export function earned(g: Game): InstrumentId[] {
   return order.filter((id) => {
     if (id === 'stick' || id === 'lens' || g.living?.kit.includes(id)) return true
+    if (g.findKit) return false
     const l = lessonFor[id]
     if (!l) return false // the lantern and the net are only ever found
     return (g.team.find((m) => m.id === l.who)?.mastery ?? 0) >= l.lesson

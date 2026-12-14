@@ -16,6 +16,7 @@ import {
   rest,
   saveGame,
 } from '../src/game'
+import { oldStart } from './old-start'
 import { guard, berryHealing, catchThreshold } from '../src/fieldwork'
 import { restoreNotes } from '../src/notes-save'
 import { deliver, loadStation } from '../src/contracts'
@@ -75,7 +76,7 @@ test('every island order reaches the beacon, with rematches for the final evolut
   }
 })
 test('a defeat keeps the repair and the player can retry. Malformed sky data cannot erase a valley save', () => {
-  const g = newGame()
+  const g = oldStart()
   const sky = (g.sky = freshSky())
   sky.aboard = true
   sky.port = 3
@@ -107,7 +108,7 @@ test('a defeat keeps the repair and the player can retry. Malformed sky data can
   assert.equal(restored.sky?.lead, null)
 })
 test('the trail rewards stars and evasion, catches spare the target and sky crew help once', () => {
-  const g = newGame()
+  const g = oldStart()
   g.sky = { ...freshSky(), solved: [0, 1], crew: [0, 1] }
   encounter(g, 'ember')
   const full = active(g).hp
@@ -122,7 +123,7 @@ test('the trail rewards stars and evasion, catches spare the target and sky crew
   assert.equal(active(g).hp, full - 7)
 })
 test('contracts require practice, then the correct work, and grant each perk once', () => {
-  const g = newGame()
+  const g = oldStart()
   const s = loadStation()
   s.light = 3
   s.extra[1] = true
@@ -161,7 +162,7 @@ test('notebook keeps plain text, removes broken or duplicate entries and never g
 
 test('precision trails spare recruits but finish a rematch or an encounter with no orbs', () => {
   for (const mode of ['new', 'rematch', 'empty']) {
-    const g = newGame()
+    const g = oldStart()
     active(g).mastery = 1
     encounter(g, 'ember')
     if (mode === 'rematch') g.team.push({ ...g.battle!.foe })
@@ -175,7 +176,7 @@ test('precision trails spare recruits but finish a rematch or an encounter with 
 
 test('both paths reach the foe and only the applied insight boosts the strike', () => {
   const hits = [false, true].map((insight) => {
-    const g = newGame()
+    const g = oldStart()
     active(g).mastery = 1
     encounter(g, 'ember')
     fight(g, trailMove(g), { stars: 3, dodged: true, insight })

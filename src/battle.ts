@@ -6,6 +6,8 @@ import {
   active,
   catchChance,
   evolved,
+  battlePlace,
+  foeMove,
   intent,
   maxHp,
   moves,
@@ -17,6 +19,9 @@ import {
   type Mon,
 } from './game'
 import { berryHealing, guard } from './fieldwork'
+import { airTemperature, skyAt } from './living/almanac'
+import type { Sky } from './living/types'
+import type { MoveFactor } from './curiosity/types'
 import { creature } from './art/creatures'
 import { foliage } from './art/forest'
 import { painter, rng } from './art/pixel'
@@ -27,10 +32,66 @@ const anchors = [
   [0.26, 0.83],
   [0.74, 0.69],
 ]
-function landscape(canvas: HTMLCanvasElement) {
+type Env = { sky: Sky | null; air: number }
+const clamp01 = (x: number) => Math.max(0, Math.min(1, x))
+const hexRgb = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16))
+function mix(a: string, b: string, t: number) {
+  const [p, q] = [hexRgb(a), hexRgb(b)]
+  return '#' + p.map((v, i) => Math.round(v + (q[i] - v) * clamp01(t)).toString(16).padStart(2, '0')).join('')
+}
+const isSnow = (e: Env) => !!e.sky && e.sky.weather.rain > 0 && e.air <= 1
+
+/** Plain words for the conditions, e.g. "Evening · cloudy · light rain". */
+function conditions(e: Env) {
+  const s = e.sky
+  if (!s) return ''
+  const elev = s.sun.elevation
+  const time =
+    elev < -6
+      ? 'Night'
+      : elev < 8
+        ? s.hour < 12
+          ? 'Dawn'
+          : 'Evening'
+        : s.hour < 11
+          ? 'Morning'
+          : s.hour < 14
+            ? 'Midday'
+            : 'Afternoon'
+  const c = s.weather.cover
+  const cloud = c < 0.2 ? 'clear' : c < 0.5 ? 'partly cloudy' : c < 0.8 ? 'cloudy' : 'overcast'
+  const r = s.weather.rain
+  const wet = !r
+    ? ''
+    : s.weather.thunder
+      ? 'thunderstorm'
+      : isSnow(e)
+        ? r < 1 ? 'light snow' : 'snow'
+        : r < 1 ? 'light rain' : r < 4 ? 'rain' : 'heavy rain'
+  return [time, cloud, wet, s.weather.fog ? 'foggy' : ''].filter(Boolean).join(' · ')
+}
+
+function envKey(e: Env) {
+  const s = e.sky
+  if (!s) return 'day'
+  const w = s.weather
+  return [
+    Math.round(s.sun.elevation),
+    Math.round(w.cover * 20),
+    Math.round(w.rain * 4),
+    w.fog,
+    Math.round(e.air),
+    s.moon.elevation > 0 ? Math.round(s.moon.lit * 20) + ':' + Math.round(s.moon.azimuth / 5) : 'm0',
+    Math.round(s.light * 20),
+  ].join('/')
+}
+
+function landscape(canvas: HTMLCanvasElement, env: Env) {
   const h = 168
   const w = Math.max(112, Math.round((h * canvas.clientWidth) / canvas.clientHeight))
-  if (!Number.isFinite(w) || (canvas.width === w && canvas.height === h)) return
+  const key = w + 'x' + envKey(env)
+  if (!Number.isFinite(w) || canvas.dataset.scene === key) return
+  canvas.dataset.scene = key
   canvas.width = w
   canvas.height = h
   const ctx = canvas.getContext('2d')!
@@ -38,10 +99,24 @@ function landscape(canvas: HTMLCanvasElement) {
   const { box, oval, shape, line } = painter(ctx)
   const rand = rng(6184)
   const pick = (n: number) => Math.floor(rand(n))
+  const sk = env.sky
+  const cover = sk ? sk.weather.cover : 0.4
+  const elev = sk ? sk.sun.elevation : 30
+  const dayW = clamp01((elev + 4) / 14)
+  const twi = sk ? clamp01(1 - Math.abs(elev - 1) / 10) : 0
+  const grey = mix('#3a4252', '#9aa6b0', dayW)
 
   // Sunlit clouds behind a pair of receding mountain ranges.
-  const sky = ['#53b7f1', '#63c1f7', '#72ceff', '#82d6ff', '#91dfff', '#a2e6ff', '#bdedff', '#d6f5f7']
+  const day = ['#53b7f1', '#63c1f7', '#72ceff', '#82d6ff', '#91dfff', '#a2e6ff', '#bdedff', '#d6f5f7']
+  const night = ['#070d24', '#0a1230', '#0e1a3d', '#122448', '#172d54', '#1d3860', '#26456b', '#2e5176']
+  const sky = day.map((d, i) => {
+    let c = mix(night[i], d, dayW)
+    c = mix(c, '#f6a05a', twi * (i / 7) ** 1.5 * 0.85 * (1 - cover * 0.6))
+    return mix(c, grey, cover * 0.7 * (0.35 + 0.65 * dayW))
+  })
   sky.forEach((c, i) => box(0, i * 11, w, 12, c))
+  const cloudHi = mix(mix('#fffef1', '#ffc99a', twi * 0.5 * (1 - cover)), mix('#2a3144', '#aeb7bf', dayW), cover * 0.75)
+  const cloudLo = mix(mix('#d1f3ff', '#e9a98a', twi * 0.5 * (1 - cover)), mix('#1e2434', '#8c96a0', dayW), cover * 0.8)
   function cloud(x: number, y: number, s: number) {
     for (const [dx, dy, size] of [
       [-24, 2, 6],
@@ -51,15 +126,29 @@ function landscape(canvas: HTMLCanvasElement) {
       [15, 1, 6],
       [21, 3, 3],
     ]) {
-      oval(x + dx * s, y + dy * s, size * s, size * s, '#d1f3ff')
-      oval(x + (dx - 1) * s, y + (dy - 2) * s, size * s, (size - 1) * s, '#fffef1')
+      oval(x + dx * s, y + dy * s, size * s, size * s, cloudLo)
+      oval(x + (dx - 1) * s, y + (dy - 2) * s, size * s, (size - 1) * s, cloudHi)
     }
-    box(x - 31 * s, y + 4 * s, 60 * s, 2 * s, '#fffef1')
-    box(x - 36 * s, y + 5 * s, 15 * s, 1, '#fffef1')
-    box(x + 4 * s, y + 8 * s, 29 * s, 1, '#d1f3ff')
+    box(x - 31 * s, y + 4 * s, 60 * s, 2 * s, cloudHi)
+    box(x - 36 * s, y + 5 * s, 15 * s, 1, cloudHi)
+    box(x + 4 * s, y + 8 * s, 29 * s, 1, cloudLo)
   }
-  for (let x = 5; x < w + 25; x += 42 + pick(41)) cloud(x, 20 + pick(32), 0.5 + rand(0.66))
-  cloud(w * 0.44, 32, 0.75)
+  if (!sk) {
+    for (let x = 5; x < w + 25; x += 42 + pick(41)) cloud(x, 20 + pick(32), 0.5 + rand(0.66))
+    cloud(w * 0.44, 32, 0.75)
+  } else {
+    // More cover means more clouds, bigger and lower.
+    const n = Math.round(cover * 10)
+    for (let i = 0; i < n; i++) {
+      const x = ((i + rand(0.8)) * (w + 50)) / n - 15
+      cloud(x, 18 + pick(30) + cover * 16, 0.5 + rand(0.5) + cover * 0.45)
+    }
+    if (cover > 0.7) {
+      ctx.globalAlpha = (cover - 0.6) * 1.1
+      box(0, 0, w, 48, mix(grey, '#000000', 0.15))
+      ctx.globalAlpha = 1
+    }
+  }
   for (let layer = 0; layer < 2; layer++) {
     for (let x = -18; x < w + 33; x += 28 + pick(24)) {
       const y = 40 + 17 * layer + pick(19)
@@ -119,6 +208,11 @@ function landscape(canvas: HTMLCanvasElement) {
       if (layer === 2) shape(c, x - 4, y, x, y - 9 - pick(10), x + 4, y)
     }
   }
+  if (sk?.weather.fog) {
+    ctx.globalAlpha = 0.55
+    box(0, 30, w, 70, mix('#dfe6ea', '#46505e', 1 - dayW))
+    ctx.globalAlpha = 1
+  }
   box(0, 98, w, 70, '#88d44e')
   box(0, 98, w, 5, '#bcec62')
   oval(w * 0.55, 109, w * 0.51, 8, '#a3e357')
@@ -173,6 +267,52 @@ function landscape(canvas: HTMLCanvasElement) {
     const edge = Math.abs(x / w - 0.5) * 2
     ctx.drawImage(foliage(x + 65, pick(2), true), x - 22, Math.round(154 - edge ** 4 * 18))
   }
+  if (!sk) return
+  if (sk.weather.fog) {
+    ctx.globalAlpha = 0.3
+    box(0, 0, w, h, mix('#dfe6ea', '#46505e', 1 - dayW))
+    ctx.globalAlpha = 1
+  }
+  // Night dims the whole scene; the stars and Moon go on top afterwards.
+  ctx.globalAlpha = (1 - sk.light) * 0.72
+  box(0, 0, w, h, '#0a1030')
+  ctx.globalAlpha = 1
+  const clear = 1 - cover * 0.85
+  if (dayW < 1) {
+    const star = rng(77)
+    ctx.globalAlpha = (1 - dayW) * clear
+    for (let i = 0; i < 46; i++) {
+      const x = Math.floor(star(w)), y = Math.floor(star(44)), big = star(1) < 0.15
+      box(x, y, big ? 2 : 1, big ? 2 : 1, '#fffbe0')
+    }
+    ctx.globalAlpha = 1
+  }
+  const moon = sk.moon
+  if (moon.elevation > 2 && dayW < 0.9) {
+    const mx = Math.round(w * clamp01((moon.azimuth - 60) / 240) * 0.8 + w * 0.1)
+    const my = Math.round(Math.max(12, Math.min(34, 40 - moon.elevation * 0.4)))
+    const r = 6
+    ctx.globalAlpha = (1 - dayW) * clear
+    for (let dy = -r; dy <= r; dy++) {
+      const hw = Math.floor(Math.sqrt(r * r + 0.5 - dy * dy))
+      box(mx - hw, my + dy, hw * 2 + 1, 1, '#3b4a6e')
+      const term = Math.round(hw * (1 - 2 * moon.lit))
+      if (moon.phase < 0.5) box(mx + term, my + dy, hw - term + 1, 1, '#f8f3d2')
+      else box(mx - hw, my + dy, hw + term + 1, 1, '#f8f3d2')
+    }
+    ctx.globalAlpha = 1
+  }
+  const fall = rng(4242)
+  const r = sk.weather.rain
+  if (r > 0) {
+    const snow = isSnow(env)
+    const n = Math.round(Math.min(130, 30 + r * 14) * (snow ? 0.7 : 1))
+    for (let i = 0; i < n; i++) {
+      const x = Math.floor(fall(w + 10)), y = Math.floor(fall(h))
+      if (snow) box(x, y, i % 4 ? 1 : 2, i % 4 ? 1 : 2, '#ffffff')
+      else line(x, y, x - 2, y + 6, mix('#cfe6ff', '#7d93b8', 1 - dayW))
+    }
+  }
 }
 
 function health(m: Mon, wild: boolean) {
@@ -216,15 +356,27 @@ function button(
   title: string,
   subtitle: string,
   disabled = false,
+  factor: MoveFactor | null = null,
 ) {
   const key = keys.get(action)
   const hint = action === 'catch' ? 'Lower its HP for a better chance. ' : ''
-  const shortcut = key && !disabled ? `aria-keyshortcuts="${key}" title="${hint}${title} (${key})"` : ''
+  const why = factor && factor.factor !== 1 ? ' Today: ' + factor.why : ''
+  const shortcut = key && !disabled ? `aria-keyshortcuts="${key}" title="${hint}${title} (${key})${why}"` : ''
   return `<button type="button" class="battle-btn battle-${glyph}" data-command="${action}" ${shortcut} ${disabled ? 'disabled' : ''}>
     <svg viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">${glyphs[glyph]}</svg>
-    <span>${title}<small>${subtitle}</small></span>
+    <span>${title}${tag(factor)}<small>${subtitle}</small></span>
   </button>`
 }
+
+const trim = (n: number) => String(Number(n.toFixed(2)))
+/** A small arrow and number: up when today's sky makes a move stronger, down when weaker, nothing when equal. */
+function tag(f: MoveFactor | null) {
+  if (!f || f.factor === 1) return ''
+  const up = f.factor > 1
+  return `<em class="battle-factor ${up ? 'up' : 'down'}"><span class="battle-sr">${up ? 'Stronger today' : 'Weaker today'}</span><span aria-hidden="true">${up ? '▲' : '▼'} ${trim(f.factor)}</span></em>`
+}
+const noteFor = (name: string, f: MoveFactor | null) =>
+  f ? `${name}${f.factor === 1 ? ' is not changed today' : f.factor > 1 ? ' is stronger today' : ' is weaker today'} (${trim(f.factor)}). ${f.why}` : ''
 
 const previous = new WeakMap<Battle, { hp: number; lead: string; foeHp: number }>()
 export function renderBattle(
@@ -247,8 +399,24 @@ export function renderBattle(
           : i === 3 || g.garden.length
             ? ' · ' + move.hint
             : ''
-    return button('fight:' + i, 'hit', move.name, damage + ' damage' + detail)
+    const why = move.factor && move.factor.factor !== 1 ? move.factor : null
+    return `<div class="battle-move">${button('fight:' + i, 'hit', move.name, damage + ' damage' + detail, false, move.factor)}${
+      why
+        ? `<button type="button" class="battle-why" data-why="${i}" aria-label="Why is ${move.name} ${why.factor > 1 ? 'stronger' : 'weaker'} today?" aria-expanded="false">i</button>`
+        : ''
+    }</div>`
   })
+  const notes = moves(partner, b, g).map((m) => noteFor(m.name, m.factor))
+  const foeNow = foeMove(g)
+  const foeTag = foeNow?.factor && foeNow.factor.factor !== 1 ? foeNow : null
+  const foeNote = foeTag ? noteFor('Wild ' + foeTag.name, foeTag.factor) : ''
+  const env: Env = g.living
+    ? (() => {
+        const t = Math.floor(g.living.t)
+        return { sky: skyAt(t, g.living.seed), air: airTemperature(t, g.living.seed, { altitude: battlePlace(g).altitude }) }
+      })()
+    : { sky: null, air: 15 }
+  const onTeam = g.team.some((m) => m.id === foe.id)
   if (partner.mastery < 3)
     attacks.push(
       button(
@@ -267,16 +435,18 @@ export function renderBattle(
     <div class="battle-field">
       <canvas class="battle-scenery" aria-hidden="true"></canvas>
       <div class="battle-stats">${health(partner, false)}${health(foe, true)}</div>
+      <div class="battle-sky-caption"></div>
     </div>
     <div class="battle-tray">
       <div class="battle-log" role="status">
         <b>Turn ${b.turn}</b><span></span>
-        <strong>Incoming · ${intent(g)}</strong>
+        <strong>Incoming · ${intent(g)}${foeTag ? ` <span class="battle-foe">· ${foeTag.name} ${tag(foeTag.factor)}</span>` : ''}</strong>
       </div>
+      <p class="battle-note" role="status"></p>
       <div class="battle-controls">
         <div class="battle-moves">${attacks.join('')}</div>
         <div class="battle-items">
-          ${button('catch', 'catch', 'Catch' + (odds ? ' ' + odds + '%' : ''), odds ? g.bag.orbs + ' orb' + (g.bag.orbs === 1 ? '' : 's') : g.team.some((m) => m.id === foe.id) ? 'On team' : 'No orbs', !odds)}
+          ${onTeam ? '' : button('catch', 'catch', 'Catch' + (odds ? ' ' + odds + '%' : ''), odds ? g.bag.orbs + ' orb' + (g.bag.orbs === 1 ? '' : 's') : 'No orbs', !odds)}
           ${button('berry', 'berry', 'Berry ×' + g.bag.berries, heal ? '+' + heal + ' HP' : 'Full HP', !heal || !g.bag.berries)}
           ${button('team', 'team', 'Team', 'Switch')}
           ${button('run', 'run', 'Run', 'Leave safely')}
@@ -284,6 +454,13 @@ export function renderBattle(
       </div>
     </div>`
   root.querySelector('.battle-log span')!.textContent = b.log
+  root.querySelector('.battle-sky-caption')!.textContent = conditions(env)
+  const note = root.querySelector<HTMLElement>('.battle-note')!
+  const showNote = (text: string) => {
+    note.textContent = text
+    note.hidden = !text
+  }
+  showNote(foeNote)
   const field = root.querySelector<HTMLElement>('.battle-field')!
   const scene = field.querySelector('canvas')!
   const before = previous.get(b)
@@ -310,8 +487,21 @@ export function renderBattle(
     field.append(holder)
   }
   root.addEventListener('click', (event) => {
+    const info = (event.target as Element).closest<HTMLButtonElement>('button[data-why]')
+    if (info) {
+      const open = info.getAttribute('aria-expanded') !== 'true'
+      root.querySelectorAll('button[data-why]').forEach((x) => x.setAttribute('aria-expanded', 'false'))
+      info.setAttribute('aria-expanded', String(open))
+      showNote(open ? notes[Number(info.dataset.why)] : foeNote)
+      return
+    }
     const control = (event.target as Element).closest<HTMLButtonElement>('button[data-command]')
     if (control && !control.disabled) act(control.dataset.command!)
+  })
+  // Focusing a move (keyboard or first touch) shows today's reason without firing it.
+  root.addEventListener('focusin', (event) => {
+    const c = (event.target as Element).closest<HTMLButtonElement>('button[data-command^="fight:"]')
+    if (c) showNote(notes[Number(c.dataset.command!.slice(6))] || foeNote)
   })
   root.addEventListener('keydown', (event) => {
     if (event.altKey || event.metaKey || event.ctrlKey || event.repeat) return
@@ -324,10 +514,10 @@ export function renderBattle(
   })
   container.append(root)
   root.focus({ preventScroll: true })
-  landscape(scene)
+  landscape(scene, env)
   const observer = new ResizeObserver(() => {
     if (!root.isConnected) observer.disconnect()
-    else landscape(scene)
+    else landscape(scene, env)
   })
   observer.observe(scene)
   installFlow(field, {
@@ -339,7 +529,7 @@ export function renderBattle(
     sound: (tone) => {
       if (g.audio) chime(tone)
     },
-    canCatch: odds === 100,
+    canCatch: !onTeam && odds === 100,
     catch: () => act('catch'),
   })
 }

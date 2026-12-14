@@ -20,6 +20,7 @@ import {
   type Game,
   type Id,
 } from '../src/game'
+import { oldStart, reloaded } from './old-start'
 import {
   berryHealing,
   catchThreshold,
@@ -42,7 +43,7 @@ function learn(g: Game, id: Id, count: number) {
 }
 
 function collect(except?: Id) {
-  const g = newGame()
+  const g = oldStart()
   for (const id of ids) {
     if (id === 'pip' || id === except) continue
     rest(g)
@@ -165,6 +166,7 @@ test('guard previews, incoming damage and berry recovery follow earned ranks', (
 
 test('v1 saves retain encounters and recover eligible projects without replaying rewards', () => {
   const g = collect()
+  reloaded(g)
   encounter(g, 'ember')
   fight(g, 0)
   let raw = JSON.stringify({ ...g, completedProjects: undefined })

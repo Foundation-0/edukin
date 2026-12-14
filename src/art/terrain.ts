@@ -128,13 +128,52 @@ const e2 = (x: number, y: number, c: { x: number; y: number; rx: number; ry: num
 /** How much of the coast (sand, shore and sea at the south edge) is at x: 1 between about x = -20 and 620. */
 const coastX = (x: number) => smoothstep((x + 140) / 120) * smoothstep((760 - x) / 140)
 
-export function paintField() {
+/** A stable number in [0, 1) for a pixel or a tile, so painting does not depend on the order of the work. */
+function hashOf(a: number, b: number, k = 0) {
+  let h = Math.imul(a | 0, 374761393) ^ Math.imul(b | 0, 668265263) ^ Math.imul(k | 0, 1274126177)
+  h = Math.imul(h ^ (h >>> 13), 1274126177)
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296
+}
+
+/** Something drawn over the ground inside a box (world units), such as the cottage steps. */
+export interface GroundExtra {
+  x0: number
+  y0: number
+  x1: number
+  y1: number
+  draw(ctx: Ctx): void
+}
+
+/**
+ * The valley's ground, painted in square tiles when they are first needed. The whole map is 2480 by 1872
+ * pixels and painting it at once takes over a second, so the world asks for the tiles in view first and
+ * lets the rest be painted a few at a time between frames. Every tile is painted from the same rules
+ * whatever order the work happens in (randomness comes from the position, never from a running stream).
+ */
+export interface Ground {
+  readonly width: number
+  readonly height: number
+  /** The ground as it looks in a season, as far as it has been painted. One canvas per season. */
+  canvas(season: Season): HTMLCanvasElement
+  /** Paints every tile that touches the box (world units) for the season. */
+  ensure(season: Season, x0: number, y0: number, x1: number, y1: number): void
+  /** Paints tiles nearest `near` for about `ms` milliseconds. True once every tile of the season is done. */
+  idle(season: Season, near: { x: number; y: number }, ms: number): boolean
+  /** Paints everything that is left for the season and returns its canvas. */
+  finish(season: Season): HTMLCanvasElement
+}
+
+export const GROUND_TILE = 128
+
+export function groundPainter(extras: GroundExtra[] = []): Ground {
   const width = halfW * 2,
-    height = halfH * 2
-  const ctx = sheet(width, height),
-    path = sheet(width, height),
-    random = rng(813),
+    height = halfH * 2,
+    T = GROUND_TILE,
+    cols = Math.ceil(width / T),
+    rows = Math.ceil(height / T)
+  const base = sheet(width, height),
     n = noise(9341)
+  base.translate(halfW, halfH)
   const grid = buildHeightGrid(8),
     { shade, slope } = shading(grid)
   const heath = PLACES.heath,
@@ -143,8 +182,11 @@ export function paintField() {
     pond = LANDMARKS.pond,
     pool = { ...LANDMARKS.plungePool, ...POOL },
     { from: raceFrom, to: raceTo } = LANDMARKS.millRace
+  // The trails, as a mask of how far into a path each pixel is (red channel). Cheap to make whole.
+  const path = sheet(width, height)
   path.translate(halfW, halfH)
   path.lineCap = 'round'
+  const routes = trails.map((route) => new Path2D(route))
   for (const [w, t] of [
     [49, 50],
     [42, 110],
@@ -154,130 +196,16 @@ export function paintField() {
   ]) {
     path.strokeStyle = 'rgb(' + t + ',0,0)'
     path.lineWidth = w
-    for (const route of trails) path.stroke(new Path2D(route))
+    for (const route of routes) path.stroke(route)
   }
   const mask = path.getImageData(0, 0, width, height).data
-  const img = ctx.createImageData(width, height),
-    data = img.data
-  for (let y = -halfH; y < halfH; y++) {
-    const middle = river(y),
-      half = riverWidth(y),
-      raceMid = y >= raceFrom && y <= raceTo ? raceCentre(y) : -9999,
-      row = (y + halfH) * width
-    for (let x = -halfW; x < halfW; x++) {
-      const idx = (x + halfW + row) * 4
-      const ripple = n(x * 0.4, y, 4),
-        f = n(x, y, 4),
-        b = n(x, y, 17),
-        c = n(x, y, 65)
-      const wob = f * 4 + ripple * 2
-      // Distance outward from the nearest water edge (negative inside the water): the river (from the
-      // falls on), its plunge pool, the pond, and the mill race are measured the same way.
-      let edge = y >= RIVER_HEAD.y ? Math.abs(x - middle) - half : 999
-      if (y >= RIVER_HEAD.y && y < pool.y + pool.ry + 6 && x > pool.x - pool.rx - 6 && x < pool.x + pool.rx + 6)
-        edge = Math.min(edge, (Math.sqrt(e2(x, y, pool)) - 1) * 28)
-      if (y > pond.y - pond.ry - 6 && y < pond.y + pond.ry + 6 && x > pond.x - pond.rx - 6 && x < pond.x + pond.rx + 6)
-        edge = Math.min(edge, (Math.sqrt(e2(x, y, pond)) - 1) * 80)
-      const bank = edge + wob
-      const raceEdge = Math.abs(x - raceMid) - RACE_HALF + wob * 0.4
-      if (bank < 5 || raceEdge < 3) {
-        let color = 0
-        const wet = Math.min(bank, raceEdge)
-        const depth = wet + ripple * 5
-        if (wet < 0)
-          color =
-            depth < -20
-              ? 0x279cd1
-              : depth < -13
-                ? 0x2ba9d7
-                : depth < -7
-                  ? 0x33b9de
-                  : depth < -3
-                    ? 0x40cde2
-                    : 0x77e6e1
-        if (wet >= -1 && wet < 0.25) color = 0xcef7d2
-        if (wet >= 0.25) color = wet < 1.45 ? 0x45867a : wet < 3.6 ? 0x8a7346 : 0xdeb966
-        // The race has dressed stone edges.
-        if (raceEdge < bank && raceEdge >= 0 && raceEdge < 3) color = raceEdge < 1.2 ? 0x9a948a : 0x6f6a69
-        data[idx] = color >> 16
-        data[idx + 1] = (color >> 8) & 255
-        data[idx + 2] = color & 255
-        data[idx + 3] = 255
-        continue
-      }
-      const h = bilinear(grid, grid.data, x, y),
-        sl = bilinear(grid, slope, x, y),
-        sh = bilinear(grid, shade, x, y)
-      const g = Math.max(0, Math.min(6, Math.floor(3.45 + f * 1.8 + b * 3.2 + c * 3.9)))
-      let grass =
-        grasses[y + b * 42 + c * 44 < -215 ? 1 : x + c * 70 < -280 ? 2 : y + c * 100 > 190 ? 3 : 0]
-      const p = mask[idx] + n(x + 133, y, 13) * 119 + f * 115 + random(22)
-      // What the ground is made of here. Zone edges wander with the noise so they never look drawn.
-      const wobble = c * 0.7 + b * 0.3
-      let kind = 0 // 0 grass, 1 heath, 2 bog, 3 wood, 4 sand, 5 high turf, 6 rock
-      if (x < -640 && e2(x, y, heath) + wobble < 1) kind = 1
-      if (e2(x, y, bog) + wobble < 1) kind = 2
-      if (x > 330 && y < -200 && e2(x, y, wood) + wobble * 1.2 < 1) kind = 3
-      if (y > 850 + c * 40 + b * 20 && coastX(x) > 0.5 + c) kind = 4
-      if (h > 100 + c * 30 + b * 10) kind = 5
-      if (sl > 0.6 + b * 0.1 || (sl > 0.5 && f + b * 0.5 > 0.2)) kind = 6
-      if (kind === 1) grass = heather
-      else if (kind === 2) grass = bogGround
-      else if (kind === 3) grass = woodFloor
-      else if (kind === 4) grass = sandGround
-      else if (kind === 5) grass = highTurf
-      else if (kind === 6) grass = rockGround
-      let color = grass[g]
-      const onPath = mask[idx] > 10 && p > 60
-      if (kind === 4 && y > 900 + c * 14) {
-        // The shore: wet sand, a line of foam and then the sea (the field ends at the sea).
-        const sea = y - (918 + n(x, y, 23) * 18)
-        color = sea < -9 ? 0xc4aa72 : sea < -3 ? 0xa89868 : sea < 0 ? 0xf4fbff : sea < 6 ? 0x6fd6e4 : sea < 18 ? 0x3eb7da : 0x2a9bcf
-      } else if (onPath) {
-        color = p < 90 ? 0xc4c25e : p < 115 ? 0xe5be68 : p < 158 ? 0xefca74 : p < 225 ? 0xf8d787 : 0xffe29a
-        if (random() < 0.035) color = 0xeec77c
-        if (kind === 4) color = p < 115 ? 0xe0cc92 : 0xf3e4ae
-        else if (kind === 3) color = p < 115 ? 0xa4853f : 0xbf9b52
-        else if (kind === 6) color = p < 115 ? 0xb9a46a : 0xd9c58a
-      } else if (kind === 6) {
-        // Rock faces: layers that follow the height, lighter on top of each ledge, darker at the foot.
-        const strata = Math.sin(h * 0.8 + b * 5)
-        color = rockGround[Math.max(0, Math.min(6, Math.floor(3.2 + strata * 1.3 + f * 2.4 - (sl > 0.8 ? 1 : 0))))]
-      }
-      // Hillshade from the north-west, in steps so it keeps the pixel style, and faint contours.
-      let r = (color >> 16) & 255,
-        gr = (color >> 8) & 255,
-        bl = color & 255
-      const step = Math.round(sh * 9) / 9
-      if (step !== 0) {
-        const k = 1 + step * 0.5
-        r = Math.min(255, r * k)
-        gr = Math.min(255, gr * k)
-        bl = Math.min(255, bl * (1 + step * 0.42))
-      }
-      if (sl > 0.03 && h > 1.5) {
-        // A contour every 10 m (faint) and every 50 m (a little stronger). A line is about a pixel
-        // thick: 1 px is 0.5 m along, so it climbs sl * 0.5 m.
-        const m10 = Math.abs(h - 10 * Math.round(h / 10)),
-          wide = Math.min(0.6, sl * 0.3)
-        if (m10 < wide) {
-          const k = Math.round(h / 10) % 5 === 0 ? 0.82 : 0.92
-          r *= k
-          gr *= k
-          bl *= k
-        }
-      }
-      data[idx] = r
-      data[idx + 1] = gr
-      data[idx + 2] = bl
-      data[idx + 3] = 255
-    }
+  path.canvas.width = path.canvas.height = 1
+  const spot = (x: number, y: number) => {
+    const px = Math.max(0, Math.min(width - 1, Math.round(x) + halfW)),
+      py = Math.max(0, Math.min(height - 1, Math.round(y) + halfH))
+    return mask[(px + py * width) * 4]
   }
-  ctx.putImageData(img, 0, 0)
-  ctx.translate(halfW, halfH)
-  const { box, oval, line, shape } = painter(ctx)
-  const R = (k: number) => Math.floor(random(k))
-  // What a spot is, for the things scattered over it (the same rules as above, without the wobble).
+  // What a spot is, for the things scattered over it (the same rules as the ground, without the wobble).
   const zoneAt = (x: number, y: number) => {
     if (x < -640 && e2(x, y, heath) < 1) return e2(x, y, bog) < 1 ? 2 : 1
     if (e2(x, y, bog) < 1) return 2
@@ -286,20 +214,148 @@ export function paintField() {
     if (bilinear(grid, slope, x, y) > 0.6) return 6
     return sampleHeight(grid, x, y) > 100 ? 5 : 0
   }
+
+  /** The pixels of one box of ground, from the height, the zones and the paths. */
+  function pixels(x0: number, y0: number, w: number, h: number) {
+    const img = base.createImageData(w, h),
+      data = img.data
+    for (let y = y0; y < y0 + h; y++) {
+      const middle = river(y),
+        half = riverWidth(y),
+        raceMid = y >= raceFrom && y <= raceTo ? raceCentre(y) : -9999,
+        row = (y - y0) * w
+      for (let x = x0; x < x0 + w; x++) {
+        const idx = (x - x0 + row) * 4
+        const ripple = n(x * 0.4, y, 4),
+          f = n(x, y, 4),
+          b = n(x, y, 17),
+          c = n(x, y, 65)
+        const wob = f * 4 + ripple * 2
+        // Distance outward from the nearest water edge (negative inside the water): the river (from the
+        // falls on), its plunge pool, the pond, and the mill race are measured the same way.
+        let edge = y >= RIVER_HEAD.y ? Math.abs(x - middle) - half : 999
+        if (y >= RIVER_HEAD.y && y < pool.y + pool.ry + 6 && x > pool.x - pool.rx - 6 && x < pool.x + pool.rx + 6)
+          edge = Math.min(edge, (Math.sqrt(e2(x, y, pool)) - 1) * 28)
+        if (y > pond.y - pond.ry - 6 && y < pond.y + pond.ry + 6 && x > pond.x - pond.rx - 6 && x < pond.x + pond.rx + 6)
+          edge = Math.min(edge, (Math.sqrt(e2(x, y, pond)) - 1) * 80)
+        const bank = edge + wob
+        const raceEdge = Math.abs(x - raceMid) - RACE_HALF + wob * 0.4
+        if (bank < 5 || raceEdge < 3) {
+          let color = 0
+          const wet = Math.min(bank, raceEdge)
+          const depth = wet + ripple * 5
+          if (wet < 0)
+            color =
+              depth < -20
+                ? 0x279cd1
+                : depth < -13
+                  ? 0x2ba9d7
+                  : depth < -7
+                    ? 0x33b9de
+                    : depth < -3
+                      ? 0x40cde2
+                      : 0x77e6e1
+          if (wet >= -1 && wet < 0.25) color = 0xcef7d2
+          if (wet >= 0.25) color = wet < 1.45 ? 0x45867a : wet < 3.6 ? 0x8a7346 : 0xdeb966
+          // The race has dressed stone edges.
+          if (raceEdge < bank && raceEdge >= 0 && raceEdge < 3) color = raceEdge < 1.2 ? 0x9a948a : 0x6f6a69
+          data[idx] = color >> 16
+          data[idx + 1] = (color >> 8) & 255
+          data[idx + 2] = color & 255
+          data[idx + 3] = 255
+          continue
+        }
+        const hm = bilinear(grid, grid.data, x, y),
+          sl = bilinear(grid, slope, x, y),
+          sh = bilinear(grid, shade, x, y)
+        const g = Math.max(0, Math.min(6, Math.floor(3.45 + f * 1.8 + b * 3.2 + c * 3.9)))
+        let grass = grasses[y + b * 42 + c * 44 < -215 ? 1 : x + c * 70 < -280 ? 2 : y + c * 100 > 190 ? 3 : 0]
+        const m = mask[(x + halfW + (y + halfH) * width) * 4]
+        const p = m + n(x + 133, y, 13) * 119 + f * 115 + hashOf(x, y, 1) * 22
+        // What the ground is made of here. Zone edges wander with the noise so they never look drawn.
+        const wobble = c * 0.7 + b * 0.3
+        let kind = 0 // 0 grass, 1 heath, 2 bog, 3 wood, 4 sand, 5 high turf, 6 rock
+        if (x < -640 && e2(x, y, heath) + wobble < 1) kind = 1
+        if (e2(x, y, bog) + wobble < 1) kind = 2
+        if (x > 330 && y < -200 && e2(x, y, wood) + wobble * 1.2 < 1) kind = 3
+        if (y > 850 + c * 40 + b * 20 && coastX(x) > 0.5 + c) kind = 4
+        if (hm > 100 + c * 30 + b * 10) kind = 5
+        if (sl > 0.6 + b * 0.1 || (sl > 0.5 && f + b * 0.5 > 0.2)) kind = 6
+        if (kind === 1) grass = heather
+        else if (kind === 2) grass = bogGround
+        else if (kind === 3) grass = woodFloor
+        else if (kind === 4) grass = sandGround
+        else if (kind === 5) grass = highTurf
+        else if (kind === 6) grass = rockGround
+        let color = grass[g]
+        const onPath = m > 10 && p > 60
+        if (kind === 4 && y > 900 + c * 14) {
+          // The shore: wet sand, a line of foam and then the sea (the field ends at the sea).
+          const sea = y - (918 + n(x, y, 23) * 18)
+          color = sea < -9 ? 0xc4aa72 : sea < -3 ? 0xa89868 : sea < 0 ? 0xf4fbff : sea < 6 ? 0x6fd6e4 : sea < 18 ? 0x3eb7da : 0x2a9bcf
+        } else if (onPath) {
+          color = p < 90 ? 0xc4c25e : p < 115 ? 0xe5be68 : p < 158 ? 0xefca74 : p < 225 ? 0xf8d787 : 0xffe29a
+          if (hashOf(x, y, 2) < 0.035) color = 0xeec77c
+          if (kind === 4) color = p < 115 ? 0xe0cc92 : 0xf3e4ae
+          else if (kind === 3) color = p < 115 ? 0xa4853f : 0xbf9b52
+          else if (kind === 6) color = p < 115 ? 0xb9a46a : 0xd9c58a
+        } else if (kind === 6) {
+          // Rock faces: layers that follow the height, lighter on top of each ledge, darker at the foot.
+          const strata = Math.sin(hm * 0.8 + b * 5)
+          color = rockGround[Math.max(0, Math.min(6, Math.floor(3.2 + strata * 1.3 + f * 2.4 - (sl > 0.8 ? 1 : 0))))]
+        }
+        // Hillshade from the north-west, in steps so it keeps the pixel style, and faint contours.
+        let r = (color >> 16) & 255,
+          gr = (color >> 8) & 255,
+          bl = color & 255
+        const step = Math.round(sh * 9) / 9
+        if (step !== 0) {
+          const k = 1 + step * 0.5
+          r = Math.min(255, r * k)
+          gr = Math.min(255, gr * k)
+          bl = Math.min(255, bl * (1 + step * 0.42))
+        }
+        if (sl > 0.03 && hm > 1.5) {
+          // A contour every 10 m (faint) and every 50 m (a little stronger). A line is about a pixel
+          // thick: 1 px is 0.5 m along, so it climbs sl * 0.5 m.
+          const m10 = Math.abs(hm - 10 * Math.round(hm / 10)),
+            wide = Math.min(0.6, sl * 0.3)
+          if (m10 < wide) {
+            const k = Math.round(hm / 10) % 5 === 0 ? 0.82 : 0.92
+            r *= k
+            gr *= k
+            bl *= k
+          }
+        }
+        data[idx] = r
+        data[idx + 1] = gr
+        data[idx + 2] = bl
+        data[idx + 3] = 255
+      }
+    }
+    return img
+  }
+
+  // The small things drawn over the ground. Each takes its own random stream (seeded by where it is), so
+  // it comes out the same in every tile it reaches.
+  const pen = painter(base)
+  const { box, oval, line, shape } = pen
+  let random = rng(1)
+  const R = (k: number) => Math.floor(random(k))
   function tuft(x: number, y: number, tall = false) {
     const shift = y < -208 || x < -268,
       autumn = y > 191
-    const shade = shift ? '#338874' : autumn ? '#9aa83e' : '#4ba342'
+    const shadeC = shift ? '#338874' : autumn ? '#9aa83e' : '#4ba342'
     const mid = shift ? '#60b687' : autumn ? '#b6c13f' : '#6cbc43'
     const hi = shift ? '#b1e5aa' : autumn ? '#f6e96c' : '#c4e959'
     const len = tall ? 5 + R(4) : 2 + R(2)
-    if (tall) oval(x, y, 5, 2, shade)
+    if (tall) oval(x, y, 5, 2, shadeC)
     for (const d of [-1, 0, 1]) {
       const h = len - R(2),
         tip = x + d * (tall ? 4 : 3),
-        base = x + d * 2
-      line(base, y, tip, y - h, tall ? shade : mid, tall ? 2 : 1)
-      line(base - 1, y - 1, tip - 1, y - h - 1, tall ? mid : hi, tall ? 2 : 1)
+        bx = x + d * 2
+      line(bx, y, tip, y - h, tall ? shadeC : mid, tall ? 2 : 1)
+      line(bx - 1, y - 1, tip - 1, y - h - 1, tall ? mid : hi, tall ? 2 : 1)
       if (tall) box(tip - 1, y - h - 2, 2, 2, hi)
     }
   }
@@ -332,18 +388,15 @@ export function paintField() {
     box(x, y, 2 + R(2), 1, k < 2 ? '#8a6330' : k === 2 ? '#b07a34' : '#40301c')
     if (!R(4)) box(x + 2, y - 1, 1, 1, '#d29b46')
   }
-  const spot = (x: number, y: number) => mask[(x + halfW + (y + halfH) * width) * 4]
-  const area = (width * height) / (1240 * 936 * 4)
-  for (let i = 0; i < 26500 * 4 * area; i++) {
-    const x = R(width) - halfW,
-      y = R(height) - halfH
+  /** One scattered thing at (x, y): a tuft, a pebble, a sprig, a ripple, by what the ground is there. */
+  function scatter(x: number, y: number) {
     const p = spot(x, y)
     if (water(x, y)) {
       if (R(6) === 1) {
         box(x, y, R(7) + 2, 1, '#b2ffff66')
         box(x + 3, y - 1, R(4) + 1, 1, '#ffffff55')
       }
-      continue
+      return
     }
     const zone = zoneAt(x, y)
     if (p > 120) {
@@ -381,8 +434,26 @@ export function paintField() {
       if (R(4) === 0) box(x + 3, y - 2, 3, 1, color)
     }
   }
+  /** About 106,000 scattered things over the whole map, the same density in every tile. */
+  const DENSITY = (26500 * 4) / (1240 * 936 * 4)
+  const SPILL = 14 // how far a scattered thing can reach past its own point
+  function scatterTile(tc: number, tr: number, clip: { x0: number; y0: number; x1: number; y1: number }) {
+    const x0 = tc * T - halfW,
+      y0 = tr * T - halfH,
+      w = Math.min(T, width - tc * T),
+      h = Math.min(T, height - tr * T),
+      where = rng(((tc + 1) * 7919 + (tr + 1) * 104729) | 1),
+      count = Math.round(w * h * DENSITY)
+    for (let i = 0; i < count; i++) {
+      const x = x0 + Math.floor(where(w)),
+        y = y0 + Math.floor(where(h))
+      if (x < clip.x0 - SPILL || x > clip.x1 + SPILL || y < clip.y0 - SPILL || y > clip.y1 + SPILL) continue
+      random = rng(Math.floor(hashOf(x, y, 3) * 2147483646) + 1)
+      scatter(x, y)
+    }
+  }
   // Small meadows of tall grass.
-  const patches = [
+  const patches: [number, number, number, number][] = [
     [-132, 49, 56, 30],
     [102, -81, 43, 20],
     [80, 103, 41, 22],
@@ -390,13 +461,20 @@ export function paintField() {
     [-268, -43, 32, 21],
     [285, 34, 43, 31],
   ]
-  for (let i = 0; i < 95 * 4; i++) {
-    const x = R(width) - halfW,
-      y = R(height) - halfH
-    if (Math.abs(x) > 270 || Math.abs(y) > 135) patches.push([x, y, 30 + R(28), 16 + R(22)])
+  {
+    const pick = rng(813)
+    for (let i = 0; i < 95 * 4; i++) {
+      const x = Math.floor(pick(width)) - halfW,
+        y = Math.floor(pick(height)) - halfH,
+        w = 30 + Math.floor(pick(28)),
+        h = 16 + Math.floor(pick(22))
+      if (Math.abs(x) > 270 || Math.abs(y) > 135) patches.push([x, y, w, h])
+    }
   }
-  for (const [cx, cy, w, h] of patches) {
-    if (zoneAt(cx, cy) !== 0 && zoneAt(cx, cy) !== 5) continue
+  const meadows = patches.filter(([cx, cy]) => zoneAt(cx, cy) === 0 || zoneAt(cx, cy) === 5)
+  function meadow(i: number) {
+    const [cx, cy, w, h] = meadows[i]
+    random = rng(i * 2654435761 + 17)
     for (let y = -h; y < h; y += 4)
       for (let x = -w; x < w; x += 6) {
         const px = cx + x + R(4),
@@ -406,24 +484,25 @@ export function paintField() {
       }
   }
   // Reeds round the pond: stems of green and straw with brown heads, thickest where the margin is wet.
-  for (let a = 0; a < 360; a += 2) {
-    const rad = (a * Math.PI) / 180,
-      wobbleR = 1.01 + n(a * 3, 7, 5) * 0.16 + (R(3) ? 0 : 0.07)
-    const x = Math.round(pond.x + Math.cos(rad) * pond.rx * wobbleR),
-      y = Math.round(pond.y + Math.sin(rad) * pond.ry * wobbleR)
-    if (R(5) === 0) continue
-    const tall = 7 + R(6)
-    line(x, y, x + R(3) - 1, y - tall, R(2) ? '#7a8f3c' : '#a7ad4f', 1)
-    line(x + 1, y, x + 2 + R(2), y - tall + 2, '#5d7a34', 1)
-    if (R(3) === 0) box(x - 1, y - tall - 3, 2, 4, '#6b4a2d')
+  function reeds() {
+    random = rng(4417)
+    for (let a = 0; a < 360; a += 2) {
+      const rad = (a * Math.PI) / 180,
+        wobbleR = 1.01 + n(a * 3, 7, 5) * 0.16 + (R(3) ? 0 : 0.07)
+      const x = Math.round(pond.x + Math.cos(rad) * pond.rx * wobbleR),
+        y = Math.round(pond.y + Math.sin(rad) * pond.ry * wobbleR)
+      if (R(5) === 0) continue
+      const tall = 7 + R(6)
+      line(x, y, x + R(3) - 1, y - tall, R(2) ? '#7a8f3c' : '#a7ad4f', 1)
+      line(x + 1, y, x + 2 + R(2), y - tall + 2, '#5d7a34', 1)
+      if (R(3) === 0) box(x - 1, y - tall - 3, 2, 4, '#6b4a2d')
+    }
   }
-  // Lily pads on the pond are specimens (src/living/specimens.ts); the margin has only reeds and mud.
   // The waterfall: a rock wall across the head of the valley, a cave mouth in it, and the fall.
-  waterfallScene()
+  const fall = { hx: RIVER_HEAD.x + 3, top: -832, foot: RIVER_HEAD.y + 2 }
   function waterfallScene() {
-    const hx = RIVER_HEAD.x + 3,
-      top = -832,
-      foot = RIVER_HEAD.y + 2
+    random = rng(6151)
+    const { hx, top, foot } = fall
     // The wall: dark base, ledges that catch the light, cracks.
     for (let y = top; y <= foot; y++) {
       const t = (y - top) / (foot - top),
@@ -467,16 +546,127 @@ export function paintField() {
     oval(fx, foot + 2, 20, 4, '#f4fdffbb')
     oval(fx, foot + 3, 13, 2, '#ffffffdd')
   }
-  // The cave mouth belongs to the place: a little scree and ferns on the ledge below it.
-  // Stepping stones: pale flat stones just under the surface (the water is clear). They are shown
-  // dry when the river is low by the game, which draws them over this ground itself; here they are
-  // only a faint shape under the water, so a sharp-eyed child can see where the crossing is.
-  for (const s of steppingStones()) {
-    oval(s.x, s.y + 1, STONE_RADIUS - 1, 5, '#9bd7d155')
-    oval(s.x, s.y, STONE_RADIUS - 2, 4, '#c9e6df66')
+  // Stepping stones: pale flat stones just under the surface (the water is clear). They are shown dry when
+  // the river is low by the game, which draws them over this ground itself; here they are only a faint shape
+  // under the water, so a sharp-eyed child can see where the crossing is.
+  const stones = steppingStones()
+  function stoneShapes() {
+    for (const st of stones) {
+      oval(st.x, st.y + 1, STONE_RADIUS - 1, 5, '#9bd7d155')
+      oval(st.x, st.y, STONE_RADIUS - 2, 4, '#c9e6df66')
+    }
   }
-  for (const y of bridges) bridge(ctx, Math.round(river(y)), y)
-  return ctx.canvas
+  // Everything drawn over the pixels, with the box it can reach, in the order it is painted.
+  const overlays: GroundExtra[] = [
+    ...meadows.map(([cx, cy, w, h], i) => ({
+      x0: cx - w - 12,
+      y0: cy - h - 16,
+      x1: cx + w + 16,
+      y1: cy + h + 8,
+      draw: () => meadow(i),
+    })),
+    { x0: pond.x - pond.rx * 1.3 - 4, y0: pond.y - pond.ry * 1.3 - 20, x1: pond.x + pond.rx * 1.3 + 6, y1: pond.y + pond.ry * 1.3 + 4, draw: reeds },
+    { x0: fall.hx - 80, y0: fall.top - 14, x1: fall.hx + 80, y1: fall.foot + 36, draw: waterfallScene },
+    {
+      x0: stones[0].x - 12,
+      y0: stones[0].y - 12,
+      x1: stones[stones.length - 1].x + 12,
+      y1: stones[stones.length - 1].y + 14,
+      draw: stoneShapes,
+    },
+    ...bridges.map((y) => ({ x0: river(y) - 60, y0: y - 34, x1: river(y) + 60, y1: y + 24, draw: () => bridge(base, Math.round(river(y)), y) })),
+    ...extras,
+  ]
+
+  const painted = new Uint8Array(cols * rows)
+  function paintTile(i: number) {
+    const tc = i % cols,
+      tr = Math.floor(i / cols),
+      x0 = tc * T - halfW,
+      y0 = tr * T - halfH,
+      w = Math.min(T, width - tc * T),
+      h = Math.min(T, height - tr * T)
+    base.putImageData(pixels(x0, y0, w, h), tc * T, tr * T)
+    const clip = { x0, y0, x1: x0 + w, y1: y0 + h }
+    base.save()
+    base.beginPath()
+    base.rect(x0, y0, w, h)
+    base.clip()
+    for (let dr = -1; dr <= 1; dr++)
+      for (let dc = -1; dc <= 1; dc++) {
+        const c = tc + dc,
+          r = tr + dr
+        if (c >= 0 && r >= 0 && c < cols && r < rows) scatterTile(c, r, clip)
+      }
+    for (const o of overlays) if (o.x1 >= x0 && o.x0 <= clip.x1 && o.y1 >= y0 && o.y0 <= clip.y1) o.draw(base)
+    base.restore()
+    painted[i] = 1
+  }
+
+  // Seasons: each is the spring painting, retinted tile by tile as tiles are needed.
+  const tinted = new Map<Season, { ctx: Ctx; done: Uint8Array }>()
+  function seasonOf(season: Season) {
+    let t = tinted.get(season)
+    if (!t) tinted.set(season, (t = { ctx: sheet(width, height), done: new Uint8Array(cols * rows) }))
+    return t
+  }
+  function readyTile(season: Season, i: number) {
+    if (!painted[i]) paintTile(i)
+    if (season === 'spring') return
+    const t = seasonOf(season)
+    if (t.done[i]) return
+    const tc = i % cols,
+      tr = Math.floor(i / cols),
+      w = Math.min(T, width - tc * T),
+      h = Math.min(T, height - tr * T),
+      img = base.getImageData(tc * T, tr * T, w, h)
+    retint(img.data, season)
+    t.ctx.putImageData(img, tc * T, tr * T)
+    t.done[i] = 1
+  }
+  const isDone = (season: Season, i: number) => (season === 'spring' ? !!painted[i] : !!tinted.get(season)?.done[i])
+  const canvasOf = (season: Season) => (season === 'spring' ? base.canvas : seasonOf(season).ctx.canvas)
+  return {
+    width,
+    height,
+    canvas: canvasOf,
+    ensure(season, x0, y0, x1, y1) {
+      const c0 = Math.max(0, Math.floor((x0 + halfW) / T)),
+        c1 = Math.min(cols - 1, Math.floor((x1 + halfW) / T)),
+        r0 = Math.max(0, Math.floor((y0 + halfH) / T)),
+        r1 = Math.min(rows - 1, Math.floor((y1 + halfH) / T))
+      for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) readyTile(season, r * cols + c)
+    },
+    idle(season, near, ms) {
+      const until = performance.now() + ms
+      const nc = (near.x + halfW) / T - 0.5,
+        nr = (near.y + halfH) / T - 0.5
+      for (;;) {
+        let best = -1,
+          score = Infinity
+        for (let i = 0; i < cols * rows; i++) {
+          if (isDone(season, i)) continue
+          const d = ((i % cols) - nc) ** 2 + (Math.floor(i / cols) - nr) ** 2
+          if (d < score) {
+            score = d
+            best = i
+          }
+        }
+        if (best < 0) return true
+        readyTile(season, best)
+        if (performance.now() >= until) return false
+      }
+    },
+    finish(season) {
+      for (let i = 0; i < cols * rows; i++) readyTile(season, i)
+      return canvasOf(season)
+    },
+  }
+}
+
+/** The whole valley's ground in spring, painted at once. */
+export function paintField() {
+  return groundPainter().finish('spring')
 }
 
 function bridge(ctx: Ctx, cx: number, cy: number) {
@@ -535,9 +725,15 @@ export function seasonGround(base: HTMLCanvasElement, season: Season): HTMLCanva
   if (hit) return hit
   const ctx = sheet(base.width, base.height)
   ctx.drawImage(base, 0, 0)
-  const img = ctx.getImageData(0, 0, base.width, base.height),
-    d = img.data,
-    [kr, kg, kb, grey] = turf[season]
+  const img = ctx.getImageData(0, 0, base.width, base.height)
+  retint(img.data, season)
+  ctx.putImageData(img, 0, 0)
+  return (made[season] = ctx.canvas)
+}
+/** Tints the grass in a block of pixels for a season (water, soil and timber keep their colours). */
+function retint(d: Uint8ClampedArray, season: Season) {
+  const [kr, kg, kb, grey] = turf[season]
+  if (season === 'spring') return
   for (let i = 0; i < d.length; i += 4) {
     const r = d[i],
       g = d[i + 1],
@@ -549,6 +745,4 @@ export function seasonGround(base: HTMLCanvasElement, season: Season): HTMLCanva
     d[i + 1] = Math.min(255, (g + (l - g) * grey) * kg)
     d[i + 2] = Math.min(255, (b + (l - b) * grey) * kb)
   }
-  ctx.putImageData(img, 0, 0)
-  return (made[season] = ctx.canvas)
 }

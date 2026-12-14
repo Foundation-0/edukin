@@ -2,16 +2,80 @@ import { beanSprite } from './art/valley-lab'
 import { freshBeds } from './bean-model'
 import { skyship } from './art/sky-world'
 import { active, canEncounter, evolved, species, type Game, type Id } from './game'
-import { dress, stamp, scenery, STAKE_GAP, type Placed, type Sprite } from './scenery'
+import { dress, lookOf, stamp, scenery, STAKE_GAP, type Motion, type Placed, type Sprite } from './scenery'
 import { sites, type Site } from './sites'
 import { flag } from './art/flags'
 import { projectState } from './fieldwork'
 import { creature } from './art/creatures'
 import { explorer } from './art/village'
 import { painter, rng, sheet } from './art/pixel'
-import { silhouette } from './art/specimens'
-import { seasonGround } from './art/terrain'
+import { silhouette, specimenSprite } from './art/specimens'
 import {
+  creatureScale,
+  drawBluebells,
+  drawDawnChorus,
+  drawDewWeb,
+  drawFairyRing,
+  drawFrogLife,
+  drawGlowWorms,
+  drawHoarFrost,
+  drawIdle,
+  drawInstrument,
+  drawMayflies,
+  drawMeteors,
+  drawMist,
+  drawMoonHalo,
+  drawNotice,
+  drawRainbow,
+  drawReveal,
+  drawSign,
+  drawSwallows,
+  drawTell,
+  noticeIconFor,
+  tellKindFor,
+  tellPhase,
+  type NoticeIcon,
+} from './art/curiosity'
+import { GROUND_TILE } from './art/terrain'
+import { playMotif, setAmbient } from './audio'
+import { LANDMARKS, PLACES, RIVER_HEAD, placeAt } from './curiosity/geography'
+import { markExplored, revealAll } from './curiosity/explore'
+import { stageOf, spotsFor } from './curiosity/emergence'
+import { LORE } from './curiosity/lore'
+import { WONDERS, frogStage, wondersAt } from './curiosity/wonders'
+import { wildShown } from './curiosity/wild'
+import {
+  NOTICE_LIFE,
+  NOTICE_LISTEN,
+  NOTICE_RANGE,
+  PICK_RANGE,
+  DRY_HOURS,
+  REVEAL_SECONDS,
+  TELL_RANGE,
+  WONDER_ANCHORS,
+  WonderWatch,
+  ambientLevels,
+  anchorPlace,
+  chooseNotice,
+  freshInvestigations,
+  glintLight,
+  lensHelps,
+  nearestPlants,
+  noticeGap,
+  questionFor,
+  revealDue,
+  signSpot,
+  stonesOpen,
+  stampBoxes,
+  tells,
+  waterDistance,
+} from './curiosity/worldlayer'
+import type { PlaceId, Place, WonderId } from './curiosity/types'
+import { INSTRUMENT_SPOTS, almanacReady, instruments } from './living/kit'
+import type { InstrumentId, InvestigationId, PatternId } from './living/types'
+import {
+  type Block,
+  type OpenKey,
   type Point,
   distance,
   region,
@@ -25,6 +89,7 @@ import {
   wild,
   home,
   sign,
+  steppingStones,
 } from './land'
 import {
   airTemperature,
@@ -139,7 +204,8 @@ function hull(points: Point[]) {
   return out
 }
 
-type Mob = Sprite & { cast?: Placed['cast']; ground?: number }
+/** Something drawn over the world that is not a sprite: it paints itself (a wild companion, a reveal). */
+type Mob = Sprite & { cast?: Placed['cast']; ground?: number; paint?: () => void }
 const runs = new WeakMap<HTMLCanvasElement, Int16Array>()
 const solids = new WeakMap<HTMLCanvasElement, { level: number; pad: number; art: HTMLCanvasElement }>()
 /**
@@ -224,6 +290,11 @@ function solid(art: HTMLCanvasElement, tan: number) {
   return next
 }
 
+/** A thing in the world that is not a specimen but can be examined: a stirring sign or a lost instrument. */
+type Thing = Point & ({ kind: 'sign'; id: Id } | { kind: 'instrument'; id: InstrumentId })
+/** Turns a minute of the waterwheel, in normal flow (investigations.ts WHEEL_RPM: 8 x the river factor). */
+const WHEEL_RPM = 8
+
 type Flier = { bee: boolean; c: string; at?: Placed; to?: Placed; p: number; wait: number; k: number }
 
 export function world(
@@ -244,13 +315,41 @@ export function world(
     tick: (minutes: number) => void
     /** The specimen E would inspect now, or none. The world draws its own label beside it as well. */
     nearby: (s?: Specimen) => void
+    /** The player examined a stirring sign of a species (first time or again). */
+    sign?: (id: Id) => void
+    /** A species' reveal animation has finished in the world. Main makes it emerge, joins it to the team, shows the card. */
+    revealed?: (id: Id) => void
+    /** A wonder became visible to the player (fired once each time it starts; strength 0..1). */
+    wonder?: (id: WonderId, strength: number) => void
+    /** The player examined an instrument lying in the world. */
+    instrument?: (id: InstrumentId) => void
+    /** The lead companion asked a question (player pressed E by its notice bubble or tapped it). */
+    wondering?: (key: InvestigationId | PatternId) => void
+    /** The hero entered a named place for the first time. */
+    place?: (id: PlaceId) => void
   },
 ) {
+  performance.mark('world:start')
   const living = g.living
   let sky = skyAt(Math.floor(living.t), living.seed)
-  const { ground, blocks } = scenery(),
-    paths = new Trails([...blocks, { x: beans.x, y: beans.y - 7, rx: 27, ry: 6 }])
+  const { ground, blocks: specimenBoxes } = scenery()
+  const blocks = [...specimenBoxes, { x: beans.x, y: beans.y - 7, rx: 27, ry: 6 }]
+  // Trails checks every box against every grid cell, which takes most of a second with 1,100 boxes. Built
+  // with no boxes and the boxes then stamped onto its grid, the walls come out the same (the boxes only ever
+  // add walls) in a few milliseconds. `setOpen` rebuilds a small area from the boxes it was given (none), so
+  // `open` stamps them again there.
+  const paths = new Trails([]),
+    stones = steppingStones()
+  {
+    // A save made on the stepping stones or in the cave must find them open again.
+    const m = Math.floor(living.t)
+    if (stonesOpen(riverFactor(m, living.seed), rainSince(m, living.seed, DRY_HOURS))) paths.setOpen('stepping-stones', true)
+    if (living.kit.includes('lantern')) paths.setOpen('echo-cave', true)
+  }
+  stampBoxes(paths, blocks)
   const starterBeds = freshBeds()
+  // Stands in for a picture where a mob paints itself.
+  const noArt = sheet(1, 1).canvas
   const ctx = canvas.getContext('2d', { alpha: false })!,
     { box, oval, line } = painter(ctx)
   // Shadows are gathered on `shade` each frame. `fixed` holds those of things that never move.
@@ -291,7 +390,10 @@ export function world(
   let nearSpec: Specimen | undefined,
     hoverSpec: Specimen | undefined,
     destSpec: Specimen | undefined,
-    prompt: (Point & { w: number; h: number; s: Specimen }) | undefined
+    nearThing: Thing | undefined,
+    hoverThing: Thing | undefined,
+    destThing: Thing | undefined,
+    prompt: (Point & { w: number; h: number; act: () => void }) | undefined
   let cam = { x: 0, y: 0 },
     previous = '',
     mouse: Point | undefined,
@@ -299,12 +401,18 @@ export function world(
     clock = 0,
     owed = 0
   const rand = rng(32842)
-  // Places on open grass where a wet blade can catch the Sun.
-  const sparks = Array.from({ length: 245 }, () => ({
-    x: rand(halfW * 2) - halfW,
-    y: rand(halfH * 2) - halfH,
-    d: rand(10),
-  })).filter(({ x, y }) => !water(x, y) && trailDistance(x, y) > 20)
+  // Places on open grass where a wet blade can catch the Sun: the old valley's density over the whole map.
+  // Found the first time the grass is wet, not while the world starts.
+  let sparks: { x: number; y: number; d: number }[] | undefined
+  const sparkSpots = () => {
+    if (sparks) return sparks
+    const r = rng(52817)
+    return (sparks = Array.from({ length: 245 * 4 }, () => ({
+      x: r(halfW * 2) - halfW,
+      y: r(halfH * 2) - halfH,
+      d: r(10),
+    })).filter(({ x, y }) => !water(x, y) && trailDistance(x, y, 21) > 20))
+  }
 
   // ---------- the sky, and everything that follows from it ----------
 
@@ -313,7 +421,8 @@ export function world(
     inReach: Specimen[] = [],
     dressed = '',
     minute = -1,
-    field = ground
+    season = sky.season,
+    field = ground.canvas(season)
   // Per game minute: how hard the river runs, how wet the ground is, and which flowers have visitors.
   let flow = 1,
     wet = 0,
@@ -327,7 +436,23 @@ export function world(
   const sample = (['flyagaric', 'bracket'] as const).map((id) => fungi.find((s) => s.taxon === id))
   const bridgeSpecs = specimensOf('valley').filter((s) => s.taxon === 'bridge')
   const cottageId = specimensOf('valley').find((s) => s.taxon === 'cottage')?.id ?? ''
-  const overview = sheet(halfW * 2, halfH * 2)
+  // Specimens whose picture moves every frame: running water and the waterwheel.
+  const moving = new Set(['waterfall', 'millrace', 'waterwheel'])
+  // The map picture: the whole valley at half size (it fits the map panel's 1240 by 936 canvas). Made when
+  // the map is first opened after the day changes, not while the world starts.
+  const overview = sheet(halfW, halfH)
+  let overviewKey = ''
+  function mapPicture() {
+    if (overviewKey === dressed) return overview.canvas
+    overviewKey = dressed
+    overview.setTransform(1, 0, 0, 1, 0, 0)
+    overview.imageSmoothingEnabled = true
+    overview.drawImage(ground.finish(season), 0, 0, halfW, halfH)
+    overview.setTransform(0.5, 0, 0, 0.5, halfW / 2, halfH / 2)
+    placed.forEach((s) => stamp(overview, s))
+    overview.setTransform(1, 0, 0, 1, 0, 0)
+    return overview.canvas
+  }
 
   /** A multiply colour and a pull toward grey for the whole scene, from the light and the time of day. */
   function lightOf(s: Sky) {
@@ -371,6 +496,9 @@ export function world(
       since > 0 && since < 2.5 && airTemperature(rise, seed, { altitude: 0 }) - dewPoint(rise, seed) < 1.5
         ? 1 - since / 2.5
         : 0
+    // The stepping stones open on a dry week at low water; Echo Cave once the lantern is in the kit.
+    gate('stepping-stones', stonesOpen(flow, rainSince(m, seed, DRY_HOURS)))
+    gate('echo-cave', living.kit.includes('lantern'))
     const moisture = soilMoisture(m, seed),
       picked = Object.values(living.picked)
     const key = [
@@ -379,21 +507,24 @@ export function world(
       ...sample.map((s) => !!s && fruiting(s, moisture, sky.dayOfYear)),
       picked.length,
       picked.reduce((a, b) => a + b, 0),
+      paths.isOpen('stepping-stones'),
+      sky.sun.elevation < 0,
     ].join(':')
     if (key !== dressed) {
       dressed = key
-      placed = dress(living, sky)
+      placed = dress(living, sky, motion())
+      warmed = 0
       where = new Map()
       for (const p of placed) if (!where.has(p.specimen.id)) where.set(p.specimen.id, p)
-      inReach = [...bridgeSpecs, ...[...where.values()].map((p) => p.specimen)].filter(standable)
-      field = seasonGround(ground, sky.season)
-      overview.setTransform(1, 0, 0, 1, 0, 0)
-      overview.drawImage(field, 0, 0)
-      overview.translate(halfW, halfH)
-      placed.forEach((s) => stamp(overview, s))
+      // Whether each can be reached is worked out when the hero first comes near it (see closestSpecimen).
+      inReach = [...bridgeSpecs, ...[...where.values()].map((p) => p.specimen)]
+      season = sky.season
+      field = ground.canvas(season)
     }
     blooms = { bee: [], fly: [] }
     for (const p of placed) {
+      // Insects only settle within 420 units of the hero, so only flowers near the hero are counted.
+      if (Math.abs(p.x - hero.x) > 600 || Math.abs(p.y - hero.y) > 600) continue
       const s = p.specimen,
         who = s.kind === 'flower' ? (taxon(s.taxon).flower?.pollinators.join(' ') ?? '') : ''
       if (!who) continue
@@ -406,6 +537,7 @@ export function world(
     if (force || !last) ({ tint, grey, shadow, haze } = next)
     target = next
     seat()
+    curious(m)
   }
   let target = lightOf(sky)
   // Whether snow, not rain, is falling where the hero stands (the air is colder higher up the valley).
@@ -453,7 +585,9 @@ export function world(
   // Boxes for the things that are not specimens: the cottage door, the bean beds, a creature, a flag.
   const targetAt = (p: Point) =>
     targets.find((t) =>
-      t.id === 'home'
+      !present(t)
+        ? false
+        : t.id === 'home'
         ? Math.abs(p.x - t.x) < 55 && p.y > t.y - 96 && p.y < t.y + 7
         : t.id === 'beans'
           ? Math.abs(p.x - t.x) <= 31 && p.y > t.y - 36 && p.y < t.y + 5
@@ -495,6 +629,8 @@ export function world(
   function specimenAt(p: Point) {
     for (let i = placed.length - 1; i >= 0; i--) {
       const s = placed[i]
+      // Nothing is drawn wider than 240 or taller than 260 units: skip the far ones before their pictures.
+      if (Math.abs(p.x - s.x) > 120 || p.y > s.y + 20 || p.y < s.y - 260) continue
       if (!standable(s.specimen)) continue
       if (drawnAt(s.art, s.x, s.y, s.scale, p)) return s
     }
@@ -507,7 +643,9 @@ export function world(
    * the airship and the bean beds is nearest the viewer where a picture is inked, then the old boxes of the
    * cottage, sign and bean beds. The cottage and the signpost are specimens that also act as landmarks.
    */
-  function pick(p: Point): { t?: Target; s?: Specimen } {
+  function pick(p: Point): { t?: Target; s?: Specimen; th?: Thing } {
+    const th = thingAt(p)
+    if (th) return { th }
     const box = targetAt(p)
     if (box && !landmark(box)) return { t: box }
     const hit = specimenAt(p)
@@ -536,7 +674,7 @@ export function world(
   const distanceTo = (t: Target) =>
     t.id === 'home' ? Math.hypot(Math.max(0, Math.abs(t.x - hero.x) - 46), t.y - hero.y) : distance(t, hero)
   const closest = () =>
-    targets.filter((t) => distanceTo(t) < 35).sort((a, b) => distanceTo(a) - distanceTo(b))[0]
+    targets.filter((t) => present(t) && distanceTo(t) < 35).sort((a, b) => distanceTo(a) - distanceTo(b))[0]
   /** How far someone standing at `at` is from a specimen: from its collision box, its stakes or its spot. */
   function gapFrom(at: Point, s: Specimen) {
     const dx = Math.abs(at.x - s.x),
@@ -548,19 +686,45 @@ export function world(
   const gap = (s: Specimen) => gapFrom(hero, s)
   const reach = (s: Specimen) =>
     s.taxon === 'waterlily' || s.taxon === 'bridge' ? 40 : s.taxon === 'cottage' ? 22 : s.block ? 16 : 24
-  // The ground the hero can get to at all, found once from the start by flooding the walking grid.
+  // The ground the hero can get to at all, found from where the hero stands by flooding the walking grid.
+  // Found again whenever the stepping stones or the cave open or close.
   const open = new Uint8Array(paths.walls.length)
-  {
-    const q = [paths.index(hero.x, hero.y)]
+  function flood() {
+    open.fill(0)
+    const q = new Int32Array(open.length)
+    let end = 1
+    q[0] = paths.index(hero.x, hero.y)
     open[q[0]] = 1
-    for (let i = 0; i < q.length; i++)
+    for (let i = 0; i < end; i++)
       for (const d of [-1, 1, -paths.cols, paths.cols]) {
         const k = q[i] + d
         if (k >= 0 && k < open.length && !open[k] && !paths.walls[k]) {
           open[k] = 1
-          q.push(k)
+          q[end++] = k
         }
       }
+  }
+  flood()
+  /**
+   * Opens or closes the stepping stones or the cave. Closing waits while the hero is still on the stones
+   * or in the cave, so nobody is shut in: they walk out first.
+   */
+  function gate(key: OpenKey, on: boolean) {
+    if (paths.isOpen(key) === on) return
+    if (!on && inside(key)) return
+    paths.setOpen(key, on)
+    stampBoxes(paths, blocks)
+    flood()
+    standing.clear()
+  }
+  function inside(key: OpenKey) {
+    if (key === 'echo-cave') {
+      const c = PLACES['echo-cave']
+      return ((hero.x - c.x) / (c.rx + 12)) ** 2 + ((hero.y - c.y) / (c.ry + 12)) ** 2 <= 1
+    }
+    const a = stones[0],
+      b = stones[stones.length - 1]
+    return hero.x > a.x - 24 && hero.x < b.x + 24 && Math.abs(hero.y - LANDMARKS.steppingStones.y) < 24
   }
   /** The reachable spot nearest `from` where the specimen is within reach (less `slack`), if there is one. */
   function stand(s: Specimen, from: Point, slack = 0) {
@@ -582,7 +746,7 @@ export function world(
     return best
   }
   // A specimen nobody can get within reach of (the outer rows of the border forest, whose trunks stand past
-  // the walkable edge) is scenery: it shows no "?" or name, and a tap on it is a tap on the ground.
+  // the walkable edge) is scenery: it gives no tell or name, and a tap on it is a tap on the ground.
   const standing = new Map<string, boolean>()
   function standable(s: Specimen) {
     let ok = standing.get(s.id)
@@ -599,6 +763,7 @@ export function world(
       score = Infinity
     for (const s of inReach) {
       if (Math.abs(s.x - hero.x) > 110 || Math.abs(s.y - hero.y) > 110) continue
+      if (!standable(s)) continue
       const d = gap(s)
       if (d < reach(s) && d - small(s) < score) {
         best = s
@@ -611,7 +776,17 @@ export function world(
    * What E would act on. Creatures, flags and landmarks come first, with one exception: a stone you are
    * standing on (the centre of the ring, where Horolune also waits) is what you mean.
    */
-  function sense() {
+  function sense(): { t?: Target; s?: Specimen; th?: Thing } {
+    const th = closestThing(),
+      found = senseTarget()
+    // A sign or an instrument in the grass wins when it is at least as near as what else is in reach.
+    if (th) {
+      const d = distance(th, hero)
+      if ((!found.t || d <= distanceTo(found.t)) && (!found.s || d <= gap(found.s) + 4)) return { th }
+    }
+    return found
+  }
+  function senseTarget(): { t?: Target; s?: Specimen } {
     const s = closestSpecimen(),
       onIt = !!s && !s.block && s.kind === 'structure' && s.taxon !== 'bridge' && distance(s, hero) < 9
     let t = onIt ? undefined : closest()
@@ -631,6 +806,7 @@ export function world(
     keys.clear()
     route = []
     dest = destSpec = undefined
+    destThing = undefined
     mouse = hover = hoverSpec = undefined
     canvas.style.cursor = 'crosshair'
   }
@@ -638,8 +814,14 @@ export function world(
   // through (on any side of it), or on its spot.
   const beside = (s: Specimen) =>
     s.block ? (stand(s, hero, 2) ?? { x: s.x, y: s.y + s.block.dy + s.block.ry + 5 }) : s
-  function walkTo(p: Point, t?: Target | Specimen) {
+  function walkTo(p: Point, t?: Target | Specimen | Thing) {
     stop()
+    if (t && isThing(t)) {
+      if (distance(t, hero) < PICK_RANGE) return examine(t)
+      route = paths.route(hero, t)
+      destThing = t
+      return
+    }
     if (t && isSpecimen(t)) {
       if (gap(t) < reach(t)) return events.inspect(t)
       route = paths.route(hero, beside(t))
@@ -658,11 +840,14 @@ export function world(
   canvas.addEventListener('pointermove', (e) => {
     if (e.pointerType === 'touch') return
     mouse = toWorld(e)
-    ;({ t: hover, s: hoverSpec } = pick(mouse))
-    canvas.style.cursor = hover || hoverSpec || distance(mouse, partner) < 21 ? 'pointer' : 'crosshair'
+    const under = pick(mouse)
+    ;({ t: hover, s: hoverSpec } = under)
+    hoverThing = under.th
+    canvas.style.cursor =
+      hover || hoverSpec || hoverThing || (companionHere() && distance(mouse, partner) < 21) ? 'pointer' : 'crosshair'
   })
   canvas.addEventListener('pointerleave', () => {
-    mouse = hover = hoverSpec = undefined
+    mouse = hover = hoverSpec = hoverThing = undefined
   })
   // Taps act on click, after the finger lifts, so the click of the same touch cannot land on a panel that
   // the tap itself opened.
@@ -671,15 +856,18 @@ export function world(
     const p = toWorld(e)
     // The prompt beside a specimen is a button too, for players without a keyboard.
     if (prompt && Math.abs(p.x - prompt.x) <= prompt.w / 2 && Math.abs(p.y - prompt.y) <= prompt.h / 2) {
-      const s = prompt.s
+      const act = prompt.act
       stop()
-      events.inspect(s)
+      act()
       return
     }
-    const { t, s } = pick(p)
-    if (!t && distance(p, { x: partner.x, y: partner.y - 13 }) < 18) {
+    const { t, s, th } = pick(p)
+    if (th) return walkTo(th, th)
+    if (!t && companionHere() && distance(p, { x: partner.x, y: partner.y - 13 }) < 18) {
       stop()
-      events.pet()
+      // While the companion is wondering about something, a tap on it asks what.
+      if (listening()) ask()
+      else events.pet()
       return
     }
     if (s) walkTo(s, s)
@@ -693,8 +881,14 @@ export function world(
     } else keys.delete(key)
   }
   function interact() {
-    const { t, s } = sense()
-    if (t) {
+    const { t, s, th } = sense()
+    // While its thought bubble shows, E asks the companion what it is wondering about. A little after the
+    // bubble has gone, E still asks if there is nothing else in reach.
+    if (notice && (notice.age < NOTICE_LIFE || (listening() && !t && !s && !th))) return ask()
+    if (th) {
+      stop()
+      examine(th)
+    } else if (t) {
       stop()
       events.interact(t)
     } else if (s) {
@@ -702,29 +896,47 @@ export function world(
       events.inspect(s)
     } else events.message('Walk up to a creature, plant, rock or landmark to take a closer look.')
   }
+  /** Looks at a sign or picks up an instrument. */
+  function examine(th: Thing) {
+    if (th.kind === 'sign') {
+      const c = g.curiosity
+      if (c && c.signs[th.id] === undefined) c.signs[th.id] = Math.floor(living.t)
+      events.sign?.(th.id)
+    } else events.instrument?.(th.id)
+    refreshThings()
+  }
 
   // ---------- things that move ----------
 
   // Glints ride the surface downstream (south, away from the ridge), each at its own place across the
   // channel.
-  const glints = Array.from({ length: 200 }, () => ({
-    y: rand(halfH * 2 + 40) - halfH - 20,
+  // The river runs from the foot of the falls to the south edge: the old density of glints over that length.
+  const top = RIVER_HEAD.y - 20,
+    span = halfH + 20 - top
+  const glints = Array.from({ length: Math.round((200 * span) / (halfH * 2 + 40)) }, () => ({
+    y: rand(span) + top,
     side: rand(1.7) - 0.85,
     d: rand(7),
   }))
-  // Puddles gather in the dips of the bare soil paths.
-  const puddles: (Point & { rx: number; ry: number; d: number })[] = []
-  for (let i = 0; i < 2600 && puddles.length < 70; i++) {
-    const x = rand(halfW * 2 - 120) - halfW + 60,
-      y = rand(halfH * 2 - 110) - halfH + 55
-    if (
-      trailDistance(x, y) < 13 &&
-      !water(x, y) &&
-      // Rain runs off between a bridge's planks.
-      !bridges.some((b) => Math.abs(y - b) < 30 && Math.abs(x - river(b)) < 62) &&
-      puddles.every((p) => distance(p, { x, y }) > 34)
-    )
-      puddles.push({ x, y, rx: 5 + rand(7), ry: 2 + rand(2), d: rand(6) })
+  // Puddles gather in the dips of the bare soil paths: found the first time it rains, at the old density.
+  let puddles: (Point & { rx: number; ry: number; d: number })[] | undefined
+  function puddleSpots() {
+    if (puddles) return puddles
+    const r = rng(7027),
+      found: (Point & { rx: number; ry: number; d: number })[] = []
+    for (let i = 0; i < 2600 * 4 && found.length < 70 * 4; i++) {
+      const x = r(halfW * 2 - 120) - halfW + 60,
+        y = r(halfH * 2 - 110) - halfH + 55
+      if (
+        trailDistance(x, y, 14) < 13 &&
+        !water(x, y) &&
+        // Rain runs off between a bridge's planks.
+        !bridges.some((b) => Math.abs(y - b) < 30 && Math.abs(x - river(b)) < 62) &&
+        found.every((p) => distance(p, { x, y }) > 34)
+      )
+        found.push({ x, y, rx: 5 + r(7), ry: 2 + r(2), d: r(6) })
+    }
+    return (puddles = found)
   }
   const clouds = Array.from({ length: 9 }, (_, i) => ({
     x: rand(1300),
@@ -776,6 +988,207 @@ export function world(
     }
   }
 
+  // ---------- curiosity: tells, notices, signs, reveals, wonders and instruments ----------
+
+  // Real seconds since the world started, unpaused, whatever the reduced-motion setting: tells and bubbles
+  // follow it so they still come and go when the scenery is held still.
+  let wall = 0,
+    playSeconds = 0,
+    tock = 1,
+    wheel = 0,
+    moisture = soilMoisture(Math.floor(living.t), living.seed)
+  const seenNow = () => new Set(living.seen)
+  let seen = seenNow(),
+    fresh = new Set<string>()
+  // The thought bubble of the lead companion and how many it has had (each picks its own question).
+  let notice: { s: Specimen; icon: NoticeIcon; age: number; n: number } | undefined,
+    noticeCount = 0,
+    noticeWait = noticeGap(living.seed, 0)
+  // The companion showing itself now, if any. Never two at once.
+  let reveal: { id: Id; spot: Place; age: number } | undefined
+  const revealed = new Set<Id>()
+  let things: Thing[] = [],
+    signs: (Thing & { kind: 'sign' })[] = [],
+    lensPlants: Specimen[] = [],
+    shownWild = new Set<Target>()
+  let summitSeen = false
+  // Sound may only start after the player has touched or pressed something (the browser's rule).
+  let heard = false
+  const listen = () => (heard = true)
+  window.addEventListener('pointerdown', listen, { once: true })
+  window.addEventListener('keydown', listen, { once: true })
+
+  /** Wild ones are only there to be met when they show themselves. Everything else is always there. */
+  const present = (t: Target) => !((t.id as string) in species) || shownWild.has(t)
+  const companionHere = () => g.team.some((m) => m.id === g.lead)
+  const listening = () => !!notice && notice.age < NOTICE_LISTEN
+  const isThing = (t: Target | Specimen | Thing): t is Thing => 'kind' in t && (t.kind === 'sign' || t.kind === 'instrument') && !('taxon' in t)
+  function motion(): Motion {
+    return { clock: wall, wheel, stonesDry: paths.isOpen('stepping-stones') }
+  }
+  function heroPlace(): Place {
+    return { x: hero.x, y: hero.y, altitude: Math.max(0, altitudeAt('valley', hero.x, hero.y)) }
+  }
+  function thingAt(p: Point) {
+    return things.find((th) => Math.abs(p.x - th.x) <= 11 && p.y > th.y - 18 && p.y < th.y + 5)
+  }
+  function closestThing() {
+    let best: Thing | undefined,
+      score = PICK_RANGE
+    for (const th of things) {
+      const d = distance(th, hero)
+      if (d < score) {
+        best = th
+        score = d
+      }
+    }
+    return best
+  }
+  /** Signs of stirring species and instruments still lying where they were left. */
+  function refreshThings() {
+    const c = g.curiosity
+    signs = []
+    if (c)
+      for (const id of Object.keys(species) as Id[]) {
+        if (stageOf(g, id) !== 'stirring') continue
+        // Horolune's sign is a star out of place, so it only shows in a dark sky.
+        if (id === 'luna' && sky.sun.elevation > -6) continue
+        const spot = spotsFor(g, id)[0]
+        if (spot) signs.push({ kind: 'sign', id, ...signSpot(id, spot) })
+      }
+    const lying: Thing[] = []
+    for (const [id, at] of Object.entries(INSTRUMENT_SPOTS) as [InstrumentId, { x: number; y: number }][]) {
+      if (living.kit.includes(id) || (id === 'almanac' && !almanacReady(living))) continue
+      lying.push({ kind: 'instrument', id, x: at.x, y: at.y })
+    }
+    things = [...signs, ...lying]
+  }
+  /** Marks the map as the hero walks, names places on first entry, and opens the whole map at the summit. */
+  function explore() {
+    const c = g.curiosity
+    if (!c) return
+    markExplored(c, hero.x, hero.y)
+    const id = placeAt(hero)
+    if (!c.places.includes(id)) {
+      c.places.push(id)
+      events.place?.(id)
+    }
+    if (!summitSeen && id === 'ridge-summit' && distance(hero, LANDMARKS.summit) < 70) {
+      summitSeen = true
+      revealAll(c)
+    }
+  }
+
+  // Wonders: what is happening now (strength), where each is drawn, and which have been reported.
+  let happening = new Map<WonderId, number>()
+  const anchored = (Object.keys(WONDER_ANCHORS) as WonderId[]).map((id) => ({ id, at: anchorPlace(id)! }))
+  const watch = new WonderWatch()
+  let inView = new Set<WonderId>()
+  // Bluebell patches on the Old Wood floor and glow-worm patches along the heath's edge, clear of water and paths.
+  const patchesIn = (id: WonderId, count: number, w: number, h: number) => {
+    const a = WONDER_ANCHORS[id]!,
+      r = rng(id.length * 977 + 5),
+      out: { x: number; y: number; w: number; h: number; seed: number }[] = []
+    for (let i = 0; i < count * 8 && out.length < count; i++) {
+      const x = a.x + (r(2) - 1) * (a.w / 2),
+        y = a.y + (r(2) - 1) * (a.h / 2)
+      if (placeAt({ x, y }) !== (id === 'bluebells' ? 'old-wood' : 'heath')) continue
+      if (water(x, y) || trailDistance(x, y, 30) < 26) continue
+      out.push({ x: Math.round(x - w / 2), y: Math.round(y - h / 2), w, h, seed: i + 1 })
+    }
+    return out
+  }
+  const bluebellPatches = patchesIn('bluebells', 26, 64, 34),
+    glowPatches = patchesIn('glow-worms', 10, 70, 40)
+  const frostTiles = new Map<number, HTMLCanvasElement>()
+  function frostTile(strength: number) {
+    const k = Math.round(strength * 4)
+    let t = frostTiles.get(k)
+    if (!t) {
+      const c = sheet(48, 30)
+      drawHoarFrost(c, { x: 0, y: 0, w: 48, h: 30, seed: 41 + k, strength: k / 4 }, 0)
+      frostTiles.set(k, (t = c.canvas))
+    }
+    return t
+  }
+
+  /** Once a game minute: what is newly possible on examined specimens nearby, and the wonders. */
+  function curious(m: number) {
+    moisture = soilMoisture(m, living.seed)
+    fresh = new Set()
+    for (const s of inReach) {
+      if (Math.abs(s.x - hero.x) > TELL_RANGE + 60 || Math.abs(s.y - hero.y) > TELL_RANGE + 60) continue
+      if (seen.has(s.id) && freshInvestigations(s, living).length) fresh.add(s.id)
+    }
+    happening = new Map()
+    for (const w of wondersAt(m, living.seed, heroPlace())) happening.set(w.id, w.strength)
+    for (const { id, at } of anchored) {
+      const v = WONDERS[id].strength(m, living.seed, at)
+      if (v > 0) happening.set(id, Math.max(v, happening.get(id) ?? 0))
+    }
+    refreshThings()
+  }
+
+  /** Once a real second while the world runs. */
+  function everySecond() {
+    seen = seenNow()
+    refreshThings()
+    shownWild = new Set(wild.filter((w) => canEncounter(g, w.id) && wildShown(g, w.id, sky)))
+    lensPlants = lensHelps(g, playSeconds) ? nearestPlants(inReach, living.seen, hero) : []
+    // A companion ready to show itself does so near its spot, when the world allows.
+    if (!reveal) {
+      const due = revealDue(g, living.t, hero, { walkable: (x, y) => paths.walkable(x, y) && !!open[paths.index(x, y)] })
+      if (due && !revealed.has(due.id)) {
+        reveal = { ...due, age: 0 }
+        notice = undefined
+        if (heard) playMotif(LORE[due.id].sound)
+      }
+    }
+    // The lead companion notices something now and then.
+    if (companionHere() && !reveal && !notice && (noticeWait -= 1) <= 0) {
+      const candidates = inReach
+        .filter((s) => distance(s, partner) <= NOTICE_RANGE && !seen.has(s.id) && standable(s))
+        .filter((s) => s.taxon !== 'cottage' && s.taxon !== 'signpost' && questionFor(s.taxon, [], 0, 0))
+        .map((s) => ({ specimen: s, distance: distance(s, partner) }))
+      const s = chooseNotice(candidates, living, g.curiosity?.wonderings ?? [])
+      if (s) {
+        notice = {
+          s,
+          icon: noticeIconFor(s.kind, { night: !sky.daylight, electric: sky.weather.thunder }),
+          age: 0,
+          n: noticeCount++,
+        }
+        noticeWait = noticeGap(living.seed, noticeCount)
+      } else noticeWait = 5
+    }
+    // Wonders that came into view since the last second.
+    for (const w of watch.update(happening, inView)) events.wonder?.(w.id, w.strength)
+    if (heard) {
+      const snow = snowNow(),
+        id = placeAt(hero)
+      setAmbient(
+        ambientLevels({
+          chorus: happening.get('dawn-chorus') ?? 0,
+          rain: sky.weather.rain,
+          snow,
+          water: waterDistance(hero.x, hero.y),
+          flow,
+          wind: sky.weather.windSpeed,
+          falls: id === 'waterfall',
+          cave: id === 'echo-cave',
+        }),
+      )
+    }
+  }
+  /** The companion wonders aloud about what it noticed. The question goes to the field book; no answer. */
+  function ask() {
+    const n = notice
+    notice = undefined
+    if (!n) return
+    const key = questionFor(n.s.taxon, g.curiosity?.wonderings ?? [], living.seed, n.n)
+    if (key) events.wondering?.(key)
+  }
+
   function update(dt: number) {
     const held = (a: string, b: string) => Number(keys.has(a) || keys.has(b))
     let dx = held('d', 'arrowright') - held('a', 'arrowleft'),
@@ -812,6 +1225,13 @@ export function world(
         events.interact(t)
       } else events.message('Try approaching from the path.')
     }
+    if (destThing && (distance(destThing, hero) < PICK_RANGE - 8 || !route.length)) {
+      const th = destThing
+      stop()
+      events.moved()
+      if (distance(th, hero) < PICK_RANGE) examine(th)
+      else events.message('You cannot get close enough to that from here.')
+    }
     if (destSpec && (gap(destSpec) < (destSpec.block ? 5 : 13) || !route.length)) {
       const s = destSpec
       stop()
@@ -824,7 +1244,8 @@ export function world(
       events.changeLocation(place)
       previous = place
     }
-    const { t, s } = sense()
+    explore()
+    const { t, s, th } = sense()
     if (t !== near) {
       near = t
       events.proximity(t)
@@ -833,8 +1254,9 @@ export function world(
       nearSpec = s
       events.nearby(s)
     }
+    nearThing = th
     if (walking) {
-      hover = hoverSpec = mouse = undefined
+      hover = hoverSpec = hoverThing = mouse = undefined
       canvas.style.cursor = 'crosshair'
     }
     cam = camera()
@@ -844,38 +1266,188 @@ export function world(
     p.x < cam.x + canvas.width + 75 &&
     p.y > cam.y - 7 &&
     p.y < cam.y + canvas.height + 160
-  const bubble = sheet(16, 19)
-  {
-    const { box } = painter(bubble)
-    for (const [c, o] of [
-      ['#29223d', 0],
-      ['#fff7da', 1],
-    ] as const) {
-      box(2 + o, o, 12 - o * 2, 15 - o * 2, c)
-      box(o, 2 + o, 16 - o * 2, 11 - o * 2, c)
-      for (let j = 0; j < 4; j++) box(5 + j, 14 + j - o, 7 - j * 2, 1, c)
+  // ---------- wonders, drawn where they happen ----------
+
+  const seen2 = (x: number, y: number, w: number, h: number) =>
+    x + w > cam.x && x < cam.x + canvas.width && y + h > cam.y - 20 && y < cam.y + canvas.height + 20
+  /** Wonders on the ground, under the shadows: frost, dew on webs, the fairy ring, frogspawn, bluebells. */
+  function groundWonders(W: number, H: number) {
+    const frost = happening.get('hoar-frost')
+    if (frost) {
+      // Frost lies on the grass in view, not on water or the paths.
+      const tile = frostTile(frost)
+      for (let y = Math.floor(cam.y / 30) * 30; y < cam.y + H; y += 30)
+        for (let x = Math.floor(cam.x / 48) * 48; x < cam.x + W; x += 48)
+          if (!water(x + 24, y + 15) && trailDistance(x + 24, y + 15, 22) > 20) ctx.drawImage(tile, x, y)
+      inView.add('hoar-frost')
     }
-    box(7, 3, 3, 6, '#e84936')
-    box(7, 10, 3, 2, '#cd382c')
+    const dew = happening.get('dew-webs')
+    if (dew) {
+      // Webs hang on the shrubs and fences near the hero.
+      let n = 0
+      for (const p of placed) {
+        if (n >= 8) break
+        const k = p.specimen.kind
+        if ((k !== 'shrub' && p.specimen.taxon !== 'fence') || !visible(p) || distance(p, hero) > 260) continue
+        const h = p.art.height * p.scale
+        drawDewWeb(ctx, { x: p.x + 3, y: p.y - h * 0.45, seed: p.specimen.seed, strength: dew, sunny: sky.sunny }, wall)
+        n++
+      }
+      if (n) inView.add('dew-webs')
+    }
+    const ring = happening.get('fairy-ring'),
+      ra = WONDER_ANCHORS['fairy-ring']!
+    if (ring && seen2(ra.x - 40, ra.y - 20, 80, 40)) {
+      drawFairyRing(ctx, { x: ra.x, y: ra.y, r: 26, seed: 7, strength: ring }, wall)
+      inView.add('fairy-ring')
+    }
+    const frogs = happening.get('frogspawn'),
+      fa = WONDER_ANCHORS.frogspawn!,
+      stage = frogStage(living.t)
+    if (frogs && stage && seen2(fa.x - fa.w / 2, fa.y - fa.h / 2, fa.w, fa.h)) {
+      drawFrogLife(ctx, { x: fa.x - fa.w / 2, y: fa.y - fa.h / 2, w: fa.w, h: fa.h, seed: 3, strength: frogs, stage, growth: frogs }, wall)
+      inView.add('frogspawn')
+    }
+    const bells = happening.get('bluebells')
+    if (bells) {
+      let any = false
+      for (const b of bluebellPatches)
+        if (seen2(b.x, b.y, b.w, b.h)) {
+          drawBluebells(ctx, { ...b, strength: bells }, wall)
+          any = true
+        }
+      if (any) inView.add('bluebells')
+    }
   }
-  // A small "?" for a thing nobody has looked at closely yet.
-  const query = sheet(9, 12)
-  {
-    const { box } = painter(query)
-    box(1, 0, 7, 10, '#29223d')
-    box(0, 1, 9, 8, '#29223d')
-    box(3, 10, 3, 1, '#29223d')
-    box(4, 11, 1, 1, '#29223d')
-    box(1, 1, 7, 8, '#fff7da')
-    box(3, 9, 3, 1, '#fff7da')
-    for (const [x, y, w] of [
-      [3, 2, 3],
-      [5, 3, 1],
-      [4, 4, 2],
-      [4, 5, 1],
-      [4, 7, 1],
-    ])
-      box(x, y, w, 1, '#3c63b0')
+  /** Wonders in the air over the ground: river mist, mayflies, swallows and the dawn chorus. */
+  function airWonders(W: number, H: number) {
+    const mist = happening.get('river-mist')
+    if (mist) {
+      let any = false
+      for (let y = Math.floor(cam.y / 44) * 44; y < cam.y + H + 20; y += 44) {
+        if (y < RIVER_HEAD.y) continue
+        const half = riverWidth(y) + 14,
+          x = river(y) - half
+        if (!seen2(x, y - 14, half * 2, 30)) continue
+        drawMist(ctx, { x, y: y - 14, w: half * 2, h: 30, seed: y, strength: mist }, wall)
+        any = true
+      }
+      const pd = LANDMARKS.pond
+      if (seen2(pd.x - pd.rx, pd.y - pd.ry, pd.rx * 2, pd.ry * 2)) {
+        drawMist(ctx, { x: pd.x - pd.rx, y: pd.y - pd.ry * 0.6, w: pd.rx * 2, h: pd.ry * 1.2, seed: 99, strength: mist }, wall)
+        any = true
+      }
+      if (any) inView.add('river-mist')
+    }
+    const flies = happening.get('mayfly-swarm')
+    if (flies) {
+      const y = clamp(hero.y, cam.y + 40, cam.y + H - 10),
+        x = river(y)
+      if (seen2(x - 40, y - 50, 80, 50)) {
+        drawMayflies(ctx, { x: x - 40, y: y - 50, w: 80, h: 44, seed: 5, strength: flies }, wall)
+        inView.add('mayfly-swarm')
+      }
+    }
+    const swallows = happening.get('swallows')
+    if (swallows) {
+      drawSwallows(ctx, { x: cam.x + 30, y: cam.y + H * 0.2, w: W - 60, h: H * 0.35, seed: 11, strength: swallows }, wall)
+      inView.add('swallows')
+    }
+    const chorus = happening.get('dawn-chorus')
+    if (chorus) {
+      // Songbirds on a branch of the nearest tree in view.
+      let tree: Placed | undefined,
+        best = Infinity
+      for (const p of placed)
+        if (p.specimen.kind === 'tree' && visible(p) && distance(p, hero) < best) {
+          best = distance(p, hero)
+          tree = p
+        }
+      if (tree) {
+        const h = tree.art.height * tree.scale
+        drawDawnChorus(ctx, { x: tree.x - 14, y: Math.round(tree.y - h * 0.55), w: 28, seed: tree.specimen.seed, strength: chorus }, wall)
+        inView.add('dawn-chorus')
+      }
+    }
+  }
+  /**
+   * Wonders that make their own light or belong to the sky, laid over the scene after the light of the hour:
+   * glow-worms on the ground, and in screen space the rainbow opposite the Sun, meteors and the Moon's halo.
+   * Meteors and the halo show only when the sky does: not in fog and not in the cave.
+   */
+  function skyWonders(W: number, H: number) {
+    const glow = happening.get('glow-worms')
+    if (glow) {
+      ctx.save()
+      ctx.translate(-cam.x, -cam.y)
+      let any = false
+      for (const p of glowPatches)
+        if (seen2(p.x, p.y, p.w, p.h)) {
+          drawGlowWorms(ctx, { ...p, strength: glow }, wall)
+          any = true
+        }
+      // Orchard hedges have them too, when the hero is there.
+      if (placeAt(hero) === 'amber-orchard') {
+        drawGlowWorms(ctx, { x: hero.x - 90, y: hero.y - 40, w: 180, h: 90, seed: 31, strength: glow }, wall)
+        any = true
+      }
+      ctx.restore()
+      if (any) inView.add('glow-worms')
+    }
+    const open = !sky.weather.fog && placeAt(hero) !== 'echo-cave'
+    const bow = happening.get('rainbow')
+    if (bow && open) {
+      // The bow is a circle round the point opposite the Sun, 42 degrees out. Seen from above, it stands on the
+      // side of the view away from the Sun, and the lower the Sun the taller the arch (42 degrees less the
+      // Sun's height shows above the horizon).
+      const anti = (sky.sun.azimuth + 180) * RAD,
+        k = Math.min(W, H) * 0.011,
+        cx = W / 2 + Math.sin(anti) * W * 0.3,
+        cy = H * 0.62 - Math.cos(anti) * H * 0.22,
+        horizonY = cy - sky.sun.elevation * k
+      drawRainbow(ctx, { cx, cy, pxPerDeg: k, horizonY, strength: bow }, wall)
+      inView.add('rainbow')
+    }
+    const meteors = happening.get('meteor-shower')
+    if (meteors && open) {
+      drawMeteors(ctx, { x: 0, y: 0, w: W, h: H * 0.7, seed: sky.day, strength: meteors }, wall)
+      inView.add('meteor-shower')
+    }
+    const halo = happening.get('moon-halo')
+    if (halo && open && sky.moon.elevation > 0) {
+      // The Moon itself is off the top of the view, in its direction: the ring reaches into it.
+      const az = sky.moon.azimuth * RAD
+      drawMoonHalo(ctx, { x: W / 2 + Math.sin(az) * W * 0.42, y: H / 2 - Math.cos(az) * H * 0.42, pxPerDeg: Math.min(W, H) * 0.007, strength: halo }, wall)
+      inView.add('moon-halo')
+    }
+  }
+  /** The hand lens floats at the hero's side and sends a glint along the line to the nearest plant. */
+  function lensGlint() {
+    const side = facing === 'left' ? -1 : 1,
+      bob = Math.round(Math.sin(wall * 2.4) * 1.5),
+      lx = hero.x + side * 17,
+      ly = hero.y - 4 + bob
+    drawInstrument(ctx, 'lens', { x: lx, y: ly }, wall)
+    const to = lensPlants[0]
+    if (!to) return
+    // A bright speck runs from the glass to the plant every two seconds, with a short tail.
+    const u = (wall * 0.5) % 1,
+      sx = lx - 1,
+      sy = ly - 9,
+      tx = to.x,
+      ty = to.y - 6
+    for (let i = 0; i < 5; i++) {
+      const v = u - i * 0.03
+      if (v < 0) continue
+      const x = Math.round(sx + (tx - sx) * v),
+        y = Math.round(sy + (ty - sy) * v)
+      box(x, y, i ? 1 : 2, i ? 1 : 2, i ? '#fff5a1cc' : '#ffffff')
+    }
+    if (u > 0.9) {
+      const a = Math.round((u - 0.9) * 30)
+      box(tx - a, ty, a * 2 + 1, 1, '#fffbe0')
+      box(tx, ty - a, 1, a * 2 + 1, '#fffbe0')
+    }
   }
 
   function draw() {
@@ -890,6 +1462,8 @@ export function world(
     const gust = { x: -Math.sin(weather.windFrom * RAD), y: Math.cos(weather.windFrom * RAD) }
     ctx.save()
     ctx.translate(-cam.x, -cam.y)
+    // Paint any ground in view that is not painted yet (the rest is painted between frames).
+    ground.ensure(season, cam.x, Math.max(cam.y, -halfH), cam.x + W, cam.y + H)
     ctx.drawImage(field, -halfW, -halfH)
     if (cam.y < -halfH) ctx.drawImage(field, 0, 0, field.width, 1, -halfW, cam.y, halfW * 2, -halfH - cam.y)
     // Falling snow whitens the ground a little.
@@ -902,7 +1476,7 @@ export function world(
     }
 
     if (wet > 0.1 && !snow)
-      for (const p of puddles) {
+      for (const p of puddleSpots()) {
         if (!visible(p)) continue
         const k = 0.45 + 0.55 * wet
         oval(p.x, p.y, p.rx * k + 1, p.ry * k + 1, '#7d6a4a88')
@@ -933,6 +1507,8 @@ export function world(
       oval(p.x, p.y, 5, 3, '#fcffdb')
       oval(p.x, p.y, 3, 2, '#d59842')
     }
+    inView = new Set()
+    groundWonders(W, H)
 
     // Shadows: every silhouette laid on the ground, pointing away from the Sun, as long as the thing is tall
     // divided by the tangent of the Sun's height. They are gathered on one layer so that where two overlap
@@ -1025,8 +1601,11 @@ export function world(
           if (x1 > x0) backPen.box(x0, b.y - 20 + 6 * vy, x1 - x0, 42, '#14323c')
         }
         for (const b of bridgeSpecs) back.clearRect(b.x - 56, b.y - 20, 112, 42)
+        // A shadow reaches at most `stretch` times the tallest picture (about 160 units) from its foot.
+        const reach = 160 * stretch + 130
         const list = placed.filter((s) => {
           if (s.cast === 'flat' && s.specimen.kind === 'water') return false
+          if (s.x < ox - reach || s.x > ox + fw + reach || s.y < oy - reach || s.y > oy + fh + reach) return false
           const w = s.art.width * s.scale,
             h = s.art.height * s.scale,
             tx = s.x + vx * h,
@@ -1064,30 +1643,60 @@ export function world(
 
     const mobs: Mob[] = []
     const marks: Array<() => void> = []
-    const { seen, known } = living
+    // Tells are drawn over the scene before the light of the hour is laid on, so they dim with it.
+    const cues: Array<() => void> = []
+    const { known } = living
     const tagged = new Set<string>()
-    for (const s of placed) {
+    const helped = new Set(lensPlants)
+    for (const p of placed) {
+      if (!visible(p)) continue
+      let s = p
+      const it = p.specimen
+      // Running water and the waterwheel change every frame.
+      if (moving.has(it.taxon)) s = { ...p, art: specimenSprite(it, lookOf(it, sky, moisture, living, motion())) }
       const w = s.art.width * s.scale,
         h = s.art.height * s.scale
-      if (!visible(s)) continue
       mobs.push(
         hero.y < s.y && s.y - hero.y < h - 3 && Math.abs(hero.x - s.x) < w * 0.4 ? { ...s, alpha: 0.6 } : s,
       )
-      // Close by: a "?" on anything not yet examined, and the name of one of each kind you can identify.
-      const it = s.specimen
-      if (hover || hoverSpec || it === nearSpec || tagged.has(it.id) || distance(it, hero) > 64) continue
-      if (!standable(it)) continue
+      if (tagged.has(it.id)) continue
+      const d = distance(it, hero)
+      if (d > TELL_RANGE) continue
       // The sign and the cottage door already have their own prompts.
-      if (it.taxon === 'signpost' || it.taxon === 'cottage') continue
+      if (it.taxon === 'signpost' || it.taxon === 'cottage' || !standable(it)) continue
       tagged.add(it.id)
-      const y = s.y - (it.kind === 'tree' ? h * 0.6 : h + 3)
-      if (!seen.includes(it.id)) marks.push(() => stamp(ctx, { x: s.x, y, art: query.canvas, scale: 1 }))
-      else if (known.includes(it.taxon) && !tagged.has(it.taxon) && tagged.size < 14) {
+      // Close by: a small tell, of its own kind, on anything not examined yet or with something new to try.
+      if (tells(it, seen, fresh) || helped.has(it)) {
+        const phase = helped.has(it) ? (wall * 0.7) % 1 : tellPhase(wall, it.seed)
+        if (phase !== null) {
+          const kind = tellKindFor(it.kind),
+            ty = kind === 'leaf' ? s.y - h * (it.kind === 'tree' ? 0.6 : 0.5) : s.y
+          cues.push(() =>
+            drawTell(
+              ctx,
+              {
+                kind,
+                x: s.x,
+                y: ty,
+                phase,
+                seed: it.seed,
+                sunAzimuth: sky.sun.azimuth,
+                light: glintLight(sky.sunny, weather.cover),
+                reach: Math.max(4, w / 2),
+              },
+              wall,
+            ),
+          )
+        }
+      }
+      // And the name of one of each kind you can identify.
+      if (hover || hoverSpec || it === nearSpec || d > 64 || !seen.has(it.id)) continue
+      if (known.includes(it.taxon) && !tagged.has(it.taxon) && tagged.size < 40) {
         tagged.add(it.taxon)
+        const y = s.y - (it.kind === 'tree' ? h * 0.6 : h + 3)
         marks.push(() => label(s.x, y, taxon(it.taxon).common, true))
       }
     }
-    const available = wild.filter((w) => canEncounter(g, w.id))
     const animated = (x: number, y: number, s: number, id: Id, isPet = false) => {
       const phase = Math.sin(clock * 3 + x * 0.1),
         flying = id === 'volt' || id === 'luna'
@@ -1095,7 +1704,9 @@ export function world(
         ? 4 + phase * 2
         : Math.max(0, Math.sin(clock * 3.4 + (isPet ? 0 : x))) * (isPet && walking ? 3 : 1.5)
       const art = creature(id, isPet && evolved(active(g)))
-      mobs.push({ x, y: y - hop, art, scale: s, flip: x < hero.x, priority: y, cast: 'round', ground: y })
+      // The companion turns to look at what it has noticed.
+      const flip = isPet && notice ? notice.s.x < x : x < hero.x
+      mobs.push({ x, y: y - hop, art, scale: s, flip, priority: y, cast: 'round', ground: y })
       return y - hop - s * art.height
     }
     if (visible(beans)) {
@@ -1140,23 +1751,40 @@ export function world(
       if (!hover && state === 'ready' && distance(hero, site) < 125)
         marks.push(() => label(site.x, site.y - 40, site.project.title))
     }
-    for (const p of available) {
-      if (!visible(p)) continue
-      const { x, y, id } = p
-      const top = animated(x, y, id === 'luna' ? 1 : 0.78, id)
-      if (!hover && !g.wins && id === 'ember' && x === -103 && distance(p, hero) < 159)
-        marks.push(() =>
-          stamp(ctx, { x, y: top - 3 + Math.round(Math.sin(clock * 3)), art: bubble.canvas, scale: 1 }),
-        )
+    // Wild companions show themselves only once their kind has emerged, and only when the world suits them.
+    const daylight = clamp((sky.light - 0.18) / 0.82, 0, 1),
+      stormy = weather.thunder ? 1 : clamp((1012 - weather.pressure) / 16, 0, 1)
+    for (const p of wild) {
+      if (!visible(p) || !shownWild.has(p)) continue
+      const { x, y, id } = p,
+        flip = x > hero.x
+      mobs.push({
+        x,
+        y,
+        art: creature(id),
+        scale: creatureScale(id),
+        flip,
+        cast: 'round',
+        paint: () => drawIdle(ctx, id, { x, y, daylight, sunny: sky.sunny, stormy, flip, seed: Math.round(x) }, wall),
+      })
     }
-    if (!canEncounter(g, 'luna')) {
-      const p = wild.find((w) => w.id === 'luna')!
-      if (visible(p)) {
-        oval(p.x, p.y, 14, 5, '#78629c99')
-        marks.push(() => label(p.x, p.y - 25, 'Sealed · ' + g.team.length + '/3'))
+    // Stirring signs and instruments lying in the grass.
+    for (const th of things) {
+      if (!visible(th)) continue
+      const { x, y } = th
+      let paint: () => void
+      if (th.kind === 'sign') {
+        const id = th.id
+        // The river here runs south, so upstream is north.
+        paint = () => drawSign(ctx, id, { x, y, windFrom: weather.windFrom, upstream: { x: 0, y: -1 } }, wall)
+      } else {
+        const id = th.id
+        paint = () => drawInstrument(ctx, id, { x, y }, wall)
       }
+      mobs.push({ x, y, art: noArt, scale: 1, paint })
     }
-    animated(partner.x, partner.y, 0.77, g.lead, true)
+    let head = partner.y - 30
+    if (companionHere()) head = animated(partner.x, partner.y, 0.77, g.lead, true)
     mobs.push({
       ...hero,
       art: explorer(facing, walking ? [1, 0, 2, 0][Math.floor(step) % 4] : 0),
@@ -1190,7 +1818,14 @@ export function world(
       ctx.globalCompositeOperation = 'source-over'
     }
     mobs.sort((a, b) => (a.priority ?? a.y) - (b.priority ?? b.y))
-    for (const m of mobs) stamp(ctx, m)
+    for (const m of mobs) if (m.paint) m.paint()
+    else stamp(ctx, m)
+    for (const cue of cues) cue()
+    // A companion showing itself for the first time, over everything so it cannot be missed.
+    if (reveal) drawReveal(ctx, reveal.id, reveal.spot.x, reveal.spot.y, reveal.age / REVEAL_SECONDS)
+    // Before the first companion, the hand lens glints toward the nearest plants so nobody is lost.
+    if (lensPlants.length) lensGlint()
+    airWonders(W, H)
 
     // Smoke rises with the warm air in the flue and leans the way the wind blows.
     const flue = { x: home.x + 25, y: home.y - 103 }
@@ -1209,7 +1844,7 @@ export function world(
     // Sunlight glints off wet grass: after rain, or on a dewy morning.
     const sparkle = lit ? Math.max(wet, dewy) : 0
     if (sparkle > 0.1)
-      for (const { x, y, d } of sparks) {
+      for (const { x, y, d } of sparkSpots()) {
         if (d > sparkle * 10 || !visible({ x, y })) continue
         const t = clock + d * 12,
           shine = Math.sin(t * 1.2)
@@ -1375,6 +2010,7 @@ export function world(
       ctx.fillStyle = mist
       ctx.fillRect(0, 0, W, H)
     }
+    skyWonders(W, H)
     if (weather.thunder && !still) {
       // A stroke of lightning every few seconds: two quick flickers, then dark again.
       const slot = Math.floor(clock / 6),
@@ -1420,13 +2056,24 @@ export function world(
     }
     for (const mark of marks) mark()
     prompt = undefined
-    if (nearSpec && !hover) {
+    const thing = nearThing ?? hoverThing
+    if (thing && !hover) {
+      const w = label(thing.x, thing.y - 22, thingName(thing)),
+        th = thing
+      if (th === nearThing) prompt = { x: th.x, y: th.y - 25.5, w, h: 17, act: () => examine(th) }
+    } else if (nearSpec && !hover) {
       const p = above(nearSpec),
-        w = label(p.x, p.y, specimenName(living, nearSpec))
-      prompt = { x: p.x, y: p.y - 3.5, w, h: 17, s: nearSpec }
+        w = label(p.x, p.y, specimenName(living, nearSpec)),
+        s = nearSpec
+      prompt = { x: p.x, y: p.y - 3.5, w, h: 17, act: () => events.inspect(s) }
     }
+    // The companion's thought bubble: an icon of what it noticed, never words.
+    if (notice && notice.age < NOTICE_LIFE && companionHere())
+      drawNotice(ctx, { x: partner.x + 4, y: head - 2, icon: notice.icon, age: notice.age, life: NOTICE_LIFE }, wall)
     ctx.restore()
   }
+  const thingName = (th: Thing) =>
+    th.kind === 'instrument' ? instruments[th.id].name : 'Something stirs here'
   function frame(ms: number) {
     const real = Math.min(0.25, (ms - last) / 1000),
       dt = Math.min(0.035, real)
@@ -1447,6 +2094,21 @@ export function world(
         events.tick(minutes)
       }
       look()
+      wall += real
+      playSeconds += real
+      if ((tock -= real) <= 0) {
+        tock += 1
+        everySecond()
+      }
+      if (notice && (notice.age += real) > NOTICE_LISTEN) notice = undefined
+      if (reveal && (reveal.age += real) >= REVEAL_SECONDS) {
+        const { id, spot } = reveal
+        reveal = undefined
+        revealed.add(id)
+        // The new companion starts where it appeared and comes over to the hero.
+        Object.assign(partner, { x: spot.x, y: spot.y })
+        events.revealed?.(id)
+      }
       // Light changes ease in, so a cloud crossing the Sun does not snap the picture.
       const ease = Math.min(1, dt * 2.5)
       tint = tint.map((c, i) => c + (target.tint[i] - c) * ease)
@@ -1459,28 +2121,54 @@ export function world(
         // faster than life on the map's scale, slower than a game minute.
         for (const q of glints) {
           q.y += flowAt(q.y, q.side / 0.85) * flow * 30 * dt
-          if (q.y > halfH + 20) q.y -= halfH * 2 + 40
+          if (q.y > halfH + 20) q.y -= span
         }
         // Cloud shadows cover two world units (one metre) a second for each metre a second of wind.
         const push = sky.weather.windSpeed * 2 * dt
         drift.x -= Math.sin(sky.weather.windFrom * RAD) * push
         drift.y += Math.cos(sky.weather.windFrom * RAD) * push
         flutter(dt)
+        // The waterwheel turns faster when the river runs high after rain.
+        wheel += (dt * WHEEL_RPM * flow * Math.PI * 2) / 60
       }
       update(dt)
       draw()
+      // The rest of the ground is painted a little at a time, nearest the hero first, then the pictures of
+      // specimens out of view.
+      if (!groundDone) groundDone = ground.idle(season, hero, 5)
+      else if (warmed < placed.length) {
+        const until = performance.now() + 4
+        while (warmed < placed.length && performance.now() < until) void placed[warmed++].art
+      }
     }
   }
+  let groundDone = false,
+    warmed = 0
   /** Rebuilds what depends on the date: sprites, the season's ground and the map picture. */
   function refresh() {
     dressed = ''
     look(true)
+    groundDone = false
     draw()
   }
   look(true)
+  everySecond()
   flutter(0)
   draw()
+  performance.mark('world:first-frame')
   requestAnimationFrame(frame)
   window.addEventListener('blur', stop)
-  return { stop, keyboard, walkTo, interact, overview: overview.canvas, paths, draw, refresh }
+  return {
+    stop,
+    keyboard,
+    walkTo,
+    interact,
+    /** The whole valley at half size for the map panel, made when first asked for after the day changes. */
+    get overview() {
+      return mapPicture()
+    },
+    paths,
+    draw,
+    refresh,
+  }
 }

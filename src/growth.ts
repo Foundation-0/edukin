@@ -7,7 +7,7 @@ import { portrait, icon } from './art/icons'
 import { hatchling } from './art/hatchlings'
 import { originArt } from './art/origin-art'
 import { skyBeast } from './art/sky-beasts'
-import { canEncounter, ids, species, type Id, type Game } from './game'
+import { canEncounter, howToMeet, ids, species, type Id, type Game } from './game'
 import { recipes } from './breeding'
 import { discoveries, origins } from './origin-rules'
 import { projects } from './projects'
@@ -132,9 +132,9 @@ function tree(g: Game) {
     const m = g.team.find((m) => m.id === id)
     const name = species[id].name
     lessons[id].forEach((lesson, i) => {
-      const canFind = canEncounter(g, id)
+      const canFind = !g.curiosity && canEncounter(g, id)
       const benefit =
-        (!m ? (canFind ? 'Catch ' + name + ' first. ' : 'Gather three companions to meet Horolune. ') : '') +
+        (!m ? howToMeet(g, id) + ' ' : '') +
         name +
         ' learns ' +
         species[id].moves[i + 1] +
@@ -146,8 +146,8 @@ function tree(g: Game) {
         portrait(m ?? { id }),
         paths[id][i],
         benefit,
-        m ? 'study:' + id + ':' + i + ':skills' : canFind ? 'find:' + id : 'map',
-        m ? (m.mastery > i ? 'Review with ' : 'Study with ') + name : canFind ? 'Find ' + name : 'Open map',
+        m ? 'study:' + id + ':' + i + ':skills' : canFind ? 'find:' + id : g.curiosity ? 'fieldbook:companions' : 'map',
+        m ? (m.mastery > i ? 'Review with ' : 'Study with ') + name : canFind ? 'Find ' + name : g.curiosity ? 'Open field book' : 'Open map',
         i ? [id + i] : [],
       )
     })

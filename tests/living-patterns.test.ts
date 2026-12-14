@@ -647,7 +647,17 @@ test('the kit: a fresh save earns only the two starting instruments and no marks
   assert.deepEqual(Object.keys(instruments).sort(), [...FULL].sort())
 })
 
-test('instruments are earned by lessons and claimed by one calibration prediction', () => {
+test('in a new game lessons grant no instruments: they are found in the world', () => {
+  const g = newGame()
+  g.living = freshLiving(SEED)
+  g.team.push({ id: 'pip', level: 5, xp: 0, hp: 30, mastery: 3, battles: 0 })
+  assert.deepEqual(earned(g), ['stick', 'lens'])
+  assert.deepEqual(pending(g), [])
+  g.living.kit.push('tally')
+  assert.deepEqual(earned(g), ['stick', 'lens', 'tally'])
+})
+
+test('old saves: instruments are earned by lessons and claimed by one calibration prediction', () => {
   const table: [InstrumentId, Id, number][] = [
     ['tally', 'pip', 1],
     ['borer', 'pip', 2],
@@ -660,6 +670,7 @@ test('instruments are earned by lessons and claimed by one calibration predictio
   ]
   for (const [id, who, n] of table) {
     const g = newGame()
+    delete g.findKit // a save from before the Curious Valley
     g.living = freshLiving(SEED)
     let m = g.team.find((x) => x.id === who)
     if (!m) g.team.push((m = { id: who, level: 5, xp: 0, hp: 30, mastery: 0, battles: 0 }))

@@ -1,5 +1,5 @@
 import './field-guide.css'
-import { canEncounter, nameOf, species, type Game, type Id } from './game'
+import { canEncounter, howToMeet, nameOf, species, type Game, type Id } from './game'
 import {
   berryHealing,
   catchThreshold,
@@ -58,6 +58,7 @@ function nextHint(g: Game, p: Project) {
   const n = needs.find((n) => findMember(g, n.id)) ?? needs[0]
   const partner = findMember(g, n.id)
   if (partner) return 'Learn ' + lessons[n.id][partner.mastery].title
+  if (g.curiosity) return 'Notice ' + species[n.id].name + ' first'
   return canEncounter(g, n.id) ? 'Catch ' + species[n.id].name : 'Collect three species'
 }
 export function projectLink(g: Game, site: Site) {
@@ -104,7 +105,10 @@ export function projectBrief(g: Game, site: Site, here: boolean) {
       const needed = lessons[n.id][n.lesson - 1].title
       let cmd = 'prepare:' + n.id + ':' + p.id,
         label = 'Review ' + needed
-      if (!m) {
+      if (!m && g.curiosity) {
+        cmd = 'fieldbook:companions'
+        label = howToMeet(g, n.id)
+      } else if (!m) {
         const available = canEncounter(g, n.id)
         cmd = available ? 'find:' + n.id + ':' + p.id : 'guide'
         label = available
