@@ -24,6 +24,7 @@
     "overworld": "node --import tsx tests/overworld-battle.mjs",
     "playtest": "node tests/playtest.mjs",
     "moments": "node tests/moments.mjs",
+    "first-moment": "node tests/first-moment.mjs",
     "evolution": "node tests/evolution.mjs"
   },
   "devDependencies": {
