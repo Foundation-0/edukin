@@ -12,6 +12,7 @@
     "careers": "node tests/careers.mjs",
     "experiments": "node tests/study-experiments.mjs",
     "skybound": "node tests/skybound.mjs",
+    "voyage": "node tests/voyage.mjs",
     "journey": "node tests/journey.mjs",
     "collection": "node tests/collection.mjs",
     "fieldwork": "node tests/fieldwork.mjs",

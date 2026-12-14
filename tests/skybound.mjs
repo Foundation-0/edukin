@@ -23,6 +23,8 @@ try {
   const islands = ['Windmill Reach', 'Bellwater', 'Lantern Peak', 'Stormcrown']
 
   async function puzzle(i) {
+    // Docking plays a short ceremony first (the full one the first time), then the island panel opens.
+    await page.locator(`[data-sky="trial:${i}"]:visible`).waitFor({ timeout: 25000 })
     await sky('trial:' + i)
     if (i === 0 || i === 3) {
       if (i === 0) {
@@ -119,6 +121,8 @@ try {
   })
   await page.reload()
   await press('[data-do="sky"]')
+  // The first takeoff plays before the controls appear. It is skippable, but this run lets it finish.
+  await page.locator('.sk-bar [data-sky="chart"]').waitFor({ timeout: 25000 })
   await chart()
   await sky('fly:3')
   await see('The storm is too thick')
@@ -130,6 +134,12 @@ try {
     await puzzle(i)
     await recruit(i)
     await observe(i)
+    if (i === 2) {
+      // The third guardian opens Stormcrown: the lighthouse relights, then a chart card offers the flight.
+      await page.waitForSelector('.vy-card', { timeout: 25000 })
+      assert.ok((await saved()).seen.unlocked.includes(3))
+      await press('[data-vy="later"]')
+    }
     console.log(island, 'restored')
   }
   await see('The beacon shines')

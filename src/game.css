@@ -1206,3 +1206,29 @@ body.evolving #notice {
     padding: 12px 14px;
   }
 }
+.airship-chip {
+  bottom: 41%;
+  background: #4b3a9e;
+  border-color: #ffe693;
+  font-size: 28px;
+  padding: 12px 26px;
+  white-space: nowrap;
+  animation: chip-in 0.5s ease-out, airship-glow 1.6s ease-in-out 0.5s infinite;
+}
+@keyframes airship-glow {
+  50% {
+    box-shadow: 0 4px 0 #1c263a70, 0 0 22px 6px #ffe69399;
+  }
+}
+.quiet .airship-chip {
+  animation: none;
+}
+@media (max-width: 640px) {
+  .airship-chip {
+    font-size: 21px;
+    bottom: 40%;
+    padding: 10px 16px;
+    white-space: normal;
+    width: 88%;
+  }
+}
