@@ -52,6 +52,17 @@ try {
   assert.match(await page.locator('.km-gl').innerText(), /too hot/)
   const box = await page.locator('.km-guide').boundingBox()
   assert.ok(box.x >= 0 && box.x + box.width <= viewport.width && box.y >= 0, 'the guide fits on screen')
+  // Room to see everyone: hero, helper, wild kin and the puddle are all well apart.
+  const spots = await page.evaluate(() => {
+    const m = window.edumonDev.moments.moment
+    const h = { ...window.edumonDev.g.position }
+    return { hero: h, kin: m.units.map((u) => ({ ...u.pos })), glow: window.edumonDev.moments.state().guide.glow }
+  })
+  const pts = [spots.hero, ...spots.kin]
+  for (let i = 0; i < pts.length; i++)
+    for (let j = i + 1; j < pts.length; j++) assert.ok(Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y) >= 45, 'nobody stands on anybody: ' + JSON.stringify(pts))
+  for (const p of pts) assert.ok(Math.hypot(p.x - spots.glow.x, p.y - spots.glow.y) >= 40, 'the puddle is clear of everyone')
+  assert.equal(await page.locator('#notice').isVisible(), false, 'no place label over the guide')
   await shot('step1-calm')
   // Skip tips is under the line.
   assert.ok(await page.locator('.km-skip').isVisible())
@@ -104,6 +115,7 @@ try {
   assert.match(card, /calm and trusts you/)
   assert.match(card, /You found the puddle/)
   assert.match(card, /Water and shade carry heat away/)
+  assert.doesNotMatch(card, /Reactions found/, 'the first lesson card leaves reactions off')
   await shot('step5-end')
   const taught = await page.evaluate(() => window.edumonDev.g.taught)
   assert.deepEqual(taught, ['first'], 'the first lesson is done')

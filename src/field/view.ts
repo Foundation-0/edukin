@@ -87,6 +87,13 @@ interface Toast {
   ms: number
 }
 
+const NEED_DONE: Record<string, string> = {
+  hot: 'has cooled down',
+  coldwet: 'is warm and dry',
+  fog: 'can see where it is',
+  mud: 'is out of the mud',
+  fright: 'feels safe',
+}
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 const pct = (x: number) => Math.round(x * 100)
 const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
@@ -229,7 +236,7 @@ export function createMomentView(h: MomentHooks) {
       frac = f.score
     if (goal.kind === 'calm') {
       title = `Calm ${pct(goal.calm / 100)}%`
-      sub = `${wildName} ${NEED_TEXT[goal.need]}`
+      sub = `${wildName} ${goal.calm >= 100 ? NEED_DONE[goal.need] : NEED_TEXT[goal.need]}`
       frac = goal.calm / 100
     } else if (goal.kind === 'fire') {
       title = `Orchard safe ${pct(f.score)}%`
@@ -357,7 +364,23 @@ export function createMomentView(h: MomentHooks) {
         u.pos = { x: Math.min(m.grid.origin.x + 376, Math.max(m.grid.origin.x + 8, x)), y: Math.min(m.grid.origin.y + 376, Math.max(m.grid.origin.y + 8, y)) }
       } else if (o.wildAt) u.pos = { ...o.wildAt }
     }
-    m.player = { ...at }
+    if (isGuided(g, m)) {
+      // Room to see everyone: the wild kin stays put, the hero stops a step short of it and the helper stands beside it.
+      const w = m.units.find((u) => u.side === 'wild')
+      const helper = m.units.find((u) => u.side === 'ally')
+      if (w && helper) {
+        const d = dist(at, w.pos) || 1,
+          dx = (w.pos.x - at.x) / d,
+          dy = (w.pos.y - at.y) / d
+        if (d < 64) {
+          g.position.x = w.pos.x - dx * 64
+          g.position.y = w.pos.y - dy * 64
+        }
+        const o = m.grid.origin
+        helper.pos = { x: Math.min(o.x + 376, Math.max(o.x + 8, w.pos.x - dy * 48)), y: Math.min(o.y + 376, Math.max(o.y + 8, w.pos.y + dx * 48)) }
+      }
+    }
+    m.player = { ...hero() }
     g.moment = m
     start(m)
     h.persist()
@@ -456,7 +479,8 @@ export function createMomentView(h: MomentHooks) {
     if (allDown) lines.push('Your kin were worn out. They are rested now.')
     const chips = [...r.reactions.map((id) => REACTIONS[id]?.name).filter(Boolean), ...r.combos.map((id) => id)] as string[]
     if (r.won && !lines.some((l) => /^You found the puddle/.test(l))) lines.push(`Every kin on the team gets +${FIELD_XP} xp.`)
-    ended = { r, title, lines, chips, wild: wildId }
+    // The first lesson is about cooling down: the reactions it stirred up are in the book, but not on its card.
+    ended = { r: gd ? { ...r, reactions: [], combos: [] } : r, title, lines, chips: gd ? [] : chips, wild: wildId }
     gd = null
     lesson = null
     guideEl.hidden = true
@@ -655,9 +679,10 @@ export function createMomentView(h: MomentHooks) {
     if (size >= 18) {
       const big = pops.filter((q) => q.size >= 18)
       const waiting = big.filter((q) => q.age < 0).length
-      // One word at a time: a second waits its turn, a third is not told.
+      // One word at a time: a second waits until the one showing is gone, a third is not told.
       if (waiting >= 1) return
-      if (big.length - waiting >= 1) age = -0.7
+      const showing = big.filter((q) => q.age >= 0)
+      if (showing.length) age = -Math.max(...showing.map((q) => q.life - q.age)) - 0.15
     }
     pops.push({ text, x, y: yy, color, age, life, size })
   }
@@ -903,7 +928,7 @@ export function createMomentView(h: MomentHooks) {
     const m = f
     if (!m) return
     // The place the goal protects: a dashed ring and its name, over the crowns so it is never lost.
-    if (m.goal.kind === 'fire' || m.goal.kind === 'flood') for (const a of m.goal.areas) paintArea(ctx, a.name, a.at, a.r, m.score, env.wall, env.reduced)
+    if (m.goal.kind === 'fire' || m.goal.kind === 'flood') for (const a of m.goal.areas) paintArea(ctx, a.name, a.at, a.r, m.score, env.wall, env.reduced, !pops.some((q) => q.size >= 18 && q.age >= 0))
     // A move's name shows once per kin (its newest wind-up), for under a second, and never over the prompt.
     const newest = new Map<string, number>()
     for (const w of m.windups) newest.set(w.by, Math.max(newest.get(w.by) ?? -1, w.id))

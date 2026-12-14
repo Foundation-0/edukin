@@ -491,6 +491,9 @@
   opacity: 0.7;
 }
 /* While a moment is on, the usual toolbar stays out of the way. */
+body.in-moment #notice {
+  display: none;
+}
 body.in-moment .playtest-badge {
   left: auto;
   right: 6px;

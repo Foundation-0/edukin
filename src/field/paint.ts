@@ -661,7 +661,7 @@ export function label(ctx: Ctx, text: string, x: number, y: number, size: number
 }
 
 /** A dashed ring round an area the goal protects (the orchard, the seed beds), with its name. */
-export function paintArea(ctx: Ctx, name: string, at: Point, r: number, saved: number, t: number, reduced: boolean) {
+export function paintArea(ctx: Ctx, name: string, at: Point, r: number, saved: number, t: number, reduced: boolean, named = true) {
   ctx.save()
   ctx.lineWidth = 3.4
   ctx.strokeStyle = 'rgba(24,34,56,0.6)'
@@ -676,7 +676,7 @@ export function paintArea(ctx: Ctx, name: string, at: Point, r: number, saved: n
   ctx.ellipse(at.x, at.y, r, r * 0.78, 0, 0, TAU)
   ctx.stroke()
   ctx.restore()
-  label(ctx, name, at.x, at.y - r * 0.78 - 8, 9, '#e8ffd4')
+  if (named) label(ctx, name, at.x, at.y - r * 0.78 - 8, 9, '#e8ffd4')
 }
 
 /** A seedling with its tiny thermometer, covering and spray. */
