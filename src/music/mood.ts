@@ -160,6 +160,26 @@ const PLACE: Record<Setting, { space: number; lift: number; shelter: number; flo
   sky: { space: 0.45, lift: 0, shelter: 1, flow: false },
 }
 
+const SETTING_OF: Record<string, Setting> = {
+  'old-wood': 'wood',
+  'crystal-grove': 'wood',
+  'starfall-ridge': 'high',
+  'ridge-summit': 'high',
+  'echo-cave': 'cave',
+  'willow-banks': 'water',
+  'reed-pond': 'water',
+  waterfall: 'water',
+  'old-mill': 'water',
+}
+/**
+ * The kind of place, from the valley's own name for it and how far the nearest water is (in world units). Anywhere
+ * in the open within 70 units of the river counts as beside water.
+ */
+export function settingOf(place: string, water = Infinity): Setting {
+  const named = SETTING_OF[place] ?? 'open'
+  return named === 'open' && water < 70 ? 'water' : named
+}
+
 /** Wind in metres a second that counts as the most the figure can show. */
 export const WIND_FULL = 9
 /** Rain in millimetres an hour that counts as pouring. */

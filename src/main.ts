@@ -77,7 +77,8 @@ import { openLens } from './living/lens'
 import { openSky } from './living/skyview'
 import { specimensOf } from './living/specimens'
 import { advance, freshLiving } from './living/state'
-import { DAY, type InstrumentId, type Living, type Specimen, type TaxonId } from './living/types'
+import { DAY, type InstrumentId, type Living, type Sky, type Specimen, type TaxonId } from './living/types'
+import { createMusic, settingOf, type Scene, type Setting } from './music'
 import { instruments } from './living/kit'
 import { findInstrument, finishCalibration } from './main-found'
 import { investigations } from './living/investigations'
@@ -127,6 +128,30 @@ saved.curiosity ??= freshCuriosity()
 saved.play ??= freshPlay()
 const g = saved as typeof saved & { living: Living; curiosity: Curiosity; play: Play }
 setSoundOn(g.audio)
+// The music: one generated score that follows the world and the player (docs/music.md). It is told things below.
+const music = createMusic({ seed: () => g.living.seed, calls: Object.fromEntries(ids.map((id) => [id, LORE[id].sound])) })
+music.enable(g.audio, g.music !== false)
+// While a card is open and being read, the tune steps back.
+new MutationObserver(() => music.reading(!overlay.hidden)).observe(overlay, { attributes: true, attributeFilter: ['hidden'] })
+/** The world's sky as the music reads it, for a kind of place. */
+function sceneOf(sky: Sky, setting: Setting, wind = sky.weather.windSpeed): Scene {
+  const w = sky.weather
+  return {
+    day: sky.day,
+    hour: sky.hour,
+    sunrise: sky.sunrise,
+    sunset: sky.sunset,
+    season: sky.season,
+    cover: w.cover,
+    rain: w.rain,
+    fog: w.fog,
+    thunder: w.thunder,
+    wind,
+    moon: sky.moon.elevation > 0 ? sky.moon.lit : 0,
+    setting,
+    seed: g.living.seed,
+  }
+}
 // What the player has watched decides which form the screens draw (a ready companion keeps its old look).
 bindGame(g)
 // A dev-only pin for screenshots: `#t=<minutes>` and optionally `&seed=<n>` hold the game clock at that moment.
@@ -155,7 +180,16 @@ let notified = false,
   timer = 0,
   closeAction: () => void = resume
 const effects = (sound: Parameters<typeof chime>[0]) => {
+  // With the music playing, something learned is answered by the music itself: three notes down onto the tonic.
+  if (sound === 'learn' && music.playing()) return music.event('answer')
   if (g.audio) chime(sound)
+  if (sound === 'catch' || sound === 'heal') music.event('home')
+}
+/** Tells the music who is on the team and whether anything urgent is going on. Cheap: it only acts on a change. */
+function conduct() {
+  const lead = g.team.find((m) => m.id === g.lead)
+  music.team(lead ? [lead.id, ...g.team.filter((m) => m !== lead).map((m) => m.id)] : g.team.map((m) => m.id))
+  music.urgency(g.battle ? 1 : moments.active ? 0.6 : 0)
 }
 function toast(message: string, ms = 2700) {
   // The battle panel owns the bottom of the screen: no toasts over it while a ring is up.
@@ -233,10 +267,18 @@ const playView = createPlayView({
   game: g,
   persist,
   sound: (s, step) => {
+    // A friend made is the music's to celebrate when it is playing: the kin's whole call, twice.
+    if (s === 'friend' && music.playing()) return music.event('friend', 'pip')
     if (g.audio) playSound(s, step)
+    if (s === 'puff') music.event('puff')
+    else if (s === 'squeak') music.event('bolt', 'pip')
   },
   befriended: (id, at) => befriend(id, at),
   first: (id, at) => sketched(id, at),
+  heard: (now) => {
+    music.gust(now.gust)
+    music.shyKin(now.shy ? 'pip' : undefined, now.shy?.trust, now.shy?.close)
+  },
 })
 const field = world(canvas, g, {
   paused: () => inFlight || (!!g.battle && !inField()) || !overlay.hidden,
@@ -285,6 +327,13 @@ const field = world(canvas, g, {
   },
   revealed: (id, line) => reveal(id, line),
   wonder: (id, strength) => sawWonder(id, strength),
+  sounds: (now) => {
+    conduct()
+    // The companion sitting by something it has noticed leaves the harmony waiting.
+    if (now.noticing) music.waiting()
+    music.scene(sceneOf(now.sky, settingOf(now.place, now.water)))
+  },
+  frame: (walking, seconds) => music.walking(walking, seconds),
   instrument: (id) => found(id),
   wondering: (key, extra?: { companion?: Id; specimen?: string }) => wonderingCard(key, extra),
   place: (id) => {
@@ -373,6 +422,7 @@ function evolveChip() {
 function evolvePhase(id: Id, phase: string, _replay: boolean) {
   if (phase === 'focus') {
     ceremonyOn = true
+    music.duck(0.2)
     if (evolveChipEl) evolveChipEl.hidden = true
     document.body.classList.add('evolving')
   } else if (phase === 'gather') {
@@ -446,6 +496,8 @@ function evolveCard(id: Id, replay: boolean) {
   )
   closeAction = () => {
     ceremonyOn = false
+    music.duck(1)
+    music.event('say')
     document.body.classList.remove('evolving')
     resume()
     field.endCeremony()
@@ -500,7 +552,8 @@ function befriend(id: Id, at: Point) {
   join(g, id, t)
   field.placePartner(at)
   persist()
-  if (g.audio) playMotif(LORE[id].sound)
+  if (g.audio && !music.playing()) playMotif(LORE[id].sound)
+  conduct()
   render()
   // The rest of the screen unfolds now that there is someone to travel with.
   toolbar.classList.add('unfolding')
@@ -528,6 +581,7 @@ function sketched(id: FirstId, at: Point) {
   paper.style.top = Math.round(from.y) + 'px'
   document.body.append(paper)
   if (g.audio) playSound('sketch')
+  music.event('first')
   const land = () => {
     paper.remove()
     toolbar.dataset.sketched = 'true'
@@ -589,7 +643,9 @@ function wonderChip() {
   // field book, and the chip waits its turn: it would sit just where the child is playing.
   if (!g.team.length) return
   const id = wonderChips.shift()!
-  effects('learn')
+  // Something to wonder at: with the music playing it asks (a line that rises and does not come home).
+  if (music.playing()) music.event('question')
+  else effects('learn')
   const el = (chipEl = document.createElement('button'))
   el.className = 'wonder-chip'
   el.type = 'button'
@@ -602,6 +658,7 @@ function wonderChip() {
   el.onclick = () => {
     done()
     effects('tap')
+    music.event('answer')
     showCard('wonder:' + id, () => wonderCard(id))
   }
   // Unread, it stays in the field book. The chip itself does not nag.
@@ -652,6 +709,8 @@ function pump() {
 window.setInterval(pump, 400)
 /** The companion asks a question aloud: a speech card with its portrait, in the style of its lens remarks. */
 function wonderingCard(key: string, extra?: { companion?: Id; specimen?: string }) {
+  // The companion asks: the music asks with it.
+  music.event('question')
   const c = g.curiosity
   if (!c.wonderings.includes(key as never)) c.wonderings.push(key as never)
   persist()
@@ -767,8 +826,12 @@ function board() {
     persist,
     storageOff: () => notified,
     reduced: () => quiet,
+    music,
+    scene: (wind) => sceneOf(skyAt(Math.floor(g.living.t), g.living.seed), 'sky', wind),
     leave: () => {
       inFlight = false
+      music.rise(0)
+      conduct()
       resume()
     },
   })
@@ -1293,7 +1356,8 @@ function settings() {
     'Settings',
     'sun',
     `
-    ${action('audio', 'Sound effects · ' + (g.audio ? 'On' : 'Off'), 'secondary')}
+    ${action('audio', 'Sound · ' + (g.audio ? 'On' : 'Off'), 'secondary')}
+    ${action('music', 'Music · ' + (g.music !== false ? 'On' : 'Off'), 'secondary')}
     ${action('motion', 'Reduced motion · ' + (quiet ? 'On' : 'Off'), 'secondary')}
     <h2>How to play</h2>
     <p>Tap to move and interact, or walk with WASD or the arrow keys. Press E or Space near a creature, flag, sign or cottage.</p>
@@ -1432,6 +1496,7 @@ function dispatch(cmd: string, source?: HTMLElement) {
       break
     case 'rest': {
       effects('heal')
+      music.event('settle')
       const healed = rest(g)
       // A night's sleep: the clock moves on to the next 06:00.
       clock((Math.floor((g.living.t - 360) / DAY) + 1) * DAY + 360)
@@ -1465,9 +1530,16 @@ function dispatch(cmd: string, source?: HTMLElement) {
     case 'settings':
       settings()
       break
+    case 'music':
+      g.music = g.music === false
+      music.enable(g.audio, g.music)
+      persist()
+      settings()
+      break
     case 'audio':
       g.audio = !g.audio
       setSoundOn(g.audio)
+      music.enable(g.audio, g.music !== false)
       effects('tap')
       persist()
       if (overlay.hidden) render()
@@ -1627,6 +1699,7 @@ if (import.meta.env.DEV)
     edumonDev: {
       g,
       play: playView.debug,
+      music,
       reveal,
       sawWonder,
       wondering: wonderingCard,

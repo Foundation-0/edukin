@@ -1,0 +1,518 @@
+/**
+ * The sound of the music: a few quiet instruments and a clock that plays what the composer writes.
+ *
+ * Nothing is decided here. `compose.ts` writes the notes and `mood.ts` says how loud each part is; this file turns a
+ * note into oscillators, keeps time a little ahead of the clock so the pulse never depends on the frame rate, and
+ * fades things so nothing starts or stops with a click. See docs/music.md.
+ *
+ * The same code plays live and renders offline (for the checks, and to listen to a mood without playing the game).
+ */
+import {
+  composeBar,
+  dropLevel,
+  windLevel,
+  STEPS_IN_BAR,
+  type Bar,
+  type Cue,
+  type Memory,
+  type Note,
+  type Part,
+} from './compose'
+import type { Harmony } from './gestures'
+import { ease, levels, type Mood, type Singer } from './mood'
+import { hz, seeded } from './theory'
+
+/** How loud the whole of the music is at its bus. It sits under the game's own sounds. */
+export const MUSIC_GAIN = 0.5
+/** Seconds the clock looks ahead when it schedules notes. */
+const AHEAD = 0.3
+/** The loudest a single note of each part is, before the part's own level. */
+const PEAK: Record<Part, number> = {
+  pad: 0.034,
+  bass: 0.085,
+  fig: 0.042,
+  mel: 0.07,
+  spark: 0.028,
+  tick: 0.014,
+}
+const PARTS: Part[] = ['pad', 'bass', 'fig', 'mel', 'spark', 'tick']
+
+type Ctx = BaseAudioContext
+
+/** A second and a half of fading hiss: the echo of a place. */
+function echo(c: Ctx): AudioBuffer {
+  const len = Math.floor(c.sampleRate * 1.6)
+  const buf = c.createBuffer(2, len, c.sampleRate)
+  for (let ch = 0; ch < 2; ch++) {
+    const d = buf.getChannelData(ch),
+      r = seeded(31 + ch)
+    let low = 0
+    for (let i = 0; i < len; i++) {
+      const t = i / len
+      // Smoothed a little, so the echo is soft and not bright.
+      low += (r() * 2 - 1 - low) * 0.35
+      d[i] = low * (1 - t) ** 2.6 * (i < 200 ? i / 200 : 1)
+    }
+  }
+  return buf
+}
+
+function hiss(c: Ctx): AudioBuffer {
+  const len = Math.floor(c.sampleRate * 0.25)
+  const buf = c.createBuffer(1, len, c.sampleRate)
+  const d = buf.getChannelData(0),
+    r = seeded(5)
+  for (let i = 0; i < len; i++) d[i] = r() * 2 - 1
+  return buf
+}
+
+/** The instruments and their wiring, on any audio context. */
+export function band(c: Ctx, out: AudioNode) {
+  const bus = c.createGain()
+  bus.gain.value = 0
+  // A gentle limiter: many soft notes at once must never add up to a loud one.
+  const limit = c.createDynamicsCompressor()
+  limit.threshold.value = -22
+  limit.knee.value = 14
+  limit.ratio.value = 5
+  limit.attack.value = 0.008
+  limit.release.value = 0.3
+  bus.connect(limit)
+  limit.connect(out)
+  const room = c.createConvolver()
+  room.buffer = echo(c)
+  const send = c.createGain()
+  send.gain.value = 0.2
+  const mix = c.createGain()
+  mix.connect(bus)
+  mix.connect(send)
+  send.connect(room)
+  room.connect(bus)
+
+  const parts = {} as Record<Part, GainNode>
+  for (const p of PARTS) {
+    const g = c.createGain()
+    g.gain.value = p === 'pad' ? 0.6 : 0
+    parts[p] = g
+  }
+  // The held chord goes through a filter that opens as more goes on.
+  const veil = c.createBiquadFilter()
+  veil.type = 'lowpass'
+  veil.frequency.value = 900
+  veil.Q.value = 0.4
+  parts.pad.connect(veil)
+  veil.connect(mix)
+  for (const p of PARTS) if (p !== 'pad') parts[p].connect(mix)
+  const noise = hiss(c)
+  const jitter = seeded(977)
+  let live = 0
+
+  /** One oscillator with a pluck or a swell on it. Returns nothing: it stops itself. */
+  function tone(
+    to: AudioNode,
+    at: number,
+    freq: number,
+    peak: number,
+    wave: OscillatorType,
+    attack: number,
+    hold: number,
+    release: number,
+    detune = 0,
+    lowpass = 0,
+  ) {
+    if (peak < 0.0004) return
+    const o = c.createOscillator(),
+      v = c.createGain()
+    o.type = wave
+    o.frequency.value = freq
+    if (detune) o.detune.value = detune
+    v.gain.setValueAtTime(0.0001, at)
+    v.gain.exponentialRampToValueAtTime(peak, at + attack)
+    if (hold > 0) v.gain.setValueAtTime(peak, at + attack + hold)
+    v.gain.exponentialRampToValueAtTime(0.0001, at + attack + hold + release)
+    if (lowpass) {
+      const f = c.createBiquadFilter()
+      f.type = 'lowpass'
+      f.frequency.value = lowpass
+      f.Q.value = 0.5
+      o.connect(f)
+      f.connect(v)
+    } else o.connect(v)
+    v.connect(to)
+    o.start(at)
+    o.stop(at + attack + hold + release + 0.03)
+    live++
+    o.onended = () => {
+      live--
+      v.disconnect()
+    }
+  }
+
+  /**
+   * Plays one note. `beat` is the length of an eighth note in seconds. `mood` colours it: stars ring longer than
+   * raindrops, a singer has its own voice.
+   */
+  function play(
+    n: Note,
+    at: number,
+    beat: number,
+    mood: Mood | undefined,
+    singers: readonly Singer[] = mood?.voices ?? [],
+  ) {
+    // Too much at once: the least important notes are the first to go.
+    if (live > 64 && (n.part === 'fig' || n.part === 'spark' || n.part === 'tick')) return
+    const f = hz(n.midi),
+      vel = n.vel * (0.92 + jitter() * 0.16),
+      peak = PEAK[n.part] * vel,
+      to = parts[n.part],
+      t = n.part === 'bass' || n.part === 'pad' ? at : at + (jitter() - 0.5) * 0.012,
+      len = n.len * beat
+    switch (n.part) {
+      case 'pad': {
+        const swell = Math.min(1.4, len * 0.3)
+        tone(to, t, f, peak, 'triangle', swell, Math.max(0.05, len - swell), 1.6, -5)
+        tone(to, t, f, peak * 0.8, 'triangle', swell, Math.max(0.05, len - swell), 1.6, 6)
+        break
+      }
+      case 'bass':
+        tone(to, t, f, peak, 'triangle', 0.012, 0, Math.min(1.3, len + 0.35))
+        // An octave above, so the bass can still be heard on a small speaker.
+        tone(to, t, f * 2, peak * 0.4, 'sine', 0.012, 0, Math.min(0.9, len + 0.2))
+        break
+      case 'fig':
+        tone(to, t, f, peak, 'triangle', 0.006, 0, Math.min(1.1, len * 0.9 + 0.25))
+        break
+      case 'spark': {
+        const ring = mood && mood.rain <= 0.02 && mood.stars > 0.1 ? 1.9 : 0.5
+        tone(to, t, f, peak, 'sine', 0.003, 0, ring)
+        tone(to, t, f * 2.76, peak * 0.18, 'sine', 0.003, 0, ring * 0.35)
+        break
+      }
+      case 'tick': {
+        const s = c.createBufferSource(),
+          hp = c.createBiquadFilter(),
+          v = c.createGain()
+        s.buffer = noise
+        hp.type = 'highpass'
+        hp.frequency.value = 5200
+        v.gain.setValueAtTime(0.0001, t)
+        v.gain.exponentialRampToValueAtTime(Math.max(0.0005, peak), t + 0.004)
+        v.gain.exponentialRampToValueAtTime(0.0001, t + 0.05)
+        s.connect(hp)
+        hp.connect(v)
+        v.connect(to)
+        s.start(t)
+        s.stop(t + 0.07)
+        break
+      }
+      case 'mel': {
+        const who = singers.find((s) => s.id === n.singer)
+        const ring = Math.max(who?.ring ?? 0.8, Math.min(2.4, len * 0.8))
+        const shy = who?.known !== undefined ? 0.7 : 1
+        switch (who?.wave ?? 'triangle') {
+          case 'sawtooth':
+            // Low and warm: the edge is filtered off.
+            tone(
+              to,
+              t,
+              f,
+              peak * 0.9 * shy,
+              'sawtooth',
+              0.04,
+              Math.min(0.5, len * 0.4),
+              ring,
+              0,
+              Math.min(1400, f * 5),
+            )
+            break
+          case 'square':
+            tone(
+              to,
+              t,
+              f,
+              peak * 0.5 * shy,
+              'square',
+              0.004,
+              0,
+              Math.max(0.16, ring * 0.7),
+              0,
+              Math.min(3200, f * 3),
+            )
+            break
+          case 'sine':
+            tone(to, t, f, peak * shy, 'sine', 0.01, 0, ring)
+            tone(to, t, f * 3, peak * 0.1 * shy, 'sine', 0.01, 0, ring * 0.4)
+            break
+          default:
+            // A music box: the note and a quieter one an octave above that dies sooner.
+            tone(to, t, f, peak * shy, 'triangle', 0.006, 0, ring)
+            tone(to, t, f * 2, peak * 0.22 * shy, 'sine', 0.006, 0, ring * 0.45)
+        }
+      }
+    }
+  }
+
+  /** Fades each part, the echo and the filter toward what the mood asks, over about `seconds`. */
+  function shape(mood: Mood, at: number, seconds = 0.8) {
+    const want = levels(mood)
+    for (const p of PARTS) parts[p].gain.setTargetAtTime(want[p], at, seconds / 3)
+    send.gain.setTargetAtTime(0.12 + 0.75 * mood.space, at, seconds)
+    veil.frequency.setTargetAtTime(700 + 900 * mood.energy + 300 * (1 - mood.night), at, seconds)
+  }
+
+  return { bus, play, shape, voices: () => live }
+}
+
+export type Band = ReturnType<typeof band>
+
+/** Where each step of a bar falls, in seconds from the start of the bar. Odd eighths are pushed late by the swing. */
+export function stepTime(step: number, beat: number, swing: number): number {
+  const pair = Math.floor(step / 2),
+    within = step - pair * 2
+  // The first eighth of a pair lasts 2 * swing, the second the rest.
+  const first = 2 * swing * beat
+  return pair * 2 * beat + (within < 1 ? within * first : first + (within - 1) * (2 * beat - first))
+}
+
+export interface Live {
+  /** The gust at the player now, 0 to 1. */
+  gust: number
+}
+
+/**
+ * Renders `bars` bars of a mood into an offline context, from the first bar. Used by the checks and to make a
+ * preview of a mood. Returns when every note has been scheduled; the caller starts the rendering.
+ */
+export function renderInto(
+  c: OfflineAudioContext,
+  mood: Mood,
+  bars: number,
+  seed: number,
+  gust = 0.5,
+  cues: Record<number, Cue> = {},
+) {
+  const b = band(c, c.destination)
+  b.bus.gain.value = MUSIC_GAIN
+  b.shape(mood, 0, 0.01)
+  let mem: Memory | undefined,
+    t = 0.1
+  const written: Bar[] = []
+  for (let bar = 0; bar < bars; bar++) {
+    const beat = 60 / mood.tempo / 2
+    const out = composeBar(mood, bar, seed, mem, cues[bar])
+    mem = out.memory
+    written.push(out)
+    const live = { wind: windLevel(mood, gust), drops: dropLevel(mood) }
+    for (const n of out.notes) {
+      if (n.gate !== undefined && n.gate > (n.part === 'fig' ? live.wind : live.drops)) continue
+      b.play(n, t + stepTime(n.step, beat, mood.swing), beat, mood)
+    }
+    t += beat * STEPS_IN_BAR
+  }
+  return { seconds: t + 2.5, written }
+}
+
+export interface EngineState {
+  running: boolean
+  bar: number
+  step: number
+  key?: { tonic: number; mode: string }
+  chord?: { degree: number; sus: boolean }
+  tempo: number
+  mood?: Mood
+  /** Notes scheduled since the music began, by part. */
+  played: Record<Part, number>
+  voices: number
+  gust: number
+}
+
+/**
+ * The live music. `context` gives the game's one audio context once the player has touched something; until then
+ * nothing is built. `seed` is the save's own number.
+ */
+export function createEngine(context: () => AudioContext | undefined, seed: () => number) {
+  let c: AudioContext | undefined, b: Band | undefined, timer: ReturnType<typeof setInterval> | undefined
+  let want = false,
+    target: Mood | undefined,
+    mood: Mood | undefined
+  let bar = 0,
+    step = 0,
+    barAt = 0,
+    written: Bar | undefined,
+    memory: Memory | undefined,
+    cue: Cue = {}
+  const live: Live = { gust: 0.3 }
+  const played: Record<Part, number> = { pad: 0, bass: 0, fig: 0, mel: 0, spark: 0, tick: 0 }
+  let ducked = 1
+
+  function write() {
+    if (!target) return
+    mood = mood ? ease(mood, target, 0.5) : target
+    written = composeBar(mood, bar, seed(), memory, cue)
+    memory = written.memory
+    cue = {}
+  }
+
+  function tick() {
+    if (!c || !b || !target) return
+    if (c.state !== 'running') return
+    const now = c.currentTime
+    // At the start, and after a long pause (a suspended context), the bar begins from now.
+    if (barAt === 0 || barAt + 60 < now) {
+      barAt = now + 0.06
+      step = 0
+      write()
+    }
+    for (;;) {
+      if (!written || !mood) return
+      const beat = 60 / mood.tempo / 2
+      let at = barAt + stepTime(step, beat, mood.swing)
+      // The page was busy and the clock fell behind: carry on from now, do not play the missed steps in a heap.
+      if (at < now - 0.2) {
+        barAt += now - at + 0.05
+        at = barAt + stepTime(step, beat, mood.swing)
+      }
+      if (at > now + AHEAD) return
+      const wind = windLevel(mood, live.gust),
+        drops = dropLevel(mood)
+      for (const n of written.notes) {
+        if (Math.floor(n.step) !== step) continue
+        if (n.gate !== undefined && n.gate > (n.part === 'fig' ? wind : drops)) continue
+        // A gust is heard as well as seen: the figure swells with it.
+        const swell = n.part === 'fig' ? 0.75 + 0.5 * live.gust : 1
+        b.play(
+          { ...n, vel: Math.min(1, n.vel * swell) },
+          Math.max(now + 0.005, barAt + stepTime(n.step, beat, mood.swing)),
+          beat,
+          mood,
+        )
+        played[n.part]++
+      }
+      step++
+      if (step >= STEPS_IN_BAR) {
+        barAt += beat * STEPS_IN_BAR
+        step = 0
+        bar++
+        write()
+      }
+    }
+  }
+
+  function begin() {
+    if (timer || !want || !target) return
+    try {
+      c ??= context()
+      if (!c) return
+      b ??= band(c, c.destination)
+      barAt = 0
+      mood = undefined
+      b.shape(target, c.currentTime, 0.4)
+      b.bus.gain.cancelScheduledValues(c.currentTime)
+      b.bus.gain.setTargetAtTime(MUSIC_GAIN * ducked, c.currentTime, 0.5)
+      timer = setInterval(tick, 70)
+      tick()
+    } catch {
+      /* No audio output: the game goes on without music. */
+    }
+  }
+
+  function end() {
+    if (timer) clearInterval(timer)
+    timer = undefined
+    try {
+      if (c && b) b.bus.gain.setTargetAtTime(0.0001, c.currentTime, 0.15)
+    } catch {
+      /* ignore */
+    }
+  }
+
+  if (typeof document !== 'undefined')
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) end()
+      else begin()
+    })
+
+  return {
+    /** Music wanted or not. It only sounds once a mood has been given and the player has touched something. */
+    setOn(on: boolean) {
+      want = on
+      if (on) begin()
+      else end()
+    },
+    /** What the music should be like. Loudness follows at once; the notes follow at the next bar. */
+    setMood(next: Mood) {
+      target = next
+      if (!timer) begin()
+      else if (c && b) {
+        try {
+          b.shape(next, c.currentTime, 0.9)
+        } catch {
+          /* ignore */
+        }
+      }
+    },
+    live,
+    /** Something for the next bar to take up. */
+    cue(next: Cue) {
+      cue = { ...cue, ...next }
+    },
+    /** Plays a gesture now, in the tempo the music is in. */
+    play(notes: readonly Note[], singers?: readonly Singer[]) {
+      if (!timer || !c || !b || !mood) return
+      try {
+        const beat = 60 / mood.tempo / 2,
+          now = c.currentTime + 0.02
+        for (const n of notes) b.play(n, now + n.step * beat, beat, mood, singers ?? mood.voices)
+      } catch {
+        /* ignore */
+      }
+    },
+    /** Plays plain tones now (the airship's horn and fanfares): pitch, seconds from now, length, loudness, wave. */
+    tones(list: readonly { midi: number; at: number; dur: number; vol: number; wave: OscillatorType }[]) {
+      if (!timer || !c || !b) return
+      try {
+        const now = c.currentTime + 0.03
+        for (const n of list) {
+          const o = c.createOscillator(),
+            v = c.createGain()
+          o.type = n.wave
+          o.frequency.value = hz(n.midi)
+          v.gain.setValueAtTime(0.0001, now + n.at)
+          v.gain.exponentialRampToValueAtTime(n.vol, now + n.at + 0.025)
+          v.gain.exponentialRampToValueAtTime(0.0001, now + n.at + n.dur)
+          o.connect(v)
+          v.connect(c.destination)
+          o.start(now + n.at)
+          o.stop(now + n.at + n.dur + 0.02)
+        }
+      } catch {
+        /* ignore */
+      }
+    },
+    /** Holds the music down to `k` of its loudness (1 lets it back up), for a moment that needs the quiet. */
+    duck(k: number) {
+      ducked = Math.max(0, Math.min(1, k))
+      if (timer && c && b) b.bus.gain.setTargetAtTime(MUSIC_GAIN * ducked, c.currentTime, 0.4)
+    },
+    /** The key and chord sounding now, for tuning the player's own sounds. Nothing while the music is not playing. */
+    harmony(): Harmony | undefined {
+      return timer && written ? { key: written.key, chord: written.chord } : undefined
+    },
+    state(): EngineState {
+      return {
+        running: !!timer && c?.state === 'running',
+        bar,
+        step,
+        key: written?.key,
+        chord: written?.chord,
+        tempo: mood?.tempo ?? 0,
+        mood,
+        played: { ...played },
+        voices: b?.voices() ?? 0,
+        gust: live.gust,
+      }
+    },
+  }
+}
+
+export type Engine = ReturnType<typeof createEngine>

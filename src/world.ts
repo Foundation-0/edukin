@@ -391,6 +391,13 @@ export function world(
      * first (it rustles, drops leaves, puffs its seeds), and a closer look is a second step.
      */
     play?: PlayView
+    /**
+     * About once a second while the world runs, for the music: the sky, the place the hero is in, how far the
+     * nearest water is (world units), and whether the companion is sitting by something it has noticed.
+     */
+    sounds?: (now: { sky: Sky; place: PlaceId; water: number; noticing: boolean }) => void
+    /** Every frame the world runs: whether the hero is walking, and the real seconds since the last frame. */
+    frame?: (walking: boolean, seconds: number) => void
     /** An evolution ceremony has entered a phase (focus, gather, change, burst, reveal, card). */
     evolvePhase?: (id: Id, phase: Phase, replay: boolean) => void
     /** The ceremony reached its card: the caller shows it and calls `endCeremony` when it is closed. */
@@ -1416,6 +1423,7 @@ export function world(
     }
     // Wonders that came into view since the last second.
     for (const w of watch.update(happening, inView)) events.wonder?.(w.id, w.strength)
+    events.sounds?.({ sky, place: placeAt(hero), water: waterDistance(hero.x, hero.y), noticing: !!notice })
     if (heard()) {
       const snow = snowNow(),
         id = placeAt(hero)
@@ -2896,6 +2904,7 @@ export function world(
       runCeremony(real)
       update(dt)
       events.play?.update(dt, playEnv())
+      events.frame?.(walking, Math.min(real, 0.25))
       draw()
       // The rest of the ground is painted a little at a time, nearest the hero first, then the pictures of
       // specimens out of view.

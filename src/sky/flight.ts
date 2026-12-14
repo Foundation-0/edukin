@@ -6,11 +6,13 @@ import {
   LANDING_LIMIT,
   RING_RADIUS,
   approachAirspeed,
+  ceiling,
   cloudDepth,
   draftBoost,
   draftPocket,
   facingWind,
   flock,
+  floor,
   inUpperBand,
   puffs,
   rainbow,
@@ -88,6 +90,11 @@ type Events = {
   puffed?: () => void
   /** Seeds from the bow were seen to be carried up by rising air. */
   seedsRose?: () => void
+  /**
+   * Every frame the ship flies, for the music: how high it is (0 low to 1 at the top of the sky), its speed and
+   * the wind where it is in m/s, and the lift under it in m/s (rising air and the geese's draft together).
+   */
+  heard?: (now: { height: number; speed: number; wind: number; lift: number }) => void
 }
 
 const names = ['Windmill Reach', 'Bellwater', 'Lantern Peak', 'Stormcrown']
@@ -487,6 +494,7 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
       updateNear()
     }
     report({ air, wind: lw, ground: vx, lift: up, draft: along })
+    events.heard?.({ height: clamp((floor - ship.y) / (floor - ceiling), 0, 1), speed: Math.hypot(vx, vy), wind: Math.abs(lw), lift: up + along })
     checkRings(lw)
   }
   function nearestRing() {

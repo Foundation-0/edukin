@@ -1,0 +1,188 @@
+/**
+ * The music of the game: one generated score that follows the world and the player. See docs/music.md.
+ *
+ * This file is the only part the rest of the game talks to. It is told what the world is doing (`scene`), what the
+ * player is doing (`walking`, `urgency`, `reading`), who is on the team, and what just happened (`event`). It works
+ * out a mood from those and hands it to the engine, which plays what the composer writes.
+ */
+import { setTuner, sharedAudio } from '../audio'
+import { createEngine } from './engine'
+import { gesture, tuned, tunedOne, type GestureId } from './gestures'
+import { knownByTrust, moodOf, singer, type Doing, type Scene, type Singer } from './mood'
+import { hz, midiOf, snap } from './theory'
+
+export type { Scene, Setting } from './mood'
+export { settingOf } from './mood'
+export type { GestureId } from './gestures'
+
+export interface Call {
+  notes: readonly number[]
+  wave: OscillatorType
+  gap: number
+  decay: number
+}
+
+export interface MusicOptions {
+  /** The save's own number: each valley has its own tunes. */
+  seed: () => number
+  /** Every kin's call, by id. */
+  calls: Record<string, Call>
+}
+
+/** A gesture, or one of two plain cues: `say` (the lead sings its call in the next bar) and `home` (the next bar is the home chord). */
+export type MusicEvent = GestureId | 'say' | 'home'
+
+export function createMusic(o: MusicOptions) {
+  const engine = createEngine(sharedAudio, o.seed)
+  let scene: Scene | undefined
+  const doing: Required<Doing> = { moving: 0, tension: 0, hush: 0, urgency: 0, rise: 0 }
+  let team: Singer[] = [],
+    shy: Singer | undefined
+  let reading = false,
+    listening = 0,
+    sound = true,
+    wanted = true
+
+  const voices = () => (shy ? [...team, shy] : team)
+  const who = (id: string | undefined) =>
+    id
+      ? (voices().find((v) => v.id === id) ?? (o.calls[id] ? singer(id, o.calls[id]) : undefined))
+      : undefined
+
+  function push() {
+    if (!scene) return
+    engine.setMood(
+      moodOf(scene, { ...doing, hush: Math.max(doing.hush, listening, reading ? 0.45 : 0) }, voices()),
+    )
+  }
+
+  // While the music plays, every other sound the game makes is moved into its key.
+  setTuner(() => {
+    const h = engine.harmony()
+    if (!h) return undefined
+    return { one: (f) => tunedOne(h.key, f), many: (fs) => tuned(h.key, fs) }
+  })
+
+  function play(id: GestureId, singerId?: string) {
+    const h = engine.harmony()
+    if (!h) return
+    const s = who(singerId)
+    engine.play(gesture(id, h, s), s ? [s] : undefined)
+  }
+
+  return {
+    /** Sound as a whole, and music as its own setting. Music plays only when both are on. */
+    enable(soundOn: boolean, musicOn: boolean) {
+      sound = soundOn
+      wanted = musicOn
+      engine.setOn(sound && wanted)
+    },
+    /** What the world is doing. Called about once a second; also moves what is unanswered slowly toward rest. */
+    scene(next: Scene) {
+      scene = next
+      doing.tension = Math.max(0, doing.tension - 0.02)
+      push()
+    },
+    /** Called every frame: is the player moving. Smoothed, so a pause in a walk does not empty the music. */
+    walking(moving: boolean, dt: number) {
+      const k = 1 - Math.exp(-dt / (moving ? 3 : 5))
+      doing.moving += ((moving ? 1 : 0) - doing.moving) * k
+    },
+    /** How fast the airship is going (0 to 1) stands in for walking, in the sky. */
+    cruising(speed: number) {
+      doing.moving = Math.max(0, Math.min(1, speed))
+    },
+    /** The gust at the player now, 0 to 1. The running figure fills in and swells with it. */
+    gust(g: number) {
+      engine.live.gust = Math.max(0, Math.min(1, g))
+    },
+    /** A battle, a fire, a flood (0 to 1). */
+    urgency(k: number) {
+      if (doing.urgency === k) return
+      doing.urgency = k
+      push()
+    },
+    /** The airship in rising (+) or sinking (-) air. */
+    rise(k: number) {
+      doing.rise = Math.max(-1, Math.min(1, k))
+    },
+    /** Something is waiting to be looked at (the companion sits by what it noticed). Say so about once a second. */
+    waiting() {
+      doing.tension = Math.max(doing.tension, 0.6)
+    },
+    /** A card is open and being read: the tune steps back. */
+    reading(on: boolean) {
+      if (reading === on) return
+      reading = on
+      push()
+    },
+    /** Who is on the team, the lead first. They are the tune. */
+    team(ids: readonly string[]) {
+      const next = ids.filter((id) => o.calls[id]).map((id) => singer(id, o.calls[id]))
+      if (next.map((s) => s.id).join() === team.map((s) => s.id).join()) return
+      team = next
+      push()
+    },
+    /**
+     * A shy kin is about (or, with no id, is not). `trust` is 0 to 1. `close` says the player is near it and
+     * keeping still, and the music holds back to listen. When its trust has earned another note of its call, it
+     * sings what it now knows.
+     */
+    shyKin(id: string | undefined, trust = 0, close = false) {
+      const before = shy
+      if (!id || !o.calls[id]) shy = undefined
+      else {
+        const known = knownByTrust(trust, o.calls[id].notes.length)
+        if (!before || before.id !== id || before.known !== known) shy = singer(id, o.calls[id], known)
+      }
+      const hush = shy && close ? 0.5 : 0
+      const changed = shy !== before || hush !== listening
+      listening = hush
+      if (changed) push()
+      if (shy && before && shy.id === before.id && (shy.known ?? 0) > (before.known ?? 0))
+        play('call', shy.id)
+    },
+    /** Something happened. The music answers at once, and the next bar takes it up. */
+    event(id: MusicEvent, singerId?: string) {
+      if (id === 'say') return engine.cue({ say: true })
+      if (id === 'home') return engine.cue({ home: true })
+      if (id === 'question') doing.tension = 0.85
+      if (id === 'answer' || id === 'friend' || id === 'settle') {
+        doing.tension = 0
+        engine.cue({ home: true, say: id === 'friend' })
+      }
+      play(id, singerId)
+      if (id === 'question' || id === 'answer') push()
+    },
+    /** Holds the music down (0 to 1) for a moment that needs the quiet; 1 lets it back up. */
+    duck: (k: number) => engine.duck(k),
+    /**
+     * Plain tones played now over the music, for the airship's horn and fanfares. They are written in D major and
+     * are moved into the key the music is in.
+     */
+    tones(list: readonly { midi: number; at: number; dur: number; vol: number; wave: OscillatorType }[]) {
+      const h = engine.harmony()
+      if (!h) return false
+      let shift = (((h.key.tonic - 2) % 12) + 12) % 12
+      if (shift > 6) shift -= 12
+      engine.tones(list.map((n) => ({ ...n, midi: snap(h.key, n.midi + shift, false) })))
+      return true
+    },
+    /** True while music is sounding. */
+    playing: () => engine.state().running,
+    state: () => ({
+      ...engine.state(),
+      scene,
+      doing: { ...doing },
+      team: team.map((s) => s.id),
+      shy: shy ? { id: shy.id, known: shy.known } : undefined,
+      on: sound && wanted,
+    }),
+  }
+}
+
+export type Music = ReturnType<typeof createMusic>
+
+/** A pitch in Hz as the nearest MIDI note number (for tests and tools). */
+export const noteOf = (freq: number) => Math.round(midiOf(freq))
+export { hz }

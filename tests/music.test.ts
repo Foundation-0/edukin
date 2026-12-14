@@ -24,6 +24,7 @@ import {
   levels,
   moodOf,
   nightOf,
+  settingOf,
   singer,
   type Doing,
   type Mood,
@@ -740,4 +741,16 @@ test('a kin’s gestures are in its own voice: its call, the part it knows, and 
   )
   for (const n of friend) assert.ok(inKey(h.key, n.midi))
   assert.deepEqual(gesture('call', h), [], 'nobody to sing it')
+})
+
+test('a place has a kind, and open ground by the river counts as water', () => {
+  assert.equal(settingOf('old-wood'), 'wood')
+  assert.equal(settingOf('echo-cave'), 'cave')
+  assert.equal(settingOf('ridge-summit'), 'high')
+  assert.equal(settingOf('reed-pond'), 'water')
+  assert.equal(settingOf('sunleaf-meadow'), 'open')
+  assert.equal(settingOf('sunleaf-meadow', 40), 'water')
+  // A wood by the river is still a wood, and a place the music has not heard of is open ground.
+  assert.equal(settingOf('old-wood', 10), 'wood')
+  assert.equal(settingOf('somewhere-new'), 'open')
 })

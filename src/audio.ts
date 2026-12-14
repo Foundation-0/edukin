@@ -140,6 +140,35 @@ export function noteGesture() {
   else unlocked = true
 }
 
+/**
+ * The game's one audio context, for the music (src/music). Like every sound here, it is only made once the player
+ * has touched or pressed something.
+ */
+export function sharedAudio(): AudioContext | undefined {
+  return audio()
+}
+
+/**
+ * While the music plays, it lends its key to every other sound: a chime, a puff, a kin's call each move to the
+ * nearest notes that belong, and keep their shape. With no tuner (music off) every sound is as it always was.
+ */
+export interface Tuner {
+  one(freq: number): number
+  many(freqs: readonly number[]): number[]
+}
+let tuner: (() => Tuner | undefined) | undefined
+export function setTuner(next: (() => Tuner | undefined) | undefined) {
+  tuner = next
+}
+const inTune = (freqs: readonly number[]): readonly number[] => tuner?.()?.many(freqs) ?? freqs
+/** A glide between two pitches, tuned at both ends. */
+const glide = (from: number, to: number): [number, number] => {
+  const t = tuner?.()
+  if (!t) return [from, to]
+  const [a, b] = t.many([from, to])
+  return [a, b]
+}
+
 function audio(): AudioContext | undefined {
   if (!unlocked) return undefined
   try {
@@ -189,7 +218,8 @@ export function chime(sound: keyof typeof notes = 'tap') {
   try {
     const c = audio()
     if (!c) return
-    for (const [i, note] of notes[sound].entries()) {
+    // The low thump of a hit is left as it is: it is a knock, not a note.
+    for (const [i, note] of (sound === 'hit' ? notes[sound] : inTune(notes[sound])).entries()) {
       const o = c.createOscillator(),
         v = c.createGain()
       o.type = sound === 'hit' ? 'triangle' : 'sine'
@@ -329,7 +359,7 @@ export function playMotif(m: SoundMotif) {
     const c = audio()
     if (!c) return
     const t0 = c.currentTime + 0.01
-    const sched = motifSchedule(m, t0)
+    const sched = motifSchedule({ ...m, notes: [...inTune(m.notes)] }, t0)
     const peak = 0.08 / Math.sqrt(Math.max(1, m.notes.length > 3 ? 2 : 1))
     for (const n of sched) {
       const o = c.createOscillator(),
@@ -547,6 +577,7 @@ export function resetAudioForTests() {
   noiseBuf = undefined
   unlocked = false
   on = true
+  tuner = undefined
   wanted = { dawnChorus: 0, rain: 0, river: 0, wind: 0 }
   currentGains = { ...wanted }
   birdRand = seededRandom(2026)
@@ -591,7 +622,8 @@ export function horn() {
 export type PlaySound = 'puff' | 'rustle' | 'tok' | 'plop' | 'catch' | 'chirp' | 'squeak' | 'sprout' | 'purr' | 'friend' | 'pick' | 'sketch'
 
 /** One soft sine blip gliding from one pitch to another. */
-function blip(c: AudioContext, at: number, from: number, to: number, len: number, peak: number, wave: OscillatorType = 'sine') {
+function blip(c: AudioContext, at: number, a: number, b: number, len: number, peak: number, wave: OscillatorType = 'sine', tune = true) {
+  const [from, to] = tune ? glide(a, b) : [a, b]
   const o = c.createOscillator(),
     v = c.createGain()
   o.type = wave
@@ -626,7 +658,7 @@ export function playSound(sound: PlaySound, step = 0) {
         for (let i = 0; i < 3; i++) burst(c, t + i * 0.07, 0.16, 0.035, 'bandpass', 3200 + i * 500, 0.8)
         break
       case 'tok':
-        blip(c, t, 420, 180, 0.07, 0.07, 'triangle')
+        blip(c, t, 420, 180, 0.07, 0.07, 'triangle', false)
         burst(c, t, 0.04, 0.03, 'lowpass', 900, 0.7)
         break
       case 'plop':
@@ -634,7 +666,10 @@ export function playSound(sound: PlaySound, step = 0) {
         burst(c, t + 0.02, 0.12, 0.02, 'bandpass', 1800, 2)
         break
       case 'catch':
-        blip(c, t, 880 * 2 ** (Math.min(step, 9) / 12), 1320 * 2 ** (Math.min(step, 9) / 12), 0.11, 0.07)
+        // In tune with the music, each catch of a run is one safe note higher (2.4 semitones on average), so a run
+        // climbs the scale. With no music it climbs by semitones as before.
+        if (tuner?.()) blip(c, t, 784 * 2 ** ((Math.min(step, 9) * 2.4) / 12), 1175 * 2 ** ((Math.min(step, 9) * 2.4) / 12), 0.11, 0.07)
+        else blip(c, t, 880 * 2 ** (Math.min(step, 9) / 12), 1320 * 2 ** (Math.min(step, 9) / 12), 0.11, 0.07)
         break
       case 'chirp':
         blip(c, t, 900, 1500, 0.07, 0.05)
@@ -650,7 +685,7 @@ export function playSound(sound: PlaySound, step = 0) {
         blip(c, t, 660, 880, 0.06, 0.05, 'triangle')
         break
       case 'purr':
-        for (let i = 0; i < 5; i++) blip(c, t + i * 0.06, 180, 150, 0.05, 0.035, 'triangle')
+        for (let i = 0; i < 5; i++) blip(c, t + i * 0.06, 180, 150, 0.05, 0.035, 'triangle', false)
         break
       case 'sketch':
         burst(c, t, 0.18, 0.03, 'bandpass', 4200, 3)
@@ -658,9 +693,9 @@ export function playSound(sound: PlaySound, step = 0) {
         break
       case 'friend': {
         // A small rising tune, then a held chord: the one fanfare play has.
-        const tune = [523, 659, 784, 1047]
-        tune.forEach((f, i) => blip(c, t + i * 0.11, f, f * 1.01, 0.2, 0.065))
-        for (const f of [523, 659, 784]) blip(c, t + 0.5, f, f, 0.7, 0.035, 'triangle')
+        const rising = inTune([523, 659, 784, 1047])
+        rising.forEach((f, i) => blip(c, t + i * 0.11, f, f * 1.01, 0.2, 0.065, 'sine', false))
+        for (const f of rising.slice(0, 3)) blip(c, t + 0.5, f, f, 0.7, 0.035, 'triangle', false)
         break
       }
     }

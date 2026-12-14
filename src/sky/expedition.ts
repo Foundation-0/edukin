@@ -23,6 +23,7 @@ import { skyScene } from '../art/sky-scenes'
 import { chime, playSound } from '../audio'
 import { svg } from '../hud'
 import { flight, type Cue } from './flight'
+import type { Music, Scene } from '../music'
 import { createVoyage } from './voyage'
 import { logEntries, type LogId } from './air'
 import { score } from './music'
@@ -46,7 +47,16 @@ const nav = (cmd: string, graphic: string, name: string) =>
 
 export function expedition(
   g: Game,
-  options: { persist: () => void; leave: () => void; reduced: () => boolean; storageOff: () => boolean },
+  options: {
+    persist: () => void
+    leave: () => void
+    reduced: () => boolean
+    storageOff: () => boolean
+    /** The game's music, which goes up with the ship (src/music). */
+    music?: Music
+    /** The world's sky as the music reads it, for the wind where the ship is (m/s). */
+    scene?: (wind: number) => Scene
+  },
 ) {
   const sky = (g.sky ??= freshSky())
   const wasAboard = sky.aboard
@@ -60,7 +70,8 @@ export function expedition(
   const map = host.querySelector('canvas')!
   const hud = host.querySelector<HTMLElement>('.sk-hud')!
   const front = host.querySelector<HTMLElement>('.sk-front')!
-  const soundtrack = score()
+  const soundtrack = score(options.music, () => g.music !== false)
+  let musicFed = 0
   const voyage = createVoyage(host, options.reduced)
   let cleanup: (() => void) | undefined,
     close: () => void = back
@@ -113,6 +124,19 @@ export function expedition(
       telemetry(sample) {
         reading = sample
         updateGauge()
+      },
+      // The music goes up with the ship: higher in the sky the figure lifts, rising air leans the tune upward, the
+      // wind aloft plays the figure, and speed stands in for walking. Each repaired island adds a little more.
+      heard(now) {
+        const m = options.music
+        if (!m) return
+        m.rise(now.lift / 3)
+        m.cruising(Math.min(1, (now.speed / 16) * 0.75 + 0.07 * sky.crew.length))
+        m.gust(Math.min(1, 0.3 + Math.abs(now.lift) / 4))
+        const t = performance.now()
+        if (t - musicFed < 900 || !options.scene) return
+        musicFed = t
+        m.scene({ ...options.scene(now.wind), height: now.height })
       },
       crew: () =>
         sky.lead === null

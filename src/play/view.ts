@@ -30,6 +30,11 @@ export interface PlayHooks {
   befriended: (id: Id, at: Point) => void
   /** A first time: the caller keeps it and lets its sketch drift into the field book. */
   first: (id: FirstId, at: Point) => void
+  /**
+   * Every frame, for the music: the gust at the hero (0 to 1 across its range), and the shy kin if one is about
+   * (its trust, and whether the player is near it and keeping still).
+   */
+  heard?: (now: { gust: number; shy?: { trust: number; close: boolean } }) => void
 }
 
 /** What the world tells play each frame. */
@@ -557,6 +562,18 @@ export function createPlayView(hooks: PlayHooks) {
     sproutAge += dt
     if (held) heldAge += dt
     stillAge = env.moving ? 0 : stillAge + dt
+    hooks.heard?.({
+      gust: Math.max(
+        0,
+        Math.min(1, (gustAt(env.sky.weather, env.hero.x, env.hero.y, env.wall) - 0.55) / 0.9),
+      ),
+      shy: shy
+        ? {
+            trust: shy.trust,
+            close: stillAge > 1.2 && Math.hypot(shy.x - env.hero.x, shy.y - env.hero.y) < 230,
+          }
+        : undefined,
+    })
     if (!env.hold) {
       // Brushing through a ripe clock sets its seeds off; a clock shut for the wet only drips.
       if (env.moving && !held) {

@@ -127,6 +127,8 @@ export type Game = {
   lead: Id
   position: { x: number; y: number }
   audio: boolean
+  /** Music on or off, separately from sound. Absent in older saves, which means on. */
+  music?: boolean
   bag: { berries: number; orbs: number }
   battle: Battle | null
   wins: number
