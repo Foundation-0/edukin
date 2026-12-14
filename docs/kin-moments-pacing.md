@@ -59,7 +59,9 @@ How an event comes up:
 4. The moment starts when the player walks within reach, small at first. A fire starts as one patch and spreads slowly for the first half minute.
 5. If the player never goes, the event passes on its own after a few game hours. Nothing is lost, and the line says so: "The rain put the heath fire out."
 
-Only one event happens anywhere in the valley at a time, and none within 600 units of home. A wild kin in trouble also shows a sign: a small mark above it, seen from a screen away.
+Only one event happens anywhere in the valley at a time, and none within 600 units of home.
+
+Built spots (src/field/places.ts): the beehives stand at (-970, -122) on the heath, and the fire's centre lies 100 units upwind of them, so the fire always runs toward the hives. The flood is centred at (290, 356) on the east bank above the Old Mill, with the willow nests at (312, 356), about 30 m from the river's edge. The frost is centred at (-704, 486) on the Reed Pond's north-west shore, with four willow cuttings beside it. On a still, clear night the hollow round the pond is 2 degrees colder than open ground (cold air pools), which is the only place the weather rules differ. A brewing event is saved with the game (`Game.valley`), so a reload cannot start a second one the same day. It waits four game hours, then passes with a line that matches the weather then. A wild kin in trouble also shows a sign: a small mark above it, seen from a screen away.
 
 ## Test links
 
