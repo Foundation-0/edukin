@@ -3,14 +3,14 @@ import { hatchling } from './art/hatchlings'
 import { portrait } from './art/icons'
 import { parentReady, recipeFor, recipes, type ChildId, type ParentId, type Recipe } from './breeding'
 import { ORIGINS_ON } from './flags'
-import { canEncounter, ids, nameOf, species, type Game, type Id, type Mon } from './game'
+import { canEncounter, ids, shownName, species, type Game, type Id, type Mon } from './game'
 
 const sprite = (id: ChildId | 'egg') => '<img alt="" class="pixel" src="' + hatchling(id) + '">'
 const member = (g: Game, id: ParentId) => g.team.find((m) => m.id === id)
 const child = (id: ParentId) => recipes.find((r) => r.id === id)
 function name(g: Game, id: ParentId) {
   const m = member(g, id)
-  return m ? nameOf(m) : (child(id)?.name ?? species[id as Id].name)
+  return m ? shownName(m) : (child(id)?.name ?? species[id as Id].name)
 }
 function art(g: Game, id: ParentId) {
   const r = child(id)

@@ -16,7 +16,7 @@ import {
   Check,
   type IconNode,
 } from 'lucide'
-import { active, evolved, maxHp, nameOf, xpNeeded, type Game, type Mon } from './game'
+import { active, maxHp, shownEvolved, shownName, xpNeeded, type Game, type Mon } from './game'
 import { hatchling } from './art/hatchlings'
 import { icon, portrait } from './art/icons'
 import { readyProjects } from './fieldwork'
@@ -60,9 +60,9 @@ export function goal(g: Game) {
   if (!g.team.length) return 'Look closely at the plants'
   if (!g.team.some((m) => m.mastery)) return 'Learn a new move'
   if (g.team.length < 3) return 'Notice more companions · ' + g.team.length + '/6'
-  if (!g.team.some(evolved)) return 'Evolve a companion'
+  if (!g.team.some((m) => shownEvolved(m, g))) return 'Evolve a companion'
   if (g.team.length < 6) return 'Notice every companion · ' + g.team.length + '/6'
-  const total = g.team.filter(evolved).length
+  const total = g.team.filter((m) => shownEvolved(m, g)).length
   return total === 6 ? 'All six companions evolved!' : 'Evolve your team · ' + total + '/6'
 }
 export function health(m: Mon) {
@@ -86,10 +86,10 @@ function leadCard(g: Game) {
         <p class="lead-hint">Plants, rocks, water. Something small may be watching.</p></div>
     </button>`
   const lead = active(g)
-  return `<button class="frame lead" data-do="companion" aria-label="Study with ${nameOf(lead)}">
+  return `<button class="frame lead" data-do="companion" aria-label="Study with ${shownName(lead)}">
       <span class="medallion">${portrait(lead)}</span>
       <div class="lead-info">
-        <div class="lead-name">${nameOf(lead)} <span>Lv. ${lead.level}</span></div>
+        <div class="lead-name">${shownName(lead)} <span>Lv. ${lead.level}</span></div>
         ${health(lead)}
         <div class="xp"><span>XP</span><i><b style="width:${(100 * lead.xp) / xpNeeded(lead)}%"></b></i></div>
       </div>

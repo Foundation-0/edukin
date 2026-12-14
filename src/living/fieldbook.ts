@@ -10,7 +10,7 @@ import { ArrowLeft, Check, Lock } from 'lucide'
 import { icon, portrait } from '../art/icons'
 import { painter, sheet } from '../art/pixel'
 import { taxonIcon } from '../art/specimens'
-import { species, type Game, type Id } from '../game'
+import { shownEvolved, shownName, species, type Game, type Id } from '../game'
 import { RULES, isEmerged, progressOf, stageOf } from '../curiosity/emergence'
 import { togetherPage, unmetCompanionClues } from '../curiosity/companionbook'
 import { LORE } from '../curiosity/lore'
@@ -52,6 +52,8 @@ export interface BookHooks {
   walkTo(s: Specimen): void
   /** Move the game clock on to this moment. */
   rest(until: Minutes): void
+  /** Play a companion's evolution again (the book closes first). No rewards change. */
+  watchEvolution?(id: Id): void
 }
 type Tab = 'guide' | 'readings' | 'patterns' | 'kit' | 'map' | 'wonderings' | 'wonders' | 'companions' | 'together'
 const TABS: [Tab, string][] = [
@@ -566,13 +568,17 @@ export function openFieldbook(panel: HTMLElement, g: Game, hooks: BookHooks, tab
       const stage = stageOf(g, id),
         sp = species[id],
         lore = LORE[id]
-      if (stage === 'emerged')
+      if (stage === 'emerged') {
+        const mon = g.team.find((m) => m.id === id),
+          grown = !!mon && shownEvolved(mon, g)
         return `<article class="fb-card found" id="fb-companion-${id}" tabindex="-1">
-          <header>${portrait({ id })}<div><h2>${esc(sp.name)}</h2><small>${esc(sp.domain)}</small></div>
+          <header>${portrait(mon ?? { id })}<div><h2>${esc(mon ? shownName(mon, g) : sp.name)}</h2><small>${esc(sp.domain)}</small></div>
             <span class="fb-badge found">${svg(Check, 14)} With you</span></header>
+          ${grown && hooks.watchEvolution ? `<button type="button" class="fb-watch" data-act="watch" data-id="${id}">Watch ${esc(sp.name)} grow again</button>` : ''}
           <p>${esc(lore.emergeLine)}</p>
           <p class="fb-fair"><b>First words</b> ${esc(lore.firstWords)}</p>
           <div class="fb-explain"><b>It helps you learn</b><p>${esc(lore.helps)}</p></div></article>`
+      }
       return `<article class="fb-card ${stage === 'hidden' ? 'locked' : 'ready'}" id="fb-companion-${id}" tabindex="-1">
         <header><span class="mb-silhouette">${portrait({ id })}</span><div><h2>${stage === 'hidden' ? 'Someone is out here' : 'Something is stirring'}</h2>
           <small>${esc(sp.domain)}</small></div>
@@ -657,6 +663,8 @@ export function openFieldbook(panel: HTMLElement, g: Game, hooks: BookHooks, tab
     switch (el.dataset.act) {
       case 'close':
         return hooks.close()
+      case 'watch':
+        return hooks.watchEvolution?.(id as Id)
       case 'tab':
         if (view.tab === id) return
         hooks.chime('tap')

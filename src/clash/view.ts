@@ -3,7 +3,7 @@
  * (fx.ts) and the world's drawing (scene.ts, stage.ts). The world forwards taps and calls `update` each frame.
  */
 import './view.css'
-import { flee, maxHp, nameOf, evolved, type Game, type Id } from '../game'
+import { flee, maxHp, nameOf, evolved, shownName, shownEvolved, type Game, type Id } from '../game'
 import { portrait } from '../art/icons'
 import { act, fieldMovesAt, togetherOptions } from './engine'
 import { createFx, COLOR, type Fx, type FxEnv } from './fx'
@@ -107,7 +107,7 @@ export function createBattleView(h: BattleHooks): BattleView {
     scene.units.clear()
     for (const id of f.out) {
       const m = mon(id)!
-      scene.units.set(id, newUnit(id, id, f.at[id] ?? f.centre, m.hp, maxHp(m), nameOf(m), evolved(m)))
+      scene.units.set(id, newUnit(id, id, f.at[id] ?? f.centre, m.hp, maxHp(m), shownName(m, g), shownEvolved(m, g)))
     }
     const foe = g.battle!.foe
     scene.foe = foe.id
@@ -134,7 +134,7 @@ export function createBattleView(h: BattleHooks): BattleView {
     for (const id of f.out)
       if (!scene.units.has(id)) {
         const m = mon(id)!
-        scene.units.set(id, newUnit(id, id, f.centre, m.hp, maxHp(m), nameOf(m), evolved(m)))
+        scene.units.set(id, newUnit(id, id, f.centre, m.hp, maxHp(m), shownName(m, g), shownEvolved(m, g)))
       }
   }
   function follow(dt: number) {
@@ -319,8 +319,8 @@ export function createBattleView(h: BattleHooks): BattleView {
           max = maxHp(m),
           frac = Math.max(0, Math.min(1, hp / max)),
           faint = m.hp <= 0
-        return `<button type="button" class="cb-chip ${id === scene.selected ? 'on' : ''} ${faint ? 'out' : ''}" data-pick="${id}" ${faint ? 'disabled' : ''} aria-pressed="${id === scene.selected}" aria-label="${esc(nameOf(m))}, ${faint ? 'resting' : hp + ' of ' + max + ' health'}">
-          ${portrait(m)}<span class="cb-who"><b>${esc(nameOf(m))}</b><span class="cb-hp"><i style="width:${Math.round(frac * 100)}%" class="${frac > 0.5 ? 'g' : frac > 0.25 ? 'y' : 'r'}"></i></span><small>${faint ? 'Resting' : hp + '/' + max}</small></span></button>`
+        return `<button type="button" class="cb-chip ${id === scene.selected ? 'on' : ''} ${faint ? 'out' : ''}" data-pick="${id}" ${faint ? 'disabled' : ''} aria-pressed="${id === scene.selected}" aria-label="${esc(shownName(m, g))}, ${faint ? 'resting' : hp + ' of ' + max + ' health'}">
+          ${portrait(m)}<span class="cb-who"><b>${esc(shownName(m, g))}</b><span class="cb-hp"><i style="width:${Math.round(frac * 100)}%" class="${frac > 0.5 ? 'g' : frac > 0.25 ? 'y' : 'r'}"></i></span><small>${faint ? 'Resting' : hp + '/' + max}</small></span></button>`
       })
       .join('')
   }

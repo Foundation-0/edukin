@@ -14,6 +14,7 @@ import {
   ids,
   maxHp,
   nameOf,
+  shownName,
   signature,
   teamBreak,
   type Game,
@@ -325,7 +326,7 @@ function foeTurn(g: Game, events: FxEvent[], opts: { dodged?: boolean; held?: bo
   const dealt = Math.min(target.hp, damage - blocked)
   target.hp -= dealt
   events.push({ kind: 'hit', target: targetId, amount: dealt, blocked, missed: !!opts.dodged })
-  let log = lead + foeName + ' used ' + plan.name + ' on ' + nameOf(target) + '.'
+  let log = lead + foeName + ' used ' + plan.name + ' on ' + shownName(target, g) + '.'
   if (boost.factor >= BOOSTED) log += ' ' + boost.why
   log += opts.dodged ? ' Dodged the big hit!' : dealt ? ' Took ' + dealt + ' damage.' : ' Hit blocked!'
   if (target.hp > 0) return end(log)
@@ -336,8 +337,8 @@ function foeTurn(g: Game, events: FxEvent[], opts: { dodged?: boolean; held?: bo
   if (!g.team.some((m) => m.hp > 0)) return { log, over: rested(g, events) }
   const joined = refill(g, f)
   fixLead(g, f)
-  log += ' ' + nameOf(target) + ' needs rest.'
-  if (joined.length) log += ' Go, ' + joined.map(nameOf).join(' and ') + '!'
+  log += ' ' + shownName(target, g) + ' needs rest.'
+  if (joined.length) log += ' Go, ' + joined.map((j) => shownName(j, g)).join(' and ') + '!'
   for (const m of joined) events.push({ kind: 'walk', who: m.id, from: f.centre, to: f.at[m.id]! })
   return end(log)
 }
@@ -356,7 +357,7 @@ function doStep(g: Game, f: FieldState, actor: Id, to: Point): Outcome {
   const spot = settle(f, actor, to)
   f.at[actor] = spot
   f.stepped = true
-  let log = nameOf(m) + ' stepped over.'
+  let log = shownName(m, g) + ' stepped over.'
   const lit = fieldMoves(g, actor).find((mv) => mv.boost.factor >= BOOSTED)
   if (lit) log += ' ' + lit.name + ' lights up: ' + lit.boost.label + '.'
   g.battle!.log = log
@@ -369,7 +370,7 @@ function doMove(g: Game, f: FieldState, actor: Id, index: number): Outcome {
   if (!m || !f.out.includes(actor) || m.hp <= 0) return fail('Choose a companion that is in the ring.')
   const list = fieldMoves(g, actor)
   const mv = list[index]
-  if (!mv) return fail('Choose a move that ' + nameOf(m) + ' knows.')
+  if (!mv) return fail('Choose a move that ' + shownName(m, g) + ' knows.')
   addParticipant(g, actor)
   const events: FxEvent[] = []
   const damage = Math.min(mv.damage, b.foe.hp)
@@ -388,7 +389,7 @@ function doMove(g: Game, f: FieldState, actor: Id, index: number): Outcome {
   })
   b.foe.hp -= damage
   events.push({ kind: 'hit', target: 'foe', amount: damage, blocked: 0 })
-  let log = nameOf(m) + ' used ' + mv.name + ' for ' + damage + '.'
+  let log = shownName(m, g) + ' used ' + mv.name + ' for ' + damage + '.'
   if (boosted) {
     log += ' ' + mv.boost.why
     if (f.meter < METER_FULL) {
@@ -439,7 +440,7 @@ function doTogether(g: Game, f: FieldState, actors: Id[]): Outcome {
   const sum = actors.reduce((total, id) => total + Math.max(...fieldMoves(g, id).map((mv) => mv.damage)), 0)
   const damage = Math.min(b.foe.hp, Math.max(1, Math.round(sum * (combo ? combo.power : TEAM_UP))))
   for (const id of actors) addParticipant(g, id)
-  const names = actors.map((id) => nameOf(mon(g, id)!))
+  const names = actors.map((id) => shownName(mon(g, id)!, g))
   const joined = names.length === 2 ? names.join(' and ') : names.slice(0, -1).join(', ') + ' and ' + names.at(-1)
   b.foe.hp -= damage
   f.meter = 0

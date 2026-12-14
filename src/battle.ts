@@ -5,13 +5,13 @@ import type { Trail } from './trail'
 import {
   active,
   battleBackdrop,
-  evolved,
+  shownEvolved,
   battlePlace,
   foeMove,
   intent,
   maxHp,
   moves,
-  nameOf,
+  shownName,
   species,
   trailMove,
   type Backdrop,
@@ -509,7 +509,7 @@ function health(m: Mon, wild: boolean) {
   const fraction = m.hp / maxHp(m)
   const tint = fraction > 0.5 ? '#54ce75' : fraction > 0.25 ? '#ffba39' : '#ff6e5a'
   return `<div class="battle-stat">
-    <div class="battle-name"><span>${nameOf(m)}</span><small>Lv. ${m.level}</small></div>
+    <div class="battle-name"><span>${shownName(m)}</span><small>Lv. ${m.level}</small></div>
     <div class="battle-health"><b>HP</b><div><i style="width:${fraction * 100}%;background:${tint}"></i></div>
       <span>${m.hp}/${maxHp(m)}</span></div>
     <div class="battle-label">${wild ? 'Wild' : 'Partner'} · ${species[m.id].element}</div>
@@ -647,7 +647,7 @@ export function renderBattle(
   const before = previous.get(b)
   previous.set(b, { hp: partner.hp, lead: partner.id, foeHp: foe.hp })
   for (const [i, m] of [partner, foe].entries()) {
-    const src = creature(m.id, evolved(m))
+    const src = creature(m.id, shownEvolved(m))
     // The sprite cache is shared with the map and team. Never move its canvas into the DOM.
     const canvas = document.createElement('canvas')
     canvas.width = src.width

@@ -1,7 +1,7 @@
 import { beanSprite } from './art/valley-lab'
 import { freshBeds } from './bean-model'
 import { skyship } from './art/sky-world'
-import { active, canEncounter, evolved, species, type Game, type Id } from './game'
+import { active, awaitingEvolution, canEncounter, shownEvolved, species, type Game, type Id } from './game'
 import { dress, lookOf, stamp, scenery, STAKE_GAP, type Motion, type Placed, type Sprite } from './scenery'
 import { sites, type Site } from './sites'
 import { flag } from './art/flags'
@@ -41,7 +41,30 @@ import {
   type NoticeIcon,
 } from './art/curiosity'
 import { GROUND_TILE } from './art/terrain'
-import { audioUnlocked, playMotif, setAmbient } from './audio'
+import { audioUnlocked, evolveChord, evolveRise, playMotif, setAmbient } from './audio'
+import { surroundingsAt } from './clash/surroundings'
+import {
+  FLIPS,
+  drawBang,
+  drawCeremony,
+  drawReady,
+  formDuringChange,
+  gatherPoints,
+  glowAt,
+  hurried,
+  TINT,
+  ownStatic,
+  dryAir,
+  zoomAt,
+  landing,
+  makeMotes,
+  phaseAt,
+  plan,
+  shake,
+  washed,
+  type Mote,
+  type Phase,
+} from './ceremony'
 import { LANDMARKS, PLACES, RIVER_HEAD, placeAt } from './curiosity/geography'
 import { markExplored, revealAll } from './curiosity/explore'
 import { revealLine, signAnchor, signLabel, stageOf, type Spot } from './curiosity/emergence'
@@ -349,6 +372,10 @@ export function world(
     place?: (id: PlaceId) => void
     /** Battles in the valley: the view that holds the ring, the creatures in it and the animation queue. */
     battle?: BattleView
+    /** An evolution ceremony has entered a phase (focus, gather, change, burst, reveal, card). */
+    evolvePhase?: (id: Id, phase: Phase, replay: boolean) => void
+    /** The ceremony reached its card: the caller shows it and calls `endCeremony` when it is closed. */
+    evolveCard?: (id: Id, replay: boolean) => void
   },
 ) {
   performance.mark('world:start')
@@ -887,6 +914,8 @@ export function world(
   // Taps act on click, after the finger lifts, so the click of the same touch cannot land on a panel that
   // the tap itself opened.
   canvas.addEventListener('click', (e) => {
+    // A tap while a companion changes hurries it along (after the first couple of seconds).
+    if (ceremony && !events.paused() && e.button === 0) return hurryCeremony()
     if (events.paused() || e.button !== 0 || shot) return
     const p = toWorld(e)
     if (fighting()) return events.battle!.tap(p)
@@ -910,6 +939,7 @@ export function world(
     else walkTo(p, t)
   })
   function keyboard(key: string, isDown: boolean) {
+    if (isDown && ceremony && (key === ' ' || key === 'enter')) hurryCeremony()
     if (isDown && (shot || fighting())) return
     if (isDown) {
       route = []
@@ -1050,6 +1080,20 @@ export function world(
   // The companion showing itself now, if any. Never two at once.
   let reveal: { id: Id; spot: Place; age: number } | undefined
   const revealed = new Set<Id>()
+  // The evolution ceremony in the world, if one is playing (see ceremony.ts for its timeline and look).
+  type Ceremony = {
+    id: Id
+    replay: boolean
+    age: number
+    spot: Point
+    motes: Mote[]
+    phase: Phase
+    stopRise?: () => void
+    /** The card has been closed: the light winds down over `leaving` 0 to 1. */
+    ending: boolean
+    leaving: number
+  }
+  let ceremony: Ceremony | undefined
   let things: Thing[] = [],
     signs: (Thing & { kind: 'sign' })[] = [],
     lensPlants: Specimen[] = [],
@@ -1301,18 +1345,24 @@ export function world(
     if (heard()) {
       const snow = snowNow(),
         id = placeAt(hero)
-      setAmbient(
-        ambientLevels({
-          chorus: happening.get('dawn-chorus') ?? 0,
-          rain: sky.weather.rain,
-          snow,
-          water: waterDistance(hero.x, hero.y),
-          flow,
-          wind: sky.weather.windSpeed,
-          falls: id === 'waterfall',
-          cave: id === 'echo-cave',
-        }),
-      )
+      const levels = ambientLevels({
+        chorus: happening.get('dawn-chorus') ?? 0,
+        rain: sky.weather.rain,
+        snow,
+        water: waterDistance(hero.x, hero.y),
+        flow,
+        wind: sky.weather.windSpeed,
+        falls: id === 'waterfall',
+        cave: id === 'echo-cave',
+      })
+      // The world goes quiet while a companion changes.
+      const duck = ceremony && !ceremony.ending ? 0.2 : 1
+      setAmbient({
+        dawnChorus: levels.dawnChorus * duck,
+        rain: levels.rain * duck,
+        river: levels.river * duck,
+        wind: levels.wind * duck,
+      })
     }
   }
   /** The companion wonders aloud about what it noticed. The question goes to the field book; no answer. */
@@ -1338,6 +1388,112 @@ export function world(
       { at: { x: spot.x, y: spot.y }, t: 0 },
       { at: 'hero', t: 0.9 },
     ])
+  }
+
+  // ---------- the evolution ceremony ----------
+
+  const PHASES: Phase[] = ['focus', 'gather', 'change', 'burst', 'reveal', 'card']
+  /** The nearest few specimens of a kind round a point, for the light to stream in from. */
+  const nearest = (kind: Specimen['kind'], at: Point, within: number, n: number) =>
+    specimensOf('valley')
+      .filter((s) => s.kind === kind && Math.abs(s.x - at.x) < within && Math.abs(s.y - at.y) < within)
+      .map((s) => ({ x: s.x, y: s.y, d: distance(s, at) }))
+      .filter((s) => s.d < within)
+      .sort((a, b) => a.d - b.d)
+      .slice(0, n)
+  /**
+   * Starts the ceremony for a companion that is ready (or, with `replay`, one already seen). False when the
+   * moment is not free: a battle, another camera move, or a ceremony already playing.
+   */
+  function startCeremony(id: Id, replay = false): boolean {
+    if (ceremony || shot || fighting() || reveal || !g.team.some((m) => m.id === id)) return false
+    stop()
+    notice = undefined
+    // The lead stands where it is; another companion comes out beside the lead for the moment.
+    const spot =
+      id === g.lead ? { x: partner.x, y: partner.y } : { x: Math.round(partner.x + 36), y: Math.round(partner.y + 4) }
+    const s = surroundingsAt(spot, living.t, living.seed),
+      pick = rng(Math.floor(living.seed) + id.length * 131)
+    const sources = gatherPoints(id, spot, s, { trees: nearest('tree', spot, 170, 6), rocks: nearest('rock', spot, 150, 6) }, pick)
+    const quiet = events.reduced()
+    ceremony = {
+      id,
+      replay,
+      age: 0,
+      spot,
+      motes: quiet
+        ? []
+        : makeMotes(
+            sources,
+            spot,
+            Math.round((canvas.width < 520 ? 52 : 84) * (id === 'volt' && ownStatic(s) && dryAir(s) ? 1.3 : 1)),
+            Math.floor(living.seed) + id.length,
+            id === 'volt' && ownStatic(s),
+          ),
+      phase: 'focus',
+      ending: false,
+      leaving: 0,
+    }
+    const pan = quiet ? 0.5 : 0.9
+    film([
+      { at: 'hero', t: 0 },
+      { at: spot, t: pan },
+      { at: spot, t: 9999 },
+    ])
+    tock = 0
+    events.evolvePhase?.(id, 'focus', replay)
+    return true
+  }
+  /** The card is closed: the light winds down and the view goes back to the hero. */
+  function endCeremony() {
+    const c = ceremony
+    if (!c || c.ending) return
+    c.ending = true
+    c.stopRise?.()
+    film([
+      { at: c.spot, t: 0 },
+      { at: 'hero', t: 0.9 },
+    ])
+    tock = 0
+  }
+  function hurryCeremony() {
+    const c = ceremony
+    if (!c || c.ending) return
+    const was = c.age
+    c.age = hurried(c.age, events.reduced())
+    if (c.age !== was) c.stopRise?.()
+  }
+  function runCeremony(real: number) {
+    const c = ceremony
+    if (!c) return
+    const quiet = events.reduced()
+    if (c.ending) {
+      if ((c.leaving += real / 0.8) >= 1) {
+        ceremony = undefined
+        canvas.style.transform = ''
+        tock = 0
+      }
+      return
+    }
+    c.age += real
+    const now = phaseAt(c.age, quiet)
+    // Phases that were skipped by a hurry still do their one-off things, in order.
+    for (let i = PHASES.indexOf(c.phase) + 1; i <= PHASES.indexOf(now); i++) {
+      const ph = PHASES[i],
+        p = plan(quiet)
+      c.phase = ph
+      if (ph === 'gather' && !quiet && c.age < p.change) c.stopRise = evolveRise(p.burst - p.gather - (c.age - p.gather))
+      if (ph === (quiet ? 'reveal' : 'burst')) {
+        c.stopRise?.()
+        evolveChord()
+        const sound = LORE[c.id].sound
+        window.setTimeout(() => playMotif(sound), 380)
+      }
+      events.evolvePhase?.(c.id, ph, c.replay)
+      if (ph === 'card') events.evolveCard?.(c.id, c.replay)
+    }
+    const k = shake(c.age, quiet)
+    canvas.style.transform = k.x || k.y ? `translate(${k.x}px, ${k.y}px)` : ''
   }
 
   function update(dt: number) {
@@ -1656,6 +1812,8 @@ export function world(
       still = events.reduced()
     // Blowing toward: the wind's bearing turned round. East is +x and north is -y.
     const gust = { x: -Math.sin(weather.windFrom * RAD), y: Math.cos(weather.windFrom * RAD) }
+    // A companion that is ready to evolve glows, but only the one in the world (the lead) can.
+    const ready = awaitingEvolution(g)
     ctx.save()
     ctx.translate(-cam.x, -cam.y)
     // Paint any ground in view that is not painted yet (the rest is painted between frames).
@@ -1928,10 +2086,28 @@ export function world(
         : sitting
           ? 0
           : Math.max(0, Math.sin(clock * 3.4 + (isPet ? 0 : x))) * (isPet && (walking || !!notice) ? 3 : 1.5)
-      const art = creature(id, isPet && evolved(active(g)))
+      const art = creature(id, isPet && shownEvolved(active(g), g))
       // The companion turns to look at what it has noticed, and sits still once it is there.
       const flip = isPet && notice ? notice.s.x < x : x < hero.x
+      if (isPet && ceremony?.id === id) {
+        // The ceremony paints this companion itself (see below).
+        return y - s * art.height
+      }
       mobs.push({ x, y: y - hop, art, scale: s, flip, priority: y, cast: 'round', ground: y })
+      if (isPet && !ceremony && ready?.id === id) {
+        // Ready to grow: a soft pulsing light behind it, sparkles, and a "!" over its head.
+        const top = y - hop - s * art.height,
+          h = s * art.height
+        mobs.push({
+          x,
+          y,
+          art: noArt,
+          scale: 1,
+          priority: y - 0.01,
+          paint: () => drawReady(ctx, id, Math.round(x), Math.round(y - hop), h, wall, still),
+        })
+        cues.push(() => drawBang(ctx, x, top - 7, wall, still))
+      }
       return y - hop - s * art.height
     }
     if (visible(beans)) {
@@ -2022,6 +2198,90 @@ export function world(
     }
     let head = partner.y - 30
     if (companionHere() && !fighting()) head = animated(partner.x, partner.y, 0.77, g.lead, true)
+    if (ceremony) {
+      const c = ceremony,
+        old = creature(c.id, false),
+        grown = creature(c.id, true),
+        quiet = still,
+        p = plan(quiet),
+        flip = c.spot.x < hero.x
+      mobs.push({
+        x: c.spot.x,
+        y: c.spot.y,
+        art: c.age >= p.burst ? grown : old,
+        scale: 0.77,
+        flip,
+        priority: c.spot.y,
+        cast: 'round',
+        ground: c.spot.y,
+        paint: () => {
+          const age = c.age,
+            light = glowAt(age, quiet)
+          // Which picture, how it is washed, and how it moves, by phase.
+          let art = old,
+            wash: string | undefined,
+            rim: string | undefined,
+            alpha = 1,
+            sx = 1,
+            sy = 1,
+            dy = 0,
+            fade: HTMLCanvasElement | undefined
+          if (quiet) {
+            // Calm: the old form fades into the new one, nothing flashes.
+            const u = clamp((age - p.change) / (p.reveal - p.change), 0, 1)
+            if (u > 0) fade = grown
+            alpha = 1 - u
+            if (age >= p.reveal) art = grown
+          } else if (age >= p.burst) {
+            art = grown
+            const L = landing(age - p.burst, false)
+            sx = L.sx
+            sy = L.sy
+            dy = L.dy
+            if (age - p.burst < 0.35) wash = '#ffffff'
+          } else if (age >= p.change) {
+            const t = age - p.change,
+              which = formDuringChange(t)
+            art = which === 'new' ? grown : old
+            // Two clear outlines: the old one dark with a light rim, the new one white with a rim in its colour.
+            wash = which === 'new' ? '#ffffff' : '#262c52'
+            rim = which === 'new' ? TINT[c.id] : '#dfeaff'
+            const speed = 1 + FLIPS.filter((f) => t >= f).length * 0.3
+            sx = sy = 1 + 0.05 * Math.sin(age * 9 * speed)
+          } else if (age >= p.gather) {
+            // The creature trembles a little in its light.
+            sx = 1 + 0.015 * Math.sin(age * 12)
+            sy = 1 - 0.015 * Math.sin(age * 12)
+          }
+          const zoom = zoomAt(age, quiet, canvas.width < 520 ? 1.6 : 2)
+          const draw = (a: HTMLCanvasElement, al: number, w?: string, edge?: string) => {
+            const key = a === grown ? 'g' + c.id : 'o' + c.id,
+              picture = w ? washed(a, key, w) : a,
+              W = Math.round(a.width * 0.77 * sx * zoom),
+              H = Math.round(a.height * 0.77 * sy * zoom),
+              x = Math.round(c.spot.x),
+              y = Math.round(c.spot.y + dy * zoom),
+              o = Math.max(1, Math.round(zoom))
+            ctx.save()
+            ctx.globalAlpha = al
+            ctx.translate(x, y)
+            if (flip) ctx.scale(-1, 1)
+            if (edge) {
+              const rimmed = washed(a, key, edge)
+              for (const [ox, oy] of [[-o, 0], [o, 0], [0, -o], [0, o], [-o, -o], [o, o], [-o, o], [o, -o]])
+                ctx.drawImage(rimmed, -Math.round(W / 2) + ox, -H + oy, W, H)
+            }
+            ctx.drawImage(picture, -Math.round(W / 2), -H, W, H)
+            ctx.restore()
+          }
+          draw(art, alpha, wash, rim)
+          if (fade) draw(fade, 1 - alpha)
+          // While the light gathers the creature takes on a pulse of white.
+          if (!quiet && age >= p.gather && age < p.change)
+            draw(art, light * (0.2 + 0.2 * Math.sin(age * 10)), '#ffffff')
+        },
+      })
+    }
     const scene = battle
     if (scene) {
       // The ring lies on the ground under everything; the creatures stand in the depth order of the valley.
@@ -2302,8 +2562,8 @@ export function world(
       const h = p.art.height * p.scale
       return { x: s.x, y: p.y - (s.kind === 'tree' ? h * 0.6 : h + 3) - 6 }
     }
-    if (scene) {
-      // No name labels while a fight is on.
+    if (scene || ceremony) {
+      // No name labels while a fight is on or a companion changes.
     } else if (hover) {
       const familiar = g.team.some((m) => m.id === hover?.id)
       const labelText = familiar ? 'Practice · ' + targetName(hover) : targetName(hover)
@@ -2316,15 +2576,15 @@ export function world(
       const p = above(hoverSpec)
       label(p.x, p.y, specimenName(living, hoverSpec))
     }
-    if (!scene) for (const mark of marks) mark()
+    if (!scene && !ceremony) for (const mark of marks) mark()
     if (scene) {
       // The plates and the moves play over the lit scene.
       drawOverlay(ctx, scene, still)
       events.battle!.fx.draw(ctx, fxEnv())
     }
     prompt = undefined
-    const thing = scene ? undefined : (nearThing ?? hoverThing)
-    if (scene) {
+    const thing = scene || ceremony ? undefined : (nearThing ?? hoverThing)
+    if (scene || ceremony) {
       // nothing
     } else if (thing && !hover) {
       const lift = thing.kind === 'sign' ? 34 : 22,
@@ -2341,6 +2601,20 @@ export function world(
     if (notice && notice.age < NOTICE_LIFE && companionHere())
       drawNotice(ctx, { x: partner.x + 6, y: head - 2, icon: notice.icon, age: notice.age, life: NOTICE_LIFE, scale: 2 }, wall)
     ctx.restore()
+    // The evolution ceremony's light, over everything: it dims the world, gathers, flashes and rains confetti.
+    if (ceremony)
+      drawCeremony(ctx, {
+        id: ceremony.id,
+        age: ceremony.age,
+        reduced: still,
+        leaving: ceremony.leaving,
+        zoom: zoomAt(ceremony.age, still, canvas.width < 520 ? 1.6 : 2),
+        x: ceremony.spot.x - cam.x,
+        y: ceremony.spot.y - cam.y,
+        W,
+        H,
+        motes: ceremony.motes,
+      })
   }
   const thingName = (th: Thing) => (th.kind === 'instrument' ? instruments[th.id].name : signLabel(g, th.id))
   /** What the sky and the land are doing, for the battle's animations to follow. */
@@ -2431,6 +2705,7 @@ export function world(
         wheel += (dt * wheelRpm(flow) * Math.PI * 2) / 60
       }
       events.battle?.update(Math.min(real, 0.1), fxEnv())
+      runCeremony(real)
       update(dt)
       draw()
       // The rest of the ground is painted a little at a time, nearest the hero first, then the pictures of
@@ -2440,6 +2715,13 @@ export function world(
         const until = performance.now() + 4
         while (warmed < placed.length && performance.now() < until) void placed[warmed++].art
       }
+    } else if (ceremony) {
+      // A card is open over the world: the ceremony's light and confetti play on behind it.
+      wall += real
+      if (!events.reduced()) clock += dt
+      runCeremony(real)
+      cam = camera()
+      draw()
     }
   }
   let groundDone = false,
@@ -2533,6 +2815,15 @@ export function world(
         x: r.left + ((p.x - cam.x) * canvas.clientWidth) / canvas.width,
         y: r.top + ((p.y - cam.y) * canvas.clientHeight) / canvas.height,
       }
+    },
+    startCeremony,
+    endCeremony,
+    hurryCeremony,
+    /** For tests: the evolution ceremony playing now (which companion, which phase, how far in), or null. */
+    get ceremony() {
+      return ceremony
+        ? { id: ceremony.id, phase: ceremony.phase, age: ceremony.age, replay: ceremony.replay, ending: ceremony.ending }
+        : null
     },
     /** For tests: whether the world is playing a camera move of its own (a reveal or the summit view). */
     get filming() {
