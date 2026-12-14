@@ -550,7 +550,8 @@ export function paintWind(ctx: Ctx, f: Moment, env: GroundEnv) {
 // ---- Tells and marks -------------------------------------------------------------------------------------------------
 
 /** The ground tell of a wind-up: a ring and a glow that fill as the move gets ready, with its plain name. */
-export function paintWindup(ctx: Ctx, w: Windup, t: number, reduced: boolean, by: Unit | undefined) {
+/** `named` is how visible the move's name is (0 to 1): only the newest wind-up of a kin shows it, and briefly. */
+export function paintWindup(ctx: Ctx, w: Windup, t: number, reduced: boolean, by: Unit | undefined, named = 1) {
   const k = 1 - w.left / w.total,
     col = EFFECT_COLOR[w.effect] ?? COLOR[w.element],
     pulse = reduced ? 0.8 : 0.7 + 0.3 * Math.sin(t * 10)
@@ -596,7 +597,12 @@ export function paintWindup(ctx: Ctx, w: Windup, t: number, reduced: boolean, by
   ctx.stroke()
   ctx.restore()
   drawIcon(ctx, EFFECT_ICON[w.effect], w.to.x, w.to.y, 6, '#ffffff')
-  label(ctx, w.name, w.to.x, w.to.y + w.radius * 0.72 + 9, 8, '#fff8dd')
+  if (named > 0.02) {
+    ctx.save()
+    ctx.globalAlpha = named
+    label(ctx, w.name, w.to.x, w.to.y + w.radius * 0.72 + 9, 9, '#fff8dd')
+    ctx.restore()
+  }
   void by
 }
 
@@ -849,30 +855,62 @@ export interface Pop {
   size: number
 }
 
-export function paintPop(ctx: Ctx, p: Pop, reduced: boolean, view?: { x0: number; x1: number }) {
-  const u = p.age / p.life,
-    rise = reduced ? 8 : 6 + 22 * (1 - (1 - Math.min(1, u * 1.4)) ** 2),
-    pop = reduced ? 1 : 1 + 0.3 * Math.max(0, 1 - u * 6)
+/** Where a pop word is drawn this frame: its rise and pop scale applied, and the box it covers. */
+interface PopPlace {
+  p: Pop
+  font: string
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+const popFont = (p: Pop, scale: number) => `${Math.round(p.size * scale)}px "Jersey 10", monospace`
+
+/**
+ * Draws the live pop words so that no two overlap and none leaves the screen. Older words keep their place; a newer
+ * word that would land on one waits below it (or above it when there is no room below), and every word is pulled
+ * inside the view by `margin` world pixels, however near the edge it happens. They stay as big as they were made.
+ */
+export function paintPops(ctx: Ctx, pops: Pop[], reduced: boolean, view: { x0: number; x1: number; y0: number; y1: number }, margin = 8, avoid: { x: number; y: number; w: number; h: number }[] = []) {
+  const placed: PopPlace[] = avoid.map((a) => ({ p: null as unknown as Pop, font: '', ...a }))
   ctx.save()
-  ctx.globalAlpha = Math.min(1, u * 10) * Math.min(1, (1 - u) * 3)
-  ctx.font = `${Math.round(p.size * pop)}px "Jersey 10", monospace`
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   ctx.lineJoin = 'round'
-  ctx.lineWidth = Math.max(4, p.size * 0.3)
-  // Words stay on the screen, however near the edge they happen.
-  let x = p.x
-  if (view) {
-    const half = ctx.measureText(p.text).width / 2 + 6
-    x = Math.min(view.x1 - half, Math.max(view.x0 + half, x))
+  for (const p of [...pops].filter((q) => q.age >= 0).sort((a, b) => b.age - a.age)) {
+    const u = p.age / p.life,
+      scale = reduced ? 1 : 1 + 0.3 * Math.max(0, 1 - u * 6),
+      font = popFont(p, scale)
+    ctx.font = font
+    const w = ctx.measureText(p.text).width + 8,
+      h = p.size * 1.15 * scale
+    const rise = reduced ? 8 : 6 + 22 * (1 - (1 - Math.min(1, u * 1.4)) ** 2)
+    const x = Math.min(view.x1 - margin - w / 2, Math.max(view.x0 + margin + w / 2, p.x))
+    let y = p.y - rise
+    const clash = (yy: number) => placed.find((o) => Math.abs(o.x - x) < (o.w + w) / 2 && Math.abs(o.y - yy) < (o.h + h) / 2)
+    for (let i = 0; i < 8; i++) {
+      const o = clash(y)
+      if (!o) break
+      y = o.y + (o.h + h) / 2 + 1 // under the older word
+    }
+    y = Math.min(view.y1 - margin - h / 2, Math.max(view.y0 + margin + h / 2, y))
+    placed.push({ p, font, x, y, w, h })
   }
-  ctx.strokeStyle = '#16203a'
-  ctx.strokeText(p.text, x, p.y - rise)
-  ctx.fillStyle = '#fff8dd'
-  ctx.fillText(p.text, x, p.y - rise)
-  ctx.globalAlpha *= 0.4
-  ctx.fillStyle = p.color
-  ctx.fillText(p.text, x, p.y - rise)
+  for (const { p, font, x, y } of placed) {
+    if (!p) continue
+    const u = p.age / p.life
+    ctx.globalAlpha = Math.min(1, u * 10) * Math.min(1, (1 - u) * 3)
+    ctx.font = font
+    ctx.lineWidth = Math.max(4, p.size * 0.3)
+    ctx.strokeStyle = '#16203a'
+    ctx.strokeText(p.text, x, y)
+    ctx.fillStyle = '#fff8dd'
+    ctx.fillText(p.text, x, y)
+    ctx.globalAlpha *= 0.4
+    ctx.fillStyle = p.color
+    ctx.fillText(p.text, x, y)
+  }
   ctx.restore()
 }
 

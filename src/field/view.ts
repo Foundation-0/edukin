@@ -10,7 +10,7 @@ import { FIELD_XP, maxHp, shownEvolved, shownName, species, type Game, type Id, 
 import { NEED_TEXT } from './goals'
 import { featuresNear, openPuzzle, answer } from './notice'
 import {
-  EFFECT_COLOR, EFFECT_ICON, drawIcon, iconURL, label, paintAir, paintArea, paintBadge, paintCalmBar, paintKin, paintPop, paintSeedling,
+  EFFECT_COLOR, EFFECT_ICON, drawIcon, iconURL, label, paintAir, paintArea, paintBadge, paintCalmBar, paintKin, paintPops, paintSeedling,
   paintSurfaces, paintWind, paintWindup, type IconName, type Pop, planIcon, kinSize,
 } from './paint'
 import { REACTIONS, windToward } from './surfaces'
@@ -461,7 +461,16 @@ export function createMomentView(h: MomentHooks) {
     // Words do not pile on each other: nudge up past any that are close.
     let yy = y
     for (const q of pops) if (Math.abs(q.x - x) < 50 && Math.abs(q.y - yy) < 14 && q.age < q.life * 0.7) yy -= 15
-    pops.push({ text, x, y: yy, color, age: 0, life, size })
+    // Big words take turns: with two already up, the next waits (a negative age is time still to wait), so a burst of
+    // reactions reads one after the other instead of all at once. A long queue drops its newest words.
+    let age = 0
+    if (size >= 18) {
+      const big = pops.filter((q) => q.size >= 18)
+      const waiting = big.filter((q) => q.age < 0).length
+      if (waiting >= 4) return
+      if (big.length - waiting >= 2 || waiting) age = -0.55 * (waiting + 1)
+    }
+    pops.push({ text, x, y: yy, color, age, life, size })
   }
   const headOf = (key: string): Point => {
     const u = f!.units.find((x) => x.key === key)
@@ -693,7 +702,16 @@ export function createMomentView(h: MomentHooks) {
     if (!m) return
     // The place the goal protects: a dashed ring and its name, over the crowns so it is never lost.
     if (m.goal.kind === 'fire' || m.goal.kind === 'flood') for (const a of m.goal.areas) paintArea(ctx, a.name, a.at, a.r, m.score, env.wall, env.reduced)
-    for (const w of m.windups) paintWindup(ctx, w, env.wall, env.reduced, m.units.find((u) => u.key === w.by))
+    // A move's name shows once per kin (its newest wind-up), for under a second, and never over the prompt.
+    const newest = new Map<string, number>()
+    for (const w of m.windups) newest.set(w.by, Math.max(newest.get(w.by) ?? -1, w.id))
+    for (const w of m.windups) {
+      const gone = w.total - w.left
+      let named = newest.get(w.by) === w.id ? 1 - Math.min(1, Math.max(0, (gone - 0.45) / 0.35)) : 0
+      const ly = w.to.y + w.radius * 0.72 + 9
+      if (prompt && Math.abs(w.to.x - prompt.x) < prompt.w / 2 + 40 && Math.abs(ly - prompt.y) < prompt.h / 2 + 10) named = 0
+      paintWindup(ctx, w, env.wall, env.reduced, m.units.find((u) => u.key === w.by), named)
+    }
     let n = 0
     for (const u of m.units) {
       const l = looks.get(u.key)
@@ -733,12 +751,29 @@ export function createMomentView(h: MomentHooks) {
           ctx.fillRect(Math.round(ft.at.x + Math.cos(a) * 8), Math.round(ft.at.y - 4 + Math.sin(a) * 5), 2, 2)
         }
       }
-      const px = best.at.x,
-        py = best.at.y - 22
       const text = 'E · Look closer'
       ctx.save()
       ctx.font = '12px "Jersey 10", monospace'
       const w = Math.ceil(ctx.measureText(text).width) + 14
+      // Beside the feature, never on a kin's face: to its right, else its left, else under it.
+      const covers = (cx: number, cy: number) =>
+        m.units.some((u) => {
+          const l = looks.get(u.key),
+            k = kinSize(u, formOf(u)),
+            ux = l?.x ?? u.pos.x,
+            uy = (l?.y ?? u.pos.y) - (l?.lift ?? 0)
+          return Math.abs(ux - cx) < k.w / 2 + w / 2 && cy > uy - k.h - 9 && cy < uy + 9
+        })
+      const sides = [
+        { x: best.at.x + 14 + w / 2, y: best.at.y - 3 },
+        { x: best.at.x - 14 - w / 2, y: best.at.y - 3 },
+        { x: best.at.x, y: best.at.y + 16 },
+        { x: best.at.x, y: best.at.y - 22 },
+      ]
+      const fits = (c: Point) => c.x - w / 2 >= env.cam.x + 6 && c.x + w / 2 <= env.cam.x + env.w - 6
+      const spot = sides.find((c) => fits(c) && !covers(c.x, c.y)) ?? sides.find(fits) ?? sides[3]
+      const px = spot.x,
+        py = spot.y
       ctx.fillStyle = 'rgba(22,32,58,0.9)'
       ctx.beginPath()
       ctx.roundRect(px - w / 2, py - 9, w, 18, 6)
@@ -750,7 +785,7 @@ export function createMomentView(h: MomentHooks) {
       label(ctx, text, px, py + 0.5, 12, '#fff8dd')
       prompt = { x: px, y: py, w, h: 18 }
     }
-    for (const p of pops) paintPop(ctx, p, env.reduced, { x0: env.cam.x, x1: env.cam.x + env.w })
+    paintPops(ctx, pops, env.reduced, { x0: env.cam.x, x1: env.cam.x + env.w, y0: env.cam.y + 58 / env.css, y1: env.cam.y + env.h - 58 / env.css }, 8, prompt ? [{ x: prompt.x, y: prompt.y, w: prompt.w + 4, h: prompt.h + 4 }] : [])
   }
 
   /** A tap on the prompt over a feature is the same as E. */

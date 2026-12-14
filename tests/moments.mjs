@@ -60,6 +60,27 @@ try {
     const strip = await page.locator('.km-strip').boundingBox()
     assert.ok(strip.height <= viewport.height * 0.1, id + ': the command strip is under 10% of the screen ' + strip.height)
     assert.ok(strip.width <= viewport.width, id + ': the strip fits across the screen')
+    // Names are shown whole, and the words a child reads are not small (16 px on a desktop, 14 px on a phone).
+    const names = await page.evaluate(() =>
+      [...document.querySelectorAll('.km-card')].map((c) => {
+        const b = c.querySelector('.km-info b')
+        const r = document.createRange()
+        r.selectNodeContents(b)
+        return { text: b.textContent, cut: r.getBoundingClientRect().right > c.getBoundingClientRect().right - 2, ell: b.scrollWidth > b.clientWidth + 1 }
+      }),
+    )
+    for (const n of names) assert.ok(!n.cut && !n.ell, id + ': the name ' + n.text + ' is shown whole')
+    const smallest = mobile ? 14 : 16
+    const small = await page.evaluate((min) => {
+      const out = []
+      for (const el of document.querySelectorAll('.km-goal, .km-goal *, .km-toast, .km-info b')) {
+        if (el.closest('[hidden]') || !el.textContent.trim()) continue
+        const px = parseFloat(getComputedStyle(el).fontSize)
+        if (px < min) out.push(el.className + ' ' + px)
+      }
+      return out
+    }, smallest)
+    assert.deepEqual(small, [], id + ': HUD text is at least ' + smallest + ' px')
     const goal = await page.locator('.km-goal').innerText()
     assert.match(goal, /Calm \d+%|Orchard safe|Beds dry|Seedlings \d of \d/, id + ': a goal line: ' + goal)
     if (id === 'calm-hot' || id === 'fire') await shot(id)

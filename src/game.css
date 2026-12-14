@@ -421,7 +421,7 @@ kbd {
     font-size: 17px;
   }
   .xp {
-    font-size: 15px;
+    font-size: 16px;
   }
 }
 @media (max-width: 880px) {
@@ -545,7 +545,7 @@ kbd {
     margin: 2px 0;
   }
   .xp {
-    font-size: 13px;
+    font-size: 14px;
   }
   .xp i {
     height: 7px;
@@ -1208,7 +1208,7 @@ body.evolving #notice {
 }
 .airship-chip {
   /* Up under the top bar, clear of the hero, the other chips and the notice. */
-  top: calc(var(--top, 12px) + 70px);
+  top: calc(var(--top, 12px) + 100px);
   bottom: auto;
   background: #4b3a9e;
   border-color: #ffe693;
@@ -1226,12 +1226,16 @@ body.evolving #notice {
   animation: none;
 }
 @media (max-width: 640px) {
+  /* On a phone the top is the tool columns and the middle is the hero, so the chip sits in one line right under the
+     tool columns (the HUD ends about 212 px down at 375 wide) and above the hero. */
   .airship-chip {
-    font-size: 21px;
+    font-size: 17px;
+    top: calc(var(--top, 12px) + 204px);
     bottom: auto;
-    padding: 10px 16px;
+    padding: 7px 14px;
+    min-height: 0;
     white-space: normal;
-    width: 88%;
+    width: 94%;
   }
 }
 /* A card or modal over the valley hides the world's prompt chip beneath it. */
