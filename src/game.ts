@@ -483,7 +483,8 @@ export function switchLead(g: Game, id: Id) {
 export function rest(g: Game) {
   if (g.battle) return 'Finish this encounter first.'
   for (const m of g.team) m.hp = maxHp(m)
-  g.bag = supplies(g)
+  const full = supplies(g)
+  g.bag = { berries: Math.max(g.bag.berries, full.berries), orbs: Math.max(g.bag.orbs, full.orbs) }
   return 'Team healed! Berries and orbs refilled.'
 }
 

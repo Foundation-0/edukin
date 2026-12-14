@@ -22,6 +22,7 @@ import { investigations, namedBy } from './investigations'
 import { claim, instruments, pending } from './kit'
 import { conclude, progress } from './patterns'
 import { closeIcon, compassName, esc, svg } from './skyview'
+import { nearestInspectable } from './reach'
 import { specimen, specimenName, specimensOf } from './specimens'
 import { taxaOf, taxon } from './taxa'
 import {
@@ -189,14 +190,10 @@ function isKnown(living: Living, tx: Taxon, seen: Map<TaxonId, number>): boolean
   return (tx.kind === 'water' || tx.kind === 'structure') && (seen.get(tx.id) ?? 0) > 0
 }
 function nearest(id: TaxonId, g: Game): { s: Specimen; text: string } | null {
-  let best: Specimen | null = null,
-    least = Infinity
-  for (const s of specimensOf('valley')) {
-    if (s.taxon !== id) continue
-    const d = Math.hypot(s.x - g.position.x, s.y - g.position.y)
-    if (d < least) [best, least] = [s, d]
-  }
-  if (!best) return null
+  const found = nearestInspectable(id, g.position)
+  if (!found) return null
+  const best = found.s,
+    least = found.distance
   const metres = Math.round(least * METRES_PER_UNIT)
   // North is up the map, so it is the negative y direction.
   const bearing = (Math.atan2(best.x - g.position.x, g.position.y - best.y) * 180) / Math.PI
