@@ -145,6 +145,18 @@ Playtest site: https://foundation-0.github.io/edukin-test/
 * [Storm](https://foundation-0.github.io/edukin-test/#playtest=storm): a thunderstorm with the river running high
 * [Night](https://foundation-0.github.io/edukin-test/#playtest=night): Frost Lace on a clear, cold night
 
+Kin moments (a team of three at level 8, the moment already running beside you; no ring, a few small cards, keys 1 2 3 Q R F E and Space). Playtest site: https://foundation-0.github.io/edukin-test/
+
+* [Fire](https://foundation-0.github.io/edukin-test/#playtest=fire): a grass fire on a dry, breezy afternoon, heading for the orchard
+* [Flood](https://foundation-0.github.io/edukin-test/#playtest=flood): the river running high by the seed beds
+* [Frost](https://foundation-0.github.io/edukin-test/#playtest=frost): a frost night, save the seedlings
+* [Calm hot](https://foundation-0.github.io/edukin-test/#playtest=calm-hot): a Cindrift overheated in the Sun
+* [Calm fog](https://foundation-0.github.io/edukin-test/#playtest=calm-fog): a Zipfinch lost in the fog
+* [Calm mud](https://foundation-0.github.io/edukin-test/#playtest=calm-mud): a Rillip stuck in the mud
+* [Calm fright](https://foundation-0.github.io/edukin-test/#playtest=calm-fright): a Zipfinch frightened by the thunder
+
+`npm run moments` checks all of them in a browser (needs `npm run dev`; `MOBILE=1` for a phone-sized screen).
+
 On a local build use the same `#playtest=<preset>` on your own address. `npm run playtest` checks every preset against a built site (`npm run preview`).
 
 ## GitHub Pages

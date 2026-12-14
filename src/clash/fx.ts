@@ -673,7 +673,7 @@ function hearts(ctx: Ctx, u: Unit, p: number, seed: number) {
   ctx.globalAlpha = 1
 }
 
-const SOURCE_WORD: Record<SourceKind, string> = {
+export const SOURCE_WORD: Record<SourceKind, string> = {
   river: 'River!',
   rain: 'Rain!',
   plants: 'Plants!',

@@ -1,6 +1,7 @@
 // The playtest links (#playtest=river and the like) in any build, dev or production: no dev hooks needed. Checks that
 // the badge shows, that the game lives under its own storage key (the real save is never touched), that all six
-// companions are on the team, and that a wild one stands close enough to tap and start a fight in the valley.
+// companions are on the team, that a wild one stands close enough to tap and meet in the valley (a kin moment if the real
+// weather has it in trouble, else it wanders off), and that each moment preset starts its moment.
 // BASE_URL defaults to http://127.0.0.1:4173 (npm run preview after npm run build).
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
@@ -8,6 +9,8 @@ import { chromium } from 'playwright'
 const BASE = process.env.BASE_URL || 'http://127.0.0.1:4173'
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 const presets = ['river', 'rainbow', 'summit', 'lodestone', 'coast', 'storm', 'night']
+// Kin moments start at once beside the player, with a team of three.
+const moments = ['fire', 'flood', 'frost', 'calm-hot', 'calm-fog', 'calm-mud', 'calm-fright']
 const browser = await chromium.launch()
 const errors = []
 try {
@@ -42,21 +45,38 @@ try {
     await page.screenshot({ path: `${process.env.SHOTS ?? '/tmp'}/playtest-${id}.png` }).catch(() => {})
     await page.close()
   }
-  // Tap the wild one in the river preset: the hero walks over and a ring opens, with no change of screen.
-  const page = await context.newPage()
-  await page.goto(`${BASE}/#playtest=river`)
-  await page.locator('.playtest-badge').waitFor()
-  await wait(1500)
-  const box = await page.locator('#world').boundingBox()
-  // The camera keeps the hero in the middle, so a wild one 100 units east is 100 world units right of the centre.
-  const scale = await page.locator('#world').evaluate((c) => c.clientWidth / c.width)
-  await page.mouse.click(box.x + box.width / 2 + 100 * scale, box.y + box.height / 2 + 13 * scale - 22 * scale)
-  let started = false
-  for (let i = 0; i < 80 && !started; i++) {
-    await wait(200)
-    started = (await page.locator('.cb-hud:not([hidden])').count()) > 0
+  for (const id of moments) {
+    const page = await context.newPage()
+    page.on('pageerror', (e) => errors.push(id + ' pageerror: ' + e.message))
+    await page.goto(`${BASE}/#playtest=${id}`)
+    await page.locator('.playtest-badge').waitFor()
+    await page.locator('.km-hud:not([hidden])').waitFor()
+    assert.equal((await page.locator('.km-card').count()), 3, id + ': three kin cards')
+    const mine = await page.evaluate(() => JSON.parse(localStorage.getItem('edumon.playtest.v1') ?? 'null'))
+    assert.equal(mine?.team.length ?? 3, 3, id + ': a team of three')
+    assert.equal(await page.evaluate(() => localStorage.getItem('edumon.save.v1')), saved, id + ': the real save is untouched')
+    assert.equal(await page.locator('.cb-hud:not([hidden])').count(), 0, id + ': no ring panel')
+    await page.close()
   }
-  assert.ok(started, 'tapping the wild one starts a fight in the valley (the panel is up)')
+  // Tap the wild one in the storm preset: the hero walks over and a kin moment starts, with no ring and no change of
+  // screen. (The sky is real: in a thunderstorm a wild kin is frightened.)
+  {
+    const page = await context.newPage()
+    await page.goto(`${BASE}/#playtest=storm`)
+    await page.locator('.playtest-badge').waitFor()
+    await wait(1500)
+    const box = await page.locator('#world').boundingBox()
+    const scale = await page.locator('#world').evaluate((c) => c.clientWidth / c.width)
+    await page.mouse.click(box.x + box.width / 2 + 100 * scale, box.y + box.height / 2 + 13 * scale - 22 * scale)
+    let started = false
+    for (let i = 0; i < 80 && !started; i++) {
+      await wait(200)
+      started = (await page.locator('.km-hud:not([hidden])').count()) > 0
+    }
+    assert.ok(started, 'tapping the wild one starts a kin moment in the valley (the cards are up)')
+    assert.equal(await page.locator('.cb-hud:not([hidden])').count(), 0, 'no ring panel')
+    await page.close()
+  }
   console.log('playtest ok in', BASE)
 } finally {
   await browser.close()

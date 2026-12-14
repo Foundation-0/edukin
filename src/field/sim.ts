@@ -1,0 +1,535 @@
+/**
+ * The moment loop: `startCalm` and `startEvent` build a moment from the real valley, `step` advances it on a fixed
+ * tick, `result` and `finishMoment` hand the outcome back to the game. Pure and deterministic from the saved state.
+ */
+import { boostFor, elementOf } from '../clash/boosts'
+import { bestComboFor } from '../clash/combos'
+import { DEFAULT_SEED, DEFAULT_T, surroundingsAt } from '../clash/surroundings'
+import { rainSince } from '../living/almanac'
+import { fieldXp, maxHp, species, type Game, type Id, type Mon } from '../game'
+import { CALM_TUNE, FIRE_SETUP, goalDef, hazard, needFor, unitOf } from './goals'
+import { DODGE_COST, decide, dodgeChance, rand, speedMult, traitsFor } from './mind'
+import { SLOT, moveEffect, moveName } from './moves'
+import {
+  applyEffect, cellAt, cellCentre, cellsWithin, clamp, dist, EFFECT_RADIUS, push, seedGrid, stepRolls, surr, tickSurfaces, SIZE,
+} from './surfaces'
+import { defaultTemper } from './traits'
+import {
+  COLS, CELL, MAX_OUT, ROWS, TICK,
+  type Area, type Command, type Effect, type FieldEvent, type Goal, type ItemId, type Moment, type MomentResult, type Need, type Point, type Sky, type Unit,
+} from './types'
+
+export type EventKind = 'fire' | 'flood' | 'frost'
+export interface StartOpts {
+  /** Kin to bring out (default: the party setup, else the healthy team, lead first). */
+  out?: Id[]
+  /** Override parts of the real sky (tests and playtests). */
+  sky?: Partial<Sky>
+  /** Start even if the real conditions would not make this moment (tests and playtests). */
+  force?: boolean
+  /** Calm: the trouble the wild kin is in (default: what the real sky allows). */
+  need?: Need
+  /** Seed offset for the random choices. */
+  salt?: number
+}
+
+const unitVec = (from: Point, to: Point): Point => {
+  const d = dist(from, to)
+  return d < 1e-6 ? { x: 0, y: 0 } : { x: (to.x - from.x) / d, y: (to.y - from.y) / d }
+}
+
+function clock(g: Game) {
+  return { t0: g.living?.t ?? DEFAULT_T, seed: g.living?.seed ?? DEFAULT_SEED }
+}
+
+/** Why this moment cannot happen here and now, or null when the real weather allows it. */
+export function eventPossible(g: Game, kind: EventKind, at: Point, sky?: Sky): string | null {
+  const { t0, seed } = clock(g)
+  const s = surroundingsAt(at, t0, seed)
+  const k = sky ?? s.sky
+  const minute = Math.floor(t0)
+  if (kind === 'fire') {
+    if (k.rain > 0 || k.fog) return 'Wet air and rain put grass fires out before they start.'
+    if (rainSince(minute, seed, 48) >= 0.5) return 'The ground is still wet from the last rain, so the grass will not burn.'
+    if (k.windSpeed < 1.5) return 'Without a breeze a grass fire has nothing to carry it.'
+    if (k.air < 5) return 'It is too cold here for a grass fire to take hold.'
+    return null
+  }
+  if (kind === 'flood') {
+    if (s.water.kind !== 'river' && s.water.kind !== 'race' && s.water.kind !== 'pool') return 'There is no river close by to rise.'
+    if (k.rain <= 0 && s.water.riverFactor <= 1.1) return 'The river is running low and calm, so it will not flood.'
+    return null
+  }
+  if (!k.night || k.air >= 0) return 'A frost needs a night with the air below 0 degrees.'
+  if (k.cover >= 0.5) return 'Cloud keeps the heat in, so frost needs a clear sky.'
+  return null
+}
+
+function build(g: Game, at: Point, goal: Goal, opts: StartOpts, wild?: Mon): Moment {
+  const { t0, seed } = clock(g)
+  const real = surroundingsAt(at, t0, seed)
+  const sky: Sky = { ...real.sky, ...(opts.sky ?? {}) }
+  const out: Id[] = (
+    opts.out ??
+    (g.party?.out?.length ? g.party.out : [g.lead, ...g.team.map((m) => m.id).filter((id) => id !== g.lead)])
+  )
+    .filter((id, i, a) => a.indexOf(id) === i && (g.team.find((m) => m.id === id)?.hp ?? 0) > 0)
+    .slice(0, MAX_OUT)
+  const spots: Point[] = [
+    { x: -30, y: 8 },
+    { x: -42, y: -22 },
+    { x: -18, y: -38 },
+  ]
+  const unit = (id: Id, mon: Mon, side: 'ally' | 'wild', pos: Point): Unit => {
+    const t = traitsFor({ species: id, level: mon.level, evolved: !!mon.evolved } as Unit)
+    return {
+      key: side === 'ally' ? id : 'wild',
+      side,
+      species: id,
+      level: mon.level,
+      evolved: !!mon.evolved,
+      moves: side === 'ally' ? clamp(mon.mastery + 1, 1, 4) : 4,
+      pos,
+      vel: { x: 0, y: 0 },
+      hp: side === 'ally' ? mon.hp : 1,
+      maxHp: side === 'ally' ? maxHp(mon) : 1,
+      stamina: t.maxStamina,
+      maxStamina: t.maxStamina,
+      plan: { kind: 'idle', until: 0 },
+      thinkIn: 0.1,
+      cd: [0, 0, 0, 0],
+      temper: side === 'ally' ? (g.party?.temper?.[id] ?? defaultTemper(id)) : defaultTemper(id),
+      held: side === 'ally' ? (g.party?.held?.[id] ?? null) : null,
+      casting: null,
+      shield: 0,
+      stun: 0,
+      downed: false,
+    }
+  }
+  const units: Unit[] = out.map((id, i) => unit(id, g.team.find((m) => m.id === id)!, 'ally', { x: at.x + spots[i].x, y: at.y + spots[i].y }))
+  if (wild) units.push(unit(wild.id, wild, 'wild', { x: at.x + 100, y: at.y - 20 }))
+  const rng = ((seed * 2654435761) ^ (Math.floor(t0) * 40503) ^ ((opts.salt ?? 0) * 97) ^ goal.kind.length * 7919) >>> 0
+  const f: Moment = {
+    v: 1,
+    goal,
+    player: { ...at },
+    time: 0,
+    acc: 0,
+    rng,
+    t0,
+    seed,
+    centre: { ...at },
+    sky,
+    units,
+    grid: seedGrid(at, t0, seed, sky),
+    windups: [],
+    marks: [],
+    rolls: [],
+    picked: [],
+    focus: null,
+    nextId: 1,
+    known: { reactions: [...(g.reactions ?? [])], combos: [...(g.together ?? [])] },
+    found: { reactions: [], combos: [] },
+    noticing: { right: { ...(g.noticing?.right ?? {}) }, ...(g.noticing?.last ? { last: g.noticing.last } : {}) },
+    puzzle: null,
+    noticeWait: 0,
+    told: {},
+    events: [],
+    over: null,
+    score: 0,
+  }
+  goalDef(f).prepare(f)
+  return f
+}
+
+/** A wild kin in trouble that the player and the team can calm. Null if no trouble fits the real sky (unless forced). */
+export function startCalm(g: Game, wild: Mon, at: Point, opts: StartOpts = {}): Moment | null {
+  const { t0, seed } = clock(g)
+  const sky: Sky = { ...surroundingsAt(at, t0, seed).sky, ...(opts.sky ?? {}) }
+  const wet = sky.rain > 0 || rainSince(Math.floor(t0), seed, 6) >= 0.3
+  const need = opts.need ?? needFor(sky, wet)
+  if (!need) return null
+  const goal: Goal = { kind: 'calm', need, calm: CALM_TUNE.start, wild: 'wild', met: 0, limit: 180 }
+  return build(g, at, goal, opts, wild)
+}
+
+/** A valley event: a grass fire, a flood or a frost night. Null if the real weather does not allow it (unless forced). */
+export function startEvent(g: Game, kind: EventKind, at: Point, opts: StartOpts = {}): Moment | null {
+  const { t0, seed } = clock(g)
+  const sky: Sky = { ...surroundingsAt(at, t0, seed).sky, ...(opts.sky ?? {}) }
+  if (!opts.force && eventPossible(g, kind, at, sky)) return null
+  const area = (name: string, p: Point, r: number): Area => ({ name, at: p, r, hits: [], fuel: 0 })
+  if (kind === 'fire') {
+    const to = (sky.windFrom + 180) * (Math.PI / 180)
+    const p = { x: at.x + Math.sin(to) * FIRE_SETUP.orchardAhead, y: at.y - Math.cos(to) * FIRE_SETUP.orchardAhead }
+    return build(g, at, { kind: 'fire', areas: [area('the orchard', p, 36)], limit: 120 }, opts)
+  }
+  if (kind === 'frost') {
+    const seedlings = [0, 1, 2, 3].map((i) => ({
+      at: { x: at.x + 40 + (i % 2) * 22, y: at.y + 20 + Math.floor(i / 2) * 22 },
+      temp: sky.air, cover: 0, spray: 0, rock: false, hurt: 0, lost: false,
+    }))
+    return build(g, at, { kind: 'frost', seedlings, limit: 100 }, opts)
+  }
+  // Flood: needs open water in the grid, and beds on dry land some way from it.
+  const m = build(g, at, { kind: 'flood', areas: [], rise: 60, limit: 150 }, opts)
+  const water: number[] = []
+  for (let i = 0; i < SIZE; i++) if (m.grid.ground[i] === 'water') water.push(i)
+  if (!water.length) return null
+  let best = -1,
+    bestScore = Infinity
+  for (let i = 0; i < SIZE; i++) {
+    const c = cellCentre(m.grid, i)
+    if (m.grid.ground[i] === 'water' || c.x < m.grid.origin.x + 48 || c.x > m.grid.origin.x + COLS * CELL - 48 || c.y < m.grid.origin.y + 48 || c.y > m.grid.origin.y + ROWS * CELL - 48) continue
+    let d = Infinity
+    for (const w of water) d = Math.min(d, dist(c, cellCentre(m.grid, w)))
+    if (d < 70 || d > 160) continue
+    const s = Math.abs(d - 100) + dist(c, at) * 0.2
+    if (s < bestScore) {
+      bestScore = s
+      best = i
+    }
+  }
+  if (best < 0) return null
+  const goal = m.goal as Extract<Goal, { kind: 'flood' }>
+  goal.areas.push(area('the seed beds', cellCentre(m.grid, best), 28))
+  return m
+}
+
+// ---- The loop ---------------------------------------------------------------------------------------------------------
+
+const alive = (f: Moment) => f.units.filter((u) => u.side === 'ally' && !u.downed)
+
+function applyCommand(f: Moment, c: Command) {
+  const targets = f.units.filter((u) => u.side === 'ally' && !u.downed && (!f.picked.length || f.picked.includes(u.key as Id)))
+  if (c.kind === 'pick') {
+    f.picked = c.ids.filter((id) => f.units.some((u) => u.key === id)).slice(0, MAX_OUT)
+    return
+  }
+  if (c.kind === 'come') {
+    f.player = { ...c.to }
+    for (const u of targets) {
+      u.plan = { kind: 'come', to: { ...c.to }, until: f.time + 8 }
+      u.thinkIn = 8
+    }
+  } else if (c.kind === 'bold') for (const u of targets) u.temper = u.temper === 'bold' ? 'steady' : 'bold'
+  else if (c.kind === 'focus') {
+    f.focus = 0
+    for (const u of alive(f)) {
+      u.plan = { kind: 'focus', until: f.time + 3 }
+      u.thinkIn = 3
+    }
+  }
+  f.picked = []
+}
+
+function sting(f: Moment, u: Unit, amount: number, by: string) {
+  if (u.downed || u.side !== 'ally') return
+  let take = amount / traitsFor(u).toughness
+  // A steady kin standing close steps in front of a friend.
+  const guard = f.units.find((x) => x !== u && x.side === 'ally' && !x.downed && x.plan.kind === 'guard' && x.plan.who === u.key && dist(x.pos, u.pos) < 40)
+  let who = u
+  if (guard) {
+    who = guard
+    take *= 0.6
+    push(f, { kind: 'guard', by: guard.key, for: u.key })
+  }
+  if (who.shield > 0) {
+    const s = Math.min(who.shield, take)
+    who.shield -= s
+    take -= s
+  }
+  take = Math.round(take * 10) / 10
+  if (take <= 0) return
+  who.hp = Math.max(0, who.hp - take)
+  push(f, { kind: 'hit', target: who.key, amount: take, by })
+  if (who.hp <= 0) {
+    who.downed = true
+    who.plan = { kind: 'idle', until: f.time + 99 }
+    push(f, { kind: 'faint', who: who.key })
+  }
+}
+
+function startWork(f: Moment, u: Unit) {
+  const p = u.plan
+  if (p.kind !== 'work' || p.move === undefined || !p.to) return
+  const m = p.move
+  const s = surr(f, u.pos)
+  const b = boostFor(u.species, moveName(u.species, m), s)
+  u.cd[m] = SLOT[m].cd
+  u.stamina -= SLOT[m].cost
+  const w = hazard(f, u.key, moveName(u.species, m), moveEffect(u.species, m), u.pos, p.to, EFFECT_RADIUS[moveEffect(u.species, m)] || 14, 0, SLOT[m].windup)
+  w.move = m
+  w.element = elementOf(u.species)
+  w.source = b.source
+  w.sourceKind = b.sourceKind
+  w.boosted = b.factor >= 1.15
+  u.casting = w.id
+  u.plan = { kind: 'idle', until: f.time + 1 }
+  u.thinkIn = Math.max(u.thinkIn, SLOT[m].windup + 0.3)
+}
+
+function land(f: Moment, w: (typeof f.windups)[number]) {
+  const by = unitOf(f, w.by)
+  if (by) by.casting = null
+  push(f, { kind: 'move', by: w.by, name: w.name, element: w.element, from: w.from, to: w.to, source: w.source, sourceKind: w.sourceKind, boosted: w.boosted, damage: w.damage })
+  applyEffect(f, w.effect, w.to, { by: w.by, flint: by?.held === 'flint', wire: by?.held === 'wire' })
+  goalDef(f).onEffect(f, w.effect, w.to, by ?? null)
+  if (w.damage > 0)
+    for (const u of f.units) {
+      if (u.side !== 'ally' || u.downed || w.dodged.includes(u.key) || w.by === u.key) continue
+      if (dist(u.pos, w.to) <= w.radius + traitsFor(u).size) sting(f, u, w.damage, w.by)
+    }
+  if (by && by.side === 'ally') together(f, by, w)
+}
+
+/** Two kin whose moves meet on the same place within a few seconds make a Together move, if the pair has one. */
+function together(f: Moment, by: Unit, w: { to: Point; element: Moment['marks'][number]['element'] }) {
+  f.marks = f.marks.filter((m) => f.time - m.t < 5)
+  const other = f.marks.find((m) => m.by !== by.key && m.element !== w.element && dist(m.at, w.to) <= 70)
+  f.marks.push({ at: { ...w.to }, element: w.element, by: by.key, t: f.time })
+  if (!other) return
+  const found = bestComboFor([w.element, other.element], surr(f, w.to))
+  if (!found || !found.ready) return
+  const c = found.combo
+  if (f.time - (f.told['combo:' + c.id] ?? -99) < 8) return
+  f.told['combo:' + c.id] = f.time
+  const first = !f.known.combos.includes(c.id) && !f.found.combos.includes(c.id)
+  if (first) f.found.combos.push(c.id)
+  const mate = unitOf(f, other.by)
+  push(f, { kind: 'combo', id: c.id, name: c.name, why: c.why, actors: [by.key, other.by], from: [mate?.pos ?? other.at, by.pos], to: w.to, damage: 0, found: first })
+  if (c.effect === 'heal')
+    for (const u of alive(f)) {
+      const amount = Math.round(u.maxHp * 0.2)
+      u.hp = Math.min(u.maxHp, u.hp + amount)
+      push(f, { kind: 'heal', who: u.key, amount })
+    }
+  if (c.effect === 'shield') for (const u of alive(f)) u.shield += 4
+  if (f.goal.kind === 'calm') {
+    f.goal.calm = clamp(f.goal.calm + 8 * c.power, 0, 100)
+    push(f, { kind: 'calm', calm: f.goal.calm, delta: 8 * c.power })
+  }
+}
+
+function moveUnit(f: Moment, u: Unit, to: Point, dt: number, stop: number) {
+  const t = traitsFor(u)
+  const d = dist(u.pos, to)
+  let want = { x: 0, y: 0 }
+  if (d > stop) {
+    const v = unitVec(u.pos, to)
+    const sp = t.speed * (u.held === 'feather' ? 1.1 : 1) * speedMult(f, u)
+    want = { x: v.x * sp, y: v.y * sp }
+  }
+  const i = cellAt(f.grid, u.pos)
+  const icy = i >= 0 && (f.grid.ground[i] === 'ice' || f.grid.ground[i] === 'frost')
+  if (icy) {
+    // Slippery: the old motion lingers, and the slope pulls things downhill.
+    u.vel = { x: u.vel.x * 0.93 + want.x * 0.07 + f.grid.downX[i] * 30 * dt, y: u.vel.y * 0.93 + want.y * 0.07 + f.grid.downY[i] * 30 * dt }
+  } else u.vel = want
+  u.pos = { x: u.pos.x + u.vel.x * dt, y: u.pos.y + u.vel.y * dt }
+}
+
+function clampToGrid(f: Moment, u: Unit) {
+  const g = f.grid.origin
+  u.pos.x = clamp(u.pos.x, g.x + 8, g.x + COLS * CELL - 8)
+  u.pos.y = clamp(u.pos.y, g.y + 8, g.y + ROWS * CELL - 8)
+}
+
+function tick(f: Moment) {
+  const dt = TICK
+  f.time += dt
+  f.noticeWait = Math.max(0, f.noticeWait - dt)
+  const def = goalDef(f)
+  def.tick(f, dt)
+  tickSurfaces(f, dt)
+  stepRolls(f, dt)
+  const objectives = def.objectives(f)
+  const half = Math.floor(f.time * 2) !== Math.floor((f.time - dt) * 2)
+  const cold = f.sky.air < 2
+  // Focus: gather for a moment, then everyone who can help does it together on the most urgent objective.
+  if (f.focus !== null) {
+    f.focus += dt
+    if (f.focus >= 3) {
+      f.focus = null
+      const top = [...objectives].sort((a, b) => b.urgency - a.urgency)[0]
+      for (const u of alive(f)) {
+        u.thinkIn = 0
+        if (!top) continue
+        for (let m = 0; m < u.moves; m++)
+          if (top.wants.includes(moveEffect(u.species, m)) && u.stamina >= SLOT[m].cost) {
+            u.plan = { kind: 'work', move: m, to: top.at, who: top.id, until: f.time + 4 }
+            u.cd[m] = 0
+            break
+          }
+      }
+    }
+  }
+  for (const u of f.units) {
+    if (u.downed) continue
+    for (let m = 0; m < 4; m++) u.cd[m] = Math.max(0, u.cd[m] - dt)
+    u.stun = Math.max(0, u.stun - dt)
+    const t = traitsFor(u)
+    const resting = u.plan.kind === 'rest' || u.plan.kind === 'focus'
+    u.stamina = Math.min(u.maxStamina, u.stamina + t.regen * (resting ? 2 : 1) * (cold && u.held !== 'scarf' ? 0.75 : 1) * dt)
+    u.thinkIn -= dt
+    if (u.thinkIn <= 0 && u.side === 'ally') {
+      u.plan = decide(f, u, objectives)
+      u.thinkIn = 0.8 + rand(f) * 0.4
+      push(f, { kind: 'plan', who: u.key, plan: u.plan.kind, to: u.plan.to })
+    } else if (u.thinkIn <= 0) u.thinkIn = 1
+    if (u.side !== 'ally' || u.stun > 0 || u.casting !== null) {
+      u.vel = { x: 0, y: 0 }
+      continue
+    }
+    const p = u.plan
+    if (p.kind === 'work' && p.to && p.move !== undefined) {
+      const reach = t.reach * 0.8
+      if (dist(u.pos, p.to) > reach) moveUnit(f, u, p.to, dt, reach)
+      else {
+        u.vel = { x: 0, y: 0 }
+        if (u.cd[p.move] <= 0 && u.stamina >= SLOT[p.move].cost) startWork(f, u)
+      }
+    } else if ((p.kind === 'move' || p.kind === 'come' || p.kind === 'guard') && p.to) {
+      moveUnit(f, u, p.kind === 'guard' ? (unitOf(f, p.who ?? '')?.pos ?? p.to) : p.to, dt, p.kind === 'guard' ? 24 : 8)
+      if (p.kind !== 'guard' && dist(u.pos, p.to) <= 8) {
+        u.plan = { kind: 'idle', until: f.time + 1 }
+        u.thinkIn = Math.min(u.thinkIn, 0.3)
+      }
+    } else u.vel = { x: 0, y: 0 }
+    // Soft separation from the others.
+    for (const o of f.units) {
+      if (o === u || o.downed) continue
+      const d = dist(u.pos, o.pos),
+        min = t.size + traitsFor(o).size
+      if (d > 0 && d < min) {
+        const v = unitVec(o.pos, u.pos)
+        u.pos = { x: u.pos.x + v.x * (min - d) * 0.5, y: u.pos.y + v.y * (min - d) * 0.5 }
+      }
+    }
+    clampToGrid(f, u)
+    // Standing in fire or charged water stings.
+    if (half) {
+      const i = cellAt(f.grid, u.pos)
+      if (i >= 0 && f.grid.ground[i] === 'fire') sting(f, u, 1.5, 'ground')
+      else if (i >= 0 && f.grid.charge[i] > 0) sting(f, u, 2, 'ground')
+    }
+  }
+  // Rolling rocks hit whoever they pass over, once.
+  for (const r of f.rolls)
+    for (const u of f.units) {
+      if (u.side !== 'ally' || u.downed || r.hit.includes(u.key) || r.by === u.key) continue
+      if (dist(u.pos, r.pos) <= 10 + traitsFor(u).size) {
+        r.hit.push(u.key)
+        sting(f, u, 3, r.by)
+      }
+    }
+  // Wind-ups: the dodge roll comes shortly before the landing, then the move lands.
+  for (const w of f.windups) {
+    w.left -= dt
+    if (!w.rolled && w.left <= Math.min(0.35, w.total * 0.6)) {
+      w.rolled = true
+      if (w.damage > 0)
+        for (const u of f.units) {
+          if (u.side !== 'ally' || u.downed || u.key === w.by) continue
+          if (dist(u.pos, w.to) > w.radius + traitsFor(u).size) continue
+          const ok = rand(f) < dodgeChance(f, u)
+          const from = { ...u.pos }
+          if (ok) {
+            w.dodged.push(u.key)
+            u.stamina -= DODGE_COST
+            const v = unitVec(w.to, u.pos)
+            const away = v.x || v.y ? v : { x: 1, y: 0 }
+            u.pos = { x: u.pos.x + away.x * (w.radius + 10), y: u.pos.y + away.y * (w.radius + 10) }
+            clampToGrid(f, u)
+          }
+          push(f, { kind: 'dodge', who: u.key, success: ok, from, to: { ...u.pos } })
+        }
+    }
+  }
+  const done = f.windups.filter((w) => w.left <= 0)
+  if (done.length) {
+    f.windups = f.windups.filter((w) => w.left > 0)
+    for (const w of done) land(f, w)
+  }
+  f.score = def.score(f)
+  const down = f.units.filter((u) => u.side === 'ally').every((u) => u.downed)
+  if (def.done(f) || down) {
+    f.over = !down && def.won(f, f.score) ? 'won' : 'lost'
+    push(f, { kind: 'end', result: f.over, score: f.score })
+  }
+}
+
+/** Advances the moment by `dt` seconds (sliced into fixed ticks), applying commands first. Events go to `f.events`. */
+export function step(f: Moment, dt: number, commands: Command[] = []) {
+  if (f.over) return
+  for (const c of commands) applyCommand(f, c)
+  f.acc += clamp(dt, 0, 1)
+  while (f.acc >= TICK - 1e-9 && !f.over) {
+    f.acc -= TICK
+    tick(f)
+  }
+}
+
+/** Takes the events the view has not seen yet. */
+export function drainEvents(f: Moment): FieldEvent[] {
+  const e = f.events
+  f.events = []
+  return e
+}
+export const isOver = (f: Moment) => f.over !== null
+
+export function result(f: Moment): MomentResult {
+  const hp: Partial<Record<Id, number>> = {}
+  const fainted: Id[] = []
+  for (const u of f.units)
+    if (u.side === 'ally') {
+      hp[u.key as Id] = Math.round(u.hp)
+      if (u.downed) fainted.push(u.key as Id)
+    }
+  const won = f.over === 'won'
+  return {
+    won,
+    score: f.score,
+    time: f.time,
+    hp,
+    fainted,
+    reactions: [...f.found.reactions],
+    combos: [...f.found.combos],
+    noticing: f.noticing,
+    calmed: won && f.goal.kind === 'calm' ? (f.units.find((u) => u.side === 'wild')?.species ?? null) : null,
+  }
+}
+
+/** Runs a moment to its end for tests and playtests (kin decide for themselves). Returns the result. */
+export function quickFinish(f: Moment, maxSeconds = 300): MomentResult {
+  while (!f.over && f.time < maxSeconds) step(f, 0.5)
+  if (!f.over) {
+    f.over = 'lost'
+    push(f, { kind: 'end', result: 'lost', score: f.score })
+  }
+  return result(f)
+}
+
+/**
+ * Writes a finished moment back onto the game: kin health, the Reactions book, Together moves found, the noticing
+ * record, the Kin book, and a little experience for the team. Clears `g.moment`.
+ */
+export function finishMoment(g: Game, f: Moment): MomentResult {
+  const r = result(f)
+  const everyone = f.units.filter((u) => u.side === 'ally').every((u) => u.downed)
+  for (const m of g.team) {
+    const h = r.hp[m.id]
+    if (h === undefined) continue
+    m.hp = everyone ? maxHp(m) : Math.min(maxHp(m), Math.max(0, h))
+  }
+  g.reactions = [...new Set([...(g.reactions ?? []), ...r.reactions])]
+  g.together = [...new Set([...(g.together ?? []), ...r.combos])]
+  g.noticing = { right: { ...r.noticing.right }, ...(r.noticing.last ? { last: r.noticing.last } : {}) }
+  if (r.calmed) g.calmed = [...new Set([...(g.calmed ?? []), r.calmed])]
+  if (r.won) fieldXp(g)
+  delete g.moment
+  return r
+}
+
+export { species }
+export type { ItemId, Effect }
