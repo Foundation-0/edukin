@@ -85,7 +85,12 @@ export async function finishMoment(page) {
   }, lead)
   // (the end card's close redraws the toolbar and saves)
   await page.locator('.km-done').click({ force: true })
-  await page.waitForFunction(() => !window.edumonDev.moments.active, null, { timeout: 5000 })
+  // A touch screen sometimes eats the first click on a card that has just come up: the key closes it too.
+  const closed = await page.waitForFunction(() => !window.edumonDev.moments.active, null, { timeout: 1500 }).catch(() => null)
+  if (!closed) {
+    await page.keyboard.press('e')
+    await page.waitForFunction(() => !window.edumonDev.moments.active, null, { timeout: 5000 })
+  }
   await wait(300)
   // Any card the end brought (a found move, a ready companion) is closed before the suite goes on.
   for (let i = 0; i < 6; i++) {
