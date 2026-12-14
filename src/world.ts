@@ -52,6 +52,10 @@ import {
   gatherPoints,
   glowAt,
   hurried,
+  TINT,
+  ownStatic,
+  dryAir,
+  zoomAt,
   landing,
   makeMotes,
   phaseAt,
@@ -1416,7 +1420,15 @@ export function world(
       replay,
       age: 0,
       spot,
-      motes: quiet ? [] : makeMotes(sources, spot, canvas.width < 520 ? 52 : 84, Math.floor(living.seed) + id.length),
+      motes: quiet
+        ? []
+        : makeMotes(
+            sources,
+            spot,
+            Math.round((canvas.width < 520 ? 52 : 84) * (id === 'volt' && ownStatic(s) && dryAir(s) ? 1.3 : 1)),
+            Math.floor(living.seed) + id.length,
+            id === 'volt' && ownStatic(s),
+          ),
       phase: 'focus',
       ending: false,
       leaving: 0,
@@ -2183,6 +2195,7 @@ export function world(
           // Which picture, how it is washed, and how it moves, by phase.
           let art = old,
             wash: string | undefined,
+            rim: string | undefined,
             alpha = 1,
             sx = 1,
             sy = 1,
@@ -2205,7 +2218,9 @@ export function world(
             const t = age - p.change,
               which = formDuringChange(t)
             art = which === 'new' ? grown : old
+            // Two clear outlines: the old one dark with a light rim, the new one white with a rim in its colour.
             wash = which === 'new' ? '#ffffff' : '#262c52'
+            rim = which === 'new' ? TINT[c.id] : '#dfeaff'
             const speed = 1 + FLIPS.filter((f) => t >= f).length * 0.3
             sx = sy = 1 + 0.05 * Math.sin(age * 9 * speed)
           } else if (age >= p.gather) {
@@ -2213,20 +2228,28 @@ export function world(
             sx = 1 + 0.015 * Math.sin(age * 12)
             sy = 1 - 0.015 * Math.sin(age * 12)
           }
-          const draw = (a: HTMLCanvasElement, al: number, w?: string) => {
-            const picture = w ? washed(a, a === grown ? 'g' + c.id : 'o' + c.id, w) : a,
-              W = Math.round(a.width * 0.77 * sx),
-              H = Math.round(a.height * 0.77 * sy),
+          const zoom = zoomAt(age, quiet, canvas.width < 520 ? 1.6 : 2)
+          const draw = (a: HTMLCanvasElement, al: number, w?: string, edge?: string) => {
+            const key = a === grown ? 'g' + c.id : 'o' + c.id,
+              picture = w ? washed(a, key, w) : a,
+              W = Math.round(a.width * 0.77 * sx * zoom),
+              H = Math.round(a.height * 0.77 * sy * zoom),
               x = Math.round(c.spot.x),
-              y = Math.round(c.spot.y + dy)
+              y = Math.round(c.spot.y + dy * zoom),
+              o = Math.max(1, Math.round(zoom))
             ctx.save()
             ctx.globalAlpha = al
             ctx.translate(x, y)
             if (flip) ctx.scale(-1, 1)
+            if (edge) {
+              const rimmed = washed(a, key, edge)
+              for (const [ox, oy] of [[-o, 0], [o, 0], [0, -o], [0, o], [-o, -o], [o, o], [-o, o], [o, -o]])
+                ctx.drawImage(rimmed, -Math.round(W / 2) + ox, -H + oy, W, H)
+            }
             ctx.drawImage(picture, -Math.round(W / 2), -H, W, H)
             ctx.restore()
           }
-          draw(art, alpha, wash)
+          draw(art, alpha, wash, rim)
           if (fade) draw(fade, 1 - alpha)
           // While the light gathers the creature takes on a pulse of white.
           if (!quiet && age >= p.gather && age < p.change)
@@ -2560,6 +2583,7 @@ export function world(
         age: ceremony.age,
         reduced: still,
         leaving: ceremony.leaving,
+        zoom: zoomAt(ceremony.age, still, canvas.width < 520 ? 1.6 : 2),
         x: ceremony.spot.x - cam.x,
         y: ceremony.spot.y - cam.y,
         W,

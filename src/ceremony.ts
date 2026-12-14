@@ -131,8 +131,14 @@ export function gatherPoints(
     case 'volt': {
       // Sparks run in from the iron, or leap down out of a storm.
       if (s.metal) out.push(s.metal, { x: s.metal.x + 10, y: s.metal.y - 8 })
-      if (s.sky.thunder || !out.length) out.push(...sky(spot, rand, s.sky.thunder ? 8 : 4))
-      if (out.length < 3) out.push(...ring(spot, rand, 5))
+      if (s.sky.thunder) out.push(...sky(spot, rand, 8))
+      // Nothing near: the sparks come from its own feathers (they build static as it moves), out and back.
+      if (!out.length)
+        for (let i = 0; i < 8; i++) {
+          const a = rand() * Math.PI * 2,
+            r = 38 + rand() * 45
+          out.push({ x: spot.x + Math.cos(a) * r, y: spot.y - 17 + Math.sin(a) * r * 0.8 })
+        }
       break
     }
     case 'stone': {
@@ -156,9 +162,14 @@ export function gatherPoints(
   return out
 }
 
+/** Whether a companion's sparks are its own (no iron or storm near), so they leave its feathers and curl back. */
+export const ownStatic = (s: Surroundings) => !s.metal && !s.sky.thunder
+/** Dry, still air holds static charge best, so there are more sparks then. */
+export const dryAir = (s: Surroundings) => s.sky.rain <= 0 && !s.sky.fog && s.sky.dewGap > 4
+
 /** One speck of light on its way in. */
 export interface Mote {
-  /** Where it starts. */
+  /** Where it starts, as an offset from the companion's feet. */
   x: number
   y: number
   /** Seconds after the gathering begins. */
@@ -171,10 +182,12 @@ export interface Mote {
   /** Which of its two colours. */
   tone: number
   seed: number
+  /** Leaves the companion, swings out and curls back (its own static) instead of spiralling in. */
+  curl?: boolean
 }
 
 /** The motes of a gathering: `count` of them spread over the sources, set off one after another so it builds. */
-export function makeMotes(sources: Point[], spot: Point, count: number, seed: number): Mote[] {
+export function makeMotes(sources: Point[], spot: Point, count: number, seed: number, curl = false): Mote[] {
   const rand = rng(seed * 7919 + 13)
   const out: Mote[] = []
   for (let i = 0; i < count; i++) {
@@ -183,7 +196,11 @@ export function makeMotes(sources: Point[], spot: Point, count: number, seed: nu
       y = src.y + jitter(rand, 6)
     // Far sources are drawn in from the edge of what a screen shows; near ones from a little way out.
     const d = Math.hypot(x - spot.x, y - spot.y)
-    if (d > 150) {
+    if (curl) {
+      const k = Math.max(35, Math.min(85, d)) / Math.max(1, d)
+      x = spot.x + (x - spot.x) * k
+      y = spot.y + (y - spot.y) * k
+    } else if (d > 150) {
       x = spot.x + ((x - spot.x) * 150) / d
       y = spot.y + ((y - spot.y) * 150) / d
     } else if (d < 45) {
@@ -191,15 +208,17 @@ export function makeMotes(sources: Point[], spot: Point, count: number, seed: nu
       x = spot.x + Math.cos(a) * 50
       y = spot.y + Math.sin(a) * 36
     }
+    // Stored as an offset from the companion, so it can be drawn wherever the camera is.
     out.push({
-      x,
-      y,
+      x: x - spot.x,
+      y: y - spot.y,
       start: (i / count) * 1.7 + rand() * 0.3,
       dur: 1.1 + rand() * 0.7,
       turns: (rand() < 0.5 ? -1 : 1) * (0.3 + rand() * 0.45),
       size: 1 + Math.floor(rand() * 2),
       tone: rand(),
       seed: Math.floor(rand() * 1000),
+      ...(curl ? { curl: true } : {}),
     })
   }
   return out
@@ -209,12 +228,24 @@ export function makeMotes(sources: Point[], spot: Point, count: number, seed: nu
 export function motePosition(m: Mote, c: Point, local: number): { x: number; y: number; u: number } | null {
   const t = local - m.start
   if (t < 0) return null
-  const u = (t % m.dur) / m.dur,
-    e = u ** 1.7,
+  const u = (t % m.dur) / m.dur
+  if (m.curl) {
+    // Out from the feathers along its own direction, then round and back in, bending as it goes.
+    const vx = m.x,
+      vy = m.y,
+      reach = Math.sin(Math.PI * u) ** 0.8,
+      a = m.turns * Math.PI * (u - 0.3)
+    return {
+      x: c.x + (vx * Math.cos(a) - vy * Math.sin(a)) * reach,
+      y: c.y + (vx * Math.sin(a) + vy * Math.cos(a)) * reach * 0.85,
+      u,
+    }
+  }
+  const e = u ** 1.7,
     r = 1 - e,
     a = m.turns * Math.PI * 2 * e,
-    vx = m.x - c.x,
-    vy = m.y - c.y
+    vx = m.x,
+    vy = m.y
   return { x: c.x + (vx * Math.cos(a) - vy * Math.sin(a)) * r, y: c.y + (vx * Math.sin(a) + vy * Math.cos(a)) * r * 0.85, u }
 }
 
@@ -252,6 +283,8 @@ export const FLIPS: number[] = (() => {
     at += gap
     gap = Math.max(0.05, gap * 0.8)
   }
+  // An odd number of swaps, so the last outline before the burst is the new one.
+  if (out.length % 2 === 0) out.pop()
   return out
 })()
 
@@ -307,8 +340,22 @@ export function dimAt(age: number, reduced: boolean, leaving: number): number {
   return 0.8 * into * (1 - clamp01(leaving))
 }
 
+/**
+ * How much bigger the companion is drawn, so the change is the centre of the screen: it eases up over the focus
+ * and gathering, holds through the burst and reveal, and eases back as the card opens. `max` is 2 (1.6 on a phone).
+ */
+export function zoomAt(age: number, reduced: boolean, max: number): number {
+  const p = plan(reduced),
+    up = clamp01((age - 0.2) / (p.change - 0.2)),
+    down = clamp01((age - (p.card - 0.8)) / 1.4),
+    ease = (u: number) => u * u * (3 - 2 * u)
+  return 1 + (max - 1) * ease(up) * (1 - ease(down))
+}
+
 export interface View {
   id: Id
+  /** How much bigger the companion is drawn now (see `zoomAt`). */
+  zoom: number
   /** Seconds since the ceremony began. */
   age: number
   reduced: boolean
@@ -337,8 +384,9 @@ export function drawCeremony(ctx: Ctx, v: View): void {
     p = plan(reduced),
     tint = TINT[id],
     pale = PALE[id],
+    z = v.zoom,
     cx = v.x,
-    cy = v.y - 17
+    cy = v.y - 17 * z
   ctx.save()
   ctx.globalCompositeOperation = 'source-over'
   // The world dims round the companion.
@@ -356,7 +404,7 @@ export function drawCeremony(ctx: Ctx, v: View): void {
   // The cocoon: a soft light that swells and pulses faster as the change comes.
   if (light > 0.01) {
     const pulse = reduced ? 1 + 0.04 * Math.sin(age * 2) : 1 + 0.08 * Math.sin(age * (5 + light * 14)),
-      r = (30 + 26 * light) * pulse
+      r = (30 + 26 * light) * pulse * z
     ctx.globalCompositeOperation = 'lighter'
     // While the silhouettes swap the light backs off so their shapes can be read.
     const swap = age >= p.change && !reduced
@@ -378,7 +426,7 @@ export function drawCeremony(ctx: Ctx, v: View): void {
       for (let i = 0; i < 2; i++) {
         ctx.strokeStyle = hex(i ? tint : '#ffffff', (0.5 - i * 0.2) * light)
         ctx.beginPath()
-        ctx.ellipse(cx, cy, (24 - i * 5) * pulse * (1 + (1 - light) * 0.6), (30 - i * 6) * pulse * (1 + (1 - light) * 0.6), 0, 0, Math.PI * 2)
+        ctx.ellipse(cx, cy, (24 - i * 5) * pulse * z * (1 + (1 - light) * 0.6), (30 - i * 6) * pulse * z * (1 + (1 - light) * 0.6), 0, 0, Math.PI * 2)
         ctx.stroke()
       }
     }
@@ -389,11 +437,11 @@ export function drawCeremony(ctx: Ctx, v: View): void {
       local = age - p.gather
     ctx.globalCompositeOperation = 'source-over'
     for (const m of v.motes) {
-      const q = motePosition(m, { x: cx, y: v.y - 10 }, local)
+      const q = motePosition(m, { x: cx, y: v.y - 10 * z }, local)
       if (!q) continue
       const a = Math.sin(Math.PI * Math.min(1, q.u * 1.1)) ** 0.7 * fade
       // Its tail points back along where it just was (nothing for the first instant of a trip).
-      const back = q.u * m.dur >= 0.045 ? motePosition(m, { x: cx, y: v.y - 10 }, local - 0.045) : null
+      const back = q.u * m.dur >= 0.045 ? motePosition(m, { x: cx, y: v.y - 10 * z }, local - 0.045) : null
       drawMote(ctx, id, q.x, q.y, back ? back.x : q.x, back ? back.y : q.y, a, m, age)
     }
   }
@@ -475,17 +523,37 @@ function drawMote(ctx: Ctx, id: Id, x: number, y: number, bx: number, by: number
       ctx.fillStyle = '#d6ffb8'
       ctx.fillRect(px + 1 + (Math.floor(age * 6 + m.seed) % 2), py, 1, 1)
       break
-    case 'dew':
     case 'volt': {
-      // A thread of water, or a zigzag of spark, drawn back along where it just was.
-      ctx.strokeStyle = id === 'dew' ? '#bfe9ff' : m.tone < 0.5 ? '#fff6a0' : '#ffffff'
-      ctx.lineWidth = id === 'dew' ? 1.5 : 1
+      // A short zig-zag of spark with a bright head, its kinks flickering. The tail is never long.
+      let dx = bx - x,
+        dy = by - y
+      const len = Math.hypot(dx, dy) || 1,
+        tail = Math.min(10, len)
+      dx = (dx / len) * tail
+      dy = (dy / len) * tail
+      const nx = -dy / tail || 0,
+        ny = dx / tail || 0,
+        k = Math.floor(age * 28 + m.seed) % 2 ? 1 : -1
+      ctx.strokeStyle = m.tone < 0.5 ? '#ffe14d' : '#fffbd0'
+      ctx.lineWidth = 1
+      ctx.beginPath()
+      ctx.moveTo(x, y)
+      ctx.lineTo(x + dx * 0.33 + nx * 3 * k, y + dy * 0.33 + ny * 3 * k)
+      ctx.lineTo(x + dx * 0.66 - nx * 3 * k, y + dy * 0.66 - ny * 3 * k)
+      ctx.lineTo(x + dx, y + dy)
+      ctx.stroke()
+      ctx.fillStyle = '#ffffff'
+      ctx.fillRect(px - 1, py - 1, 3, 3)
+      ctx.fillStyle = '#ffe14d'
+      ctx.fillRect(px, py, 1, 1)
+      break
+    }
+    case 'dew': {
+      // A thread of water, drawn back along where it just was.
+      ctx.strokeStyle = '#bfe9ff'
+      ctx.lineWidth = 1.5
       ctx.beginPath()
       ctx.moveTo(px, py)
-      if (id === 'volt') {
-        const mx = (x + bx) / 2 + (Math.floor(age * 30 + m.seed) % 2 ? 3 : -3)
-        ctx.lineTo(mx, (y + by) / 2)
-      }
       ctx.lineTo(bx, by)
       ctx.stroke()
       ctx.fillStyle = col

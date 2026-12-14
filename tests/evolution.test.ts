@@ -29,6 +29,8 @@ import {
   makeMotes,
   motePosition,
   phaseAt,
+  zoomAt,
+  ownStatic,
   shake,
 } from '../src/ceremony'
 import { surroundingsAt } from '../src/clash/surroundings'
@@ -148,12 +150,12 @@ test('the ceremony timeline: phases in order, taps hurry only after the first se
   assert.equal(hurried(PLAN.full.card + 1, false), PLAN.full.card + 1, 'the card is not skipped')
 })
 
-test('the change swaps old and new faster and faster, then the burst shows the new form', () => {
+test('the change swaps old and new faster and faster, ending on the new outline', () => {
   assert.equal(formDuringChange(0), 'old')
   const gaps = FLIPS.slice(1).map((f, i) => f - FLIPS[i])
   assert.ok(gaps.every((g, i) => i === 0 || g <= gaps[i - 1] + 1e-9), 'each swap comes sooner')
-  assert.ok(FLIPS.length % 2 === 0, 'an even number of swaps...')
-  assert.equal(formDuringChange(10), 'old', '...so the last silhouette before the burst is the old one, and the burst shows the new')
+  assert.ok(FLIPS.length % 2 === 1, 'an odd number of swaps...')
+  assert.equal(formDuringChange(10), 'new', '...so the last outline before the burst is the new shape')
   assert.ok(FLIPS[FLIPS.length - 1] < PLAN.full.burst - PLAN.full.change)
 })
 
@@ -204,7 +206,7 @@ test('motes start far, spiral in, and reach the middle; there are always some on
   const spot = { x: 100, y: 100 }
   const motes = makeMotes([{ x: 300, y: 100 }], spot, 40, 3)
   assert.equal(motes.length, 40)
-  for (const m of motes) assert.ok(Math.hypot(m.x - spot.x, m.y - spot.y) <= 150.5, 'drawn from at most 150 away')
+  for (const m of motes) assert.ok(Math.hypot(m.x, m.y) <= 150.5, 'drawn from at most 150 away')
   const first = motes[0]
   assert.equal(motePosition(first, spot, first.start - 0.01), null, 'not before its turn')
   const a = motePosition(first, spot, first.start + 0.001)!
@@ -213,4 +215,29 @@ test('motes start far, spiral in, and reach the middle; there are always some on
   for (const t of [2.5, 3.2, 3.8])
     assert.ok(motes.filter((m) => motePosition(m, spot, t)).length > 20, 'a steady stream')
   assert.deepEqual(makeMotes([{ x: 1, y: 1 }], spot, 10, 3), makeMotes([{ x: 1, y: 1 }], spot, 10, 3), 'the same every time')
+})
+
+test('the companion is drawn bigger for the ceremony, then eases back as the card opens', () => {
+  assert.equal(zoomAt(0, false, 2), 1)
+  assert.ok(zoomAt(2, false, 2) > 1.1 && zoomAt(2, false, 2) < 2, 'easing up during the gathering')
+  assert.equal(zoomAt(PLAN.full.change, false, 2), 2)
+  assert.equal(zoomAt(PLAN.full.reveal, false, 2), 2, 'held through the reveal')
+  assert.equal(zoomAt(PLAN.full.card + 1, false, 2), 1, 'back to normal once the card is open')
+  assert.equal(zoomAt(PLAN.full.change, false, 1.6), 1.6, 'a phone gets less')
+})
+
+test('a companion with no iron or storm near uses its own static, out from its feathers and back', () => {
+  const s = surroundingsAt({ x: 129, y: 0 }, 540, 7)
+  const own = { ...s, metal: null, sky: { ...s.sky, thunder: false } }
+  assert.equal(ownStatic(own), true)
+  assert.equal(ownStatic({ ...own, metal: { x: 1, y: 1 } }), false)
+  const spot = { x: 0, y: 0 }
+  const pts = gatherPoints('volt', spot, own, { trees: [], rocks: [] }, () => 0.5)
+  assert.ok(pts.every((p) => Math.hypot(p.x, p.y + 17) < 90), 'they start close to the companion, not in the sky')
+  const m = makeMotes(pts, spot, 20, 5, true)
+  const c = { x: 0, y: -10 }
+  const far = Math.max(...[0.2, 0.35, 0.5, 0.65].map((u) => Math.hypot(...[motePosition(m[0], c, m[0].start + u * m[0].dur)!].map((q) => [q.x - c.x, q.y - c.y]).flat() as [number, number])))
+  const end = motePosition(m[0], c, m[0].start + m[0].dur * 0.999)!
+  assert.ok(far > 25, 'swings out')
+  assert.ok(Math.hypot(end.x - c.x, end.y - c.y) < 6, 'curls back in')
 })
