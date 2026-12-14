@@ -65,12 +65,14 @@ from the first minute, hidden in a tuft of long grass with its ears showing.
   back to its tuft. Nobody has said a word.
 - Walk straight at it and it bolts, and trusts you a little less.
 - Keep still and it peeks out, then creeps closer by itself. Patience alone brings it to your side, asking. It does
-  not make it yours.
+  not make it yours, but one gift of seeds after that always does.
 - It cannot resist a seed. Send seeds its way and it chases them, and each head of seeds it catches from you is a
   gift. To send seeds its way you have to stand upwind of it, so the player works out which way the wind blows
   because they want something.
-- After three or four gifts it runs to you, bounces, and joins. There is no card and no cut: it becomes the companion
-  where it stands, its tune plays, and the rest of the screen unfolds.
+- After three or four gifts (fewer if you were patient first) it runs to you, bounces, and joins. There is no card
+  and no cut: it becomes the companion where it stands, its tune plays, and the rest of the screen unfolds.
+- It never crosses water and never runs from a fright for more than a moment. It goes to ground on the bank it is on,
+  where the player can still see it.
 
 The old way (name three plants, meet it by an oak) still works, for anyone who goes that way first.
 
@@ -97,6 +99,10 @@ open. The line states only what happened in front of them. There are no empty sl
 A new game shows the valley, the place name, the sky dial and the settings. The field book button arrives with the
 first sketch. The goal, the level chip, the lead card, the dock and the airship arrive when the first kin joins, one
 after another. Saves that already have a companion look the same as before.
+
+Wonder chips ("Swallows! Tap to read") also wait for the first kin. A sighting before then is still written in the
+field book, but no chip appears: it would sit in the middle of the screen, just where the child is playing, and a tap
+meant for a dandelion would open a card.
 
 A new game also wakes to a dry, breezy morning. The weather seed is chosen so that the first six hours have no rain,
 fog or dew and a steady wind. After that the weather is the almanac's own.
@@ -130,5 +136,6 @@ This is one slice, built to prove the rules. The rest of the game still has the 
   ready start: rising air is already in the valley, and the same air could carry the ship.
 - **Other kin** still emerge from instrument readings. Each needs its own toy, as the Spriglet has seeds: stones to
   stack or skim for Shardle, a stream to dam for Rillip, shadows for Horolune.
-- **Wonder chips** ("Tap to read") and specimen name labels still sit over the play.
+- **Wonder chips** ("Tap to read") still open a card of facts once the first kin has joined, and specimen name
+  labels still sit over the play. A wonder should be something the kin notices and runs toward.
 - **Sound** is short synthesised notes. The wind has no voice yet.

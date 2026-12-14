@@ -108,8 +108,8 @@ try {
   ;({ press, save, screen, tapAt } = tools(page))
   // The first tap shakes the tree; a second tap on it is the closer look (docs/play.md).
   await tapAt(await screen(tree.x, tree.y - 6))
-  await page.waitForFunction((id) => window.edumonWorld.attending === id, TREE, { timeout: 30000 })
-  assert.match(await page.locator('#keys .prompt').textContent(), /Examine\s*·\s*Unidentified tree/, 'once shaken, E examines')
+  // Read from the screen, not a dev handle: this check also runs on the built game, which has none.
+  await page.locator('#keys .prompt', { hasText: /Examine\s*·\s*Unidentified tree/ }).waitFor({ timeout: 30000 })
   await tapAt(await screen(tree.x, tree.y - 6))
   await page.locator('.paper.lens').waitFor({ timeout: 30000 })
   assert.equal((await page.locator('.lens h1').textContent()).trim(), 'Unidentified tree')

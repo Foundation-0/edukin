@@ -284,7 +284,78 @@ test('seeds on the wind are the quick way: it chases them, catches some, and a f
     all.some((e) => e.kind === 'befriended'),
     'a friend',
   )
-  assert.ok(puffs <= 4, 'within a few puffs: ' + puffs)
+  assert.ok(puffs >= 2 && puffs <= 4, 'within a few puffs, and never the first: ' + puffs)
+})
+
+test('patience and then one gift of seeds is enough: it never sits beside you a hair short', () => {
+  const s = freshShy({ x: 0, y: 0 })
+  const hero = { x: 150, y: 10 }
+  live(s, 300, { hero })
+  assert.equal(s.trust, STILL_CAP)
+  assert.equal(s.state, 'sit', 'it is sitting at your side, asking')
+  // One clock blown where it sits. However few of the seeds it snaps up, that is the gift it was asking for.
+  const seeds: Seed[] = release({ x: hero.x, y: hero.y }, HAND, 9, 'hero', dice(4))
+  const events = live(s, 20, { hero, seeds }, () => stepSeeds(seeds, 1 / 60, steady({ x: -3, y: 0 })))
+  assert.ok(events.filter((e) => e.kind === 'caught').length >= 1, 'it caught at least one')
+  assert.ok(
+    events.some((e) => e.kind === 'befriended'),
+    'and that was enough: trust ' + s.trust,
+  )
+  assert.ok(STILL_CAP + TRUST_SEED >= 0.99, 'by the numbers too')
+})
+
+test('a fright by the river: it runs along the bank, never into the water, and soon goes to ground', () => {
+  // A river runs north to south just east of it, and the hero strides at it from the west.
+  const river = (x: number) => x > 40 && x < 90
+  for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+    const s = freshShy({ x: 20, y: 0 })
+    const hero = { x: -60, y: 0 }
+    const rand = dice(seed)
+    let wet = false,
+      fleeing = 0,
+      longest = 0
+    const events = live(
+      s,
+      12,
+      { hero, moving: true, rand, open: (x) => !river(x), free: (x) => !river(x) },
+      (t, w) => {
+        // The hero walks for two seconds, then stops and stays stopped.
+        w.moving = t < 2
+        if (w.moving) hero.x += 104 / 60
+        wet ||= river(s.x)
+        fleeing = s.state === 'flee' ? fleeing + 1 / 60 : 0
+        longest = Math.max(longest, fleeing)
+      },
+    )
+    assert.ok(
+      events.some((e) => e.kind === 'fled'),
+      'it ran',
+    )
+    assert.equal(wet, false, 'it never set foot in the water')
+    assert.ok(longest < 3, `a fright is over in a moment (${longest.toFixed(1)} s, dice ${seed})`)
+    assert.notEqual(s.state, 'flee', 'and it has gone to ground')
+  }
+})
+
+test('won over across the river: it waits on its bank and calls, and joins when you walk round to it', () => {
+  const river = (x: number) => x > 40 && x < 90
+  const s = freshShy({ x: 0, y: 0 }, 1)
+  const hero = { x: 160, y: 0 }
+  let wet = false
+  const world = { hero, open: (x: number) => !river(x), free: (x: number) => !river(x) }
+  const waiting = live(s, 12, world, () => (wet ||= river(s.x)))
+  assert.equal(wet, false, 'it does not cross the water')
+  assert.ok(!waiting.some((e) => e.kind === 'befriended'), 'friends are made side by side')
+  assert.ok(s.x > 20 && s.x <= 40, 'it has come down to the bank: ' + s.x.toFixed(0))
+  assert.ok(['sit', 'come'].includes(s.state), 'and waits there, not bouncing for ever: ' + s.state)
+  // The player goes round by the bridge and comes up beside it.
+  hero.x = 10
+  hero.y = 20
+  const met = live(s, 6, world)
+  assert.ok(
+    met.some((e) => e.kind === 'befriended'),
+    'and then it joins',
+  )
 })
 
 test('seeds the wind brought by itself delight it but do not make it yours', () => {

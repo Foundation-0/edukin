@@ -191,13 +191,16 @@ try {
   let page = await open()
   let t = tools(page)
   // A new game says nothing and sets no task: no greeting, no goal, no dock, no lead card (docs/play.md). The
-  // spring swallows are a first wonder: a chip appears, and the card opens only when the child taps it.
+  // spring swallows are a first wonder. Before the first companion the sighting is written in the field book and
+  // nothing appears on the screen: a chip would sit just where the child is playing. (Part 5 taps a chip.)
   await page.locator('#hud .dial').waitFor()
   assert.equal(await page.locator('#hud .goal, #hud .dock, #hud .lead, #hud .sky-link').count(), 0, 'a new game has a quiet screen')
-  const swallows = await t.openWonder('Swallows')
-  assert.match(await swallows.innerText(), /Saved on the Wonders page of your field book/)
-  await t.close(swallows)
-  assert.equal(await page.locator('.wonder-chip').count(), 0, 'the chip goes once it is read')
+  await page.waitForFunction((key) => JSON.parse(localStorage.getItem(key) ?? '{}').curiosity?.wonders?.swallows?.length >= 1, saveKey, {
+    timeout: 30000,
+  })
+  await page.waitForTimeout(1500)
+  assert.equal(await page.locator('.wonder-chip').count(), 0, 'no chip before the first companion')
+  assert.equal(await page.getByRole('dialog').count(), 0, 'and no card')
   const start = await t.save()
   assert.deepEqual(start.team, [], 'a new game starts with no companion')
   assert.deepEqual(start.curiosity.emerged, {}, 'and nothing has emerged')

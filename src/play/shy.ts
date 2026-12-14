@@ -82,9 +82,10 @@ const BOUND = 142
 const CREEP = 62
 /**
  * Trust for the first of the player's seeds it catches in one chase, for each more in the same chase, and for one
- * the wind brought. A whole head of seeds is one gift, however many of them it snaps up.
+ * the wind brought. A whole head of seeds is one gift, however many of them it snaps up. A gift on top of all
+ * that patience can win (`STILL_CAP`) is always enough, so it never sits at the player's side a hair short.
  */
-export const TRUST_SEED = 0.26
+export const TRUST_SEED = 0.28
 const TRUST_MORE = 0.02
 const TRUST_GUST = 0.04
 const GUST_EASE = 0.16
@@ -99,6 +100,8 @@ export const BOLD = 0.5
 
 /** How near the player it must be for the last happy bounce that makes it theirs. */
 const NEAR = 46
+/** The longest it runs from a fright before it goes to ground wherever it has got to. */
+const FLIGHT = 2.6
 
 export const shyRadius = (trust: number) => SHY_FAR + (SHY_NEAR - SHY_FAR) * Math.min(1, Math.max(0, trust))
 
@@ -146,10 +149,26 @@ function go(s: Shy, to: Point, speed: number, dt: number, free?: (x: number, y: 
   if (!free || free(s.x + dx, s.y + dy)) {
     s.x += dx
     s.y += dy
-  } else if (Math.abs(dx) > 0.01 && free(s.x + Math.sign(dx) * stride, s.y)) s.x += Math.sign(dx) * stride
-  else if (Math.abs(dy) > 0.01 && free(s.x, s.y + Math.sign(dy) * stride)) s.y += Math.sign(dy) * stride
+    return false
+  }
+  // Blocked: slide along the bank or the wall, but never past the place it is making for, or it would shuttle
+  // to and fro beside it for ever.
+  const sx = Math.sign(to.x - s.x) * Math.min(stride, Math.abs(to.x - s.x)),
+    sy = Math.sign(to.y - s.y) * Math.min(stride, Math.abs(to.y - s.y))
+  if (Math.abs(sx) > 0.5 && free(s.x + sx, s.y)) s.x += sx
+  else if (Math.abs(sy) > 0.5 && free(s.x, s.y + sy)) s.y += sy
   else return true
   return false
+}
+
+/** Whether it can run straight from `a` to `b` without meeting water or a wall. */
+function clearRun(a: Point, b: Point, free?: (x: number, y: number) => boolean) {
+  if (!free) return true
+  const d = distance(a, b),
+    steps = Math.ceil(d / 8)
+  for (let i = 1; i <= steps; i++)
+    if (!free(a.x + ((b.x - a.x) * i) / steps, a.y + ((b.y - a.y) * i) / steps)) return false
+  return true
 }
 
 /** Back to the tuft it hides in, at a bound. Not frightened: the game is over for now. */
@@ -170,7 +189,7 @@ function refuge(s: Shy, w: ShyWorld): Point {
     const a = away + (w.rand() - 0.5) * 2.2,
       r = 70 + w.rand() * 90,
       p = { x: s.x + Math.cos(a) * r, y: s.y + Math.sin(a) * r }
-    if (!w.open(p.x, p.y)) continue
+    if (!w.open(p.x, p.y) || !clearRun(s, p, w.free)) continue
     const out = Math.max(0, distance(p, s.home) - LEASH),
       v = distance(p, w.hero) - out * 3 + (w.seen?.(p) ? 120 : 0)
     if (v > score) {
@@ -278,7 +297,7 @@ export function stepShy(s: Shy, dt: number, w: ShyWorld): ShyEvent[] {
     }
     case 'flee': {
       s.hop = Math.abs(Math.sin(s.t * 13)) * 4
-      if (!s.to || go(s, s.to, RUN, dt, w.free)) {
+      if (!s.to || go(s, s.to, RUN, dt, w.free) || s.t > FLIGHT) {
         // Where it went to ground is where it lives now.
         s.home = { x: s.x, y: s.y }
         s.wait = 2 + w.rand() * 2
@@ -333,9 +352,12 @@ export function stepShy(s: Shy, dt: number, w: ShyWorld): ShyEvent[] {
         s.got++
         s.caught++
         // A seed the player sent is a gift. One the wind brought is only a game, and wins a little ease at most.
-        if (seed.by === 'hero')
-          ((s.trust = Math.min(1, s.trust + (s.gift ? TRUST_MORE : TRUST_SEED))), (s.gift = true))
-        else if (s.trust < GUST_EASE) s.trust = Math.min(GUST_EASE, s.trust + TRUST_GUST)
+        if (seed.by === 'hero') {
+          s.trust = Math.min(1, s.trust + (s.gift ? TRUST_MORE : TRUST_SEED))
+          // Sums of tenths are not exact: a hair short of won is won.
+          if (s.trust > 0.985) s.trust = 1
+          s.gift = true
+        } else if (s.trust < GUST_EASE) s.trust = Math.min(GUST_EASE, s.trust + TRUST_GUST)
         show(s, 'note', 1.2)
         out.push({ kind: 'caught', seed })
         s.after = undefined
@@ -399,7 +421,9 @@ export function stepShy(s: Shy, dt: number, w: ShyWorld): ShyEvent[] {
         s.hop = 0
         if (s.trust >= 1) {
           show(s, 'heart', 1.6)
-          enter(s, 'joy')
+          // At the player's side, the last happy bounce. With water or a wall between them it has come as near
+          // as it can: it sits there and calls, and the player goes round to it.
+          enter(s, far <= NEAR ? 'joy' : 'sit')
         } else if (s.trust >= BOLD) {
           enter(s, 'sit')
           show(s, 'ask', 2.6)
@@ -416,7 +440,15 @@ export function stepShy(s: Shy, dt: number, w: ShyWorld): ShyEvent[] {
     case 'sit': {
       if (far > 4) s.face = w.hero.x > s.x ? 1 : -1
       if (s.trust >= 1) {
-        enter(s, 'joy')
+        if (far <= NEAR) enter(s, 'joy')
+        else {
+          // Won over, and something lies between them. It waits in plain sight, and tries again as they move.
+          if (!s.emote && s.t % 3 < dt) show(s, 'heart', 1.8)
+          if (s.t > 2) {
+            s.to = undefined
+            enter(s, 'come')
+          }
+        }
         break
       }
       // It asks again now and then, and follows if the hero wanders off.

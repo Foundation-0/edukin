@@ -1099,7 +1099,7 @@ export function createPlayView(hooks: PlayHooks) {
         each(env0, (c) => out.push({ ...c, head: headOf(c, play, t, a) }))
         return out
       },
-      seeds: () => seeds.map((s) => ({ x: s.x, y: s.y, h: s.h, by: s.by })),
+      seeds: () => seeds.map((s) => ({ n: s.n, x: s.x, y: s.y, h: s.h, by: s.by })),
       titles: () => Object.keys(play.firsts).map((id) => FIRSTS[id as FirstId]?.title),
     },
   }

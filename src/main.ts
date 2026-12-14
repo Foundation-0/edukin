@@ -585,6 +585,9 @@ function wonderChip() {
     return
   }
   if (!may || !wonderChips.length) return
+  // Before the first friend the screen belongs to the valley (docs/play.md). The sighting is already in the
+  // field book, and the chip waits its turn: it would sit just where the child is playing.
+  if (!g.team.length) return
   const id = wonderChips.shift()!
   effects('learn')
   const el = (chipEl = document.createElement('button'))
@@ -829,7 +832,10 @@ function interact(t: Target) {
     return
   }
   if (t.id === 'beans') {
-    openBeanBeds(modal('paper valley-lab'), g)
+    // With nobody to read them with yet, the beds are only something to look at: a line in passing, not a card
+    // that says to come back later (docs/play.md).
+    if (!g.team.some((m) => m.id === 'pip')) toast('Two little beds of bean seedlings, side by side. They look like a fair race.', 4200)
+    else openBeanBeds(modal('paper valley-lab'), g)
     return
   }
   if (t.id === 'site') {
