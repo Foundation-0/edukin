@@ -1206,3 +1206,71 @@ body.evolving #notice {
     padding: 12px 14px;
   }
 }
+/* A card or modal over the valley hides the world's prompt chip beneath it. */
+main:has(#overlay:not([hidden])) #keys {
+  visibility: hidden;
+}
+/* Phone top bar (375 px wide and up from 320): the left column holds the place, the goal and the chips, the right
+   column holds the tool buttons, Skybound and the sky dial. Nothing is clipped, every button is at least 44 px. */
+@media (max-width: 610px) {
+  #hud .tools {
+    gap: 6px;
+  }
+  #hud .tool,
+  #hud .roadmap {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+  }
+  #hud .location {
+    right: calc(var(--margin) + 152px);
+    gap: 8px;
+  }
+  #hud .here {
+    width: 100%;
+  }
+  #hud .place {
+    width: 100%;
+    min-height: 44px;
+    height: auto;
+    padding: 5px 10px 5px 8px;
+    gap: 6px;
+    font-size: 20px;
+    line-height: 1.05;
+    text-align: left;
+  }
+  #hud .place svg {
+    width: 22px;
+    height: 22px;
+  }
+  #hud .goal {
+    min-height: 44px;
+    max-width: 100%;
+    font-size: 16px;
+    line-height: 1.15;
+    text-align: left;
+  }
+  #hud .goal i {
+    flex: none;
+  }
+  #hud .chips {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  #hud .sky-link {
+    top: calc(var(--top) + 52px);
+    height: 44px;
+    font-size: 19px;
+    right: var(--margin);
+  }
+  #hud .dial {
+    position: fixed;
+    top: calc(var(--top) + 104px);
+    right: var(--margin);
+  }
+  #hud .skill-link,
+  #hud .book-link {
+    min-height: 44px;
+  }
+}

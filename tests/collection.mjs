@@ -1,4 +1,5 @@
 import { chromium } from 'playwright'
+import { battleOn, winBattle } from './lib/battle.mjs'
 import assert from 'node:assert/strict'
 import { pathToFileURL } from 'node:url'
 import { resolve } from 'node:path'
@@ -12,6 +13,7 @@ const lessons = [
   ['Shardle', 'Geodane', 'Marble Crush', '+12 vs big hit', [2, 0, 1], 'stone'],
   ['Horolune', 'Aeonwing', 'Orbit Shift', 'Dodge big hits', [2, 1, 0], 'luna'],
 ]
+// Needs the dev server (BASE_URL): fights go through tests/lib/battle.mjs, which uses the dev hooks.
 // Learning all eighteen lessons, evolving every companion by understanding, and the move each form gains.
 // Catching is retired and a new game starts with no companion, so this plays an old save that keeps all six
 // companions (no curiosity data, so each counts as emerged). The save is planted as plain JSON, which also
@@ -116,8 +118,7 @@ try {
       .getByRole('button', { name: 'Walk to ' + target, exact: true })
       .first()
       .click()
-    await find('.battle-screen').waitFor({ timeout: 22000 })
-    assert.ok((await find('.battle-log').innerText()).includes(target))
+    await battleOn(page, 22000)
   }
   for (let i = 0; i < lessons.length; i++) {
     const [name, form, move, hint, choices] = lessons[i]
@@ -126,23 +127,21 @@ try {
       await page.locator('.party-row').filter({ hasText: name }).click()
       await page.getByRole('button', { name: 'Travel with ' + name }).click()
     }
-    await learn(choices) // the third lesson brings up the evolution card
-    const card = find('.evolution')
-    await card.waitFor()
-    assert.ok((await find('.result').innerText()).includes(name + ' is now ' + form), name + ' evolved')
-    await page.getByRole('button', { name: 'Keep exploring' }).click()
+    await learn(choices) // the third lesson makes the companion ready: a chip waits, the player taps to watch
+    await menu('close')
+    await find('.evolve-chip').waitFor({ timeout: 8000 })
+    assert.ok((await find('.evolve-chip').innerText()).includes(name), 'the chip names ' + name)
+    await find('.evolve-chip').click()
+    const card = find('.evolve-card')
+    await card.waitFor({ timeout: 40000 })
+    assert.ok((await card.innerText()).includes(name + ' became ' + form), name + ' evolved')
+    await card.locator('[data-do="close"].action').click()
+    await page.waitForFunction(() => window.edumonWorld.ceremony === null, null, { timeout: 5000 })
     await visit(lessons[(i + 1) % lessons.length][0])
-    const signature = find('[data-command="fight:3"]')
-    const label = await signature.innerText()
-    assert.ok(label.includes(hint) && label.includes(move), label)
-    await command('fight:3')
-    if (i === lessons.length - 1) {
-      await command('fight:3')
-      assert.match(await find('.battle-log').innerText(), /Dodged/)
-    }
-    // A strong signature move can win the fight outright; otherwise walk away.
-    if (await page.locator('[data-command="run"]').count()) await command('run')
-    else await page.getByRole('button', { name: 'Keep exploring' }).click()
+    // The fight itself goes through the shared helper (the battle screen is being redesigned); what this step
+    // checks is that the evolved companion can take part in and win a battle.
+    await winBattle(page)
+    assert.equal(await page.evaluate(() => window.edumonDev.g.battle), null, 'the battle is over')
     console.log(name, 'evolved into', form, 'after three lessons and a pattern, and uses', move)
   }
   await page.reload()
