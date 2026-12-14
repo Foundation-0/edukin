@@ -135,15 +135,15 @@ Battles happen in the valley itself: a ring on the ground, up to three companion
 
 To try them without a late-game save, open one of these links. Each starts a separate playtest game with all six companions at level 8 with every move, the clock held at a set minute, and a wild one close by to tap. A "Playtest" badge stays on screen with a Leave button. Your real save is never read or changed.
 
-Playtest site: https://foundation-0.github.io/edumon-v2/
+Playtest site: https://foundation-0.github.io/edukin-test/
 
-* [River](https://foundation-0.github.io/edumon-v2/#playtest=river): water moves on the river bank, at night under the stars
-* [Rainbow](https://foundation-0.github.io/edumon-v2/#playtest=rainbow): Rainbow Arc, with the Sun low behind you
-* [Summit](https://foundation-0.github.io/edumon-v2/#playtest=summit): wind and rock moves at the top of the ridge
-* [Lodestone](https://foundation-0.github.io/edumon-v2/#playtest=lodestone): Lodestone Pull by the magnet rock
-* [Coast](https://foundation-0.github.io/edumon-v2/#playtest=coast): Moon Tide on the coast path
-* [Storm](https://foundation-0.github.io/edumon-v2/#playtest=storm): a thunderstorm with the river running high
-* [Night](https://foundation-0.github.io/edumon-v2/#playtest=night): Frost Lace on a clear, cold night
+* [River](https://foundation-0.github.io/edukin-test/#playtest=river): water moves on the river bank, at night under the stars
+* [Rainbow](https://foundation-0.github.io/edukin-test/#playtest=rainbow): Rainbow Arc, with the Sun low behind you
+* [Summit](https://foundation-0.github.io/edukin-test/#playtest=summit): wind and rock moves at the top of the ridge
+* [Lodestone](https://foundation-0.github.io/edukin-test/#playtest=lodestone): Lodestone Pull by the magnet rock
+* [Coast](https://foundation-0.github.io/edukin-test/#playtest=coast): Moon Tide on the coast path
+* [Storm](https://foundation-0.github.io/edukin-test/#playtest=storm): a thunderstorm with the river running high
+* [Night](https://foundation-0.github.io/edukin-test/#playtest=night): Frost Lace on a clear, cold night
 
 On a local build use the same `#playtest=<preset>` on your own address. `npm run playtest` checks every preset against a built site (`npm run preview`).
 
