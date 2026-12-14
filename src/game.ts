@@ -26,6 +26,8 @@ import { projects } from './projects'
 import type { FieldState } from './clash/types'
 import { restoreField } from './clash/engine'
 import { restoreTogether } from './clash/combos'
+import type { Moment, Noticing, Party } from './field/types'
+import { restoreCalmed, restoreMoment, restoreNoticing, restoreParty, restoreReactions } from './field/save'
 
 export type Id = 'pip' | 'ember' | 'dew' | 'volt' | 'stone' | 'luna'
 export const ids: Id[] = ['pip', 'ember', 'dew', 'volt', 'stone', 'luna']
@@ -130,6 +132,16 @@ export type Game = {
   origins: DiscoveryId[]
   /** Together moves found so far (ids from clash/combos). Strictly restored: unknown ids are dropped. */
   together?: string[]
+  /** Field rules (src/field): the moment in progress (a calm or a valley event), strictly restored. */
+  moment?: Moment
+  /** Reactions found so far (ids from field/surfaces REACTIONS). Strictly restored: unknown ids are dropped. */
+  reactions?: string[]
+  /** Right answers per concept in noticing puzzles. Strictly restored. */
+  noticing?: Noticing
+  /** Team setup: who comes out, tempers, held things. Strictly restored. */
+  party?: Party
+  /** Wild kin calmed so far (the Kin book). Strictly restored. */
+  calmed?: Id[]
   /**
    * Companions whose evolution the player has watched. A companion that is evolved by the rules but not in this
    * list is still shown in its old form, glowing, until the player taps it and watches it grow. Strictly restored.
@@ -691,6 +703,20 @@ export function loadGame(store?: Store): Game | null {
     if (g.together !== undefined) {
       if (Array.isArray(g.together)) g.together = restoreTogether(g.together)
       else delete g.together
+    }
+    // Field rules records. Each is dropped or cleaned on its own; none can cost the save.
+    if (g.reactions !== undefined) g.reactions = restoreReactions(g.reactions)
+    if (g.noticing !== undefined) g.noticing = restoreNoticing(g.noticing)
+    if (g.calmed !== undefined) g.calmed = restoreCalmed(g.calmed)
+    if (g.party !== undefined) {
+      const party = restoreParty(g.party, g)
+      if (party) g.party = party
+      else delete g.party
+    }
+    if (g.moment !== undefined) {
+      const moment = restoreMoment(g.moment, g)
+      if (moment) g.moment = moment
+      else delete g.moment
     }
     g.completedProjects = earnedProjects(g)
     g.garden = earnedGarden(g)
