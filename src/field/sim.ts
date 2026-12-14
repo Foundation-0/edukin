@@ -150,7 +150,13 @@ export function startCalm(g: Game, wild: Mon, at: Point, opts: StartOpts = {}): 
   const need = opts.need ?? needFor(sky, wet)
   if (!need) return null
   const goal: Goal = { kind: 'calm', need, calm: CALM_TUNE.start, wild: 'wild', met: 0, limit: 180 }
-  return build(g, at, goal, opts, wild)
+  const m = build(g, at, goal, opts, wild)
+  // It opens quietly: the kin arrive and look first, and the wild one does not act up for the first few seconds.
+  for (const u of m.units) {
+    if (u.side === 'ally') u.thinkIn = CALM_TUNE.quiet
+    else u.cd[0] = CALM_TUNE.quiet + 2
+  }
+  return m
 }
 
 /** A valley event: a grass fire, a flood or a frost night. Null if the real weather does not allow it (unless forced). */

@@ -562,22 +562,22 @@ test('name plates that come close are nudged apart and never overlap', async () 
 
 test('playtest presets: every preset makes a valid game (all six companions, or the three of a kin moment), and the save is separate', async () => {
   const { PRESETS, PLAYTEST_KEY, playtestFrom, playtestGame } = await import('../src/playtest')
-  assert.deepEqual(PRESETS.map((p) => p.id), ['river', 'rainbow', 'summit', 'lodestone', 'coast', 'storm', 'night', 'fire', 'flood', 'frost', 'calm-hot', 'calm-fog', 'calm-mud', 'calm-fright'])
+  assert.deepEqual(PRESETS.map((p) => p.id), ['river', 'rainbow', 'summit', 'lodestone', 'coast', 'storm', 'night', 'fire', 'flood', 'frost', 'first', 'calm-hot', 'calm-fog', 'calm-mud', 'calm-fright'])
   assert.equal(playtestFrom('#playtest=river')?.id, 'river')
   assert.equal(playtestFrom('#playtest=nope'), null)
   assert.equal(playtestFrom('#t=540'), null)
   assert.notEqual(PLAYTEST_KEY, 'edumon.save.v1')
   for (const p of PRESETS) {
     const g = playtestGame(p)
-    assert.equal(g.team.length, p.moment ? 3 : 6)
+    assert.equal(g.team.length, p.moment ? 3 : (p.team?.length ?? 6))
     assert.ok(g.team.every((m) => m.level >= 8 && m.mastery === 3 && m.hp === maxHp(m)))
     assert.equal(g.living!.t, p.t)
     assert.equal(g.living!.seed, 7)
     assert.deepEqual(g.position, p.at)
-    for (const id of p.moment ? p.moment.team : ids) assert.ok(g.curiosity!.emerged[id] !== undefined, id + ' has emerged')
+    for (const id of p.moment ? p.moment.team : (p.team ?? ids)) assert.ok(g.curiosity!.emerged[id] !== undefined, id + ' has emerged')
     const store = new Map<string, string>()
     const fake = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) }
     assert.ok(saveGame(g, fake as never), p.id + ' saves')
-    assert.equal(loadGame(fake as never)?.team.length, p.moment ? 3 : 6)
+    assert.equal(loadGame(fake as never)?.team.length, p.moment ? 3 : (p.team?.length ?? 6))
   }
 })

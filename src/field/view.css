@@ -113,12 +113,27 @@
   width: 24px;
   height: 24px;
 }
-.km-goal {
+.km-hud > .km-top {
   top: max(8px, env(safe-area-inset-top));
   left: 50%;
   transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: max-content;
+  max-width: min(640px, calc(100% - 16px));
+  pointer-events: none;
+}
+.km-top > * {
+  pointer-events: none;
+}
+.km-top .km-guide button {
+  pointer-events: auto;
+}
+.km-goal {
   min-width: 190px;
-  max-width: min(320px, 70%);
+  max-width: min(320px, 100%);
   padding: 5px 12px 6px;
   text-align: center;
   background: rgba(35, 48, 75, 0.92);
@@ -126,6 +141,111 @@
   border-radius: 12px;
   box-shadow: inset 0 0 0 1px #f7de9d80;
   pointer-events: none;
+}
+/* The guide: one big, clear sentence at a time, with where we are and a way out. */
+.km-guide {
+  width: max-content;
+  max-width: 100%;
+  padding: 8px 14px 8px;
+  text-align: center;
+  background: rgba(24, 33, 56, 0.96);
+  border: 3px solid #151c2e;
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 2px #f7de9d, 0 4px #121b31;
+}
+.km-guide.first {
+  padding: 10px 18px 10px;
+  box-shadow: inset 0 0 0 2px #ffd86c, 0 4px #121b31;
+}
+.km-guide.again {
+  animation: km-again 0.5s ease-in-out 3;
+}
+@keyframes km-again {
+  50% {
+    transform: scale(1.04);
+    box-shadow: inset 0 0 0 3px #ffd86c, 0 0 14px #ffd86c, 0 4px #121b31;
+  }
+}
+.km-gl {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.22;
+}
+.km-guide.first .km-gl {
+  font-size: 22px;
+}
+.km-gs {
+  display: block;
+  margin-top: 4px;
+  font-size: 16px;
+  color: #cfd8ee;
+}
+.km-dots {
+  display: inline-flex;
+  gap: 4px;
+  margin-right: 8px;
+  vertical-align: 1px;
+}
+.km-dots i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #101a30;
+  box-shadow: inset 0 0 0 1px #f7de9d80;
+}
+.km-dots i.done {
+  background: #8fe08a;
+}
+.km-dots i.now {
+  background: #ffd86c;
+}
+.km-gb {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  margin-top: 6px;
+}
+.km-next {
+  min-height: 44px;
+  padding: 4px 22px;
+  font: inherit;
+  font-size: 20px;
+  color: #16203a;
+  background: #f7de9d;
+  border: 2px solid #151c2e;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.km-skip {
+  min-height: 32px;
+  padding: 2px 8px;
+  font: inherit;
+  font-size: 16px;
+  color: #cfd8ee;
+  background: none;
+  border: 0;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.km-next:focus-visible,
+.km-skip:focus-visible {
+  outline: 3px solid #ffd86c;
+  outline-offset: 2px;
+}
+.km-hint {
+  margin: 0 0 6px;
+  padding: 4px 8px;
+  font-size: 18px;
+  line-height: 1.2;
+  color: #ffe3b0;
+  background: #3a2c20;
+  border-radius: 8px;
+}
+.km-opt.miss {
+  opacity: 0.45;
+  text-decoration: line-through;
+  cursor: default;
 }
 .km-goal b {
   font-weight: 400;
@@ -158,11 +278,8 @@
   transition: width 0.3s;
 }
 .km-toast {
-  top: 74px;
-  left: 50%;
-  transform: translateX(-50%);
   width: max-content;
-  max-width: min(640px, 94%);
+  max-width: 100%;
   padding: 6px 14px;
   font-size: 18px;
   line-height: 1.25;
@@ -374,6 +491,9 @@
   opacity: 0.7;
 }
 /* While a moment is on, the usual toolbar stays out of the way. */
+body.in-moment #notice {
+  display: none;
+}
 body.in-moment .playtest-badge {
   left: auto;
   right: 6px;
@@ -443,11 +563,28 @@ body.in-moment .playtest-badge b {
     width: 16px;
     height: 16px;
   }
-  .km-goal {
+  .km-hud > .km-top {
     top: 54px;
-    max-width: 94%;
+    max-width: calc(100% - 12px);
+  }
+  .km-hud.km-first > .km-top {
+    top: max(10px, env(safe-area-inset-top));
+  }
+  .km-goal {
+    max-width: 100%;
     min-width: 200px;
     padding: 3px 10px 4px;
+  }
+  .km-gl,
+  .km-guide.first .km-gl {
+    font-size: 17px;
+  }
+  .km-guide,
+  .km-guide.first {
+    padding: 6px 10px 6px;
+  }
+  .km-gs {
+    font-size: 15px;
   }
   .km-goal b {
     font-size: 18px;
@@ -457,8 +594,7 @@ body.in-moment .playtest-badge b {
     white-space: nowrap;
   }
   .km-toast {
-    top: 118px;
-    max-width: 96%;
+    max-width: 100%;
     padding: 4px 8px;
     font-size: 14px;
     line-height: 1.18;

@@ -60,6 +60,7 @@ import { PLAYTEST_SEED, enterPlaytest, playtestFrom, playtestGame, showPlaytestB
 import { startField } from './clash/engine'
 import './field/view.css'
 import { createMomentView } from './field/view'
+import { isTaught, startGuidedCalm } from './field/guide'
 import { startCalm, startEvent } from './field/sim'
 import type { Need, Point } from './field/types'
 import { comboCard } from './curiosity/companionbook'
@@ -779,7 +780,9 @@ function calmWild(id: Id, at: Point) {
     return
   }
   const mid = { x: (g.position.x + at.x) / 2, y: (g.position.y + at.y) / 2 }
-  const m = startCalm(g, companion(id), mid)
+  let m = startCalm(g, companion(id), mid)
+  // The first moment in a save is a guided calm, one step at a time (see field/guide.ts).
+  if (m && !isTaught(g, 'first')) m = startGuidedCalm(g, companion(id), mid) ?? m
   if (!m) {
     toast(species[id].name + ' looks at you, then wanders off.', 4000)
     field.hideWild(id, 40)
@@ -791,16 +794,18 @@ function calmWild(id: Id, at: Point) {
 }
 const WILD_FOR: Record<Need, Id> = { hot: 'ember', coldwet: 'dew', fog: 'volt', mud: 'dew', fright: 'volt' }
 /** Starts a moment now beside the player, whatever the weather (playtest presets and the dev hook only). */
-function startMomentNow(kind: 'fire' | 'flood' | 'frost' | `calm-${Need}`, wild?: Id): string {
+function startMomentNow(kind: 'fire' | 'flood' | 'frost' | `calm-${Need}`, wild?: Id, guided = false): string {
   if (moments.active || g.moment) return 'busy'
   const at = { ...g.position }
   let m
   if (kind.startsWith('calm-')) {
     const need = kind.slice(5) as Need
-    m = startCalm(g, companion(wild ?? WILD_FOR[need]), at, { need, force: true })
+    const mon = companion(wild ?? WILD_FOR[need])
+    m = (guided && startGuidedCalm(g, mon, at)) || startCalm(g, mon, at, { need, force: true })
   } else m = startEvent(g, kind as 'fire' | 'flood' | 'frost', at, { force: true })
   if (!m || !m.units.some((u) => u.side === 'ally')) return 'none'
-  moments.begin(m, { wildAt: kind.startsWith('calm-') ? { x: at.x + 80, y: at.y - 14 } : undefined })
+  // A calm opens a short walk from the wild kin, so the player sees it from a little way off.
+  moments.begin(m, { wildAt: kind.startsWith('calm-') ? { x: at.x + 150, y: at.y - 14 } : undefined })
   resume()
   return ''
 }
@@ -1489,7 +1494,7 @@ if (playtest) {
     const open = field.openSpot(playtest.at)
     if (open) Object.assign(g.position, open)
     startMomentNow(pm.kind === 'calm' ? (`calm-${pm.need}` as `calm-${Need}`) : pm.kind, pm.wild)
-  } else field.placeWild(playtest.foe, { x: playtest.at.x + 100, y: playtest.at.y })
+  } else field.placeWild(playtest.foe, { x: playtest.at.x + (playtest.fresh ? 150 : 100), y: playtest.at.y })
   showPlaytestBadge(playtest)
   window.addEventListener('hashchange', () => location.reload())
 }
@@ -1535,8 +1540,8 @@ if (import.meta.env.DEV)
       },
       battle: battleView,
       /** Kin moments: start one now (fire, flood, frost, calm-hot, calm-fog, calm-mud, calm-fright, calm-coldwet). */
-      moment(kind: Parameters<typeof startMomentNow>[0], wild?: Id) {
-        return startMomentNow(kind, wild)
+      moment(kind: Parameters<typeof startMomentNow>[0], wild?: Id, guided?: boolean) {
+        return startMomentNow(kind, wild, guided)
       },
       /** Runs the moment in progress to its end with the kin deciding for themselves, then shows the end card. */
       finishMoment: () => moments.finish(),

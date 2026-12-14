@@ -922,7 +922,12 @@ export function world(
     if (events.paused() || e.button !== 0 || shot) return
     const p = toWorld(e)
     if (fighting()) return events.battle!.tap(p)
-    if (events.moment?.active && events.moment.tap(p)) return
+    if (events.moment?.active) {
+      // In a moment a tap does what it lands on: the moment's own prompt, else it walks there. It never opens a card
+      // for a tree, a sign or the cottage, so a child tapping the ground sees nothing surprising happen.
+      if (!events.moment.tap(p)) walkTo(p)
+      return
+    }
     // The prompt beside a specimen is a button too, for players without a keyboard.
     if (prompt && Math.abs(p.x - prompt.x) <= prompt.w / 2 && Math.abs(p.y - prompt.y) <= prompt.h / 2) {
       const act = prompt.act

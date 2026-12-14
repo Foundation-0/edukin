@@ -47,7 +47,7 @@ try {
         const limit = innerHeight * 0.12
         const out = []
         for (const el of document.querySelectorAll('body *')) {
-          if (el.closest('.km-ask, .km-end') || el.tagName === 'CANVAS' || el.matches('main, #hud, #stage, #overlay, .km-hud, script, style, link')) continue
+          if (el.closest('.km-ask, .km-end') || el.tagName === 'CANVAS' || el.matches('main, #hud, #stage, #overlay, .km-hud, .km-top, script, style, link')) continue
           const cs = getComputedStyle(el)
           if (cs.display === 'none' || cs.visibility === 'hidden' || el.closest('[hidden]')) continue
           const r = el.getBoundingClientRect()

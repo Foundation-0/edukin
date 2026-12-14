@@ -27,7 +27,7 @@ import type { FieldState } from './clash/types'
 import { restoreField } from './clash/engine'
 import { restoreTogether } from './clash/combos'
 import type { Moment, Noticing, Party } from './field/types'
-import { restoreCalmed, restoreMoment, restoreNoticing, restoreParty, restoreReactions } from './field/save'
+import { restoreCalmed, restoreMoment, restoreNoticing, restoreParty, restoreReactions, restoreTaught } from './field/save'
 
 export type Id = 'pip' | 'ember' | 'dew' | 'volt' | 'stone' | 'luna'
 export const ids: Id[] = ['pip', 'ember', 'dew', 'volt', 'stone', 'luna']
@@ -142,6 +142,8 @@ export type Game = {
   party?: Party
   /** Wild kin calmed so far (the Kin book). Strictly restored. */
   calmed?: Id[]
+  /** What the moment guide has taught so far (see field/guide.ts). Strictly restored; absent means nothing yet. */
+  taught?: string[]
   /**
    * Companions whose evolution the player has watched. A companion that is evolved by the rules but not in this
    * list is still shown in its old form, glowing, until the player taps it and watches it grow. Strictly restored.
@@ -711,6 +713,10 @@ export function loadGame(store?: Store): Game | null {
     if (g.reactions !== undefined) g.reactions = restoreReactions(g.reactions)
     if (g.noticing !== undefined) g.noticing = restoreNoticing(g.noticing)
     if (g.calmed !== undefined) g.calmed = restoreCalmed(g.calmed)
+    if (g.taught !== undefined) {
+      g.taught = restoreTaught(g.taught)
+      if (!g.taught.length) delete g.taught
+    }
     if (g.party !== undefined) {
       const party = restoreParty(g.party, g)
       if (party) g.party = party
