@@ -1207,7 +1207,9 @@ body.evolving #notice {
   }
 }
 .airship-chip {
-  bottom: 41%;
+  /* Up under the top bar, clear of the hero, the other chips and the notice. */
+  top: calc(var(--top, 12px) + 70px);
+  bottom: auto;
   background: #4b3a9e;
   border-color: #ffe693;
   font-size: 28px;
@@ -1226,7 +1228,7 @@ body.evolving #notice {
 @media (max-width: 640px) {
   .airship-chip {
     font-size: 21px;
-    bottom: 40%;
+    bottom: auto;
     padding: 10px 16px;
     white-space: normal;
     width: 88%;

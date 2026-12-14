@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 
-const BASE = process.env.BASE_URL || 'http://127.0.0.1:5173'
+const BASE = (process.env.BASE_URL || 'http://127.0.0.1:5173').replace(/\/+$/, '')
 const mobile = process.env.MOBILE === '1'
 const shots = process.env.SHOTS
 const species = (process.env.SPECIES || 'dew,pip').split(',')

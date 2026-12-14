@@ -507,11 +507,13 @@ function airshipChip() {
     shipChip = undefined
     return
   }
+  // It steps aside for the evolve chip, a ceremony, a battle or any card.
+  const aside = () => busy() || ceremonyOn || !!g.battle || (!!evolveChipEl && !evolveChipEl.hidden)
   if (shipChip) {
-    shipChip.hidden = busy()
+    shipChip.hidden = aside()
     return
   }
-  if (busy() || greet || performance.now() < greetHold || performance.now() < quietUntil) return
+  if (aside() || greet || performance.now() < greetHold || performance.now() < quietUntil) return
   horn()
   const el = (shipChip = document.createElement('button'))
   el.className = 'wonder-chip airship-chip'
