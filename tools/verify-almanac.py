@@ -327,7 +327,7 @@ def main():
 SNIPPET2 = """
 import { weatherAt, airTemperature, dewPoint, snowing, nextTime, leafState } from %(almanac)s
 const DAY = 1440
-const out: any = { years: [], rows: [], dusk: [], moonrise: [], leaves: [], temps: [] }
+const out: any = { years: [], rows: [], dusk: [], moonrise: [], leaves: [], temps: [], steps: [] }
 for (const seed of [7, 12345, 99]) {
   let total = 0, run = 0, longest = 0
   const days = new Array(365).fill(0)
@@ -359,6 +359,15 @@ for (let d = 0; d < 365; d++) {
   const v = []
   for (let m = 0; m < DAY; m += 10) v.push(airTemperature(d * DAY + m, 7, { altitude: 0 }))
   out.temps.push(v)
+}
+// One-minute pairs of sea-level air temperature across a whole year, seeds 7 and 99.
+for (const seed of [7, 99]) {
+  let worst = 0, at = 0
+  for (let t = 0; t < 365 * DAY; t++) {
+    const d = Math.abs(airTemperature(t + 1, seed, { altitude: 0 }) - airTemperature(t, seed, { altitude: 0 }))
+    if (d > worst) { worst = d; at = t }
+  }
+  out.steps.push({ seed, worst, at })
 }
 console.log(JSON.stringify(out))
 """
@@ -413,7 +422,10 @@ def check_weather_and_rests():
         worst = max(worst, dist)
         near_count += dist < 2.5
     share = near_count / 362.0
-    record("daily coldest moment within 2.5 h of sunrise on 85% of days (cloud and rain steps move the rest)", "sampled", share >= 0.85, "%.0f%% of days, worst %.2f h" % (100 * share, worst))
+    record("daily coldest moment within 2.5 h of sunrise on 85% of days (a passing front moves the rest)", "sampled", share >= 0.85, "%.0f%% of days, worst %.2f h" % (100 * share, worst))
+    # Rain and cloud ease the air temperature in over about half an hour, so two readings a minute apart agree.
+    for st in out["steps"]:
+        record("air temperature one minute apart changes by at most 0.5 C all year, seed %d" % st["seed"], "sampled", st["worst"] <= 0.5, "largest %.1f C at minute %d" % (st["worst"], st["at"]))
     # Dusk rest: Sun up, within 40 minutes of setting, on arrival and one game minute later.
     dusk_ok = True
     for t in out["dusk"]:

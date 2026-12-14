@@ -91,6 +91,11 @@ export function useReach(r: Reach | undefined) {
   live = r
 }
 
+/** Whether a specimen can be looked at closely on the live world's grid. Without a world running, every one counts. */
+export function inspectable(s: Specimen, reach: Reach | undefined = live) {
+  return !reach || reach.inspectable(s)
+}
+
 /**
  * The closest specimen of a taxon that can be looked at closely, by straight distance among those with a
  * reachable standing spot. Without a world running there is no grid to ask, so every specimen counts.

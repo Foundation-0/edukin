@@ -306,13 +306,18 @@ export function fruitState(s: Specimen, dayOfYear: number, pickedDay?: number, t
     }
     return 'ripe'
   }
-  if (flower && inRange(dayOfYear, flower)) return 'flower'
+  // Fruit sets about ten days after blossom opens and swells until it ripens. For bramble, bilberry and
+  // dogrose, blossom lasts right up to the ripe season, so there the forming fruit wins over the flower
+  // calendar; for hazel and apple the blossom is over before the fruit is there to look at.
+  let unripe = false
   if (ripe && flower) {
-    // Fruit sets about ten days after blossom opens and swells until it ripens.
     const from = (flower[0] + 10) % YEAR_DAYS,
       to = (ripe[0] + YEAR_DAYS - 1) % YEAR_DAYS
-    if ((to - from + YEAR_DAYS) % YEAR_DAYS < 240 && inRange(dayOfYear, [from, to])) return 'unripe'
+    unripe = (to - from + YEAR_DAYS) % YEAR_DAYS < 240 && inRange(dayOfYear, [from, to])
+    if (unripe && inRange(to, flower)) return 'unripe'
   }
+  if (flower && inRange(dayOfYear, flower)) return 'flower'
+  if (unripe) return 'unripe'
   return 'bare'
 }
 

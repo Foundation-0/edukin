@@ -3,8 +3,12 @@
 // prediction with a free retry. Pure and deterministic.
 //
 // Simplifications (for docs/science.md):
-// - `long-winter-shadow` also asks for midday shadows that differ by at least 0.1 m. Two days 60 apart that
-//   sit on either side of a solstice have the same Sun height, so day count alone would not be a fair test.
+// - `long-winter-shadow` needs one midday on a winter day (1 December to 28 February) and the winter shadow
+//   at least 0.1 m longer than the other. Two days 60 apart that sit on either side of a solstice have the
+//   same Sun height, so day count alone would not be a fair test.
+// - `after-rain` judges the slots by the recent-rain total the river speed follows (48 hours, an 18 hour
+//   decay), not by the plain 48 hour total, so a reading that follows the slot labels shows the effect.
+// - `warm-wings` needs the cooler count to be dry as well, because rain keeps insects down at any temperature.
 // - `stone-calendar` sorts a reading by which stone the Sun stood over (within 4 degrees). Near a solstice the
 //   Sun stays over its stone for about a month, so "over the June stone" means near the longest day.
 // - `cooler-ridge` uses the standard 6.5 C per kilometre. Real lapse rates run from about 5 to 8 C per km. The
@@ -332,8 +336,8 @@ export const patterns: Record<PatternId, Pattern> = {
     title: 'After the rain',
     wonder: 'Does the river run faster after rain?',
     slots: [
-      slot('Dry spell', 'water-speed', 'under 2 mm of rain in 48 hours'),
-      slot('After rain', 'water-speed', '10 mm or more of rain in 48 hours'),
+      slot('Dry spell', 'water-speed', 'under 1 mm of recent rain (the last 48 hours, newest rain counting most)'),
+      slot('After rain', 'water-speed', '6 mm or more of recent rain (the last 48 hours, newest rain counting most)'),
     ],
     fairness: 'The same spot on the river, once after a dry spell and once after heavy rain.',
     conclusion: {
@@ -356,10 +360,10 @@ export const patterns: Record<PatternId, Pattern> = {
     wonder: 'When do insects visit flowers?',
     slots: [
       slot('Warm and sunny', 'flower-visitors', 'a sunny count'),
-      slot('Cooler', 'flower-visitors', 'a count at least 5 °C cooler'),
+      slot('Cooler', 'flower-visitors', 'a dry count at least 5 °C cooler'),
     ],
     fairness:
-      'The same flower patch, the sunny count at least 5 °C warmer than the other, and both counts in a wind of 8 m/s or less.',
+      'The same flower patch, the sunny count at least 5 °C warmer than the other, both counts dry (rain keeps insects down whatever the temperature), and both in a wind of 8 m/s or less.',
     conclusion: {
       question: 'Which weather brings the most insects to flowers?',
       choices: ['Cool, dull weather', 'Warm, sunny weather', 'Rain and wind'],
@@ -375,10 +379,11 @@ export const patterns: Record<PatternId, Pattern> = {
     title: 'The long winter shadow',
     wonder: 'Is a midday shadow always the same length?',
     slots: [
-      slot('First midday', 'shadow-bearing', 'between 11:30 and 12:30'),
-      slot('Second midday', 'shadow-bearing', 'between 11:30 and 12:30, 60 days or more apart'),
+      slot('A midday', 'shadow-bearing', 'between 11:30 and 12:30, on any day'),
+      slot('A winter midday', 'shadow-bearing', 'between 11:30 and 12:30, on a winter day (1 December to 28 February), 60 days or more from the other'),
     ],
-    fairness: 'Both at midday, at least 60 days apart, with clearly different shadow lengths.',
+    fairness:
+      'Both at midday, one of them on a winter day, at least 60 days apart, with the winter shadow at least 0.1 m longer.',
     conclusion: {
       question:
         'Your midday shadows were long on one day and short on another. When is the midday shadow longest?',
@@ -728,13 +733,11 @@ const rules: Record<PatternId, Rule> = {
     fair: always,
   },
   'after-rain': {
-    // Judged by the river factor the wheel itself follows (rain weighted with an 18 hour decay), so the label
-    // matches the count. The wheel turns round(3 + 9 x (factor - 1)) times in 30 s (up to 7): a factor under
-    // 1.05 gives the dry count of 3, and 1.17 or more gives 5 or more, always at least two turns above it.
-    // Older readings without a logged factor fall back to the 48 hour rain total.
+    // Judged by `recent`, the decay-weighted rain the river itself follows, so the label matches the speed.
+    // Older readings without it fall back to the 48 hour rain total.
     fits: (i, r) => {
-      const f = num(r, 'factor')
-      if (Number.isFinite(f)) return i === 0 ? f < WHEEL_DRY_FACTOR : f >= WHEEL_WET_FACTOR
+      const rr = num(r, 'recent')
+      if (Number.isFinite(rr)) return i === 0 ? rr < 1 : rr >= 6
       return i === 0 ? num(r, 'rain48') < 2 : num(r, 'rain48') >= 10
     },
     fair: ([dry, wet]) =>
@@ -745,7 +748,7 @@ const rules: Record<PatternId, Rule> = {
           : null,
   },
   'warm-wings': {
-    fits: (i, r) => (i === 0 ? num(r, 'sunny') === 1 : true),
+    fits: (i, r) => (i === 0 ? num(r, 'sunny') === 1 : num(r, 'dry') === 1),
     fair: ([warm, cool], { seed }) =>
       !sameSpecimen(warm, cool)
         ? 'Count at the same flower patch both times.'
@@ -758,12 +761,13 @@ const rules: Record<PatternId, Rule> = {
               : null,
   },
   'long-winter-shadow': {
-    fits: (_, r) => between(num(r, 'hour'), 11.5, 12.5),
-    fair: ([a, b]) =>
-      circular(num(a, 'dayOfYear'), num(b, 'dayOfYear')) < 60
+    fits: (i, r) =>
+      between(num(r, 'hour'), 11.5, 12.5) && (i === 0 || num(r, 'dayOfYear') >= 334 || num(r, 'dayOfYear') < 59),
+    fair: ([a, winter]) =>
+      circular(num(a, 'dayOfYear'), num(winter, 'dayOfYear')) < 60
         ? 'Take the two midday shadows at least 60 days apart.'
-        : Math.abs(num(a, 'length') - num(b, 'length')) < 0.1
-          ? 'These two shadows are almost the same length. Try a different season.'
+        : num(winter, 'length') - num(a, 'length') < 0.1
+          ? 'The winter shadow is not clearly longer than the other. Take the other one in a different season.'
           : null,
   },
   'stone-calendar': {
@@ -854,7 +858,7 @@ const lookAt: Record<PatternId, string> = {
   'fast-outside': 'Compare the two speeds you timed. Which bank was faster?',
   'rock-families': 'Look at the texture of each of your three rocks.',
   'fizzing-stone': 'Look at which of your three rocks fizzed, and which one is a changed rock.',
-  'after-rain': 'Compare your two speeds, and how much rain fell before each one.',
+  'after-rain': 'Compare your two speeds, and the recent rain before each one.',
   'warm-wings': 'Compare the two counts, and the temperature and sky for each.',
   'long-winter-shadow': 'Compare the two midday shadows, and the dates you took them.',
   'stone-calendar': 'Look at which stone the Sun stood over on each of your days.',

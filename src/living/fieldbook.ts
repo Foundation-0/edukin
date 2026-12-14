@@ -23,7 +23,7 @@ import { investigations, namedBy } from './investigations'
 import { claim, instruments, pending } from './kit'
 import { conclude, progress } from './patterns'
 import { closeIcon, compassName, esc, svg } from './skyview'
-import { nearestInspectable } from './reach'
+import { inspectable, nearestInspectable } from './reach'
 import { specimen, specimenName, specimensOf } from './specimens'
 import { taxaOf, taxon } from './taxa'
 import {
@@ -154,7 +154,7 @@ function readingText(r: Reading, living: Living): { value: string; note: string 
     case 'water-speed':
       return {
         value: `${r.value} m/s`,
-        note: `${x.bank === 'straight' ? 'Straight reach' : `${capital(String(x.bank))} bank`}, ${x.rain48} mm of rain in 48 h`,
+        note: `${x.bank === 'straight' ? 'Straight reach' : `${capital(String(x.bank))} bank`}, ${x.rain48} mm of rain in 48 h, ${x.recent ?? x.rain48} mm counted with newer rain first`,
       }
     case 'air-temp':
       return { value: `${r.value} °C`, note: `In the ${x.inSun ? 'Sun' : 'shade'}, ${x.altitude} m up` }
@@ -374,7 +374,8 @@ export function openFieldbook(panel: HTMLElement, g: Game, hooks: BookHooks, tab
       seen = seenCounts(book),
       known = isKnown(book, tx, seen)
     const n = seen.get(id) ?? 0,
-      total = specimensOf('valley').filter((s) => s.taxon === id).length
+      // Only those someone can stand beside: the outer rows of the border forest are scenery.
+      total = specimensOf('valley').filter((s) => s.taxon === id && inspectable(s)).length
     const count = `<p class="fb-count">You have examined ${n} of the ${total} in the valley.</p>`
     const backButton = `<button class="fb-back" data-act="back">${svg(ArrowLeft, 18)} All kinds</button>`
     if (!known) {

@@ -8,7 +8,7 @@ import { remark } from '../src/living/remarks'
 import { plan, record, availability } from '../src/living/investigations'
 import { specimensOf, fruitState, stoneRing, hollowDepth } from '../src/living/specimens'
 import { freshLiving } from '../src/living/state'
-import { skyAt, rainSince, thunderAt } from '../src/living/almanac'
+import { skyAt, rainSince, recentRain, thunderAt } from '../src/living/almanac'
 import { taxon, taxa } from '../src/living/taxa'
 import { DAY, START } from '../src/living/types'
 import type { InstrumentId, InvestigationId, Living, PatternId, Reading, Specimen } from '../src/living/types'
@@ -148,8 +148,8 @@ const scenarios: Record<PatternId, Scenario> = {
   },
   'after-rain': (l) => {
     const river = first((s) => s.kind === 'water')
-    const dry = when((t) => rainSince(t, SEED, 48) < 2 && can('water-speed', river)(t))
-    const wet = when((t) => rainSince(t, SEED, 48) > 10 && can('water-speed', river)(t))
+    const dry = when((t) => recentRain(t, SEED) < 1 && can('water-speed', river)(t))
+    const wet = when((t) => recentRain(t, SEED) >= 6 && can('water-speed', river)(t))
     take(l, 'water-speed', river, dry)
     take(l, 'water-speed', river, wet)
   },
@@ -164,7 +164,7 @@ const scenarios: Record<PatternId, Scenario> = {
     const calm = (t: number) => skyAt(t, SEED).weather.windSpeed <= 8
     const warm = when((t) => ok(t) && calm(t) && skyAt(t, SEED).sunny && temp(t) >= 16, 120 * DAY)
     const cool = when(
-      (t) => ok(t) && calm(t) && temp(t) <= temp(warm) - 5 && skyAt(t, SEED).daylight,
+      (t) => ok(t) && calm(t) && temp(t) <= temp(warm) - 5 && skyAt(t, SEED).daylight && skyAt(t, SEED).weather.rain === 0,
       warm - 20 * DAY,
       40,
     )
@@ -512,7 +512,7 @@ test('warm-wings: a strong wind during the warm count blocks the pattern and say
   const patch = first((s) => s.taxon === 'foxglove' && !!s.patch)
   const windy = when((t) => skyAt(t, SEED).weather.windSpeed > 9 && skyAt(t, SEED).daylight, 100 * DAY)
   const calm = when((t) => skyAt(t, SEED).weather.windSpeed < 3 && skyAt(t, SEED).daylight, 100 * DAY)
-  const mk = (t: number, temperature: number, visits: number, sunny: number) =>
+  const mk = (t: number, temperature: number, visits: number, sunny: number, dry = 1) =>
     reading({
       investigation: 'flower-visitors',
       specimen: patch.id,
@@ -520,7 +520,7 @@ test('warm-wings: a strong wind during the warm count blocks the pattern and say
       t,
       value: visits,
       unit: 'visits in 30 s',
-      extra: { temperature, sunny },
+      extra: { temperature, sunny, dry },
     })
   const l = freshLiving(SEED)
   l.readings.push(mk(calm, 12, 5, 0), mk(windy, 22, 3, 1))
@@ -528,6 +528,33 @@ test('warm-wings: a strong wind during the warm count blocks the pattern and say
   const ok = freshLiving(SEED)
   ok.readings.push(mk(calm, 12, 1, 0), mk(calm + 60, 22, 4, 1))
   assert.equal(progressOf(ok, 'warm-wings').blocked, null)
+  // A cooler count taken in rain is not a cooler dry count: rain explains the empty flowers.
+  const rainy = freshLiving(SEED)
+  rainy.readings.push(mk(calm, 10, 0, 0, 0), mk(calm + 60, 22, 4, 1))
+  assert.notEqual(progressOf(rainy, 'warm-wings').blocked, null)
+})
+
+test('long-winter-shadow needs a winter midday, and the winter shadow must be the longer', () => {
+  const post = structure('signpost')
+  const mk = (day: number, length: number) =>
+    reading({
+      investigation: 'shadow-bearing',
+      specimen: post.id,
+      taxon: post.taxon,
+      t: day * DAY + 12 * 60,
+      value: 180,
+      unit: '°',
+      extra: { length, hour: 12, dayOfYear: day % 365 },
+    })
+  const springSummer = freshLiving(SEED)
+  springSummer.readings.push(mk(100, 1.4), mk(200, 0.7))
+  assert.notEqual(progressOf(springSummer, 'long-winter-shadow').blocked, null, 'no winter reading')
+  const shorterWinter = freshLiving(SEED)
+  shorterWinter.readings.push(mk(355, 1.0), mk(200, 2.0))
+  assert.notEqual(progressOf(shorterWinter, 'long-winter-shadow').blocked, null)
+  const fair = freshLiving(SEED)
+  fair.readings.push(mk(200, 0.7), mk(355, 2.4))
+  assert.equal(progressOf(fair, 'long-winter-shadow').blocked, null)
 })
 
 test('a fair set is not hidden by many newer readings (long-winter-shadow with 40 later summer middays)', () => {

@@ -103,7 +103,8 @@ export { STAKE_GAP }
 
 /**
  * The picture of every specimen as it stands at the moment in `living`, back to front. Bridges are part of
- * the ground painting and fungi show only while they fruit, so those have no sprite.
+ * the ground painting. A fungus that is not fruiting stays in the valley in a quiet form (leaf litter, or
+ * last year's dried bracket) so it can still be walked up to and examined; its caps show only while it fruits.
  */
 export function dress(living: Living, sky = skyAt(Math.floor(living.t), living.seed), motion?: Motion): Placed[] {
   const moisture = soilMoisture(sky.t, living.seed)
@@ -116,8 +117,7 @@ export function dress(living: Living, sky = skyAt(Math.floor(living.t), living.s
       continue
     }
     const look = lookOf(s, sky, moisture, living, motion)
-    if (s.kind === 'fungus' && !look.fruiting) continue
-    // The picture is painted the first time something looks at it: a world of 1,676 specimens only needs
+    // The picture is painted the first time something looks at it: a world of 1,660 specimens only needs
     // the ones in view for its first frame, and the rest are painted between frames.
     let art: HTMLCanvasElement | undefined
     sprites.push({

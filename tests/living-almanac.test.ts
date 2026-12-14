@@ -661,3 +661,42 @@ test('speed: a day of per-minute skies is cheap', () => {
   for (let i = 0; i < 100000; i++) skyAt(at(120, 6) + (i % 600), 555)
   assert.ok(performance.now() - t0 < 1500)
 })
+
+test('rain and cloud change the air temperature over minutes, not in one step', () => {
+  let worst = 0
+  for (const seed of [7, SEED])
+    for (let t = 0; t < 365 * DAY; t += 1)
+      worst = Math.max(
+        worst,
+        Math.abs(airTemperature(t + 1, seed, { altitude: 0 }) - airTemperature(t, seed, { altitude: 0 })),
+      )
+  assert.ok(worst <= 0.5, `largest one-minute step ${worst} C`)
+})
+
+test('fog never shows beside a wind speed that displays as 3.0 m/s or more', () => {
+  for (const seed of [7, SEED])
+    for (let t = 0; t < 365 * DAY; t += 7) {
+      const w = weatherAt(t, seed)
+      if (w.fog) assert.ok(w.windSpeed < 3, `fog at ${t} with wind ${w.windSpeed}`)
+    }
+})
+
+test('the dew point falls with height, so it meets the air temperature on the ridge less often than at the cap', () => {
+  let near = 0,
+    n = 0
+  for (let t = 0; t < 365 * DAY; t += 60) {
+    n++
+    const gap0 = airTemperature(t, 7, { altitude: 0 }) - dewPoint(t, 7, 0)
+    const gap300 = airTemperature(t, 7, { altitude: 300 }) - dewPoint(t, 7, 300)
+    assert.ok(gap300 >= 0)
+    if (gap0 > 1 && gap300 === 0) near++
+  }
+  assert.ok(near / n < 0.05, `${near} of ${n} ridge readings are saturated when the meadow is not`)
+})
+
+test('a rest until sunrise ends with the Sun at or above the horizon', () => {
+  for (let d = 0; d < 365; d += 5) {
+    const n = nextTime(d * DAY, 7, 'sunrise')
+    assert.ok(skyAt(n, 7).sun.elevation >= -0.01, `day ${d}: Sun at ${skyAt(n, 7).sun.elevation}`)
+  }
+})
