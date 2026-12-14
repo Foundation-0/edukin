@@ -23,6 +23,9 @@ import {
   skillNames,
 } from './fieldwork'
 import { projects } from './projects'
+import type { FieldState } from './clash/types'
+import { restoreField } from './clash/engine'
+import { restoreTogether } from './clash/combos'
 
 export type Id = 'pip' | 'ember' | 'dew' | 'volt' | 'stone' | 'luna'
 export const ids: Id[] = ['pip', 'ember', 'dew', 'volt', 'stone', 'luna']
@@ -95,7 +98,15 @@ export type Mon = {
   /** Grown into its second form. Set once, when it has done its lessons and the player found a pattern in its domain. */
   evolved?: boolean
 }
-export type Battle = { foe: Mon; turn: number; participants: Id[]; log: string; fromProject?: string }
+export type Battle = {
+  foe: Mon
+  turn: number
+  participants: Id[]
+  log: string
+  fromProject?: string
+  /** Battles in the valley: the ring on the ground. Absent in old saves and in the old fight() path. */
+  field?: FieldState
+}
 export type Game = {
   applied?: string[]
   notes?: Entry[]
@@ -117,6 +128,8 @@ export type Game = {
   completedProjects: string[]
   garden: ChildId[]
   origins: DiscoveryId[]
+  /** Together moves found so far (ids from clash/combos). Strictly restored: unknown ids are dropped. */
+  together?: string[]
 }
 
 /** The companion travelling with the player. Only call it when the team is not empty (see `hasCompanion`). */
@@ -194,7 +207,7 @@ export function guidance(m: Mon, g?: Game) {
 
 // Preview and resolution share a single calculation. A summary without a
 // battle shows base damage and describes the condition for the bonus.
-function signature(id: Id, b?: Battle | null) {
+export function signature(id: Id, b?: Battle | null) {
   const bigHit = b != null && b.turn % 3 === 2
   const charge = Math.min(2, (b?.turn ?? 1) - 1)
   switch (id) {
@@ -250,11 +263,11 @@ export function factorOf(g: Game | undefined, id: Id, move: string): MoveFactor 
   if (!g?.living) return null
   return moveFactor(id, move, Math.floor(g.living.t), g.living.seed, battlePlace(g))
 }
-const scaled = (damage: number, f: MoveFactor | null) => (f ? Math.max(1, Math.round(damage * f.factor)) : damage)
+export const scaled = (damage: number, f: MoveFactor | null) => (f ? Math.max(1, Math.round(damage * f.factor)) : damage)
 
 export type Move = { name: string; damage: number; hint: string; factor: MoveFactor | null }
-/** Moves the companion knows. In a battle each one's damage follows the real sky (`factorOf`). */
-export function moves(m: Mon, b?: Battle | null, g?: Game): Move[] {
+/** The companion's known moves at base power, before the sky or the place changes them. */
+export function baseMoves(m: Mon, b?: Battle | null, g?: Game): { name: string; damage: number; hint: string }[] {
   const power = Math.min(12, m.level) + (evolved(m) ? 2 : 0)
   const names = species[m.id].moves
   const special = signature(m.id, b)
@@ -265,7 +278,11 @@ export function moves(m: Mon, b?: Battle | null, g?: Game): Move[] {
     { name: names[2], damage: power + 2, hint: 'Blocks ' + guard(g) + ' damage' },
     { name: names[3], damage: power + 4 + special.boost, hint: special.hint },
   ].slice(0, m.mastery + 1)
-  return base.map((mv) => {
+  return base
+}
+/** Moves the companion knows. In a battle each one's damage follows the real sky (`factorOf`). */
+export function moves(m: Mon, b?: Battle | null, g?: Game): Move[] {
+  return baseMoves(m, b, g).map((mv) => {
     const factor = b ? factorOf(g, m.id, mv.name) : null
     return { ...mv, damage: scaled(mv.damage, factor), factor }
   })
@@ -386,7 +403,8 @@ export function foeMove(g: Game) {
   const k = (b.turn - 1) % 3
   const name = species[b.foe.id].moves[k]
   const factor = factorOf(g, b.foe.id, name)
-  return { kind: ['Strike', 'Big hit', 'Light tap'][k], name, damage: scaled(b.foe.level + [1, 6, -2][k], factor), factor }
+  const base = b.foe.level + [1, 6, -2][k]
+  return { kind: ['Strike', 'Big hit', 'Light tap'][k], name, base, damage: scaled(base, factor), factor }
 }
 
 function incoming(g: Game) {
@@ -411,12 +429,17 @@ function respond(g: Game, message: string, shield = 0) {
     switchLead(g, next.id)
     return say(g, nameOf(m) + ' needs rest. Go, ' + nameOf(next) + '!')
   }
+  return teamBreak(g)
+}
+
+/** Everyone is out of HP: the encounter ends, the team rests and is restored. */
+export function teamBreak(g: Game) {
   g.battle = null
   for (const partner of g.team) partner.hp = maxHp(partner)
   return 'Your team took a break. HP restored. Try again when ready!'
 }
 
-function finish(g: Game, message: string) {
+export function finish(g: Game, message: string) {
   const { participants } = g.battle!
   g.battle = null
   g.wins++
@@ -513,7 +536,7 @@ export function rest(g: Game) {
   return 'Team healed! Berries refilled.'
 }
 
-function heal(m: Mon, hp: number) {
+export function heal(m: Mon, hp: number) {
   const amount = Math.min(hp, maxHp(m) - m.hp)
   m.hp += amount
   return amount
@@ -609,6 +632,15 @@ export function loadGame(store?: Store): Game | null {
       else g.battle = null
     }
     if (g.findKit !== true) delete g.findKit
+    if (g.battle?.field !== undefined) {
+      const field = restoreField(g.battle.field, g)
+      if (field) g.battle.field = field
+      else delete g.battle.field
+    }
+    if (g.together !== undefined) {
+      if (Array.isArray(g.together)) g.together = restoreTogether(g.together)
+      else delete g.together
+    }
     g.completedProjects = earnedProjects(g)
     g.garden = earnedGarden(g)
     g.origins = earnedOrigins(g)
