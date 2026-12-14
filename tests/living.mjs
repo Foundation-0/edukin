@@ -200,7 +200,8 @@ try {
   const sky = skyAt(Math.floor(now.t), now.seed)
   const skyText = await page.locator('.paper.skyview').innerText()
   assert.match(skyText, /\d\d:\d\d/)
-  assert.ok(skyText.includes(clockText(now.t)) || /\d\d:\d\d/.test(skyText))
+  // The game is paused while the sky view is open, so the saved clock is the clock on the panel.
+  assert.ok(skyText.includes(clockText(now.t)), `the sky view shows ${clockText(now.t)}, got: ${skyText.slice(0, 120)}`)
   assert.match(skyText, new RegExp(sky.season.replace(/^./, (c) => c.toUpperCase())), 'the season is named')
   assert.match(
     await page.locator('.skyview .sv-dome canvas').getAttribute('aria-label'),

@@ -56,7 +56,7 @@ The pools conserve drops during transfers. The beacon uses a fixed number of dro
 
 Sunleaf Valley sits at 45 degrees north. One second of walking is one valley minute, a year has 365 days and a new game starts at 08:00 on 22 March. The [almanac](../src/living/almanac.ts) works out the sky from the clock and a seed saved with the game, so the same moment always gives the same sky. Each tree, rock and river bank is a [specimen](../src/living/specimens.ts) with its own numbers.
 
-A [checker in Python](../tools/verify-almanac.py) shares no code with the game. It recomputes the Sun, the Moon, sunrise and sunset, the tide, shadows, the calendar and the pressure curve at 608 random moments across three years. All 29 checks pass in three Python modes, and the largest difference in any angle is 1.4e-13 degrees.
+A [checker in Python](../tools/verify-almanac.py) shares no code with the game. It recomputes the Sun, the Moon, sunrise and sunset, the tide, shadows, the calendar and the pressure curve at 608 random moments across three years. All 50 checks pass in three Python modes, and the largest difference in any angle is 1.4e-13 degrees.
 
 That shows the code follows the formulas below. Each model then says where the formulas part from nature and which numbers have no opened source.
 
@@ -119,7 +119,7 @@ Over a year with three seeds, about 1,040 to 1,070 mm of rain fell, the wettest 
 
 A storm blows at 8 m/s or more. The wind comes from the south-west on average and swings with the pressure waves.
 
-Fog forms only around dawn, from an hour before sunrise to an hour and a half after. It needs a clear or fair sky, wind below 3 m/s, at least 1 mm of rain in the last 48 hours and air within 1 °C of its dew point. Over a year with three seeds, rain fell about 18% of the time and fog came on 24 to 26 days.
+Fog forms only around dawn, from an hour before sunrise to an hour and a half after. It needs a clear or fair sky, wind below 3 m/s (the wind speed shown, rounded to 0.1), at least 1 mm of rain in the last 48 hours and air within 1 °C of its dew point. Over a year with three seeds, rain fell about 18% of the time and fog came on 24 to 25 days.
 
 Precipitation is snow when the air where you stand is at or below 1 °C. The same rate counts melted snow, in mm of water an hour. The meadow and the ridge can differ on one day, with rain below and snow above, because the ridge air is about 2 °C cooler. Over a year the meadow had snow for about 250 hours.
 
@@ -139,13 +139,13 @@ Simplified or unsourced:
 
 ### Temperature
 
-Shade air at the meadow is a seasonal mean, `10 + 9 sin(2π(d - 110) / 365)` °C, plus a daily swing of `6 × (1 - 0.6 × cover)` that follows a cosine from the warmest moment at 15:00 down to the coldest at that day's sunrise, and back up. The air cools all night and never warms before the Sun is up. Rain takes off 1.5 °C. Height takes off 6.5 °C for each kilometre.
+Shade air at the meadow is a seasonal mean, `10 + 9 sin(2π(d - 110) / 365)` °C, plus a daily swing of `6 × (1 - 0.6 × cover)` that follows a cosine from the warmest moment at 15:00 down to the coldest at that day's sunrise, and back up. The air cools all night and never warms before the Sun is up. Rain takes off 1.5 °C. Cloud cover and rain do not act in one step: the air answers to the average of the last 30 minutes, so a front cools it over about half an hour and two readings a minute apart differ by at most 0.2 °C over a year. Height takes off 6.5 °C for each kilometre.
 
 The meadow is flat and the ridge climbs as a smooth ramp to about 300 m, where the air is about 2 °C cooler. [Penn State METEO 300](https://courses.ems.psu.edu/meteo300/node/594) gives that rate and a usual range of about 5 to 8.
 
 A thermometer held in direct Sun reads up to 6 °C high: `6 × sin(elevation) × (1 - cover)`. [Penn State METEO 3](https://courses.ems.psu.edu/meteo3/book/export/html/1974) explains why air temperature is read in the shade. The river is `10 + 7 sin(2π(d - 125) / 365)` °C with an afternoon swing of up to 0.8 °C. It lags the air by about two weeks and changes less.
 
-The dew point is the seasonal mean minus 7.5 °C, plus 6 °C times the soil moisture, and never above the air, at any height. Falling rain puts it 0.3 °C under the air.
+The dew point is the seasonal mean minus 7.5 °C, plus 6 °C times the soil moisture, less 1.9 °C for each kilometre of height (moist air cools more slowly with height than the air around it, so the gap to the air stays near the gap at sea level), and never above the air. Falling rain puts it 0.3 °C under the air, eased in over the same half hour.
 
 Simplified or unsourced:
 
@@ -159,7 +159,7 @@ Simplified or unsourced:
 
 ### Trees and rings
 
-A tree’s height is `maxHeight × (1 - exp(-k × age))`, varied by up to 4% and never above the full height of its species. Its girth at 1.3 m is the yearly gain of its species times its age, give or take 15%. Ages run from 6 to 361 years. The girth investigation turns this round. Girth divided by the yearly gain estimates the age, and the game says a core gives the true one.
+A tree’s height is `maxHeight × (1 - exp(-k × age))`, varied by up to 4% and never above the full height of its species. Its girth at 1.3 m is the yearly gain of its species times its age, give or take 15%. Ages run from 6 to 377 years. The girth investigation turns this round. Girth divided by the yearly gain estimates the age, and the game says a core gives the true one.
 
 The [Woodland Trust resource pack](https://www.woodlandtrust.org.uk/media/43645/outdoor-learning-resource-pack.pdf) gives the rule of about 2.5 cm of girth a year. Full heights come from the species pages in the table below. The usual oldest ages of oak, Scots pine and alder come from the Ancient Tree Inventory guides.
 
@@ -199,7 +199,7 @@ Simplified or unsourced:
 
 ### River
 
-In normal flow the surface moves at about 0.6 m/s on a straight reach, 0.8 m/s at the outer bank of a bend and 0.4 m/s at the inner bank, each within 0.03 m/s. Rain multiplies the speed by `1 + 0.8 × (1 - exp(-w / 20))`, where `w` is the rain of the last 48 hours in mm, with older rain counting less. The factor reaches 1.8 after heavy storms.
+In normal flow the surface moves at about 0.6 m/s on a straight reach, 0.8 m/s at the outer bank of a bend and 0.4 m/s at the inner bank, each within 0.03 m/s. Rain multiplies the speed by `1 + 0.8 × (1 - exp(-w / 12))`, where `w` is the rain of the last 48 hours in mm, each hour weighted by `exp(-age / 18 h)` so older rain counts less. The After the rain pattern judges its two readings by this same `w` (under 1 mm and 6 mm or more). The factor reaches 1.8 after heavy storms.
 
 The float test times a cork over 10 m. The river is 26 to 38 m wide and 0.9 to 1.3 m deep.
 

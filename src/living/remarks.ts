@@ -18,6 +18,7 @@ import {
   dateText,
   declination,
   dewPoint,
+  inLeaf,
   pressureAt,
   rainSince,
   shadowOf,
@@ -141,6 +142,8 @@ const pipGeneral: Line[] = [
     const t = taxon(c.s.taxon).tree
     if (c.s.kind !== 'tree' && c.sky.season === 'winter') return null
     if (t && !t.evergreen && c.sky.season === 'winter') return null
+    // A tree or shrub still bare in spring, or already bare in autumn, is not making sugar either.
+    if (!inLeaf(c.s.taxon, c.sky.dayOfYear, c.s.seed)) return null
     return pick(c, [
       `My leaves make sugar from light, water and air, and this ${c.name} is doing it right now. The Sun is ${round(c.sky.sun.elevation, 0)}° up at ${clockText(c.sky.t)}. At ${hourText(c.sky.sunset)} the sugar-making stops.`,
       `Where do you think this ${c.name} gets the water for its sugar? Soil wetness is ${pct(soilMoisture(c.sky.t, c.living.seed))} today. Its roots drink, and its leaves collect the light.`,

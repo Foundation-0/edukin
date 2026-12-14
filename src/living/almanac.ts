@@ -343,7 +343,15 @@ export function soilMoisture(t: Minutes, seed: number): number {
   })
 }
 
-/** 1 in normal flow, up to 1.8 after heavy rain. Follows the last 48 hours of rain. */
+/**
+ * Millimetres of rain in the last 48 hours, each hour weighted by how long ago it fell (an 18 hour decay), so
+ * last night's rain counts for more than rain from two days ago. This is the total that drives the river.
+ */
+export function recentRain(t: Minutes, seed: number): number {
+  return memoised(`rr|${seed}|${t}`, () => windSumRound(windowSum(t, seed, 48, (age) => Math.exp(-age / 18))))
+}
+
+/** 1 in normal flow, up to 1.8 after heavy rain. Follows the last 48 hours of rain, recent rain counting most. */
 export function riverFactor(t: Minutes, seed: number): number {
   return memoised(`f|${seed}|${t}`, () => {
     const wet = windowSum(t, seed, 48, (age) => Math.exp(-age / 18))
@@ -357,6 +365,32 @@ function dewRaw(t: Minutes, seed: number): number {
   return seasonalMean(day) - 7.5 + 6 * soilMoisture(t, seed)
 }
 
+/**
+ * Cloud cover and rain change the air temperature, but the air does not answer in one minute: a front
+ * cools or warms it over about half an hour. This is the average of the last 30 minutes (every second
+ * minute) of cover, and of the share of them with rain, so two readings a minute apart differ by a
+ * small step rather than the whole 1.9 C of a sudden change.
+ */
+const easedCache = new Map<string, { cover: number; wet: number }>()
+function easedWeather(t: Minutes, seed: number): { cover: number; wet: number } {
+  const key = `${seed}|${t}`
+  let v = easedCache.get(key)
+  if (!v) {
+    let c = 0,
+      w = 0
+    const N = 15
+    for (let k = 0; k < N; k++) {
+      const r = raw(t - 2 * k, seed)
+      c += r.cover
+      if (r.state === 'rain' || r.state === 'storm') w++
+    }
+    v = { cover: c / N, wet: w / N }
+    if (easedCache.size > 4000) easedCache.clear()
+    easedCache.set(key, v)
+  }
+  return v
+}
+
 export function weatherAt(t: Minutes, seed: number): Weather {
   const r = raw(t, seed)
   const day = mod(Math.floor(t / DAY), YEAR_DAYS)
@@ -367,12 +401,12 @@ export function weatherAt(t: Minutes, seed: number): Weather {
   let fog = false
   if (
     (r.state === 'clear' || r.state === 'fair') &&
-    r.windSpeed < 3 &&
+    round1(r.windSpeed) < 3 &&
     hour >= sunrise - 1 &&
     hour <= sunrise + 1.5 &&
     rainSince(t, seed, 48) >= 1
   ) {
-    fog = airSea(t, r.cover) <= dewRaw(t, seed) + 1
+    fog = airSea(t, easedWeather(t, seed).cover) <= dewRaw(t, seed) + 1
   }
   return {
     state: r.state,
@@ -387,12 +421,19 @@ export function weatherAt(t: Minutes, seed: number): Weather {
   }
 }
 
+const DEW_LAPSE = 0.0019 // degrees C per metre: dew point falls about 1.9 C per km
+
 /** Dew point in degrees C at a height above the meadow. It is never above the air temperature there. */
 export function dewPoint(t: Minutes, seed: number, altitude = 0): number {
   const r = raw(t, seed)
   const air = airTemperature(t, seed, { altitude })
-  // Falling rain saturates the air, so the dew point sits just under the air temperature.
-  const dew = r.rain > 0 ? air - 0.3 : Math.min(dewRaw(t, seed), air)
+  // Moist air cools more slowly with height than the air around it does, so the dew point falls about
+  // 1.9 C per km and the gap to the air temperature at height stays close to the gap at sea level.
+  const dry = dewRaw(t, seed) - DEW_LAPSE * altitude
+  // Falling rain saturates the air, so the dew point sits just under the air temperature. The change
+  // from dry to saturated is eased over the same minutes as the cooling, so the dew point does not jump.
+  const wet = r.rain > 0 ? 1 : easedWeather(t, seed).wet
+  const dew = (1 - wet) * Math.min(dry, air) + wet * (air - 0.3)
   return Math.min(round1(dew), air)
 }
 
@@ -464,8 +505,8 @@ export function airTemperature(
 ): number {
   const sky = skyAt(t, seed)
   const w = sky.weather
-  let v = airSea(t, w.cover) - 0.0065 * where.altitude
-  if (w.state === 'rain' || w.state === 'storm') v -= 1.5
+  const e = easedWeather(t, seed)
+  let v = airSea(t, e.cover) - 0.0065 * where.altitude - 1.5 * e.wet
   if (where.inSun && sky.sunny) v += 6 * Math.sin(sky.sun.elevation * RAD) * (1 - w.cover)
   return round1(v)
 }
@@ -518,11 +559,11 @@ export type SkyEvent =
 const SEASON_START: Record<string, number> = { spring: 59, summer: 151, autumn: 243, winter: 334 }
 const raining = (m: number, seed: number) => pressureAt(m, seed) < MAX_PRESSURE_RAIN
 
-/** First whole minute strictly after `t` among `candidates(day)` over the coming days. */
+/** First whole minute strictly after `t`, rounded up from the event itself (an event on a whole minute lands on it), among `candidates(day)` over the coming days. */
 function firstAfter(t: Minutes, at: (day: number) => number): Minutes {
   const d0 = Math.floor(t / DAY)
   for (let d = d0 - 1; d < d0 + 800; d++) {
-    const m = Math.round(at(d))
+    const m = Math.ceil(at(d) - 1e-9)
     if (m > t) return m
   }
   return t + DAY

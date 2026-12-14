@@ -67,7 +67,7 @@ export function hud(g: Game, root: HTMLElement, near?: Target, spec?: Specimen) 
         <button class="frame place" data-do="map" aria-label="Open valley map">
           ${svg(MapPin, 30)}<span id="region">${region(g.position)}</span>
         </button>
-        <button class="frame dial" data-do="skyview" title="Sky (Y)"><canvas></canvas></button>
+        <button class="frame dial" data-do="skyview" aria-label="Open sky view" title="Sky (Y)"><canvas></canvas></button>
       </div>
       <button class="goal" data-do="quest"><i></i>${goal(g)}</button>
       <div class="chips">

@@ -37,6 +37,7 @@ import {
   dateText,
   inLeaf,
   rainSince,
+  recentRain,
   riverFactor,
   skyAt,
   soilMoisture,
@@ -848,7 +849,15 @@ function planShrubFruit(s: Specimen, sky: Sky, living: Living): Procedure {
   }
   const later = 'Come back when it has leaves to name it.'
   const unnamed =
-    state === 'flower' ? `A shrub in flower, with no leaves yet. ${later}` : `A bare shrub. ${later}`
+    state === 'flower'
+      ? `A shrub in flower, with no leaves yet. ${later}`
+      : state === 'unripe'
+        ? `A shrub with fruit that is not ripe yet, and no leaves to name it. ${later}`
+        : state === 'ripe'
+          ? `A shrub with ripe fruit, and no leaves to name it. ${later}`
+          : state === 'picked'
+            ? `A shrub whose ripe fruit has been picked, and no leaves to name it. ${later}`
+            : `A bare shrub. ${later}`
   return {
     investigation: 'shrub-fruit',
     specimen: s.id,
@@ -873,7 +882,7 @@ const WATCH_SECONDS = 10
  * (10, the real length of the watch: the picture is a time-lapse, so landings are spread over 10 s and each
  * insect stays three times as long on screen), `span` (30, the field seconds those 10 stand for) and
  * `colour`. A count of none is a fair result and is logged like any other. The result's extras are
- * `temperature` (C, in shade) and `sunny` (1 or 0).
+ * `temperature` (C, in shade), `sunny` (1 or 0) and `dry` (1 when no rain was falling, else 0).
  */
 function planFlowerVisitors(s: Specimen, sky: Sky, living: Living): Procedure {
   const tx = taxon(s.taxon),
@@ -905,7 +914,7 @@ function planFlowerVisitors(s: Specimen, sky: Sky, living: Living): Procedure {
       value: visits,
       unit: 'visits in 30 s',
       text: `${some(visits, 'visit')} in 30 s at ${temperature} °C, ${weather}`,
-      extra: { temperature, sunny: sky.sunny ? 1 : 0 },
+      extra: { temperature, sunny: sky.sunny ? 1 : 0, dry: sky.weather.rain > 0 ? 0 : 1 },
     },
     meaning: `${visits ? `${some(visits, 'insect')} visited` : 'No insect visited'} in 30 seconds. The air was ${temperature} °C and the sky was ${weather}. ${visits ? '' : 'A count of none is a real result. '}Count again on another day, in other weather, and compare.`,
     identifies: false,
@@ -1298,8 +1307,8 @@ function planRockAcid(s: Specimen): Procedure {
 /**
  * water-speed. Sends scene `river-float` with `speed` (m/s now, base speed times the flow factor), `distance`
  * (10 m) and `bank` ('inner', 'outer' or 'straight'). The player times the cork over 10 m, then divides.
- * The result's extras are `bank`, `pair` (the opposite bank's id, when there is one) and `rain48` (mm in
- * the last 48 h).
+ * The result's extras are `bank`, `pair` (the opposite bank's id, when there is one), `rain48` (mm in
+ * the last 48 h) and `recent` (mm in the last 48 h with newer rain counting more: the total the river follows).
  */
 function planWaterSpeed(s: Specimen, living: Living): Procedure {
   const w = need(s.water, 'water data')
@@ -1309,6 +1318,7 @@ function planWaterSpeed(s: Specimen, living: Living): Procedure {
   const extra: Record<string, number | string> = {
     bank: w.bank,
     rain48: round(rainSince(living.t, living.seed, 48), 1),
+    recent: round(recentRain(living.t, living.seed), 1),
   }
   if (w.pair) extra.pair = w.pair
   return {

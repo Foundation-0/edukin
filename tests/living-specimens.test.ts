@@ -659,3 +659,25 @@ test('fungi fruit after autumn rain on damp ground, not on most dry days', () =>
     )
   }
 })
+
+test('the valley holds exactly 693 specimens: the docs and the field guide count these', () => {
+  const counts: Record<string, number> = {}
+  for (const s of all) counts[s.kind] = (counts[s.kind] ?? 0) + 1
+  assert.equal(all.length, 693)
+  assert.deepEqual(counts, { tree: 412, shrub: 58, rock: 63, structure: 17, fungus: 34, flower: 88, water: 21 })
+  assert.equal(new Set(all.map((s) => s.taxon)).size, 31)
+  assert.equal(of('bracket').length, 3)
+  assert.equal(of('flyagaric').length, 31)
+  const ages = byKind('tree').map((s) => s.tree!.age)
+  assert.equal(Math.min(...ages), 6)
+  assert.equal(Math.max(...ages), 377)
+})
+
+test('bramble, bilberry and dogrose show unripe fruit between blossom and ripe fruit', () => {
+  for (const id of ['bramble', 'bilberry', 'dogrose', 'hazel', 'apple']) {
+    const s = of(id)[0]
+    const seen = new Set<string>()
+    for (let d = 0; d < 365; d++) seen.add(fruitState(s, d))
+    for (const state of ['flower', 'unripe', 'ripe', 'bare']) assert.ok(seen.has(state), `${id} never ${state}`)
+  }
+})

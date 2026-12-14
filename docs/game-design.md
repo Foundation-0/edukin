@@ -136,7 +136,7 @@ Next, ask a player to make more sugar after brighter light stops helping. Watch 
 
 The capability ID is `living-world`. The owner set its purpose: “I want nothing in the world to feel fake. The trees right now are just artificial constructs. Everything should be interactive and relevant and pertain to the learning process and journey.”
 
-The valley’s trees, bushes, flowers, rocks and river used to be painted scenery. Each is now a specimen with its own data, 699 of them across 31 kinds. Press E at one and the [lens](../src/living/lens.ts) lists what can be measured there.
+The valley’s trees, bushes, flowers, rocks and river used to be painted scenery. Each is now a specimen with its own data, 693 of them across 31 kinds: 412 trees, 88 flowers, 63 rocks, 58 shrubs, 34 fungi, 21 river reaches and 17 structures. A test pins the total. Specimens in the outer rows of the border forest stand past the walkable edge, so the field book counts only those a player can stand beside. Press E at one and the [lens](../src/living/lens.ts) lists what can be measured there.
 
 The player reads the tape, counts the rings or stops the watch. The instrument never prints the answer. A finished reading goes into the [field book](../src/living/fieldbook.ts), which keeps the newest 240.
 
@@ -180,9 +180,9 @@ A [pattern](../src/living/patterns.ts) fills from the newest readings in the log
 | The fast outside | Two river speeds, on the two banks of one bend | Within 60 minutes, the outer bank faster | Water runs fastest round the outside of a bend and wears that bank away | Rillip |
 | Three rock families | Three rock keys, one from each family | Any time | Igneous rock cooled from melt, sedimentary rock built up from grains, and metamorphic rock was changed by heat and pressure | Shardle |
 | The fizzing stone | Three vinegar tests: limestone, marble and a rock that stays quiet | Any time | Marble is limestone changed by heat and pressure, so it still holds calcium carbonate | Shardle |
-| After the rain | Two river speeds at one spot, after under 2 mm and over 10 mm of rain in 48 hours | The wet reading faster | Rain runs off the land into the river | Rillip |
-| Warm wings | Two visitor counts at one flower patch | The sunny count at least 5 °C warmer, and higher, with wind of 8 m/s or less in both counts | More insects visit in warm sun | Spriglet |
-| The long winter shadow | Two midday stick shadows | At least 60 days apart, with lengths at least 0.1 m apart | The midday shadow is longest in winter, when the Sun is low | Horolune |
+| After the rain | Two river speeds at one spot, after under 1 mm and 6 mm or more of recent rain (48 hours, newer rain counting most, the total the river follows) | The wet reading faster | Rain runs off the land into the river | Rillip |
+| Warm wings | Two visitor counts at one flower patch | The sunny count at least 5 °C warmer, and higher, the cooler count taken dry, with wind of 8 m/s or less in both counts | More insects visit in warm sun | Spriglet |
+| The long winter shadow | Two midday stick shadows, one of them on a winter day (1 December to 28 February) | At least 60 days apart, the winter shadow at least 0.1 m longer | The midday shadow is longest in winter, when the Sun is low | Horolune |
 | The stone calendar | Two sightings from the centre stone at sunrise or sunset | The Sun stood over stones for two different days: June, December or an equinox | The stones mark where the Sun rises and sets near the longest and shortest days, and at the equinoxes | Horolune |
 
 ### Peers
@@ -210,14 +210,14 @@ Ten builders wrote these files side by side against the contract. Integration fo
 
 A test now pins that a measurement never names an unidentified tree.
 
-The birch polypore fact says it grows only on birch, yet the generator had put one on an alder. The generator now reads the host from the taxa, so the valley has four brackets, all on old birch. Placement rules that read from the taxa cannot drift away from the facts the player is shown.
+The birch polypore fact says it grows only on birch, yet the generator had put one on an alder. The generator now reads the host from the taxa, so the valley has three brackets, all on old birch. Placement rules that read from the taxa cannot drift away from the facts the player is shown.
 
 ### What the tests cover
 
-Five rules files hold 105 tests.
+Nine living test files hold 157 tests. The five rules files (almanac, investigations, patterns, specimens, taxa) hold 139 of them; lens, remarks, state and reach hold the other 18.
 
 * The [almanac tests](../tests/living-almanac.test.ts) check the Sun at the equinox and solstices, the Moon’s phases, and that pressure falls before every rain.
-* A [checker in Python](../tools/verify-almanac.py) shares no code with the game. It recomputes the sky at 608 random moments and agrees on all 29 checks.
+* A [checker in Python](../tools/verify-almanac.py) shares no code with the game. It recomputes the sky at 608 random moments and agrees on all 50 checks.
 * The [taxa tests](../tests/living-taxa.test.ts) check that every kind has facts, a source and plausible traits.
 * The [specimen tests](../tests/living-specimens.test.ts) check each placement rule above. They also check that every creature, project site, the cottage door and the sign can still be reached.
 * The [investigation tests](../tests/living-investigations.test.ts) run all 16 on real specimens, including each refusal.

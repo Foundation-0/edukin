@@ -4,7 +4,7 @@ import { newGame } from '../src/game'
 import type { Game } from '../src/game'
 import { remark } from '../src/living/remarks'
 import { availability, investigationsFor, plan } from '../src/living/investigations'
-import { airTemperature, dewPoint, skyAt, snowing, waterTemperature } from '../src/living/almanac'
+import { airTemperature, dewPoint, inLeaf, skyAt, snowing, waterTemperature } from '../src/living/almanac'
 import { fruitState, specimensOf, visitorsIn30s } from '../src/living/specimens'
 import { freshLiving } from '../src/living/state'
 import { DAY } from '../src/living/types'
@@ -254,4 +254,20 @@ test('a remark is steady for one specimen within a day and the same call gives t
   const a = remark(g, s, skyAt(t, 7))
   const b = remark(g, s, skyAt(t, 7))
   assert.deepEqual(a, b)
+})
+
+test('Pip does not say a leafless tree is making sugar on a sunny day', () => {
+  let checked = 0
+  for (const s of specimens.filter((x) => x.kind === 'tree')) {
+    for (let d = 2; d < 365; d += 3) {
+      const t = d * DAY + 12 * 60
+      const sky = skyAt(t, 7)
+      if (!sky.sunny || inLeaf(s.taxon, sky.dayOfYear, s.seed)) continue
+      checked++
+      const { g } = setup('pip', t, 7, true)
+      const text = remark(g, s, sky)?.text ?? ''
+      assert.doesNotMatch(text, /make sugar from light|is doing it right now|building sugar from water and air/, `${s.id} day ${d}: ${text}`)
+    }
+  }
+  assert.ok(checked > 0)
 })

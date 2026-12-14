@@ -80,7 +80,8 @@ export { STAKE_GAP }
 
 /**
  * The picture of every specimen as it stands at the moment in `living`, back to front. Bridges are part of
- * the ground painting and fungi show only while they fruit, so those have no sprite.
+ * the ground painting. A fungus that is not fruiting stays in the valley in a quiet form (leaf litter, or
+ * last year's dried bracket) so it can still be walked up to and examined; its caps show only while it fruits.
  */
 export function dress(living: Living, sky = skyAt(Math.floor(living.t), living.seed)): Placed[] {
   const moisture = soilMoisture(sky.t, living.seed)
@@ -93,7 +94,6 @@ export function dress(living: Living, sky = skyAt(Math.floor(living.t), living.s
       continue
     }
     const look = lookOf(s, sky, moisture, living)
-    if (s.kind === 'fungus' && !look.fruiting) continue
     sprites.push({
       x: s.x,
       // The fence picture ends at the foot of its posts, three pixels above where the old one was painted.
