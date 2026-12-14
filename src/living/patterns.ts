@@ -594,8 +594,10 @@ const rules: Record<PatternId, Rule> = {
 }
 
 /**
- * The readings that fit slot i, newest first. A repeat of the same specimen in the same half hour adds nothing,
- * so it is dropped; nothing else is, so an older fair partner is never hidden by newer readings.
+ * The readings that fit slot i, newest first. Nothing is dropped from an uncapped pool except the same reading
+ * twice, because a repeat taken a few minutes later can carry a different Sun (one-sun's stick shadow) and the
+ * older one may be the fair partner. Capped pools (three slots) drop repeats of a specimen in the same half hour,
+ * so the cap is not spent on near copies.
  */
 function candidates(living: Living, p: Pattern, i: number): Reading[] {
   const rule = rules[p.id],
@@ -605,7 +607,11 @@ function candidates(living: Living, p: Pattern, i: number): Reading[] {
   for (let k = living.readings.length - 1; k >= 0 && out.length < cap; k--) {
     const r = living.readings[k]
     if (r.investigation !== p.slots[i].investigation || !rule.fits(i, r)) continue
-    const key = timeless.has(p.id) ? r.specimen : `${r.specimen}|${Math.floor(r.t / 30)}|${r.value}`
+    const key = timeless.has(p.id)
+      ? r.specimen
+      : cap === Infinity
+        ? `${r.specimen}|${r.t}|${r.value}`
+        : `${r.specimen}|${Math.floor(r.t / 30)}|${r.value}`
     if (seen.has(key)) continue
     seen.add(key)
     out.push(r)

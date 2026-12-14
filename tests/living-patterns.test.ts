@@ -364,6 +364,32 @@ test('one-sun: the two stick shadows must agree, so a Sun that climbed between t
   assert.equal(pair([3.77, 3.8], [37.34, 84.7], [9.9, 22.3]), null)
 })
 
+test('one-sun: measuring a tree again under a higher Sun does not hide the fair pair already logged', () => {
+  const birches = all.filter((s) => s.taxon === 'birch' && s.tree)
+  const [a, b] = [birches[0], birches[1]]
+  const l = freshLiving(SEED)
+  const log = (s: (typeof birches)[number], t: number, height: number, stick: number) =>
+    l.readings.push(
+      reading({
+        investigation: 'tree-height',
+        specimen: s.id,
+        t,
+        value: height,
+        unit: 'm',
+        extra: { stickShadow: stick, treeShadow: height * stick },
+      }),
+    )
+  // A fair pair two minutes apart: stick shadows 5.53 m and 5.34 m, within 5 percent.
+  log(a, 1000, 9.9, 5.53)
+  log(b, 1002, 22.3, 5.34)
+  assert.equal(progressOf(l, 'one-sun').blocked, null)
+  // The first tree again twelve minutes later, same half hour and same height, but the Sun has climbed.
+  log(a, 1014, 9.9, 4.45)
+  const p = progressOf(l, 'one-sun')
+  assert.equal(p.blocked, null)
+  assert.deepEqual(new Set(p.filled.map((r) => r?.t)), new Set([1000, 1002]))
+})
+
 test('one-sun: a pair whose shadows come out backwards is blocked, and no accepted real pair is', () => {
   const oaks = all.filter((s) => s.taxon === 'oak' && (s.tree?.age ?? 0) >= 20)
   const tall = oaks.reduce((a, b) => (b.tree!.height > a.tree!.height ? b : a))
