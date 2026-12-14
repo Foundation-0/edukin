@@ -73,8 +73,7 @@ try {
   // ---- a fresh save ----
   let page = await open()
   let { press, save, screen, tapAt } = tools(page)
-  // A new game opens with the spring swallows card (a wonder); the greeting waits until it is closed.
-  await press(page.getByRole('button', { name: 'Keep watching' })).catch(() => {})
+  // A new game's first wonder shows only as a small chip the child may tap; it opens no card by itself.
   const start = await save()
   assert.ok(start.living, 'a new save has a living world')
   assert.equal(start.living.seed, Math.floor(RANDOM * 2 ** 31))
@@ -268,8 +267,6 @@ try {
   assert.deepEqual(legacySave.position, old.position, 'the rest of the old save is untouched')
   assert.deepEqual(legacySave.team, old.team, 'the old save keeps its team')
   assert.equal(legacySave.curiosity.emerged.pip, 0, 'and its team species count as emerged')
-  // This save has no wonders seen yet, so the swallows card opens first; the greeting follows it.
-  await (mobile ? legacy.getByRole('button', { name: 'Keep watching' }).tap() : legacy.getByRole('button', { name: 'Keep watching' }).click()).catch(() => {})
   await legacy.locator('#notice', { hasText: 'Tap a tree or rock to look closer' }).waitFor()
   await legacy.context().close()
 

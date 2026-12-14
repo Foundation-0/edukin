@@ -11,7 +11,7 @@ const viewport = mobile ? { width: 390, height: 844 } : { width: 1280, height: 8
 const projects = [
   ['mist', 'Mist Catcher', [2, 1], /24 HP/],
   ['lift', 'Harvest Lift', [0, 2], /9 damage/],
-  ['ridge', 'Lost Labels', [1, 2], /50% HP/],
+  ['ridge', 'Lost Labels', [1, 2], /spot tells 8 tiles away/],
   ['rain', 'Fossil Trail', [2, 0], /28 HP/],
   ['beacon', 'Summit Signals', [0, 1], /10 damage/],
 ]
@@ -96,7 +96,7 @@ try {
   assert.deepEqual(startingSave.completedProjects, [])
   await fresh.project('nursery')
   await fresh.menu('prepare:pip:nursery')
-  await fresh.press(fresh.page.getByRole('button', { name: 'On my sunny windowsill' }))
+  await fresh.press(fresh.page.getByRole('button', { name: 'The leaf in the sunshine' }))
   await fresh.press(fresh.find('.study-done'))
   assert.equal(await fresh.page.locator('.requirement.met').count(), 1)
   // The mist project needs Cindrift, who is no longer caught: a companion shows itself once its part of the
@@ -135,7 +135,7 @@ try {
   await fresh.press(fresh.choose(0))
   assert.ok(await fresh.choose(0).isDisabled())
   assert.match(await fresh.find('.task-hint').innerText(), /light reaches the leaves/)
-  await fresh.solve([1, 0], /45% HP/)
+  await fresh.solve([1, 0], /spot tells 7 tiles away/)
   const completed = await fresh.save()
   assert.deepEqual(completed.completedProjects, ['nursery'])
   for (const partner of prepared.team) {
@@ -145,7 +145,7 @@ try {
 
   await fresh.page.reload()
   await fresh.book()
-  assert.match(await fresh.find('.skill-observation').innerText(), /Sure catch at 45% HP or less/)
+  assert.match(await fresh.find('.skill-observation').innerText(), /You spot tells 7 tiles away/)
   assert.equal(await fresh.find('.skill-observation .diamonds').getAttribute('aria-label'), 'Rank 1 of 2')
   await fresh.menu('project:nursery')
   assert.match(await fresh.find('.project-meta').innerText(), /Completed/)

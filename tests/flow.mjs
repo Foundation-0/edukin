@@ -111,8 +111,8 @@ try {
   assert.equal(await page.locator('[aria-label^="Walk to Cindrift"]').count(), 0, 'Cindrift waits until it emerges')
   await press('[data-do="close"]')
   // The trails below are tested from an old save (Spriglet on the team, no curiosity data), which keeps its
-  // battles. Cindrift is marked emerged without joining: the one state in which the gold-ring catch loop can
-  // still be reached, because a Curious Valley companion joins the moment it emerges. Wonders are marked seen
+  // battles. Cindrift is marked emerged without joining, so a wild Cindrift stands on the map (a Curious Valley
+  // companion would join the moment it emerged). Wonders are marked seen
   // so their cards do not interrupt the walk. Dev build only (window.edumonDev), as it saves minutes of play.
   await seedOldSave([mon('pip', 5)], ['ember'])
   await walkToCindrift()
@@ -128,8 +128,11 @@ try {
   assert.equal(first.foe.hp, 18)
   await collect()
   assert.equal((await save()).battle.foe.hp, 3)
-  await loop()
-  assert.ok((await save()).team.some((m) => m.id === 'ember'))
+  // Catching is retired: there is no gold ring any more. The next trail finishes the fight and catches nothing.
+  assert.equal(await page.locator('.flow-loop').count(), 0, 'the valley trail has no catch ring')
+  await collect()
+  assert.equal((await save()).battle, null, 'a trail can win the fight')
+  assert.ok(!(await save()).team.some((m) => m.id === 'ember'), 'winning catches nothing')
   await press('[data-do="close"]')
   await walkToCindrift()
   await press('[data-command="learn"]')
@@ -144,7 +147,9 @@ try {
   await fork('Sun')
   const earned = await save()
   assert.match(earned.battle.log, /3★ \+4/)
-  assert.equal(earned.battle.foe.hp, 13)
+  // Sun Sip hits for 28 (it no longer spares the last HP): a 33 HP foe is left on 5.
+  assert.match(earned.battle.log, /Sun Sip dealt 28/)
+  assert.equal(earned.battle.foe.hp, 5)
   assert.deepEqual(earned.applied, ['pip1-0'])
   await page.locator('.flow-hint').filter({ hasText: 'Pause photosynthesis' }).waitFor()
   await fork('Sun') // The goal is now to pause photosynthesis.

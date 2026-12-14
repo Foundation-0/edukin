@@ -259,3 +259,17 @@ test('Cindrift in the evening at the hearth; Rillip not away from water', () => 
   assert.ok(evening > 200)
   assert.equal(RULES.dew.worldReady(100 * DAY + 6 * 60, SEED, { x: -900, y: 600, altitude: 0 }), false)
 })
+
+test('a companion already on the team is never revealed again, even with no emerged stamp', async () => {
+  const { revealDue } = await import('../src/curiosity/worldlayer')
+  const { isEmerged } = await import('../src/curiosity/emergence')
+  const g = newGame() as Game
+  g.curiosity = freshCuriosity()
+  g.curiosity.ready = { pip: 0 }
+  g.team = [companion('pip')]
+  assert.equal(g.curiosity.emerged.pip, undefined)
+  assert.equal(isEmerged(g, 'pip'), true)
+  const spot = { x: 100, y: 100 } as never
+  const rules = { stage: undefined, ready: () => true, spots: () => [spot] }
+  assert.equal(revealDue(g, 0, { x: 100, y: 100 }, rules as never), null)
+})

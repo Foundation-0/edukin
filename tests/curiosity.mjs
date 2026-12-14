@@ -14,8 +14,9 @@
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { plan } from '../src/living/investigations.ts'
-import { specimen } from '../src/living/specimens.ts'
+import { specimen, specimensOf } from '../src/living/specimens.ts'
 import { instruments, INSTRUMENT_SPOTS } from '../src/living/kit.ts'
+import { taxon as taxonOf } from '../src/living/taxa.ts'
 import { RULES } from '../src/curiosity/emergence.ts'
 import { PLACES } from '../src/curiosity/geography.ts'
 import { steppingStones } from '../src/land.ts'
@@ -27,9 +28,18 @@ const mobile = process.env.MOBILE === '1'
 const viewport = mobile ? { width: 390, height: 844 } : { width: 1280, height: 800 }
 // Pinning Math.random pins the new game's weather seed.
 const RANDOM = 0.42
-const DAISY = 'valley:flower:37'
-const DANDELION = 'valley:flower:36'
-const CLOVER = 'valley:flower:20'
+// The three flowers a child names first: the nearest of each kind to where a new game starts (the numbered ids move
+// whenever the valley's plants are laid out again, so they are looked up, not written down).
+const nearestOf = (taxon) =>
+  specimensOf('valley')
+    .filter((s) => s.taxon === taxon)
+    .sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y))[0].id
+const DAISY = nearestOf('daisy')
+// The first plant is the flower nearest the start of all, one a tap reaches on screen (phones see only a small window).
+const DANDELION = nearestOf('dandelion')
+const CLOVER = nearestOf('clover')
+const FIRST = [DANDELION, CLOVER].sort((a, b) => Math.hypot(specimen(a).x, specimen(a).y) - Math.hypot(specimen(b).x, specimen(b).y))[0]
+const LATER = [DAISY, DANDELION, CLOVER].filter((id) => id !== FIRST)
 
 const browser = await chromium.launch()
 const errors = []
@@ -78,6 +88,34 @@ try {
     }
     const tapAt = (p) => (mobile ? page.touchscreen.tap(p.x, p.y) : page.mouse.click(p.x, p.y))
     const tapWorld = async (wx, wy) => tapAt(await screen(wx, wy))
+    /** Taps a specimen where a tap really picks it: a taller plant drawn in front can cover its middle. */
+    const tapSpecimen = async (s) => {
+      const spot = await page.evaluate(
+        ({ s }) => {
+          const world = window.edumonWorld
+          for (let r = 0; r <= 16; r += 2)
+            for (let a = 0; a < 360; a += 30) {
+              const x = s.x + r * Math.cos((a * Math.PI) / 180),
+                y = s.y - 4 + r * Math.sin((a * Math.PI) / 180)
+              if (world.pickAt(x, y) === s.id) return { x, y }
+            }
+          return null
+        },
+        { s: { id: s.id, x: s.x, y: s.y } },
+      )
+      assert.ok(spot, s.id + ' can be picked by a tap somewhere on it')
+      return tapAt(await screen(spot.x, spot.y))
+    }
+    /** A wonder shows as a chip ("<Name>! Tap to read"); tapping it opens its card. Returns the card. */
+    const openWonder = async (name, timeout = 30000) => {
+      const chip = page.locator('.wonder-chip', { hasText: name + '! Tap to read' })
+      await chip.waitFor({ timeout })
+      assert.equal(await page.getByRole('dialog', { name }).count(), 0, 'a sighting opens no card by itself')
+      await press(chip)
+      const card = page.getByRole('dialog', { name })
+      await card.waitFor()
+      return card
+    }
     const close = (card) => press(card.getByRole('button', { name: /Keep watching|Keep exploring|Close/ }).first())
     /** Every "?" the page shows: text, labels and titles (not picture data). */
     const questionMarks = () =>
@@ -90,13 +128,13 @@ try {
         }
         return found
       })
-    return { press, save, screen, tapAt, tapWorld, close, questionMarks }
+    return { press, save, screen, tapAt, tapWorld, tapSpecimen, openWonder, close, questionMarks }
   }
   /** A save, standing the child at a point. */
   const standAt = (g, x, y) => ({ ...g, position: { x, y } })
   /** Opens the lens on a plant by tapping it, from a spot beside it. */
   async function lensOn(page, t, s) {
-    await t.tapWorld(s.x, s.y - 4)
+    await t.tapSpecimen(s)
     await page.locator('.paper.lens').waitFor({ timeout: 30000 })
   }
   /** Runs the flower look-closer investigation through the lens, the way a child does it. */
@@ -118,12 +156,13 @@ try {
   // =====================================================================================================
   let page = await open()
   let t = tools(page)
-  // A new game opens in spring with the swallows wonder card. It is a first wonder, so it shows once.
-  const swallows = page.getByRole('dialog', { name: 'Swallows' })
-  await swallows.waitFor()
+  // A new game opens with the greeting first. The spring swallows are a first wonder: a chip appears (held until
+  // 7 s after the greeting), and the card opens only when the child taps it.
+  await page.locator('#notice', { hasText: 'Look closely at the plants around you' }).waitFor()
+  const swallows = await t.openWonder('Swallows')
   assert.match(await swallows.innerText(), /Saved on the Wonders page of your field book/)
   await t.close(swallows)
-  await page.locator('#notice', { hasText: 'Look closely at the plants around you' }).waitFor()
+  assert.equal(await page.locator('.wonder-chip').count(), 0, 'the chip goes once it is read')
   const start = await t.save()
   assert.deepEqual(start.team, [], 'a new game starts with no companion')
   assert.deepEqual(start.curiosity.emerged, {}, 'and nothing has emerged')
@@ -148,15 +187,15 @@ try {
 
   // The hand lens and the plants: the greeting sends the child to the plants; a tap walks there and opens the lens.
   // (The lens's glint and the tells are drawn on the canvas, and are covered by tests/curiosity-world.test.ts.)
-  const first = specimen(DAISY)
-  await t.tapWorld(first.x, first.y - 4)
+  const first = specimen(FIRST)
+  await t.tapSpecimen(first)
   await page.locator('.paper.lens').waitFor({ timeout: 30000 })
   assert.equal((await page.locator('.lens h1').textContent()).trim(), 'Unidentified flower')
   // A flower with no name yet shows the lens's investigation, not a label.
   await page.locator('[data-act="run"][data-id="flower-look"]').waitFor()
   await page.keyboard.press('Escape')
   await page.locator('.paper.lens').waitFor({ state: 'detached' })
-  assert.ok((await t.save()).living.seen.includes(DAISY), 'examining marks the daisy as seen')
+  assert.ok((await t.save()).living.seen.includes(FIRST), 'examining marks the flower as seen')
 
   // The tally counter lies on a flat stone near the start. Tapping it picks it up, and asks one question.
   const tallySpot = INSTRUMENT_SPOTS.tally
@@ -164,7 +203,7 @@ try {
   await t.tapWorld(tallySpot.x, tallySpot.y)
   const found = page.getByRole('dialog', { name: 'You found the tally counter!' })
   await found.waitFor({ timeout: 30000 })
-  assert.ok((await t.save()).living.kit.includes('tally'), 'it goes into the kit straight away')
+  assert.ok(!(await t.save()).living.kit.includes('tally'), 'it stays out of the kit until the question is answered')
   const { question, choices, answer, why } = instruments.tally.calibration
   assert.ok(await found.getByText(question).isVisible())
   const wrong = (answer + 1) % choices.length
@@ -172,9 +211,11 @@ try {
   assert.match(await found.locator('.task-hint').innerText(), /Not quite/)
   assert.ok(await found.locator(`[data-choice="${wrong}"]`).isDisabled(), 'the wrong choice is struck out')
   assert.ok(await found.locator(`[data-choice="${answer}"]`).isEnabled(), 'the right one is still there')
+  assert.ok(!(await t.save()).living.kit.includes('tally'), 'a wrong answer leaves it out of the kit')
   await t.press(found.locator(`[data-choice="${answer}"]`))
   const tallyCard = page.getByRole('dialog', { name: instruments.tally.name })
   await tallyCard.waitFor()
+  assert.ok((await t.save()).living.kit.includes('tally'), 'the right answer puts it in the kit')
   assert.match(await tallyCard.innerText(), new RegExp(why.slice(0, 30)))
   assert.match(await tallyCard.innerText(), /It measures:/)
   await t.close(tallyCard)
@@ -184,15 +225,15 @@ try {
   // =====================================================================================================
   // 2. Naming plants: the daisy, then the dandelion and the red clover, until Spriglet shows itself
   // =====================================================================================================
-  await t.tapWorld(first.x, first.y - 4)
+  await t.tapSpecimen(first)
   await page.locator('.paper.lens').waitFor({ timeout: 30000 })
-  assert.match(await nameFlower(page, t, DAISY), /Oxeye daisy/)
+  assert.match(await nameFlower(page, t, FIRST), new RegExp(taxonOf(first.taxon).common))
   let progress = await t.save()
   assert.equal(progress.living.known.length, 1)
   assert.deepEqual(progress.team, [], 'one plant named does not bring a companion')
   await page.context().close()
 
-  for (const id of [DANDELION, CLOVER]) {
+  for (const id of LATER) {
     const s = specimen(id)
     // Stand the child beside the flower (the save's position only), then play the examine.
     page = await open({ fixture: standAt(progress, s.x, s.y + 12) })
@@ -269,8 +310,7 @@ try {
   const spring = { ...before, curiosity: { ...before.curiosity, wonders: { swallows: [before.living.t] } }, position: { x: 0, y: 0 } }
   page = await open({ fixture: spring, hash: '#t=81580&seed=7' })
   t = tools(page)
-  const rainbow = page.getByRole('dialog', { name: 'Rainbow' })
-  await rainbow.waitFor({ timeout: 20000 })
+  const rainbow = await t.openWonder('Rainbow')
   assert.match(await rainbow.innerText(), /Saved on the Wonders page of your field book/)
   await t.close(rainbow)
   assert.ok((await t.save()).curiosity.wonders.rainbow?.length >= 1, 'the sighting is saved with its time')
@@ -290,7 +330,8 @@ try {
   // 6. The stepping stones: open on a dry week, closed on a wet day
   // =====================================================================================================
   const stones = steppingStones()
-  const west = { x: stones[0].x - 14, y: -562 }
+  // Start beyond the gate's 24-unit margin: a child standing on the bank when the stones close is not shut in.
+  const west = { x: stones[0].x - 40, y: -562 }
   const crossed = async (hash) => {
     const p = await open({ fixture: { ...spring, position: west }, hash })
     const tt = tools(p)

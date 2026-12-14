@@ -99,7 +99,7 @@ try {
   await page.getByRole('dialog', { name: 'Leaf Kitchen' }).waitFor()
   await click(/Check for sugar/)
   await see('The sunny plant makes more sugar.')
-  await click('On my sunny windowsill')
+  await click('The leaf in the sunshine')
   await see('Sun Sip learned!')
   await click('Continue')
   await click('Leaf Kitchen, earned')
@@ -145,7 +145,7 @@ try {
   await click('Visit cottage to restock')
   await see('3 / 4 berries', 20000)
   await click('Rest and restock')
-  await see('Team healed! Berries and orbs refilled.')
+  await see('Team healed! Berries refilled.')
   await page.reload()
   await click('Bag')
   await see('Sunberries ×4')
@@ -209,10 +209,10 @@ try {
         for (const lamp of [1, 2, 3, 4, 5]) await click('Lamp ' + lamp)
       },
       effect: async ({ click, see }) => {
-        // The bag no longer tells of a catch limit (catching is retired), but the fieldwork page still shows it.
+        // The Beacon keeper job lets the child spot a tell two more tiles away (6 tiles base, +1 per Observation rank).
         await click('Journal')
         await click(/^Fieldwork/)
-        await see('Sure catch at 50% HP or less')
+        await see('You spot tells 8 tiles away')
       },
     },
   ]
