@@ -90,16 +90,26 @@ export interface Shadow {
 
 // ---------- Taxa: what kinds of things exist ----------
 
-export type SpecimenKind = 'tree' | 'shrub' | 'flower' | 'fungus' | 'rock' | 'water' | 'structure'
+export type SpecimenKind = 'tree' | 'shrub' | 'flower' | 'moss' | 'fungus' | 'rock' | 'water' | 'structure'
 
-export type TreeId = 'oak' | 'willow' | 'birch' | 'alder' | 'apple' | 'pine' | 'spruce'
-export type ShrubId = 'bramble' | 'hazel' | 'bilberry' | 'dogrose'
-export type FlowerId = 'clover' | 'dandelion' | 'daisy' | 'foxglove' | 'waterlily'
-export type FungusId = 'flyagaric' | 'bracket'
-export type RockId = 'granite' | 'basalt' | 'sandstone' | 'limestone' | 'marble' | 'slate' | 'quartz'
-export type WaterId = 'river'
-export type StructureId = 'cottage' | 'signpost' | 'fence' | 'bridge' | 'standingstone'
-export type TaxonId = TreeId | ShrubId | FlowerId | FungusId | RockId | WaterId | StructureId
+export type TreeId = 'oak' | 'willow' | 'birch' | 'alder' | 'apple' | 'pine' | 'spruce' | 'beech' | 'holly'
+export type ShrubId = 'bramble' | 'hazel' | 'bilberry' | 'dogrose' | 'heather'
+export type FlowerId = 'clover' | 'dandelion' | 'daisy' | 'foxglove' | 'waterlily' | 'bluebell' | 'sundew' | 'reed'
+export type MossId = 'sphagnum'
+export type FungusId = 'flyagaric' | 'bracket' | 'champignon'
+export type RockId = 'granite' | 'basalt' | 'sandstone' | 'limestone' | 'marble' | 'slate' | 'quartz' | 'magnetite' | 'flowstone'
+export type WaterId = 'river' | 'pond' | 'waterfall' | 'millrace'
+export type StructureId =
+  | 'cottage'
+  | 'signpost'
+  | 'fence'
+  | 'bridge'
+  | 'standingstone'
+  | 'waterwheel'
+  | 'millstone'
+  | 'steppingstones'
+  | 'deadlog'
+export type TaxonId = TreeId | ShrubId | FlowerId | MossId | FungusId | RockId | WaterId | StructureId
 
 export interface Source {
   label: string
@@ -266,6 +276,8 @@ export interface Specimen {
   water?: WaterData
   patch?: PatchData
   structure?: StructureData
+  /** A special individual the curiosity phase points at: a hollow or lightning-scarred oak, a cracked geode, a stalactite. */
+  feature?: 'hollow' | 'scar' | 'geode' | 'stalactite'
 }
 
 // ---------- Instruments ----------
@@ -281,6 +293,8 @@ export type InstrumentId =
   | 'dropper' // vinegar
   | 'tally' // click counter
   | 'almanac' // pocket almanac: forecasts and rest until a chosen sky event
+  | 'lantern' // lights dark places such as Echo Cave
+  | 'net' // pond net and white tray
 export interface Instrument {
   id: InstrumentId
   name: string
@@ -312,6 +326,13 @@ export type InvestigationId =
   | 'air-temp' // thermometer, at structures
   | 'shadow-bearing' // compass, at any structure, needs sun
   | 'stone-sight' // look along the standing stones at sunrise or sunset
+  | 'thunder-time' // stopwatch: seconds from flash to bang, distance = seconds / 3 km
+  | 'compass-swing' // compass: how far the needle swings near the lodestone
+  | 'wheel-turns' // stopwatch and tally: turns of the waterwheel in 30 s
+  | 'log-count' // tally: woodlice and beetles under a log, damp side vs dry side
+  | 'pond-dip' // net and tally: what lives in the pond this month
+  | 'moss-squeeze' // weigh sphagnum wet and squeezed: how much water it holds
+  | 'drip-time' // stopwatch and lantern: seconds between drips from the stalactite
 
 export type SceneId =
   | 'tree-shadow'
@@ -329,6 +350,13 @@ export type SceneId =
   | 'thermometer'
   | 'compass'
   | 'stones'
+  | 'storm'
+  | 'lodestone'
+  | 'waterwheel'
+  | 'log-under'
+  | 'pond-tray'
+  | 'moss-squeeze'
+  | 'cave-drip'
 /** What the close-up painter needs. Numbers only, so the same scene can be redrawn every frame. */
 export interface Scene {
   id: SceneId
@@ -434,6 +462,10 @@ export type PatternId =
   | 'warm-wings'
   | 'long-winter-shadow'
   | 'stone-calendar'
+  | 'thunder-distance' // two timed storms: nearer storms have shorter gaps
+  | 'cold-air-pools' // dawn air is coldest in the pond hollow and the river valley
+  | 'damp-and-dark' // woodlice choose the damp, dark side of a log
+  | 'wheel-and-rain' // the waterwheel turns faster after rain, with the river
 export interface PatternSlot {
   label: string
   investigation: InvestigationId

@@ -1,7 +1,7 @@
 // Saved state of the living world. Pure: runs under Node.
 import { specimen } from './specimens'
+import { DAY } from './types'
 import {
-  START,
   type InstrumentId,
   type InvestigationId,
   type Living,
@@ -23,6 +23,8 @@ const INSTRUMENTS: Record<InstrumentId, true> = {
   dropper: true,
   tally: true,
   almanac: true,
+  lantern: true,
+  net: true,
 }
 const INVESTIGATIONS: Record<InvestigationId, true> = {
   'tree-height': true,
@@ -41,6 +43,13 @@ const INVESTIGATIONS: Record<InvestigationId, true> = {
   'air-temp': true,
   'shadow-bearing': true,
   'stone-sight': true,
+  'thunder-time': true,
+  'compass-swing': true,
+  'wheel-turns': true,
+  'log-count': true,
+  'pond-dip': true,
+  'moss-squeeze': true,
+  'drip-time': true,
 }
 const PATTERNS: Record<PatternId, true> = {
   'noon-shadow': true,
@@ -56,6 +65,10 @@ const PATTERNS: Record<PatternId, true> = {
   'warm-wings': true,
   'long-winter-shadow': true,
   'stone-calendar': true,
+  'thunder-distance': true,
+  'cold-air-pools': true,
+  'damp-and-dark': true,
+  'wheel-and-rain': true,
 }
 const TAXA: Record<TaxonId, true> = {
   oak: true,
@@ -89,6 +102,23 @@ const TAXA: Record<TaxonId, true> = {
   fence: true,
   bridge: true,
   standingstone: true,
+  beech: true,
+  holly: true,
+  heather: true,
+  bluebell: true,
+  sundew: true,
+  reed: true,
+  sphagnum: true,
+  champignon: true,
+  magnetite: true,
+  flowstone: true,
+  pond: true,
+  waterfall: true,
+  millrace: true,
+  waterwheel: true,
+  millstone: true,
+  steppingstones: true,
+  deadlog: true,
 }
 const REGIONS: Record<RegionId, true> = { valley: true, shore: true }
 
@@ -97,8 +127,11 @@ const MAX_READINGS = 240
 const MAX_CLOCK = 1e9
 const DEFAULT_SEED = 7
 
+/** A new game starts on 15 May (day 134) at 08:00: leaves out, bluebells and the dawn chorus on, insects flying. Old saves keep their own clock. */
+export const NEW_GAME_START = 134 * DAY + 8 * 60
+
 export const freshLiving = (seed: number): Living => ({
-  t: START,
+  t: NEW_GAME_START,
   seed,
   kit: ['stick', 'lens'],
   readings: [],

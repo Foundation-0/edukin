@@ -1,4 +1,8 @@
+import type { SoundMotif } from './curiosity/types'
+
 let ctx: AudioContext | undefined
+let on = true
+
 const notes = {
   tap: [520, 660],
   learn: [440, 660, 880, 1320],
@@ -10,25 +14,376 @@ const notes = {
   run: [640, 452, 320],
   off: [220],
 }
-export function chime(sound: keyof typeof notes = 'tap') {
+
+/* ---------- pure helpers (unit tested) ---------- */
+
+export interface AmbientLevels {
+  dawnChorus: number
+  rain: number
+  river: number
+  wind: number
+}
+
+export const AMBIENT_FADE = 1.5 // seconds
+/** Top gain of each layer: all quiet, so they sit under the game's chimes. */
+export const AMBIENT_CEILING: AmbientLevels = { dawnChorus: 0.05, rain: 0.06, river: 0.05, wind: 0.05 }
+
+const clamp01 = (n: number) => (Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0)
+
+/** Target gain per layer: 0 when sound is off, otherwise level (clamped 0 to 1) times the quiet ceiling. */
+export function ambientGains(a: AmbientLevels, soundIsOn: boolean): AmbientLevels {
+  const k = soundIsOn ? 1 : 0
+  return {
+    dawnChorus: clamp01(a.dawnChorus) * AMBIENT_CEILING.dawnChorus * k,
+    rain: clamp01(a.rain) * AMBIENT_CEILING.rain * k,
+    river: clamp01(a.river) * AMBIENT_CEILING.river * k,
+    wind: clamp01(a.wind) * AMBIENT_CEILING.wind * k,
+  }
+}
+
+export interface NoteTime {
+  freq: number
+  start: number
+  stop: number
+}
+
+/** When each note of a motif starts and stops, from an absolute start time. */
+export function motifSchedule(m: SoundMotif, start: number): NoteTime[] {
+  const decay = Math.max(0.05, m.decay)
+  return m.notes.map((freq, i) => {
+    const s = start + i * Math.max(0, m.gap)
+    return { freq, start: s, stop: s + decay + 0.02 }
+  })
+}
+
+/** Small seeded generator (mulberry32) so birdsong timing is repeatable. */
+export function seededRandom(seed: number): () => number {
+  let a = seed >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0
+    let t = a
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+export interface Chirp {
+  at: number // seconds after the previous event
+  from: number
+  to: number
+  length: number
+  count: number // 1 for a chirp, more for a trill
+  voice: number
+}
+
+/** One bird call: a short frequency sweep, sometimes a trill. Voice picks a pitch band. */
+export function nextChirp(rand: () => number, voices = 3): Chirp {
+  const voice = Math.floor(rand() * voices)
+  const base = 2200 + voice * 650 + rand() * 300
+  const up = rand() < 0.65
+  const trill = rand() < 0.3
+  return {
+    at: 0.3 + rand() * 2.2,
+    from: up ? base : base * 1.35,
+    to: up ? base * 1.35 : base,
+    length: 0.06 + rand() * 0.09,
+    count: trill ? 3 + Math.floor(rand() * 4) : 1 + Math.floor(rand() * 2),
+    voice,
+  }
+}
+
+/* ---------- WebAudio plumbing (all guarded) ---------- */
+
+export function soundOn(): boolean {
+  return on
+}
+
+export function setSoundOn(next: boolean) {
+  on = next
+  applyAmbient()
+}
+
+function audio(): AudioContext | undefined {
   try {
-    ctx ??= new AudioContext()
+    if (!ctx) {
+      if (typeof AudioContext === 'undefined') return undefined
+      ctx = new AudioContext()
+    }
     if (ctx.state === 'suspended') void ctx.resume()
+    return ctx
+  } catch {
+    return undefined
+  }
+}
+
+let noiseBuf: AudioBuffer | undefined
+function noise(c: AudioContext): AudioBuffer {
+  if (!noiseBuf || noiseBuf.sampleRate !== c.sampleRate) {
+    const len = c.sampleRate * 2
+    noiseBuf = c.createBuffer(1, len, c.sampleRate)
+    const d = noiseBuf.getChannelData(0)
+    const r = seededRandom(7)
+    for (let i = 0; i < len; i++) d[i] = r() * 2 - 1
+  }
+  return noiseBuf
+}
+
+function burst(c: AudioContext, at: number, len: number, peak: number, type: BiquadFilterType, freq: number, q = 1) {
+  const s = c.createBufferSource()
+  s.buffer = noise(c)
+  const f = c.createBiquadFilter()
+  f.type = type
+  f.frequency.value = freq
+  f.Q.value = q
+  const v = c.createGain()
+  v.gain.setValueAtTime(0.0001, at)
+  v.gain.exponentialRampToValueAtTime(peak, at + Math.min(0.02, len / 3))
+  v.gain.exponentialRampToValueAtTime(0.0001, at + len)
+  s.connect(f)
+  f.connect(v)
+  v.connect(c.destination)
+  s.start(at, Math.random() * 1.5)
+  s.stop(at + len + 0.02)
+}
+
+export function chime(sound: keyof typeof notes = 'tap') {
+  if (!on) return
+  try {
+    const c = audio()
+    if (!c) return
     for (const [i, note] of notes[sound].entries()) {
-      const o = ctx.createOscillator(),
-        v = ctx.createGain()
+      const o = c.createOscillator(),
+        v = c.createGain()
       o.type = sound === 'hit' ? 'triangle' : 'sine'
       o.frequency.value = note
-      const start = ctx.currentTime + i * (sound === 'hit' ? 0.042 : 0.083)
+      const start = c.currentTime + i * (sound === 'hit' ? 0.042 : 0.083)
       v.gain.setValueAtTime(0.0001, start)
       v.gain.exponentialRampToValueAtTime(0.105, start + 0.012)
       v.gain.exponentialRampToValueAtTime(0.0001, start + 0.23)
       o.connect(v)
-      v.connect(ctx.destination)
+      v.connect(c.destination)
       o.start(start)
       o.stop(start + 0.24)
     }
   } catch {
     /* Play continues if the device has no audio output. */
   }
+}
+
+/** A creature's motif: its notes, then an optional soft noise layer. */
+export function playMotif(m: SoundMotif) {
+  if (!on) return
+  try {
+    const c = audio()
+    if (!c) return
+    const t0 = c.currentTime + 0.01
+    const sched = motifSchedule(m, t0)
+    const peak = 0.08 / Math.sqrt(Math.max(1, m.notes.length > 3 ? 2 : 1))
+    for (const n of sched) {
+      const o = c.createOscillator(),
+        v = c.createGain()
+      o.type = m.wave
+      o.frequency.value = n.freq
+      v.gain.setValueAtTime(0.0001, n.start)
+      v.gain.exponentialRampToValueAtTime(peak, n.start + 0.012)
+      v.gain.exponentialRampToValueAtTime(0.0001, n.stop - 0.01)
+      o.connect(v)
+      v.connect(c.destination)
+      o.start(n.start)
+      o.stop(n.stop)
+    }
+    const end = sched.length ? sched[sched.length - 1].stop : t0 + m.decay
+    if (m.noise === 'rustle') {
+      burst(c, t0, Math.max(0.3, end - t0), 0.05, 'bandpass', 3200, 0.8)
+    } else if (m.noise === 'crackle') {
+      const r = seededRandom(Math.round(m.notes[0] ?? 1))
+      for (let i = 0; i < 6; i++) burst(c, t0 + r() * Math.max(0.2, end - t0), 0.02 + r() * 0.02, 0.05, 'highpass', 2500 + r() * 2000)
+    } else if (m.noise === 'bubble') {
+      for (let i = 0; i < 4; i++) {
+        const at = t0 + i * 0.07
+        const o = c.createOscillator(),
+          v = c.createGain()
+        o.type = 'sine'
+        o.frequency.setValueAtTime(300 + i * 60, at)
+        o.frequency.exponentialRampToValueAtTime(700 + i * 120, at + 0.06)
+        v.gain.setValueAtTime(0.0001, at)
+        v.gain.exponentialRampToValueAtTime(0.04, at + 0.01)
+        v.gain.exponentialRampToValueAtTime(0.0001, at + 0.07)
+        o.connect(v)
+        v.connect(c.destination)
+        o.start(at)
+        o.stop(at + 0.08)
+      }
+    }
+  } catch {
+    /* No audio output: the creature stays silent. */
+  }
+}
+
+/* ---------- ambient bed ---------- */
+
+interface Layers {
+  gains: Record<keyof AmbientLevels, GainNode>
+  sources: AudioScheduledSourceNode[]
+}
+let layers: Layers | undefined
+let wanted: AmbientLevels = { dawnChorus: 0, rain: 0, river: 0, wind: 0 }
+let timer: ReturnType<typeof setInterval> | undefined
+let birdRand = seededRandom(2026)
+let birdAt = 0
+let dripAt = 0
+let currentGains: AmbientLevels = { dawnChorus: 0, rain: 0, river: 0, wind: 0 }
+
+function build(c: AudioContext): Layers {
+  const mk = () => {
+    const g = c.createGain()
+    g.gain.value = 0
+    g.connect(c.destination)
+    return g
+  }
+  const gains = { dawnChorus: mk(), rain: mk(), river: mk(), wind: mk() }
+  const sources: AudioScheduledSourceNode[] = []
+  const loop = (type: BiquadFilterType, freq: number, q: number, to: AudioNode) => {
+    const s = c.createBufferSource()
+    s.buffer = noise(c)
+    s.loop = true
+    const f = c.createBiquadFilter()
+    f.type = type
+    f.frequency.value = freq
+    f.Q.value = q
+    s.connect(f)
+    f.connect(to)
+    s.start()
+    sources.push(s)
+  }
+  // Rain: bright hiss. River: low murmur. Wind: low-passed noise whose volume drifts slowly.
+  loop('highpass', 1800, 0.5, gains.rain)
+  loop('bandpass', 400, 0.7, gains.river)
+  const windAmp = c.createGain()
+  windAmp.gain.value = 0.7
+  windAmp.connect(gains.wind)
+  loop('lowpass', 500, 0.6, windAmp)
+  const lfo = c.createOscillator()
+  const depth = c.createGain()
+  lfo.frequency.value = 0.12
+  depth.gain.value = 0.3
+  lfo.connect(depth)
+  depth.connect(windAmp.gain)
+  lfo.start()
+  sources.push(lfo)
+  return { gains, sources }
+}
+
+function applyAmbient() {
+  const target = ambientGains(wanted, on)
+  currentGains = target
+  if (!layers || !ctx) return
+  try {
+    const now = ctx.currentTime
+    for (const k of Object.keys(target) as (keyof AmbientLevels)[]) {
+      const p = layers.gains[k].gain
+      p.cancelScheduledValues(now)
+      p.setValueAtTime(p.value, now)
+      p.linearRampToValueAtTime(target[k], now + AMBIENT_FADE)
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
+function tick() {
+  const c = ctx
+  if (!c || !on) return
+  try {
+    const now = c.currentTime
+    if (currentGains.dawnChorus > 0) {
+      if (birdAt < now) birdAt = now
+      while (birdAt < now + 0.6) {
+        const ch = nextChirp(birdRand)
+        birdAt += ch.at
+        for (let i = 0; i < ch.count; i++) {
+          const at = birdAt + i * (ch.length + 0.03)
+          const o = c.createOscillator(),
+            v = c.createGain()
+          o.type = 'sine'
+          o.frequency.setValueAtTime(ch.from, at)
+          o.frequency.exponentialRampToValueAtTime(ch.to, at + ch.length)
+          v.gain.setValueAtTime(0.0001, at)
+          v.gain.exponentialRampToValueAtTime(0.9 - ch.voice * 0.15, at + 0.012)
+          v.gain.exponentialRampToValueAtTime(0.0001, at + ch.length)
+          o.connect(v)
+          v.connect(layers!.gains.dawnChorus)
+          o.start(at)
+          o.stop(at + ch.length + 0.02)
+        }
+        birdAt += ch.count * (ch.length + 0.03)
+      }
+    }
+    if (currentGains.rain > 0) {
+      if (dripAt < now) dripAt = now + 0.3
+      while (dripAt < now + 0.6) {
+        const at = dripAt
+        const f = 1200 + birdRand() * 1400
+        const o = c.createOscillator(),
+          v = c.createGain()
+        o.type = 'sine'
+        o.frequency.setValueAtTime(f, at)
+        o.frequency.exponentialRampToValueAtTime(f * 0.6, at + 0.04)
+        v.gain.setValueAtTime(0.0001, at)
+        v.gain.exponentialRampToValueAtTime(0.5, at + 0.004)
+        v.gain.exponentialRampToValueAtTime(0.0001, at + 0.05)
+        o.connect(v)
+        v.connect(layers!.gains.rain)
+        o.start(at)
+        o.stop(at + 0.06)
+        dripAt += 0.4 + birdRand() * 1.6
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Cross-fade the ambient layers (each 0 to 1). Safe without WebAudio; silent when sound is off. */
+export function setAmbient(a: AmbientLevels) {
+  wanted = { dawnChorus: clamp01(a.dawnChorus), rain: clamp01(a.rain), river: clamp01(a.river), wind: clamp01(a.wind) }
+  const any = ambientGains(wanted, on)
+  currentGains = any
+  const quiet = !(any.dawnChorus > 0 || any.rain > 0 || any.river > 0 || any.wind > 0)
+  try {
+    // Do not create the context just to stay silent.
+    if (quiet && !layers) return
+    const c = audio()
+    if (!c) return
+    layers ??= build(c)
+    applyAmbient()
+    if (!timer && typeof setInterval === 'function') timer = setInterval(tick, 250)
+    if (quiet && timer) {
+      // Keep the timer until the fade ends, then stop it.
+      const t = timer
+      setTimeout(() => {
+        const g = ambientGains(wanted, on)
+        if (timer === t && !(g.dawnChorus > 0 || g.rain > 0 || g.river > 0 || g.wind > 0)) {
+          clearInterval(t)
+          timer = undefined
+        }
+      }, AMBIENT_FADE * 1000 + 200)
+    }
+  } catch {
+    /* No audio output. */
+  }
+}
+
+/** Test hook: forget all state. */
+export function resetAudioForTests() {
+  if (timer) clearInterval(timer)
+  timer = undefined
+  layers = undefined
+  ctx = undefined
+  noiseBuf = undefined
+  on = true
+  wanted = { dawnChorus: 0, rain: 0, river: 0, wind: 0 }
+  currentGains = { ...wanted }
+  birdRand = seededRandom(2026)
 }

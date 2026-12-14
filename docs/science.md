@@ -141,7 +141,7 @@ Simplified or unsourced:
 
 Shade air at the meadow is a seasonal mean, `10 + 9 sin(2π(d - 110) / 365)` °C, plus a daily swing of `6 × (1 - 0.6 × cover)` that follows a cosine from the warmest moment at 15:00 down to the coldest at that day's sunrise, and back up. The air cools all night and never warms before the Sun is up. Rain takes off 1.5 °C. Height takes off 6.5 °C for each kilometre.
 
-The meadow is flat and the ridge climbs as a smooth ramp to about 300 m, where the air is about 2 °C cooler. [Penn State METEO 300](https://courses.ems.psu.edu/meteo300/node/594) gives that rate and a usual range of about 5 to 8.
+The meadow is flat and the ground climbs to the summit of Starfall Ridge, about 175 m above it, where the air is about 1 °C cooler. Heights come from one model (`heightAt` in `src/curiosity/geography.ts`). [Penn State METEO 300](https://courses.ems.psu.edu/meteo300/node/594) gives that rate and a usual range of about 5 to 8.
 
 A thermometer held in direct Sun reads up to 6 °C high: `6 × sin(elevation) × (1 - cover)`. [Penn State METEO 3](https://courses.ems.psu.edu/meteo3/book/export/html/1974) explains why air temperature is read in the shade. The river is `10 + 7 sin(2π(d - 125) / 365)` °C with an afternoon swing of up to 0.8 °C. It lags the air by about two weeks and changes less.
 
@@ -150,7 +150,7 @@ The dew point is the seasonal mean minus 7.5 °C, plus 6 °C times the soil mois
 Simplified or unsourced:
 
 * The warmest hour is always 15:00 and the coldest is sunrise. The daily swing is the same size in every season.
-* The ridge is a ramp with a slight ripple. Real hills are lumpier.
+* The ridge is a smooth model of a hill. Real hills are lumpier.
 * No source was opened for the seasonal curve, the daily swing, the 6 °C Sun error, the river curve or the dew point rule.
 * The companions’ remarks state general rules, such as rock warming faster than water, beside the model’s own air and river temperatures. No source was opened for those rules. The model has no rock temperature, so no remark states one. Cindrift's rock line compares the air with the river only when they differ by at least 2 °C, and otherwise asks which warms faster.
 
@@ -281,6 +281,20 @@ Some numbers and details in the table have no opened source.
 * The toothed leaf edges of willow and apple are not on the pages opened. The end of hazel’s catkin season is an estimate.
 * Gills under a fly agaric, pores under a birch polypore and the colour words for rocks are field-guide knowledge with no opened page.
 * The close-ups add details from general knowledge, such as pine needles in sheathed pairs, clover root nodules and the spotted lip of a foxglove.
+
+### The wider valley
+
+* **Thunder.** The flash is seen at once and the bang comes 3 seconds for each kilometre. Sound travels about 343 m/s, which is 2.9 s a kilometre, and the game uses the rule of thumb of 3. Each minute of a storm has a 30 percent chance of a flash 1 to 8.5 km away. The clue to stay indoors is in the text: never shelter under a tree. Source: [National Weather Service](https://www.weather.gov/safety/lightning-science-thunder). The 30 percent and the distances are game choices.
+* **Lodestone.** Magnetite is magnetic. A compass near it swings by an angle with `tan(swing) = K / r^3`, the fall-off of a small magnet's field, so the swing at 2 m is far smaller than at 1 m (the tangent is 8 times smaller). `K` is set so the swing at 1 m is about 72 degrees. Real boulders are not perfect dipoles, and the Earth's field is treated as a constant. Source for magnetite's hardness of 5.5 to 6.5, its density of 5.2 and its magnetism: [Geology.com](https://geology.com/minerals/magnetite.shtml).
+* **Cold air pools.** On a clear, still night the air near the ground cools, becomes dense and drains downhill, so hollows are colder than open ground. The model takes `min(3.5, 0.6 x depth)` °C off a hollow reading, only with cloud under 35 percent, wind under 3 m/s, no rain, and fading out as the Sun climbs past 10 degrees. Hollow depth comes from the pond bowl and from valleys cut into the ground 115 m to either side. The Met Office and the COLPEX project report that valleys are at least 1 °C colder than hilltops on about 45 percent of nights and more than 4 °C colder on about 12 percent. Sources: [Met Office](https://www.metoffice.gov.uk/blog/2026/why-frost-can-still-occur-in-late-spring), [COLPEX](https://eprints.whiterose.ac.uk/id/eprint/130494/). The 3.5 °C cap and the 0.6 per metre rate are game choices.
+* **Sphagnum.** Bog moss holds about 16 to 26 times its dry weight in water. The game gives each handful 17 to 23 times, and treats a squeeze as giving back all of it. One millilitre of water weighs one gram. Source: [iNaturalist](https://www.inaturalist.org/guide_taxa/1219651).
+* **Stalactites.** They grow about 0.1 to 0.25 mm a year, roughly a centimetre in a hundred years. Drips come every 4 to 20 s here, faster after wet weather. Real drip rates vary far more and often follow the season with a delay of weeks. Source: [Moore 1962, NSS Bulletin](https://legacy.caves.org/pub/journal/PDF/V24/v24n2-Moore.htm).
+* **The pond.** Frogspawn is laid in March, hatches to tadpoles in about three weeks, and the tadpoles become froglets from late June to July. The pond tray holds tadpoles from April to June and newts from March to July. Counts of snails, nymphs, beetles and shrimps are game numbers that fall in cold water. Source: [Wildlife Trusts](https://www.wildlifetrusts.org/wildlife-explorer/amphibians/common-frog).
+* **The mill wheel.** The wheel turns about 8 times a minute in normal flow and faster with the river factor, so it turns more after rain. The 8 a minute is a game choice. Source for how a water wheel works: [Britannica](https://www.britannica.com/technology/waterwheel).
+* **Woodlice.** They lose water through their skin, so they crowd into damp, dark places, and a log has more on its damp side. The counts are game numbers. Source: [Natural History Museum](https://www.nhm.ac.uk/discover/woodlice.html).
+* **The Moon over the stones.** At night the stone-sight sights the Moon along the stones, and keeps its azimuth and phase (0 to 1). It is not tied to the Sun's calendar of stones.
+* **Heights and rocks.** Granite lies on the ridge and the summit crags, limestone and calcite flowstone are in Echo Cave, sandstone is by the pond, the heath is peat over sandstone and the bog has no rock. Basalt stays in the south. These follow a simple map, not a survey.
+* **Found instruments.** Instruments lie in the world to be found. Old saves keep the ones they have. The almanac appears only after the first evening.
 
 ### What the drawings leave out
 

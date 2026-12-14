@@ -15,6 +15,7 @@ import type { Game, Id } from '../game'
 import {
   airTemperature,
   clockText,
+  coldPool,
   dateText,
   declination,
   dewPoint,
@@ -26,7 +27,7 @@ import {
   soilMoisture,
   waterTemperature,
 } from './almanac'
-import { fruitState, inFlower, visitorsIn30s } from './specimens'
+import { fruitState, hollowDepth, inFlower, visitorsIn30s } from './specimens'
 import { taxon } from './taxa'
 import { LATITUDE } from './types'
 import type { Living, Sky, Specimen, SpecimenKind } from './types'
@@ -58,12 +59,13 @@ const KIND_WORD: Record<SpecimenKind, string> = {
   tree: 'tree',
   shrub: 'bush',
   flower: 'flower patch',
+  moss: 'moss',
   fungus: 'fungus',
   rock: 'rock',
   water: 'river',
   structure: 'structure',
 }
-const plants = (k: SpecimenKind) => k === 'tree' || k === 'shrub' || k === 'flower'
+const plants = (k: SpecimenKind) => k === 'tree' || k === 'shrub' || k === 'flower' || k === 'moss'
 const wet = (c: Ctx) => c.sky.weather.state === 'rain' || c.sky.weather.state === 'storm' || c.snow
 
 /** Picks one of several true lines. Steady for one specimen on one day, different between specimens and days. */
@@ -84,6 +86,39 @@ function daysLengthening(c: Ctx): boolean {
 
 /** Lines about this plant's own state: bare, in flower, fruiting, shaded. Each is gated on the data it states. */
 const pipSpecific: Line[] = [
+  (c) => {
+    if (c.s.feature === 'hollow')
+      return `This oak is hollow in the middle. The old wood at its heart rotted away, yet the tree lives on. Where do you think its water travels, if not through the middle?`
+    return null
+  },
+  (c) => {
+    if (c.s.taxon !== 'bluebell') return null
+    return `This ${c.name} flowers early, in the bright weeks before the leaves overhead close over. Why would an early start help a plant on a wood floor?`
+  },
+  (c) => {
+    if (c.s.taxon !== 'sundew') return null
+    return `Bog soil has hardly any of the nitrogen plants need to grow. This ${c.name} has found another way to get some. Can you see how, up close?`
+  },
+  (c) => {
+    if (c.s.taxon !== 'sphagnum') return null
+    return `This ${c.name} sits in water and never dries out. Press it with a finger. What does it feel like, and where do you think the water goes?`
+  },
+  (c) => {
+    if (c.s.taxon !== 'heather') return null
+    return `The leaves of this ${c.name} are tiny scales pressed against the stem. The heath is open and windy. Why might small leaves help here?`
+  },
+  (c) => {
+    if (c.s.taxon !== 'reed') return null
+    return `This ${c.name} is a grass that stands in water. Its feathery heads are flowers. There are no petals to call insects, so who carries its pollen?`
+  },
+  (c) => {
+    if (c.s.taxon !== 'champignon') return null
+    return `These toadstools stand in a ring. What do you think is going on underground, where the threads of the fungus spread?`
+  },
+  (c) => {
+    if (c.s.taxon !== 'deadlog') return null
+    return `A fallen log is a home. Which side of it is damp and shady, and which dries in the Sun? Who would pick which?`
+  },
   (c) => {
     // A deciduous tree in winter is bare. Say so instead of claiming it makes sugar.
     const t = taxon(c.s.taxon).tree
@@ -186,6 +221,15 @@ const pip: Line[] = [
 
 const ember: Line[] = [
   (c) => {
+    const hollow = hollowDepth(c.s.x, c.s.y)
+    if (hollow < 2 || coldPool(c.sky, hollow) <= 0) return null
+    return `The sky is clear and the air is still, and this spot lies in a hollow. Cold air is heavy, so on a night like this it slides downhill and pools in low places. How would a thermometer here compare with one up on the hill?`
+  },
+  (c) => {
+    if (c.s.taxon !== 'pond') return null
+    return `This pond is shallow and small. Would it warm up faster or slower in the Sun than the deep river? Think about how much water there is to heat.`
+  },
+  (c) => {
     if (c.s.kind !== 'rock' || !c.sky.sunny) return null
     const elev = round(c.sky.sun.elevation, 0)
     // Like with like: the air and the river are both measured here, and the sentence says only what they show.
@@ -232,6 +276,22 @@ const ember: Line[] = [
 
 const dew: Line[] = [
   (c) => {
+    if (c.s.taxon !== 'waterwheel' && c.s.taxon !== 'millrace') return null
+    return `${round(rainSince(c.sky.t, c.living.seed, 48), 1)} mm of rain fell in the last 48 hours. The more water in the mill race, the harder it pushes the wheel. Does the wheel look quick or slow to you?`
+  },
+  (c) => {
+    if (c.s.taxon !== 'waterfall') return null
+    return `The water drops over a step of hard rock into a pool it has dug for itself. Why do you think the pool is so deep right under the falling water?`
+  },
+  (c) => {
+    if (c.s.taxon !== 'steppingstones') return null
+    return `These stones are for crossing when the river is low. Rain makes a river fuller and faster. How could you tell, from the bank, whether it is safe to cross?`
+  },
+  (c) => {
+    if (c.s.taxon !== 'pond') return null
+    return `Still water is a good home for small animals. What do you think lives under the weed, and who might change with the seasons?`
+  },
+  (c) => {
     const w = c.s.water
     if (c.s.kind !== 'water' || !w) return null
     return `${round(rainSince(c.sky.t, c.living.seed, 48), 1)} mm of rain fell in the last 48 hours, and more rain means a faster river. Does the water look quick or lazy to you? Which bank looks faster?`
@@ -269,6 +329,14 @@ const dew: Line[] = [
 
 const volt: Line[] = [
   (c) => {
+    if (c.s.taxon !== 'magnetite') return null
+    return `A compass needle is a tiny magnet. What do you think it will do if you hold it close to this stone?`
+  },
+  (c) => {
+    if (c.s.feature !== 'scar') return null
+    return `A long scar runs down this oak. Lightning heats sap so fast that it turns to steam and splits the bark. What does a bolt look for as it comes down?`
+  },
+  (c) => {
     if (c.s.taxon !== 'standingstone') return null
     return `A compass needle points north. The Sun rises in a different place on the horizon as the seasons turn. Do these stones point anywhere special? Stand in the middle and look along them.`
   },
@@ -292,7 +360,8 @@ const volt: Line[] = [
   },
   (c) => {
     const w = c.sky.weather
-    if (w.windSpeed < 3) return null
+    // On the water the child is timing a flow in m/s, so a wind speed in the same unit could echo an answer.
+    if (w.windSpeed < 3 || c.s.kind === 'water') return null
     return `The wind blows from ${round(w.windFrom, 0)}° at ${round(w.windSpeed, 1)} m/s. A compass tells you which way that is.`
   },
 ]
@@ -300,6 +369,14 @@ const volt: Line[] = [
 // ---------- Shardle: rocks ----------
 
 const stone: Line[] = [
+  (c) => {
+    if (c.s.taxon !== 'flowstone') return null
+    return `Water seeping through limestone carries a little of it along. Where a drop hangs or runs, it leaves a speck behind. What would a very long time of that build?`
+  },
+  (c) => {
+    if (c.s.taxon !== 'magnetite') return null
+    return `This ${c.name} feels very heavy for its size. Lift a hand sample and compare it with granite. What might be in it?`
+  },
   (c) => {
     const r = c.s.rock,
       t = taxon(c.s.taxon).rock

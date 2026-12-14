@@ -6,9 +6,9 @@ import { instruments, earned, pending, claim, pickFruit } from '../src/living/ki
 import { patterns, progress, conclude, livingMarks } from '../src/living/patterns'
 import { remark } from '../src/living/remarks'
 import { plan, record, availability } from '../src/living/investigations'
-import { specimensOf, fruitState, stoneRing } from '../src/living/specimens'
+import { specimensOf, fruitState, stoneRing, hollowDepth } from '../src/living/specimens'
 import { freshLiving } from '../src/living/state'
-import { skyAt, rainSince } from '../src/living/almanac'
+import { skyAt, rainSince, thunderAt } from '../src/living/almanac'
 import { taxon, taxa } from '../src/living/taxa'
 import { DAY, START } from '../src/living/types'
 import type { InstrumentId, InvestigationId, Living, PatternId, Reading, Specimen } from '../src/living/types'
@@ -25,6 +25,8 @@ const FULL: InstrumentId[] = [
   'dropper',
   'tally',
   'almanac',
+  'lantern',
+  'net',
 ]
 const first = (pred: (s: Specimen) => boolean) => all.find(pred)!
 const SEED = 7
@@ -116,7 +118,7 @@ const scenarios: Record<PatternId, Scenario> = {
   },
   'cooler-ridge': (l) => {
     const low = structure('cottage'),
-      high = first((s) => s.taxon === 'standingstone' && s.altitude > 200)
+      high = first((s) => s.taxon === 'signpost' && s.altitude > 150)
     const t = when((t) => can('air-temp', low)(t) && can('air-temp', high)(t))
     take(l, 'air-temp', low, t)
     take(l, 'air-temp', high, t + 5)
@@ -189,6 +191,43 @@ const scenarios: Record<PatternId, Scenario> = {
     take(l, 'shadow-bearing', post, summer)
     take(l, 'shadow-bearing', post, winter)
   },
+  'thunder-distance': (l) => {
+    const post = structure('cottage')
+    const km = (t: number) => (thunderAt(t, SEED)?.seconds ?? 0) / 3
+    const near = when((t) => km(t) > 0 && km(t) <= 3 && can('thunder-time', post)(t))
+    const far = when((t) => km(t) >= 5 && can('thunder-time', post)(t), near + 2 * 60)
+    take(l, 'thunder-time', post, near)
+    take(l, 'thunder-time', post, far)
+  },
+  'cold-air-pools': (l) => {
+    const hollow = first((s) => s.taxon === 'standingstone' && hollowDepth(s.x, s.y) >= 2),
+      open = structure('cottage')
+    const t = when((t) => {
+      const sky = skyAt(t, SEED)
+      const h = sky.hour - sky.sunrise
+      if (h < 0.1 || h > 1.5 || !can('air-temp', hollow)(t) || !can('air-temp', open)(t)) return false
+      const a = freshLiving(SEED)
+      a.t = t
+      const b = freshLiving(SEED)
+      b.t = t + 5
+      return record(a, plan('air-temp', hollow, a), 'exact').value + 1 <= record(b, plan('air-temp', open, b), 'exact').value
+    })
+    take(l, 'air-temp', hollow, t)
+    take(l, 'air-temp', open, t + 5)
+  },
+  'damp-and-dark': (l) => {
+    const log = first((s) => s.taxon === 'deadlog')
+    const t = when((t) => can('log-count', log)(t))
+    take(l, 'log-count', log, t)
+    take(l, 'log-count', log, t + 2 * DAY)
+  },
+  'wheel-and-rain': (l) => {
+    const wheel = first((s) => s.taxon === 'waterwheel')
+    const dry = when((t) => rainSince(t, SEED, 48) < 2 && can('wheel-turns', wheel)(t))
+    const wet = when((t) => rainSince(t, SEED, 48) >= 10 && can('wheel-turns', wheel)(t))
+    take(l, 'wheel-turns', wheel, dry)
+    take(l, 'wheel-turns', wheel, wet)
+  },
   'stone-calendar': (l) => {
     const centre = stoneRing().centre
     // Sunrise sightings near the June solstice and the equinox, each close enough to a marked stone.
@@ -196,7 +235,7 @@ const scenarios: Record<PatternId, Scenario> = {
       const t = when(
         (t) => {
           const sky = skyAt(t, SEED)
-          return can('stone-sight', centre)(t) && sky.hour < 12 && Math.floor(t / DAY) === d
+          return can('stone-sight', centre)(t) && sky.daylight && sky.hour < 12 && Math.floor(t / DAY) === d
         },
         d * DAY,
         1,
@@ -228,7 +267,8 @@ test('every pattern is blocked on an empty log, with a reason that names what is
     assert.ok(p.blocked && p.blocked.startsWith('Still needed'), p.pattern.id)
     assert.ok(p.filled.every((r) => r === null))
   }
-  assert.equal(progress(l).length, 13)
+  assert.equal(progress(l).length, Object.keys(patterns).length)
+  assert.equal(progress(l).length, 17)
 })
 
 test('unfair sets are blocked with a reason, and fair ones open once the right reading arrives', () => {
@@ -402,15 +442,15 @@ test('one-sun: a pair whose shadows come out backwards is blocked, and no accept
 
 test('cooler-ridge: readings more than 15 minutes apart are blocked with the real cause', () => {
   const low = structure('cottage'),
-    high = first((s) => s.taxon === 'standingstone' && s.altitude > 200)
+    high = first((s) => s.taxon === 'signpost' && s.altitude > 150)
   const l = freshLiving(SEED)
   l.kit = [...FULL]
   const t = when((t) => can('air-temp', low)(t) && can('air-temp', high)(t))
   take(l, 'air-temp', low, t)
   take(l, 'air-temp', high, t + 20)
   assert.match(progressOf(l, 'cooler-ridge').blocked ?? '', /within 15 minutes/)
-  // The valley offers a shade reading above 200 m at the standing stones: the pattern is reachable.
-  assert.ok(Math.round(high.altitude) > 200)
+  // The summit post stands more than 150 m up: the pattern is reachable.
+  assert.ok(Math.round(high.altitude) > 150)
 })
 
 test('warm-wings: a strong wind during the warm count blocks the pattern and says so', () => {
@@ -552,9 +592,9 @@ test('pattern conclusions are true to the data and unambiguous', () => {
   // rock-families: the three families exist in the taxa.
   const fam = new Set(Object.values(taxa).map((t) => t.rock?.family))
   for (const f of ['igneous', 'sedimentary', 'metamorphic']) assert.ok(fam.has(f as never))
-  // cooler-ridge: 6.5 C/km over the 200 to 300 m the ridge offers is 1.3 to 2 C.
-  const ridge = all.filter((s) => s.taxon === 'standingstone').map((s) => s.altitude)
-  assert.ok(Math.max(...ridge) * 0.0065 > 1.5 && Math.max(...ridge) * 0.0065 < 2.2)
+  // cooler-ridge: 6.5 C/km over the 150 to 200 m up to the summit post is about 1 to 1.3 C.
+  const summit = first((s) => s.taxon === 'signpost' && s.altitude > 150).altitude
+  assert.ok(summit * 0.0065 > 0.9 && summit * 0.0065 < 1.4)
 })
 
 test('cooler-ridge, after-rain and warm-wings readings back their conclusions', () => {
@@ -586,7 +626,7 @@ test('stone-calendar needs two different days and stays blocked with the same on
   l.kit = [...FULL]
   const centre = stoneRing().centre
   const t = when(
-    (t) => can('stone-sight', centre)(t) && skyAt(t, SEED).hour < 12 && Math.floor(t / DAY) === 171,
+    (t) => can('stone-sight', centre)(t) && skyAt(t, SEED).daylight && skyAt(t, SEED).hour < 12 && Math.floor(t / DAY) === 171,
     171 * DAY,
     1,
   )

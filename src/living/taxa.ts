@@ -834,6 +834,397 @@ export const taxa: Record<TaxonId, Taxon> = {
       npsIgneous,
     ],
   },
+  // ---------- Curious Valley additions ----------
+  beech: {
+    id: 'beech',
+    kind: 'tree',
+    common: 'Beech',
+    scientific: 'Fagus sylvatica',
+    unknown: 'Unidentified tree',
+    summary: 'A tall tree with smooth grey bark and glossy oval leaves, whose shade is so deep that little grows beneath it.',
+    facts: [
+      'Beech bark is smooth and silvery grey, even on very old trees.',
+      'Its leaves are oval with a wavy edge and fine silky hairs when young.',
+      'Its fruits are prickly cases that hold small, three-sided nuts called beechnuts or mast.',
+      'A beech wood in summer is dark and quiet, because the thick leaves let very little light reach the ground.',
+    ],
+    sources: [tree('beech', 'Beech'), ati('beech', 'Beech')],
+    tree: {
+      group: 'broadleaf',
+      evergreen: false,
+      leaf: 'oval',
+      margin: 'smooth', // WT: wavy-edged leaves with no teeth; the game counts wavy as smooth
+      bark: 'smooth and silvery grey',
+      seed: 'beechnut in a prickly case',
+      maxHeight: 40, // WT: up to 40 m
+      k: 0.014, // not published; about 22 m at 100 years
+      girthRate: 2.3, // not published; close to the WT average of 2.5 cm a year
+      maxAge: 300, // WT: can live for 300 years
+      wetTolerance: 0.15, // not published; beech dislikes waterlogged soil
+      coldTolerance: 0.5, // not published
+    },
+  },
+  holly: {
+    id: 'holly',
+    kind: 'tree',
+    common: 'Holly',
+    scientific: 'Ilex aquifolium',
+    unknown: 'Unidentified tree',
+    summary: 'A small evergreen tree with shiny, spiky leaves and red berries in winter.',
+    facts: [
+      'Holly keeps its glossy leaves all year, so it is green in the middle of winter.',
+      'The lower leaves have sharp spines. Leaves high up, out of reach of hungry animals, are often smooth.',
+      'Only female holly trees make the red berries, and birds spread the seeds.',
+      'The berries are poisonous to people.',
+    ],
+    sources: [tree('holly', 'Holly')],
+    tree: {
+      group: 'broadleaf',
+      evergreen: true,
+      leaf: 'oval',
+      margin: 'toothed', // WT: spiny, wavy-edged leaves; the game counts spines as toothed
+      bark: 'smooth and grey',
+      seed: 'red berry',
+      maxHeight: 15, // WT: up to 15 m
+      k: 0.03, // not published; slow grower
+      girthRate: 1.5, // not published; slower than the 2.5 cm average
+      maxAge: 300, // WT: can live to 300 years
+      wetTolerance: 0.3, // not published
+      coldTolerance: 0.5, // not published
+    },
+  },
+  heather: {
+    id: 'heather',
+    kind: 'shrub',
+    common: 'Heather',
+    scientific: 'Calluna vulgaris',
+    unknown: 'Unidentified shrub',
+    summary: 'A low, wiry shrub of open heath that turns the hills purple in late summer.',
+    facts: [
+      'Heather, also called ling, covers the heaths and moors of Britain with purple flowers from July to September.',
+      'It grows in poor, acid, peaty soil where few other plants thrive.',
+      'Its tiny leaves are pressed flat along the stem, which cuts water loss in wind.',
+      'Bees visit its flowers, and heather honey is a famous treat.',
+    ],
+    sources: [plant('heather', 'Heather')],
+    shrub: {
+      flowers: [181, 272], // WT: July to September
+      fruit: null, // it makes tiny dry capsules, nothing to pick
+      fruitName: 'seed capsule',
+      edible: false,
+      thorny: false,
+    },
+  },
+  bluebell: {
+    id: 'bluebell',
+    kind: 'flower',
+    common: 'Bluebell',
+    scientific: 'Hyacinthoides non-scripta',
+    unknown: 'Unidentified flower',
+    summary: 'A spring woodland flower whose blue bells all nod to one side.',
+    facts: [
+      'Bluebells flower in April and May, before the trees above them are in full leaf.',
+      'The flowers hang from one side of a bent stem, so the whole stem nods.',
+      'The UK has about half of the world’s bluebells.',
+      'Bluebells spread slowly, and an old bluebell wood can take a hundred years or more to form, so they are a sign of ancient woodland.',
+    ],
+    sources: [plant('bluebell', 'Bluebell')],
+    flower: {
+      flowers: [90, 150], // WT: April to May
+      colour: 'blue',
+      pollinators: ['bumblebees', 'hoverflies', 'butterflies'],
+      dispersal: 'gravity', // seeds drop from the capsule; not on the page opened
+      special: 'It flowers early, in the bright weeks before the wood’s leaves close over it.',
+    },
+  },
+  sundew: {
+    id: 'sundew',
+    kind: 'flower',
+    common: 'Round-leaved sundew',
+    scientific: 'Drosera rotundifolia',
+    unknown: 'Unidentified flower',
+    summary: 'A small bog plant with sticky red hairs that trap insects.',
+    facts: [
+      'Sundew leaves are covered in red hairs, each tipped with a sticky drop that glitters like dew.',
+      'A fly that lands is stuck, and the leaf slowly curls around it.',
+      'Bog soil has very little nitrogen, so the sundew gets some from the insects it digests.',
+      'It grows in wet, peaty places and sends up a thin stem of tiny white flowers in summer.',
+    ],
+    sources: [
+      s(
+        'Wildlife Trusts, Round-leaved sundew',
+        'https://www.wildlifetrusts.org/wildlife-explorer/wildflowers/round-leaved-sundew',
+      ),
+      s('Plantlife, Round-leaved sundew', 'https://www.plantlife.org.uk/plants/round-leaved-sundew/'),
+    ],
+    flower: {
+      flowers: [182, 243], // Wildlife Trusts: flowers in July and August; the end date is an estimate
+      colour: 'white',
+      pollinators: ['small flies'], // not on the pages opened; it often sets seed on its own too
+      dispersal: 'gravity', // not on the pages opened
+      special: 'Sticky hairs hold a fly and the leaf folds slowly over it, like fingers closing.',
+    },
+  },
+  reed: {
+    id: 'reed',
+    kind: 'flower',
+    common: 'Common reed',
+    scientific: 'Phragmites australis',
+    unknown: 'Unidentified plant',
+    summary: 'A tall grass with feathery purple-brown heads that grows thick at the edge of ponds.',
+    facts: [
+      'Common reed is a grass. Its feathery heads are flowers that the wind pollinates.',
+      'It grows in dense beds in shallow water and wet ground.',
+      'Reed beds shelter birds such as reed warblers, bearded tits and bitterns.',
+      'Reed stems have been used for centuries to thatch roofs.',
+    ],
+    sources: [
+      s(
+        'Wildlife Trusts, Common reed',
+        'https://www.wildlifetrusts.org/wildlife-explorer/wildflowers/common-reed',
+      ),
+      s('RSPB, Reedbeds', 'https://www.rspb.org.uk/our-work/conservation/habitats/reedbeds/'),
+    ],
+    flower: {
+      flowers: [212, 303], // Wildlife Trusts: late summer into autumn (about August to October)
+      colour: 'brown',
+      pollinators: ['wind'], // a grass: no insect carries its pollen
+      dispersal: 'wind',
+      special: 'A grass that stands in water, its roots creeping through the mud to make a thick bed.',
+    },
+  },
+  sphagnum: {
+    id: 'sphagnum',
+    kind: 'moss',
+    common: 'Bog moss (sphagnum)',
+    scientific: 'Sphagnum',
+    unknown: 'Unidentified moss',
+    summary: 'A pale green moss that soaks up water like a sponge and builds bogs.',
+    facts: [
+      'Sphagnum leaves have big empty cells that fill with water, so a plant can hold 16 to 26 times its dry weight.',
+      'Dead sphagnum does not rot fully in the wet, sour water, so it piles up slowly as peat.',
+      'Peat bogs store huge amounts of carbon taken from the air.',
+      'In the First World War, sphagnum was packed into bandages because it soaks up blood and fluids.',
+    ],
+    sources: [
+      s('iNaturalist, Sphagnum mosses', 'https://www.inaturalist.org/guide_taxa/1219651'),
+      s(
+        'IUCN UK Peatland Programme, About peatlands',
+        'https://www.iucn-uk-peatlandprogramme.org/about-peatlands',
+      ),
+    ],
+  },
+  champignon: {
+    id: 'champignon',
+    kind: 'fungus',
+    common: 'Fairy ring champignon',
+    scientific: 'Marasmius oreades',
+    unknown: 'Unidentified toadstool',
+    summary: 'A small tan toadstool of grassland that grows in rings.',
+    facts: [
+      'Its threads spread outward from a centre, and the toadstools come up in a ring at the edge.',
+      'A ring grows a little wider each year, and old rings can be many metres across.',
+      'It feeds on dead grass roots and old plant matter in the soil.',
+      'It looks like some poisonous toadstools, so never pick or eat any wild fungus.',
+    ],
+    sources: [
+      s(
+        'Wildlife Trusts, Fairy ring champignon',
+        'https://www.wildlifetrusts.org/wildlife-explorer/fungi/fairy-ring-champignon',
+      ),
+    ],
+    fungus: {
+      role: 'decomposer',
+      partners: [], // it grows in grass, not on a tree
+      moisture: 0.4, // not published; a game threshold, toadstools need damp soil
+      poisonous: false,
+    },
+  },
+  magnetite: {
+    id: 'magnetite',
+    kind: 'rock',
+    common: 'Magnetite (lodestone)',
+    unknown: 'Unknown rock',
+    summary: 'A heavy, dark mineral that is magnetic and can pull a compass needle.',
+    facts: [
+      'Magnetite is the most magnetic mineral found in nature.',
+      'It is an iron oxide, black and heavy, about twice as dense as granite.',
+      'Lodestone is magnetite that has become a natural magnet. Lightning strikes are one likely cause.',
+      'Sailors long ago used lodestone to magnetise needles for the first compasses.',
+    ],
+    sources: [
+      s('Geology.com, Magnetite', 'https://geology.com/minerals/magnetite.shtml'),
+      s('Britannica, Lodestone', 'https://www.britannica.com/science/lodestone'),
+    ],
+    rock: {
+      family: 'mineral',
+      hardness: 6, // Geology.com: Mohs 5.5 to 6.5; the middle
+      fizzes: false,
+      texture: 'fine crystals',
+      layered: false,
+      fossils: false,
+      density: 5.2, // Geology.com: about 5.2
+      origin: 'Iron-rich melt and hot water grew it, and its iron makes it magnetic.',
+    },
+  },
+  flowstone: {
+    id: 'flowstone',
+    kind: 'rock',
+    common: 'Flowstone',
+    unknown: 'Unknown rock',
+    summary: 'Smooth, banded calcite that dripping water leaves on a cave wall or floor.',
+    facts: [
+      'Water seeping through limestone picks up calcium carbonate and carries it into the cave.',
+      'Where drops land or run, a tiny layer of calcite is left behind, again and again.',
+      'Stalactites hang from cave roofs and grow very slowly, about a tenth to a quarter of a millimetre a year.',
+      'Flowstone is calcite, so it fizzes in acid just like limestone.',
+    ],
+    sources: [
+      s('National Park Service, How stalactites and stalagmites form', 'https://www.nps.gov/ozar/learn/education/speleothems.htm'),
+      s(
+        'Moore, Bulletin of the National Speleological Society (1962), growth of stalactites',
+        'https://legacy.caves.org/pub/journal/PDF/V24/v24n2-Moore.htm',
+      ),
+    ],
+    rock: {
+      family: 'mineral',
+      hardness: 3, // calcite is 3 on the Mohs scale (Geology.com)
+      fizzes: true,
+      texture: 'sugary crystals',
+      layered: true, // it grows in thin bands, one layer after another
+      fossils: false,
+      density: 2.7, // calcite, about 2.71 (Geology.com)
+      origin: 'Dripping water left thin layers of calcite on the cave wall, one layer after another.',
+    },
+  },
+
+  // ---------- More water ----------
+  pond: {
+    id: 'pond',
+    kind: 'water',
+    common: 'Pond',
+    unknown: 'Still water',
+    summary: 'A pool of still water that frogs, snails and insects share.',
+    facts: [
+      'Common frogs lay their jelly-like frogspawn in shallow ponds in early spring.',
+      'The tadpoles hatch after about three weeks and become tiny froglets about 14 weeks later.',
+      'Pond snails, water boatmen and damselfly nymphs live in a pond all year.',
+      'Still, shallow water warms up and cools down faster than a deep river.',
+    ],
+    sources: [
+      s(
+        'Wildlife Trusts, Common frog',
+        'https://www.wildlifetrusts.org/wildlife-explorer/amphibians/common-frog',
+      ),
+      s('Freshwater Habitats Trust, Ponds', 'https://freshwaterhabitats.org.uk/habitats/pond/'),
+    ],
+  },
+  waterfall: {
+    id: 'waterfall',
+    kind: 'water',
+    common: 'Waterfall',
+    unknown: 'Falling water',
+    summary: 'A river that drops over a step of hard rock into a pool it has dug.',
+    facts: [
+      'A waterfall forms where a river runs from hard rock onto softer rock, which wears away faster.',
+      'The falling water digs a deep plunge pool at the bottom.',
+      'Over thousands of years the step slowly moves upstream as the rock under it is worn away.',
+      'Spray in sunshine can make a rainbow, because sunlight splits in the tiny drops.',
+    ],
+    sources: [
+      s(
+        'USGS, Waterfalls',
+        'https://www.usgs.gov/special-topics/water-science-school/science/waterfalls-and-the-water-cycle',
+      ),
+      s('Britannica, Waterfall', 'https://www.britannica.com/science/waterfall'),
+    ],
+  },
+  millrace: {
+    id: 'millrace',
+    kind: 'water',
+    common: 'Mill race',
+    unknown: 'Running water',
+    summary: 'A channel that leads river water to a waterwheel.',
+    facts: [
+      'A mill race is a narrow channel that takes part of a river to the mill wheel.',
+      'More water in the race means a faster flow and a faster-turning wheel.',
+      'Water mills ground grain into flour long before engines were invented.',
+    ],
+    sources: [
+      s(
+        'Historic England, Water mills',
+        'https://historicengland.org.uk/listing/selection-criteria/scheduling-selection/ihas-industrial/',
+      ),
+      s('USGS, Streamflow and the water cycle', 'https://www.usgs.gov/special-topics/water-science-school/science/streamflow-and-water-cycle'),
+    ],
+  },
+
+  // ---------- More structures ----------
+  waterwheel: {
+    id: 'waterwheel',
+    kind: 'structure',
+    common: 'Waterwheel',
+    unknown: 'Big wooden wheel',
+    summary: 'A wheel that river water turns to power a mill.',
+    facts: [
+      'Flowing water pushes the wheel’s paddles or fills its buckets, and the wheel turns.',
+      'A faster, fuller stream turns the wheel faster.',
+      'The turning wheel drives gears that turn the millstones inside the mill.',
+      'The Domesday Book of 1086 listed more than 5,000 water mills in England.',
+    ],
+    sources: [
+      s('Historic England, Water mills', 'https://historicengland.org.uk/listing/selection-criteria/scheduling-selection/ihas-industrial/'),
+      s('Britannica, Waterwheel', 'https://www.britannica.com/technology/waterwheel'),
+    ],
+  },
+  millstone: {
+    id: 'millstone',
+    kind: 'structure',
+    common: 'Millstone',
+    unknown: 'Round stone',
+    summary: 'A heavy grooved stone that crushed grain into flour.',
+    facts: [
+      'Millstones work in pairs. The upper stone turns on the lower one and crushes grain between them.',
+      'Grooves cut in the stone carry the flour outward.',
+      'Millstones were cut from hard rock such as sandstone and gritstone, so they would not wear away quickly.',
+    ],
+    sources: [s('Britannica, Millstone', 'https://www.britannica.com/technology/millstone')],
+  },
+  steppingstones: {
+    id: 'steppingstones',
+    kind: 'structure',
+    common: 'Stepping stones',
+    unknown: 'Stones in the river',
+    summary: 'A line of flat stones for crossing the river when the water is low.',
+    facts: [
+      'A river carries more water, and flows faster, after heavy rain.',
+      'Just 15 cm of fast-moving water can knock an adult off their feet.',
+      'When the river runs high the stones are hidden, and crossing is dangerous.',
+    ],
+    sources: [
+      s('NOAA National Weather Service, Turn Around Don’t Drown', 'https://www.weather.gov/safety/flood-turn-around-dont-drown'),
+      s('USGS, Streamflow and the water cycle', 'https://www.usgs.gov/special-topics/water-science-school/science/streamflow-and-water-cycle'),
+    ],
+  },
+  deadlog: {
+    id: 'deadlog',
+    kind: 'structure',
+    common: 'Dead log',
+    unknown: 'Fallen log',
+    summary: 'A fallen log that rots slowly and shelters many small animals.',
+    facts: [
+      'Dead wood is a home and a meal for beetles, fungi, woodlice and many other small creatures.',
+      'Woodlice are crustaceans, relatives of crabs and shrimps, and they breathe through gill-like plates.',
+      'Woodlice lose water through their skin, so they hide in damp, dark places.',
+    ],
+    sources: [
+      s('Natural History Museum, Woodlice', 'https://www.nhm.ac.uk/discover/woodlice.html'),
+      s(
+        'Woodland Trust, Deadwood',
+        'https://www.woodlandtrust.org.uk/trees-woods-and-wildlife/habitats/deadwood/',
+      ),
+    ],
+  },
 }
 
 export const taxon = (id: TaxonId): Taxon => taxa[id]

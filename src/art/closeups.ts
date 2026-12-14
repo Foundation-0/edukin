@@ -1524,6 +1524,24 @@ function leaf({ W, H, scene, base }: Stage): Hotspot[] {
           notch: 0.1,
           c: { fill: '#1f6a48', lit: '#3f914c', edge: '#12423a', vein: '#a6d07a' },
         },
+        // Beech: an oval ending in a short point, the edge gently wavy and fringed with silky hairs, and many
+        // straight veins side by side.
+        beech: {
+          half: (u) => 0.26 * Math.sin(Math.PI * u ** 0.85) ** 0.85 * (1 + 0.035 * Math.sin(u * 62)),
+          widest: 0.27,
+          stalk: 0.08,
+          veins: 9,
+          c: { fill: '#3a8a46', lit: '#6cb852', edge: '#1d5238', vein: '#d4ecb0' },
+        },
+        // Holly: thick, glossy and dark, the edge a zig-zag that ends in a sharp spine at every corner.
+        holly: {
+          half: (u) =>
+            0.25 * Math.sin(Math.PI * u ** 0.9) ** 0.7 * (0.62 + 0.55 * Math.abs(((u * 8) % 1) * 2 - 1) ** 1.8),
+          widest: 0.3,
+          stalk: 0.1,
+          veins: 5,
+          c: { fill: '#1d5a40', lit: '#3f9a64', edge: '#0d2a27', vein: '#9ccaa4' },
+        },
         // Apple: an oval with fine teeth.
         oval: {
           half: (u) => 0.27 * Math.sin(Math.PI * u ** 0.9) ** 0.8 * (toothed ? saw(u, 26, 0.07) : 1),
@@ -1533,7 +1551,7 @@ function leaf({ W, H, scene, base }: Stage): Hotspot[] {
           c: { fill: '#3f8a45', lit: '#72b550', edge: '#1d5238', vein: '#cbe88a' },
         },
       }
-      const f = forms[kind] ?? forms.oval
+      const f = forms[scene.taxon] ?? forms[kind] ?? forms.oval
       const c = evergreen ? { ...f.c, fill: '#1d5a48', lit: '#2f7d55' } : f.c
       const a = rad(kind === 'narrow' ? -24 : -28),
         cs = Math.cos(a),
@@ -1868,6 +1886,9 @@ const flowerDefaults: Record<string, string> = {
   daisy: 'white',
   foxglove: 'purple',
   waterlily: 'white',
+  bluebell: 'blue',
+  sundew: 'red',
+  reed: 'purple',
 }
 
 /** One flower head seen from above, at (x, y). Returns nothing; the insect lands on its centre. */
@@ -1931,6 +1952,46 @@ function bloomAbove(p: Pen, taxon: string, c: string[], x: number, y: number, i:
         p.box(bx, by, 1, 1, c[0])
       }
     }
+  } else if (taxon === 'bluebell') {
+    // A nodding spike seen from above: bells hang all down one side of an arching stem, over strap leaves.
+    for (const a of [-2.4, -0.7, 0.9, 2.5]) {
+      p.lobe(x, y, a + i * 0.3, 15, 2.6, '#276146', 0.6)
+      p.lobe(x, y, a + i * 0.3, 14, 1.8, '#58a13d', 0.6)
+    }
+    p.line(x - 9, y + 5, x, y - 3, '#3f7a48')
+    p.line(x, y - 3, x + 8, y + 2, '#3f7a48')
+    for (let k = 0; k < 6; k++) {
+      const bx = x - 7 + k * 3,
+        by = y + 5 - Math.sin((k / 5) * Math.PI) * 7
+      p.oval(bx, by, 2, 3, c[0])
+      p.oval(bx, by, 1, 2, c[1])
+      p.box(bx, by + 2, 1, 1, c[2])
+    }
+  } else if (taxon === 'sundew') {
+    // A flat rosette of spoon-shaped leaves, each hair tipped with a bright drop of sticky dew.
+    for (let k = 0; k < 8; k++) {
+      const a = k * 0.785 + i,
+        ex = x + Math.cos(a) * 8.5,
+        ey = y + Math.sin(a) * 8.5
+      p.lobe(x, y, a, 9, 2.8, '#7a1c24', 0.7)
+      p.lobe(x, y, a, 8, 2, '#c03a30', 0.7)
+      p.box(ex, ey, 1, 1, '#fff0ee')
+      p.box(x + Math.cos(a) * 5, y + Math.sin(a) * 5, 1, 1, '#fff0ee')
+    }
+    p.oval(x, y, 2, 2, '#e8584a')
+  } else if (taxon === 'reed') {
+    // Long blades round a tight bunch of purple-brown plumes.
+    for (let k = 0; k < 7; k++) {
+      const a = k * 0.9 + i
+      p.lobe(x, y, a, 13, 1.6, '#276146', 0.6)
+      p.lobe(x, y, a, 12, 1, '#58a13d', 0.6)
+    }
+    p.oval(x, y, 5, 5, '#6a3a4a')
+    p.oval(x - 1, y - 1, 4, 4, '#8a5a68')
+    for (let k = 0; k < 14; k++) {
+      const a = k * 0.45
+      p.line(x, y, x + Math.cos(a) * 5, y + Math.sin(a) * 5, k % 2 ? '#b890a0' : '#6a3a4a')
+    }
   } else if (taxon === 'waterlily') {
     // A floating pad with a slit, and a bowl of pointed petals round golden stamens.
     p.oval(x + 5, y + 4, 12, 9, '#1f6a48')
@@ -1961,6 +2022,9 @@ const guests: Record<string, string[]> = {
   daisy: ['butterfly', 'honeybee', 'hoverfly'],
   foxglove: ['bumblebee'],
   waterlily: ['hoverfly', 'honeybee'],
+  bluebell: ['bumblebee', 'hoverfly'],
+  sundew: ['hoverfly'],
+  reed: ['hoverfly'],
 }
 function insect(p: Pen, kind: string, beat: number, flying: boolean) {
   const spread = flying && beat % 2 ? 1 : 0
@@ -2448,6 +2512,130 @@ function flower({ W, H, scene, base }: Stage): Hotspot[] {
         p.lobe(lx, top, rad(a), 7 * k, 1.6 * k, c[1], 0.5)
       }
       p.box(lx - 1, top - 2, 2, 2, '#ffd23a')
+    } else if (taxon === 'bluebell') {
+      // English bluebell: the stem arches over and every bell hangs on the same side, the tips curled back.
+      grass()
+      const [bx0, by0] = [cx - 8 * k, H - 8],
+        [bx1, by1] = [cx - 12 * k, cy - 26 * k],
+        [bx2, by2] = [cx + 30 * k, cy + 12 * k]
+      const bez = (t: number) => [
+        (1 - t) ** 2 * bx0 + 2 * t * (1 - t) * bx1 + t * t * bx2,
+        (1 - t) ** 2 * by0 + 2 * t * (1 - t) * by1 + t * t * by2,
+      ]
+      for (const [dx, a] of [
+        [-4, -128],
+        [6, -48],
+      ])
+        p.lobe(bx0 + dx, by0, rad(a), 44 * k, 4.5 * k, stem[0], 0.45)
+      for (let t = 0; t < 1; t += 0.02) {
+        const [x, y] = bez(t),
+          [x2, y2] = bez(t + 0.02)
+        p.line(x, y, x2, y2, stem[0], 3)
+        p.line(x, y, x2, y2, stem[1], 1)
+      }
+      for (let i = 0; i < 7; i++) {
+        const [x, y] = bez(0.38 + i * 0.085)
+        const big = 1 - i * 0.07
+        p.lobe(x, y, rad(98), 15 * k * big, 5.2 * k * big, c[0], 0.4)
+        p.lobe(x, y, rad(98), 14 * k * big, 4.2 * k * big, c[1], 0.4)
+        p.line(x - 1, y + 3 * k, x - 1, y + 12 * k * big, c[2])
+        // The lip curls back, and the creamy pollen shows in the mouth.
+        p.lobe(x, y + 14 * k * big, rad(150), 4 * k, 1.2 * k, c[1], 0.5)
+        p.lobe(x, y + 14 * k * big, rad(30), 4 * k, 1.2 * k, c[1], 0.5)
+        p.box(x - 1, y + 13 * k * big, 2, 1, '#fff2c0')
+      }
+      card('BULB', '#6a4634')
+      // A slice of soil: a bulb stores food through the year, so the leaves can be up before the trees'.
+      p.box(kx, ky, kw, 7, '#bfeadf')
+      p.box(kx, ky + 6, kw, 2, '#77b149')
+      const soil = rng(scene.seed + 6)
+      for (let i = 0; i < kw * 0.5; i++)
+        p.box(kx + soil(kw - 2), ky + 9 + soil(kh - 21), 2, 1, i % 2 ? '#553a2c' : '#8f684c')
+      for (const d of [-3, 0, 3]) p.line(mid + d, ky + 6, mid + d * 1.6, ky - 1, '#3f9648', 2)
+      p.oval(mid, ky + 23, 8, 10, ink)
+      p.oval(mid, ky + 23, 7, 9, '#f2ead0')
+      p.oval(mid - 2, ky + 21, 3, 5, '#fffdf4')
+      p.line(mid - 5, ky + 18, mid - 4, ky + 29, '#c9b890')
+      p.line(mid + 4, ky + 17, mid + 5, ky + 29, '#c9b890')
+      for (const d of [-5, -2, 1, 4]) p.line(mid + d, ky + 32, mid + d * 1.7, ky + kh - 14, '#f1dcae')
+    } else if (taxon === 'sundew') {
+      // Round-leaved sundew: sticky red hairs, each with a drop of dew that traps small insects.
+      p.box(0, 0, W, H, '#6a8a3a')
+      const moss = rng(scene.seed + 8)
+      for (let i = 0; i < (W * H) / 8; i++)
+        p.box(moss(W), moss(H), 2, 1, ['#4a7a3a', '#74a84a', '#8cc454', '#a8d86a'][i % 4])
+      for (let n = 0; n < 7; n++) {
+        const a = n * 0.9 + 0.3,
+          lx = cx + Math.cos(a) * 26 * k,
+          ly = cy + Math.sin(a) * 20 * k
+        p.line(cx, cy, lx, ly, '#7a1c24', 2)
+        p.oval(lx, ly, 11 * k, 8 * k, '#5a1218')
+        p.oval(lx, ly, 10 * k, 7 * k, '#b0302a')
+        p.oval(lx - 1, ly - 1, 8 * k, 5 * k, '#d8584a')
+        for (let h = 0; h < 22; h++) {
+          const ha = h * 0.29,
+            hx = lx + Math.cos(ha) * 10 * k * (h % 2 ? 1 : 0.55),
+            hy = ly + Math.sin(ha) * 7 * k * (h % 2 ? 1 : 0.55),
+            tx = hx + Math.cos(ha) * 4 * k,
+            ty = hy + Math.sin(ha) * 4 * k
+          p.line(hx, hy, tx, ty, '#e8584a')
+          p.oval(tx, ty, 1.5, 1.5, '#fff0ee')
+          p.box(tx - 1, ty - 1, 1, 1, white)
+        }
+      }
+      p.oval(cx, cy, 5 * k, 4 * k, '#7a1c24')
+      card('CAUGHT', '#d8584a')
+      // One leaf close up: a fly is stuck, and the hairs are folding slowly over it.
+      p.box(kx, ky, kw, kh - 10, '#c03a30')
+      p.oval(mid, ky + 20, kw * 0.46, 16, '#8a2a26')
+      p.oval(mid, ky + 20, kw * 0.44, 14, '#d8584a')
+      for (let h = 0; h < 14; h++) {
+        const a = h * 0.45,
+          hx = mid + Math.cos(a) * kw * 0.4,
+          hy = ky + 20 + Math.sin(a) * 12
+        p.line(hx, hy, mid + Math.cos(a) * 6, ky + 20 + Math.sin(a) * 3, '#7a1c24')
+        p.oval(hx, hy, 1.5, 1.5, '#fff0ee')
+      }
+      p.oval(mid, ky + 20, 5, 3, '#14161e')
+      p.oval(mid - 1, ky + 18, 4, 2, '#e8f7ffb0')
+      p.oval(mid + 2, ky + 18, 4, 2, '#e8f7ffb0')
+    } else if (taxon === 'reed') {
+      // Common reed: a tall, hollow stem standing in water, long blades and a feathery purple-brown plume.
+      p.box(0, 0, W, H, '#bfeadf')
+      for (let i = 0; i < 18; i++)
+        p.oval(blur(W), blur(H), 12 + blur(16), 8 + blur(10), ['#a5dcc0', '#d5f4e4', '#9bd6b4'][i % 3])
+      const wy = H - 14
+      p.box(0, wy, W, 14, '#229adb')
+      p.box(0, wy, W, 2, '#97f3ed')
+      for (let i = 0; i < 14; i++) p.box(blur(W), wy + 3 + blur(9), 5 + blur(7), 1, i % 2 ? '#61d8ef' : '#17699c')
+      const topX = cx + 4 * k
+      p.line(cx, wy, topX, 12 * k, '#1d5c3c', 4)
+      p.line(cx, wy, topX, 12 * k, '#58a13d', 2)
+      for (let n = 1; n < 6; n++) {
+        const t = n / 6
+        p.box(cx + (topX - cx) * t - 2, wy - (wy - 12 * k) * t, 5, 1, '#1d5c3c')
+      }
+      for (const [d, a] of [
+        [-1, -150],
+        [1, -30],
+        [-1, -165],
+      ])
+        p.lobe(cx, wy - 24 * k - (d > 0 ? 6 : 0), rad(a), 36 * k, 3.2 * k, stem[0], 0.5)
+      for (let n = 0; n < 160; n++) {
+        const a = rad(-100 + blur(80)),
+          len = (6 + blur(16)) * k,
+          x = topX + (blur(8) - 4) * k * 0.4,
+          y = 12 * k + 4 * k
+        p.line(x, y, x + Math.cos(a) * len * 0.5, y + len * 0.9, n % 3 ? c[0] : '#b890a0')
+      }
+      card('HOLLOW', '#f4ecd0')
+      // The stem cut across: a ring of tough wall round an empty middle, so it is light and stands in water.
+      p.oval(mid, ky + 22, 17, 17, ink)
+      p.oval(mid, ky + 22, 16, 16, '#58a13d')
+      p.oval(mid, ky + 22, 12, 12, '#2f7d45')
+      p.oval(mid, ky + 22, 10, 10, '#e8f7ff')
+      p.oval(mid, ky + 22, 8, 8, '#f6fcff')
+      p.oval(mid - 7, ky + 15, 4, 3, '#a6d840')
     } else {
       // Any other flower: petals in a ring round the middle.
       const n = clamp(Math.round(num(q.parts, 5)), 3, 24)
@@ -2467,7 +2655,94 @@ function flower({ W, H, scene, base }: Stage): Hotspot[] {
 
 // ---------- fungus ----------
 
-function fungus({ W, H, scene, state, p, base }: Stage): Hotspot[] {
+function fungus(stage: Stage): Hotspot[] {
+  if (stage.scene.taxon === 'champignon') return fairyRing(stage)
+  return toadstool(stage)
+}
+
+// ---------- champignon ----------
+// Params: count (caps standing in the ring, default 14), diameter (metres across the ring, default 3), fruiting
+// (1 when caps are showing, 0 when only the dark ring of grass is, default 1). Left: the ring from above.
+// Right: a slice of soil under the grass, where the threads of the fungus spread outward and the grass
+// above them grows greener.
+function fairyRing({ W, H, scene, base }: Stage): Hotspot[] {
+  const q = scene.params
+  const caps = clamp(Math.round(num(q.count, 14)), 3, 28),
+    across = Math.max(0.2, num(q.diameter, 3)),
+    out = flag(q.fruiting ?? 1)
+  const cx = Math.round(W * 0.29),
+    cy = Math.round(H * 0.5),
+    Rr = Math.round(Math.min(H * 0.38, W * 0.22))
+  const px = Math.round(W * 0.6),
+    pw = W - px - 5
+  base((p) => {
+    p.box(0, 0, W, H, '#8fcf45')
+    const g = rng(scene.seed + 131)
+    for (let i = 0; i < (W * H) / 14; i++)
+      p.box(g(W), g(H), 1, 2 + g(2), ['#77b149', '#a9d749', '#5c9d46', '#d5ee6a'][i % 4])
+    // Inside the ring the grass is thin and pale. On the ring it is dark and lush.
+    p.oval(cx, cy, Rr + 7, Rr + 7, '#2f8a44')
+    p.oval(cx, cy, Rr + 5, Rr + 5, '#3f9a48')
+    p.oval(cx, cy, Rr - 5, Rr - 5, '#b5c15a')
+    for (let i = 0; i < Rr * 7; i++) {
+      const a = g(6.28),
+        d = Rr - 6 + g(12)
+      p.line(cx + Math.cos(a) * d, cy + Math.sin(a) * d, cx + Math.cos(a) * d + g(3) - 1, cy + Math.sin(a) * d - 2 - g(3), i % 2 ? '#1f6a3c' : '#2c8a44')
+    }
+    if (out)
+      for (let i = 0; i < caps; i++) {
+        const a = (i / caps) * 6.28 + 0.2,
+          x = cx + Math.cos(a) * Rr,
+          y = cy + Math.sin(a) * Rr
+        p.oval(x + 1, y + 1, 4, 3, '#3a5a2a')
+        p.oval(x, y, 3, 3, '#7a5a38')
+        p.oval(x, y, 2, 2, '#d6b27a')
+        p.box(x, y, 1, 1, '#a07a44')
+      }
+    // How wide the ring is, in metres.
+    const t = `${label(across, decimals(across))} M ACROSS`
+    p.line(cx - Rr, H - 8, cx + Rr, H - 8, white)
+    for (const x of [cx - Rr, cx + Rr]) p.box(x, H - 11, 1, 7, white)
+    p.box(cx - textWidth(t) / 2 - 2, H - 20, textWidth(t) + 4, 9, ink)
+    p.text(t, cx, H - 18, white, 0.5)
+    // The soil slice.
+    const gy = Math.round(H * 0.42)
+    p.box(px - 1, 4, pw + 2, H - 8, ink)
+    p.box(px, 5, pw, gy - 5, '#bfeadf')
+    p.box(px, gy - 3, pw, 4, '#5c9d46')
+    p.box(px, gy, pw, H - 6 - gy, '#6a4634')
+    for (let i = 0; i < (pw * H) / 70; i++) p.box(px + g(pw), gy + 2 + g(H - gy - 8), 2, 1, i % 3 ? '#553a2c' : '#8f684c')
+    // The cap and stalk of one champignon: pale gills, spaced well apart, under a tan, knobbed cap.
+    const mx = px + Math.round(pw * 0.3)
+    p.box(mx - 1, gy - 18, 3, 18, '#b8a888')
+    p.box(mx - 1, gy - 18, 2, 18, '#efe2c4')
+    p.oval(mx, gy - 20, 11, 4, '#7a5a38')
+    p.oval(mx, gy - 21, 10, 3, '#d6b27a')
+    p.oval(mx - 1, gy - 23, 6, 1, '#efd9a8')
+    p.box(mx, gy - 24, 1, 1, '#a07a44')
+    for (let i = -8; i <= 8; i += 2) p.line(mx + i * 0.3, gy - 18, mx + i, gy - 16, '#e4d3a8')
+    // White threads in the soil run out from the middle in every direction, wider each year.
+    for (let n = 0; n < 12; n++) {
+      let x = mx,
+        y = gy + 4 + g(6)
+      const dir = n % 2 ? 1 : -1
+      for (let s = 0; s < 22 + g(10); s++) {
+        const nx = x + dir * (1 + g(2)),
+          ny = y + g(3) - 0.8
+        p.line(x, y, nx, ny, '#fff6dc')
+        if (s % 6 === 3) p.line(nx, ny, nx + dir * 2, ny + 3 + g(3), '#f4e6c0')
+        x = nx
+        y = ny
+      }
+    }
+    // Arrows: the threads spread outward.
+    p.box(px + pw - 12, gy + 4, 9, 1, yellow)
+    p.shape(yellow, px + pw - 3, gy + 4, px + pw - 6, gy + 1, px + pw - 6, gy + 7)
+  })
+  return []
+}
+
+function toadstool({ W, H, scene, state, p, base }: Stage): Hotspot[] {
   const q = scene.params
   const partner = str(q.role, scene.taxon === 'bracket' ? 'decomposer' : 'mycorrhizal') !== 'decomposer'
   const out = flag(q.fruiting ?? 1)
@@ -2763,7 +3038,12 @@ const rockLooks: Record<string, { texture: string; layered: boolean }> = {
   marble: { texture: 'sugary crystals', layered: false },
   slate: { texture: 'flat sheets', layered: true },
   quartz: { texture: 'glassy', layered: false },
+  magnetite: { texture: 'metallic', layered: false },
+  flowstone: { texture: 'drapery', layered: false },
 }
+/** Magnetite and flowstone have their own surface whatever texture name arrives. */
+const surfaceOf = (taxon: string, texture: string) =>
+  taxon === 'magnetite' ? 'metallic' : taxon === 'flowstone' ? 'drapery' : texture
 const tints: [RegExp, string][] = [
   [/pink|rose/, '#f08aa0'],
   [/red|rust/, '#c8482e'],
@@ -2926,6 +3206,49 @@ function rockSurface(
         p.box(gx - 2, gy, 5, 1, '#ffffff')
         p.box(gx, gy - 2, 1, 5, '#ffffff')
       }
+    } else if (texture === 'metallic') {
+      // Magnetite: tight, dark grains with a hard metallic shine, a few bright glints and rust specks.
+      mosaic(
+        p,
+        x,
+        y,
+        w,
+        h,
+        8,
+        seed,
+        (r) => ['#262a36', '#303544', '#1e2230', '#3a4052'][Math.floor(r(4))],
+        '#12141c',
+      )
+      for (let d = -h; d < w; d += 26) p.line(x + d, y + h, x + d + h, y, '#b4c4da22', 5)
+      for (let i = 0; i < (w * h) / 240; i++) {
+        const gx = x + r(w),
+          gy = y + r(h)
+        p.box(gx - 1, gy, 3, 1, '#8fa0b8')
+        p.box(gx, gy - 1, 1, 3, '#8fa0b8')
+        p.box(gx, gy, 1, 1, '#e8f2ff')
+      }
+      for (let i = 0; i < (w * h) / 700; i++) p.box(x + r(w), y + r(h), 2, 1, '#7a4a38')
+    } else if (texture === 'drapery') {
+      // Flowstone: cream calcite laid down by dripping water in smooth folds, like a curtain, with fine growth lines.
+      const folds = ['#b89a6a', '#d8bc8a', '#f0dcb0', '#fff4d8']
+      for (let row = 0; row < h; row++) {
+        let start = 0,
+          run = ''
+        for (let col = 0; col <= w; col++) {
+          let c = ''
+          if (col < w) {
+            const f = Math.sin((col + Math.sin((row + seed) / 9) * 3) / 3.2)
+            c = f > 0.55 ? folds[3] : f > 0 ? folds[2] : f > -0.6 ? folds[1] : folds[0]
+          }
+          if (c !== run) {
+            if (run) p.box(x + start, y + row, col - start, 1, run)
+            start = col
+            run = c
+          }
+        }
+      }
+      for (let ly = 6; ly < h; ly += 9 + Math.floor(r(6))) p.box(x, y + ly, w, 1, '#c8a87a60')
+      for (let i = 0; i < (w * h) / 400; i++) p.box(x + r(w), y + r(h), 1, 1, '#ffffff')
     } else if (texture === 'fine crystals') {
       // Basalt: crystals too small to pick out, a few pale needles and gas bubble holes.
       p.box(x, y, w, h, '#3b3f4b')
@@ -3058,7 +3381,7 @@ function rockFace({ W, H, scene, base }: Stage): Hotspot[] {
       0,
       W,
       H,
-      str(q.texture, look.texture),
+      surfaceOf(scene.taxon, str(q.texture, look.texture)),
       scene.seed,
       q.layered === undefined ? look.layered : flag(q.layered),
       flag(q.fossil),
@@ -3127,7 +3450,7 @@ function rockScratch({ W, H, scene, state, p, base }: Stage): Hotspot[] {
       sx - 1,
       sy + 4,
     )
-    rockSurface(p, sx, sy, sw, sh, look.texture, scene.seed, look.layered, false, '')
+    rockSurface(p, sx, sy, sw, sh, surfaceOf(scene.taxon, look.texture), scene.seed, look.layered, false, '')
     // Chipped corners.
     p.shape(ink, sx - 1, sy - 1, sx + 5, sy - 1, sx - 1, sy + 5)
     p.shape(ink, sx + sw + 1, sy - 1, sx + sw - 7, sy - 1, sx + sw + 1, sy + 6)
@@ -3209,7 +3532,7 @@ function rockAcid({ W, H, scene, state, p, base }: Stage): Hotspot[] {
   base((p) => {
     p.box(0, 0, W, H, '#c7e6e0')
     for (let x = 0; x < W; x += 16) p.box(x, 0, 8, top, '#bfdfd9')
-    rockSurface(p, 0, top, W, H - top, look.texture, scene.seed, look.layered, false, '')
+    rockSurface(p, 0, top, W, H - top, surfaceOf(scene.taxon, look.texture), scene.seed, look.layered, false, '')
     for (let x = 0; x < W; x += 3)
       p.box(x, top, 3, Math.round(1.5 + Math.sin(x / 11) + Math.sin(x / 4)), '#c7e6e0')
     p.box(0, H - 1, W, 1, ink)
@@ -3276,6 +3599,701 @@ function rockAcid({ W, H, scene, state, p, base }: Stage): Hotspot[] {
   return []
 }
 
+// ---------- Curious valley scenes ----------
+// Each scene below lists the `Scene.params` it reads. Numbers may arrive as numbers or numeric strings.
+
+/** The stopwatch the player is holding, so a scene can draw its face: it counts only while `running`. */
+const watches = new Map<string, { from: number; shown: number; last: number; running: boolean }>()
+function watchReading(key: string, time: number, running: boolean) {
+  let w = watches.get(key)
+  if (!w || time < w.last - 1e-6) w = { from: time, shown: 0, last: time, running: false }
+  if (running && !w.running) w.from = time
+  if (running) w.shown = Math.max(0, time - w.from)
+  w.running = running
+  w.last = time
+  if (watches.size > 32) watches.delete(watches.keys().next().value!)
+  watches.set(key, w)
+  return w.shown
+}
+/** A round stopwatch face with one hand that sweeps a turn a minute, and the seconds in numbers. */
+function stopwatchFace(p: Pen, x: number, y: number, r: number, seconds: number) {
+  p.oval(x, y + 1, r + 2, r + 2, '#00000050')
+  p.oval(x, y, r + 2, r + 2, ink)
+  p.oval(x, y, r + 1, r + 1, '#c0c8d8')
+  p.oval(x, y, r, r, white)
+  p.box(x - 2, y - r - 5, 4, 3, ink)
+  for (let i = 0; i < 12; i++) {
+    const a = (i * Math.PI) / 6
+    p.fineLine(x + Math.sin(a) * (r - 1), y - Math.cos(a) * (r - 1), x + Math.sin(a) * (r - 3), y - Math.cos(a) * (r - 3), ink, 1)
+  }
+  const a = rad(seconds * 6)
+  p.fineLine(x, y, x + Math.sin(a) * (r - 3), y - Math.cos(a) * (r - 3), red, 1)
+  p.oval(x, y, 1, 1, ink)
+  const t = seconds.toFixed(1)
+  p.box(x - textWidth(t) / 2 - 2, y + r + 3, textWidth(t) + 4, 9, ink)
+  p.box(x - textWidth(t) / 2 - 1, y + r + 4, textWidth(t) + 2, 7, white)
+  p.text(t, x, y + r + 5, ink, 0.5)
+}
+
+// ---------- storm ----------
+// Params: gap (seconds from flash to bang, the true answer), delay (seconds after the view opens before the
+// flash, default 2.5), dark (0 to 1, how black the sky is, default 0.7). The flash and bang repeat every
+// delay + gap + 5 seconds, so the player can try again. The picture shows the player's own stopwatch.
+function storm({ W, H, scene, state, p, base }: Stage): Hotspot[] {
+  const q = scene.params
+  const gap = clamp(num(q.gap, 6), 0.3, 40),
+    delay = clamp(num(q.delay, 2.5), 0.5, 20),
+    dark = clamp(num(q.dark, 0.7), 0, 1)
+  const t = mod(state.time, delay + gap + 5),
+    since = t - delay,
+    horizon = Math.round(H * 0.64)
+  const bx = Math.round(W * (0.22 + 0.2 * ((scene.seed % 7) / 7)))
+  base((p) => {
+    const sky = dark > 0.5 ? ['#2c3448', '#3a4660', '#4c5c78'] : ['#58688a', '#7084a2', '#98acc0']
+    p.box(0, 0, W, horizon, sky[0])
+    p.box(0, horizon * 0.35, W, horizon * 0.65 + 1, sky[1])
+    p.box(0, horizon * 0.7, W, horizon * 0.3 + 1, sky[2])
+    const r = rng(scene.seed + 61)
+    // A towering thundercloud, flat underneath, its top lit pale.
+    for (let i = 0; i < 26; i++) {
+      const x = r(W),
+        y = 4 + r(horizon * 0.38),
+        s = 9 + r(14)
+      p.oval(x, y + 3, s + 2, s * 0.6, '#1c2236')
+      p.oval(x, y, s, s * 0.6, i % 3 ? '#3a4258' : '#4a546c')
+      p.oval(x - 2, y - 3, s * 0.6, s * 0.3, '#6a7690')
+    }
+    p.box(0, Math.round(horizon * 0.5), W, 2, '#1c2236')
+    for (let x = 0; x <= W; x += 6) p.oval(x, horizon - 3 - ((x * 7) % 5), 14, 6 + ((x * 3) % 4), '#2a4a46')
+    for (let x = 0; x <= W; x += 9) p.oval(x + 3, horizon, 10, 5 + ((x * 5) % 4), '#1f3a38')
+    p.box(0, horizon, W, H - horizon, '#2c5238')
+    for (let i = 0; i < (W * (H - horizon)) / 16; i++)
+      p.box(r(W), horizon + r(H - horizon), 2, 1, i % 3 ? '#244630' : '#3a6a44')
+  })
+  ctxShake(p, since >= gap && since < gap + 0.35 ? 1 : 0, () => {
+    // Rain in slanting streaks.
+    if (dark > 0.4) {
+      const r = rng(scene.seed + 62)
+      for (let i = 0; i < 40; i++) {
+        const x = mod(r(W) - state.time * 14, W),
+          y = mod(r(H) + state.time * 90, H)
+        p.fine(x, y, 1, 4, '#b8c8e060')
+      }
+    }
+    if (since >= 0 && since < 0.5) {
+      // The flash: the whole sky goes white for a moment, then fades, and a bolt forks to the ground.
+      const k = 1 - since / 0.5
+      p.fine(0, 0, W, horizon, `#ffffff${Math.round(k * 120 + 20).toString(16).padStart(2, '0')}`)
+      const pts: number[][] = [[bx, Math.round(H * 0.1)]]
+      const r = rng(scene.seed + 63)
+      while (pts[pts.length - 1][1] < horizon) {
+        const [x, y] = pts[pts.length - 1]
+        pts.push([x + r(12) - 6, y + 6 + r(7)])
+      }
+      for (let i = 1; i < pts.length; i++) {
+        p.fineLine(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1], '#fff3a8', 3)
+        p.fineLine(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1], white, 1)
+      }
+      p.oval(bx, horizon, 7, 3, '#fffde4a0')
+    }
+    // The bang: a ring of sound crosses the meadow toward us, and BOOM shows when it arrives.
+    if (since >= 0 && since < gap) {
+      const k = since / gap,
+        rr = 3 + k * (W * 0.45)
+      for (let a = -0.9; a < 0.9; a += 0.06)
+        p.box(bx + Math.sin(a) * rr, horizon + 4 + (1 - Math.cos(a)) * rr * 0.5, 2, 1, '#e8f0ff90')
+    } else if (since >= gap && since < gap + 0.9) {
+      const k = (since - gap) / 0.9
+      p.text('BOOM', W / 2, Math.round(H * 0.74 - k * 4), k < 0.7 ? yellow : '#e8c040', 0.5, 2)
+    }
+  })
+  stopwatchFace(p, W - 22, 24, 13, watchReading(`storm|${scene.seed}|${gap}`, state.time, state.running))
+  return []
+}
+/** The outline of an ellipse, one pixel thick. */
+function halo(p: Pen, x: number, y: number, rx: number, ry: number, c: string) {
+  const n = Math.max(12, Math.round(rx * 4))
+  for (let i = 0; i < n; i++) {
+    const a = (i * Math.PI * 2) / n
+    p.box(x + Math.cos(a) * rx, y + Math.sin(a) * ry, 1, 1, c)
+  }
+}
+/** Runs `draw` shifted a pixel when `amount` is set, for the jolt of a loud noise. */
+function ctxShake(p: Pen, amount: number, draw: () => void) {
+  if (!amount) return draw()
+  p.ctx.save()
+  p.ctx.translate(1, 1)
+  draw()
+  p.ctx.restore()
+}
+
+// ---------- lodestone ----------
+// Params: deflection (degrees the needle's north end sits from north, positive toward the east, so the
+// boulder stands on the right; negative puts it on the left), distance (centimetres from the compass rim to
+// the boulder, default 30), division (degrees between dial marks, default 5).
+function lodestone({ W, H, scene, state, p, base }: Stage): Hotspot[] {
+  const q = scene.params
+  const deflection = clamp(num(q.deflection, 0), -180, 180),
+    distance = Math.max(1, num(q.distance, 30)),
+    division = num(q.division, 5)
+  const R = Math.min(Math.floor(H / 2) - 6, Math.floor(W * 0.22)),
+    cx = Math.round(W / 2),
+    cy = Math.round(H / 2) - 3
+  const side = deflection < 0 ? -1 : 1
+  const bw = Math.round(W * 0.17),
+    bxm = clamp(cx + side * Math.round(W * 0.36), bw + 4, W - bw - 4)
+  const dir = (deg: number, r: number) => [cx + Math.sin(rad(deg)) * r, cy - Math.cos(rad(deg)) * r]
+  base((p) => {
+    meadow(p, 0, 0, W, H, scene.seed)
+    // The boulder: dark, heavy and glinting, with the grass flattened at its foot.
+    const by = cy + 6
+    p.oval(bxm, by + bw * 0.5, bw + 3, Math.round(bw * 0.28), '#2f6a36')
+    p.shape(ink, bxm - bw - 1, by + bw * 0.5, bxm - bw + 3, by - bw * 0.5, bxm - 3, by - bw * 0.95, bxm + bw * 0.5, by - bw * 0.8, bxm + bw, by - bw * 0.1, bxm + bw + 1, by + bw * 0.5)
+    p.shape('#363a46', bxm - bw, by + bw * 0.5, bxm - bw + 4, by - bw * 0.45, bxm - 3, by - bw * 0.9, bxm + bw * 0.48, by - bw * 0.75, bxm + bw - 1, by - bw * 0.08, bxm + bw, by + bw * 0.5)
+    p.shape('#505a6a', bxm - bw + 4, by - bw * 0.2, bxm - 3, by - bw * 0.9, bxm + bw * 0.3, by - bw * 0.72, bxm - 2, by - bw * 0.2)
+    p.shape('#22252f', bxm + 2, by + bw * 0.5, bxm + bw * 0.4, by - bw * 0.1, bxm + bw, by - bw * 0.05, bxm + bw, by + bw * 0.5)
+    const r = rng(scene.seed + 71)
+    for (let i = 0; i < 34; i++) p.box(bxm - bw + 3 + r(bw * 2 - 5), by - bw * 0.8 + r(bw * 1.2), 1 + (i % 4 === 0 ? 1 : 0), 1, i % 2 ? '#e8f2ff' : '#8fa0b8')
+    // The dial lies flat on the grass beside it.
+    p.oval(cx + 1, cy + 2, R + 3, R + 3, '#3f6f3a')
+    p.oval(cx, cy, R + 3, R + 3, ink)
+    p.oval(cx, cy, R + 2, R + 2, '#c79a3f')
+    p.oval(cx, cy, R, R, ink)
+    p.oval(cx, cy, R - 1, R - 1, white)
+    p.oval(cx, cy, R - 17, R - 17, '#f4ecd0')
+    for (const [deg, name] of [
+      [0, 'N'],
+      [90, 'E'],
+      [180, 'S'],
+      [270, 'W'],
+    ] as const) {
+      const [x, y] = dir(deg, R - 22)
+      p.text(name, x + 0.5, y - 2, deg ? ink : red, 0.5)
+    }
+  })
+  const places = decimals(division)
+  for (let k = 0; k < Math.round(360 / division); k++) {
+    const deg = k * division,
+      major = mod(deg, 30) < 1e-6,
+      half = mod(deg, 10) < 1e-6
+    const [x, y] = dir(deg, R - 1),
+      [x2, y2] = dir(deg, R - (major ? 7 : half ? 5 : 3))
+    p.fineLine(x, y, x2, y2, ink, major ? 1 : 1 / p.s)
+    if (major) {
+      const [tx, ty] = dir(deg, R - 12)
+      p.text(label(deg, places), tx + 0.5, ty - 2, ink, 0.5)
+    }
+  }
+  // The needle swings to the boulder, overshoots a little and settles. Standing still (time 0) it shows its true place.
+  const wobble = 14 * Math.exp(-state.time * 1.1) * Math.sin(state.time * 9) * Math.sign(deflection || 1)
+  const heading = deflection + wobble,
+    len = Math.max(6, R - 24)
+  const [nx, ny] = dir(heading, len),
+    [sx, sy] = dir(heading + 180, len)
+  // Half the needle's width, across its length.
+  const lx = Math.cos(rad(heading)) * 3,
+    ly = Math.sin(rad(heading)) * 3
+  p.shape(ink, cx - lx * 1.4, cy - ly * 1.4, nx, ny, cx + lx * 1.4, cy + ly * 1.4, sx, sy)
+  p.shape(red, cx - lx, cy - ly, nx, ny, cx + lx, cy + ly)
+  p.shape('#8d9fb7', cx - lx, cy - ly, sx, sy, cx + lx, cy + ly)
+  p.oval(cx, cy, 2, 2, ink)
+  p.box(cx - 1, cy - 1, 1, 1, white)
+  // How far the boulder is from the compass, in centimetres.
+  const x0 = side > 0 ? cx + R + 4 : bxm + bw + 1,
+    x1 = side > 0 ? bxm - bw - 1 : cx - R - 4,
+    yy = H - 8
+  if (x1 - x0 > 14) {
+    p.fine(x0, yy, x1 - x0, 1, white)
+    for (const x of [x0, x1]) p.fine(x - 0.5, yy - 3, 1, 7, white)
+    const tag = `${label(distance, decimals(distance))} cm`
+    p.box((x0 + x1) / 2 - textWidth(tag) / 2 - 2, yy - 11, textWidth(tag) + 4, 9, '#3f8a4a')
+    p.text(tag, (x0 + x1) / 2, yy - 9, white, 0.5)
+  }
+  return []
+}
+
+// ---------- waterwheel ----------
+// Params: turns (whole turns the wheel makes in the watch, the true answer), seconds (length of the watch,
+// default 30), flow (0 to 1, how much water the race carries, default 0.5). The wheel turns at turns/seconds
+// every second. One board is painted red; each time it reaches the top there is one tappable spot there for
+// about a second, and spot i is turn i (counted turns are ringed). The tally of taps shows in the corner.
+/** When the red board of turn `i` is at the top, in seconds into the watch. */
+export function wheelTopTime(turn: number, turns: number, seconds: number) {
+  return ((turn + 0.5) * seconds) / Math.max(turns, 1e-9)
+}
+function waterwheel({ W, H, scene, state, p, base }: Stage): Hotspot[] {
+  const q = scene.params
+  const turns = Math.max(0, Math.round(num(q.turns, 6))),
+    seconds = Math.max(1, num(q.seconds, 30)),
+    flow = clamp(num(q.flow, 0.5), 0, 1)
+  const tps = turns / seconds
+  const R = Math.min(Math.floor(H * 0.36), Math.floor(W * 0.2)),
+    cx = Math.round(W * 0.4),
+    cy = Math.round(H * 0.46)
+  const surface = cy + R - 5 - Math.round(flow * 3)
+  const angle = 2 * Math.PI * tps * state.time + Math.PI / 2
+  base((p) => {
+    p.box(0, 0, W, H, '#bfeadf')
+    for (let i = 0; i < 8; i++) p.oval(mod(i * 41, W), 6 + mod(i * 23, 24), 14, 7, i % 2 ? '#a5dcc0' : '#d5f4e4')
+    // The mill wall behind the wheel.
+    p.box(cx - R - 14, 0, 1 + 2 * (R + 14), surface + 4, '#6b5a50')
+    p.box(cx - R - 13, 0, 2 * (R + 14) - 1, surface + 4, '#a89a88')
+    const r = rng(scene.seed + 81)
+    for (let y = 2; y < surface; y += 7)
+      for (let x = cx - R - 13 + ((y / 7) % 2 ? 0 : 8); x < cx + R + 14; x += 16) {
+        p.box(x, y, 15, 1, '#6b5a50')
+        p.box(x + 15, y, 1, 7, '#6b5a50')
+        if (r() < 0.2) p.box(x + 2, y + 2, 4, 2, '#8a7c6a')
+      }
+    meadow(p, 0, surface + 4, W, H - surface - 4, scene.seed)
+  })
+  // The wheel: eight spokes, a rim of two rings, eight boards.
+  const wood = ['#2e1f1a', '#5e3a2a', '#8a5a3a', '#b88050']
+  const at = (a: number, r: number) => [cx + Math.cos(a) * r, cy + Math.sin(a) * r]
+  for (let i = 0; i < 8; i++) {
+    const a = angle + (i * Math.PI) / 4,
+      [x0, y0] = at(a, 3),
+      [x1, y1] = at(a, R - 3)
+    p.line(x0, y0, x1, y1, wood[0], 3)
+    p.line(x0, y0, x1, y1, wood[2], 1)
+  }
+  for (const r of [R, R - 6])
+    for (let k = 0; k < 90; k++) {
+      const [x, y] = at((k * Math.PI * 2) / 90, r)
+      p.box(x - 1, y - 1, 3, 3, wood[0])
+    }
+  for (const r of [R, R - 6])
+    for (let k = 0; k < 90; k++) {
+      const [x, y] = at((k * Math.PI * 2) / 90, r)
+      p.box(x, y, 1, 1, k % 3 ? wood[2] : wood[3])
+    }
+  for (let i = 0; i < 8; i++) {
+    const a = angle + (i * Math.PI) / 4 + Math.PI / 8,
+      [x0, y0] = at(a, R - 1),
+      [x1, y1] = at(a, R + 7),
+      marked = i === 0
+    p.line(x0, y0, x1, y1, ink, 5)
+    p.line(x0, y0, x1, y1, marked ? red : wood[3], 3)
+    if (marked) p.line(x0, y0, x1, y1, '#ff8a6c', 1)
+  }
+  p.oval(cx, cy, 6, 6, ink)
+  p.oval(cx, cy, 5, 5, '#8a96a8')
+  p.oval(cx - 1, cy - 1, 2, 2, white)
+  // The water in the race runs under the wheel, right to left, and covers the foot of it.
+  const w2 = W
+  p.fine(0, surface, w2, H - surface, '#1c7ab0')
+  p.fine(0, surface, w2, 4, '#56c0dc')
+  const r = rng(scene.seed + 82)
+  for (let i = 0; i < 30; i++) {
+    const y = surface + 2 + r(H - surface - 4),
+      x = mod(r(W + 20) - state.time * (6 + flow * 26) * (0.6 + r(0.6)), W + 20) - 10
+    p.fine(x, y, 4 + r(6), 1, i % 3 ? '#8adaee' : '#c4f4f8')
+  }
+  // Spots at the top, and the tally.
+  const spots: Hotspot[] = []
+  for (let i = 0; i < Math.min(turns, 60); i++) {
+    const near = Math.abs(state.time - wheelTopTime(i, turns, seconds)) < 0.45
+    spots.push(near ? { x: cx, y: cy - R - 4, r: 14 } : { x: -1000, y: -1000, r: 0 })
+    if (near && state.counted.includes(i)) p.ring(cx, cy - R - 4, 9, white)
+  }
+  const done = state.counted.length,
+    bx = W - 52,
+    by = 6
+  p.box(bx - 1, by - 1, 47, 33, ink)
+  p.box(bx, by, 45, 31, '#f4ecd0')
+  p.text('TALLY', bx + 22, by + 3, ink, 0.5)
+  for (let i = 0; i < Math.min(done, 30); i++) {
+    const group = Math.floor(i / 5),
+      inGroup = i % 5,
+      gx = bx + 4 + (group % 3) * 14,
+      gy = by + 11 + Math.floor(group / 3) * 10
+    if (inGroup < 4) p.box(gx + inGroup * 2, gy, 1, 7, ink)
+    else p.line(gx - 1, gy + 6, gx + 8, gy, red)
+  }
+  p.text(String(done), bx + 22, by + 24, ink, 0.5)
+  return spots
+}
+
+// ---------- log-under ----------
+// Params: liceDamp, liceDry, beetlesDamp, beetlesDry (how many woodlice and beetles sit on each side),
+// view ('both', 'damp' or 'dry': which side fills the picture, default 'both'). Every creature shown is a
+// tappable spot, in the order: damp woodlice, damp beetles, dry woodlice, dry beetles.
+function woodlouse(p: Pen, flick: number) {
+  p.oval(0, 0, 5, 3, '#2c3038')
+  p.oval(0, -1, 4, 2, '#8a93a0')
+  for (let i = -3; i <= 3; i += 2) p.box(i, -2, 1, 4, '#5a626e')
+  p.box(-4, -1, 2, 1, '#c4ccd8')
+  for (const d of [-1, 1]) {
+    p.box(5, d * 1 + flick * d, 2, 1, '#2c3038')
+    for (let i = -3; i <= 3; i += 2) p.box(i, d * 3, 1, 1, '#2c3038')
+  }
+}
+function groundBeetle(p: Pen, flick: number) {
+  p.oval(0, 0, 5, 3, '#0e1018')
+  p.oval(0, 0, 4, 2, '#222a3a')
+  p.box(-1, -1, 4, 1, '#4a6a8a')
+  p.box(-4, -1, 1, 3, '#0e1018')
+  p.box(0, -2, 1, 5, '#0e1018')
+  for (const d of [-1, 1]) {
+    p.box(5, d + flick * d, 2, 1, '#0e1018')
+    for (let i = -2; i <= 2; i += 2) p.box(i, d * 3, 1, 1, '#0e1018')
+  }
+}
+/** Places for `n` creatures inside a box, kept apart, in a repeatable order. */
+function scatter(seed: number, n: number, x: number, y: number, w: number, h: number, gap: number) {
+  const r = rng(seed),
+    out: number[][] = []
+  for (let tries = 0; out.length < n && tries < 3000; tries++) {
+    const px = x + r(w),
+      py = y + r(h)
+    if (out.every(([u, v]) => Math.hypot(u - px, v - py) > gap - tries / 300)) out.push([px, py])
+  }
+  return out
+}
+function logUnder({ W, H, scene, state, p, base }: Stage): Hotspot[] {
+  const q = scene.params
+  const view = str(q.view, 'both')
+  const lice = [Math.round(num(q.liceDamp, 0)), Math.round(num(q.liceDry, 0))],
+    beetles = [Math.round(num(q.beetlesDamp, 0)), Math.round(num(q.beetlesDry, 0))]
+  const sides = view === 'damp' ? [0] : view === 'dry' ? [1] : [0, 1]
+  const top = 20,
+    width = W / sides.length
+  base((p) => {
+    p.box(0, 0, W, H, '#3a2a20')
+    sides.forEach((side, i) => {
+      const x0 = Math.round(i * width),
+        w = Math.round(width)
+      const r = rng(scene.seed + 91 + side)
+      if (side === 0) {
+        // Damp: dark, wet ground with a sheen, pale threads of fungus and wet leaf scraps.
+        p.box(x0, top, w, H - top, '#3b2a1e')
+        for (let k = 0; k < w * 1.4; k++) p.box(x0 + r(w), top + r(H - top), 2 + r(3), 1, ['#2c1e16', '#4a3626', '#33241a'][k % 3])
+        for (let k = 0; k < 16; k++) p.box(x0 + r(w), top + 2 + r(H - top - 4), 3, 1, '#8ab8c8a0')
+        for (let k = 0; k < 8; k++) {
+          const tx = x0 + r(w),
+            ty = top + r(H - top)
+          p.line(tx, ty, tx + r(14) - 7, ty + r(8) - 4, '#e8e0c8')
+        }
+        for (let k = 0; k < 4; k++) p.oval(x0 + r(w), top + 6 + r(H - top - 12), 5, 2, '#5a4a28')
+      } else {
+        // Dry: pale, crumbly soil with cracks and bits of dry bark.
+        p.box(x0, top, w, H - top, '#c4a474')
+        for (let k = 0; k < w * 1.4; k++) p.box(x0 + r(w), top + r(H - top), 2 + r(3), 1, ['#d8bc8a', '#b8955f', '#e4cc9c'][k % 3])
+        for (let k = 0; k < 5; k++) {
+          let x = x0 + r(w),
+            y = top + r(H - top)
+          for (let s = 0; s < 10; s++) {
+            const nx = x + r(5) - 2.5,
+              ny = y + r(4) - 1
+            p.line(x, y, nx, ny, '#7a5a38')
+            x = nx
+            y = ny
+          }
+        }
+        for (let k = 0; k < 4; k++) p.box(x0 + r(w - 8), top + 4 + r(H - top - 8), 6, 2, '#8a6a46')
+      }
+      if (i) p.box(x0, top, 1, H - top, ink)
+    })
+    // The log, rolled back along the top: its underside, dark and soft.
+    p.box(0, 0, W, top, ink)
+    p.box(0, 0, W, top - 2, '#4e3830')
+    for (let x = 0; x < W; x += 3) p.box(x, mod(x * 7, 5), 2, top - 3 - mod(x * 5, 4), x % 2 ? '#5e4438' : '#42302a')
+    for (let x = 0; x < W; x += 11) p.box(x, top - 4, 6, 2, '#2c6a3a')
+    sides.forEach((side, i) => {
+      const t = side ? 'DRY' : 'DAMP',
+        cx = Math.round(i * width + width / 2)
+      p.box(cx - textWidth(t) / 2 - 2, 2, textWidth(t) + 4, 9, ink)
+      p.text(t, cx, 4, side ? yellow : mint, 0.5)
+    })
+  })
+  const spots: Hotspot[] = []
+  let n = 0
+  sides.forEach((side, i) => {
+    const x0 = i * width
+    const all: [number, boolean][] = [
+      ...Array.from({ length: Math.max(0, lice[side]) }, (): [number, boolean] => [0, true]),
+      ...Array.from({ length: Math.max(0, beetles[side]) }, (): [number, boolean] => [1, false]),
+    ]
+    scatter(scene.seed + 7 + side * 13, all.length, x0 + 9, top + 8, width - 18, H - top - 16, 14).forEach(([x, y], k) => {
+      const flick = Math.round(Math.sin(state.time * 6 + k * 1.7)),
+        turn = (k * 2.4) % (Math.PI * 2)
+      p.at(x, y, () => {
+        p.ctx.rotate(turn)
+        if (all[k][1]) woodlouse(p, flick)
+        else groundBeetle(p, flick)
+      })
+      spots.push({ x, y, r: 9 })
+      if (state.counted.includes(n)) p.ring(x, y, 8, white)
+      n++
+    })
+  })
+  return spots
+}
+
+// ---------- pond-tray ----------
+// Params: tadpoles, snails, nymphs, beetles, shrimp, newts (how many of each the net caught), weed (0 to 1,
+// how much pondweed is in the tray), count ('all', or one of those names: only that kind can be tapped).
+// Spots follow the creatures in the order of the list above, each kind in turn.
+const trayKinds = ['tadpoles', 'snails', 'nymphs', 'beetles', 'shrimp', 'newts'] as const
+function trayCreature(p: Pen, kind: string, wag: number) {
+  if (kind === 'tadpoles') {
+    p.oval(0, 0, 3, 2, '#1c1c24')
+    p.oval(-1, -1, 2, 1, '#4a4a58')
+    for (let i = 0; i < 5; i++) p.box(-4 - i, Math.round(Math.sin(i + wag) * 1), 1, 1, i < 4 ? '#2c2c38' : '#6a6a78')
+    p.box(2, -1, 1, 1, white)
+  } else if (kind === 'snails') {
+    p.oval(-1, 0, 4, 2, '#b8a888')
+    p.oval(-1, -3, 4, 4, '#4a3a22')
+    p.oval(-1, -3, 3, 3, '#a8864a')
+    p.oval(-1, -3, 1, 1, '#4a3a22')
+    p.box(-2, -4, 3, 1, '#d8bc7a')
+    p.box(3, -1, 2, 1, '#a09070')
+    p.box(4, -3, 1, 2, '#a09070')
+  } else if (kind === 'nymphs') {
+    p.box(-4, -1, 8, 2, '#5a5a30')
+    p.box(-3, -1, 5, 1, '#8a8a48')
+    p.oval(5, 0, 2, 2, '#3a3a20')
+    for (const d of [-2, 0, 2]) p.box(-7, d + Math.round(Math.sin(wag + d)), 3, 1, '#8a8a48')
+    for (let i = -2; i <= 2; i += 2) {
+      p.box(i, -3, 1, 2, '#3a3a20')
+      p.box(i, 2, 1, 2, '#3a3a20')
+    }
+  } else if (kind === 'beetles') {
+    p.oval(0, 0, 4, 3, '#14161e')
+    p.oval(0, 0, 3, 2, '#2c3a2c')
+    p.box(-1, -1, 3, 1, '#7a9a5a')
+    p.box(-4, -2, 8, 1, '#c8a838')
+    for (const d of [-1, 1]) p.box(Math.round(Math.sin(wag * 2) * 2) - 1, d * 4, 4, 1, '#14161e')
+  } else if (kind === 'shrimp') {
+    p.shape('#6a6a62', -5, 0, -3, -3, 3, -3, 5, 1, 3, 3, -2, 2)
+    p.shape('#a8a89a', -4, 0, -3, -2, 3, -2, 4, 0)
+    for (let i = -3; i <= 3; i += 2) p.box(i, 3, 1, 2, '#8a8a7c')
+    p.box(-6, -1, 2, 1, '#6a6a62')
+    p.box(5, 1, 2, 1, '#6a6a62')
+  } else {
+    // A small newt: olive on top, orange below, with a flat tail.
+    p.shape('#3a4a2a', -7, 0, -3, -2, 3, -2, 6, 0, 3, 2, -3, 2)
+    p.shape('#6a7a3a', -5, 0, -3, -1, 3, -1, 5, 0)
+    p.box(-3, 2, 6, 1, '#e08a2a')
+    p.oval(7, 0, 2, 2, '#3a4a2a')
+    p.box(8, -1, 1, 1, '#f4e08a')
+    for (let i = 0; i < 5; i++) p.box(-8 - i, Math.round(Math.sin(i * 0.9 + wag)), 1, 1, '#3a4a2a')
+    for (const x of [-3, 3]) p.box(x, -3, 1, 2, '#3a4a2a')
+  }
+}
+function pondTray({ W, H, scene, state, p, base }: Stage): Hotspot[] {
+  const q = scene.params
+  const which = str(q.count, 'all'),
+    weed = clamp(num(q.weed, 0.4), 0, 1)
+  const counts = trayKinds.map((k) => Math.max(0, Math.round(num(q[k], 0))))
+  const tx = 6,
+    ty = 6,
+    tw = W - 12,
+    th = H - 12
+  base((p) => {
+    p.box(0, 0, W, H, '#8a6a46')
+    for (let y = 0; y < H; y += 4) p.box(0, y, W, 1, y % 8 ? '#9a7a54' : '#7a5a3a')
+    // The white tray: a thick rim, then shallow water over a pale floor.
+    p.box(tx - 1, ty + 2, tw + 3, th + 2, '#00000040')
+    p.box(tx - 1, ty - 1, tw + 2, th + 2, ink)
+    p.box(tx, ty, tw, th, '#f4f4f0')
+    p.box(tx + 4, ty + 4, tw - 8, th - 8, '#c8c8c4')
+    p.box(tx + 5, ty + 5, tw - 10, th - 10, '#cfe7e6')
+    p.box(tx + 5, ty + 5, tw - 10, 2, '#a8c8c8')
+    p.box(tx + 5, ty + 5, 2, th - 10, '#b4d4d4')
+    const r = rng(scene.seed + 101)
+    for (let i = 0; i < (tw * th) / 220; i++) p.box(tx + 6 + r(tw - 12), ty + 6 + r(th - 12), 3 + r(5), 1, '#e4f2f2')
+    // Pondweed: green strands and a few round leaves, over the bottom of the tray.
+    const strands = Math.round(weed * 9)
+    for (let i = 0; i < strands; i++) {
+      let x = tx + 8 + r(tw - 16),
+        y = ty + th - 7
+      for (let s = 0; s < 8 + r(6); s++) {
+        const nx = x + r(5) - 2.5,
+          ny = y - 3
+        p.line(x, y, nx, ny, i % 2 ? '#3f914c' : '#2a6a40')
+        if (s % 2) p.box(nx - 1, ny, 3, 1, '#74c868')
+        x = nx
+        y = ny
+      }
+    }
+  })
+  const spots: Hotspot[] = []
+  let n = 0
+  trayKinds.forEach((kind, ki) => {
+    scatter(scene.seed + 11 + ki * 5, counts[ki], tx + 14, ty + 12, tw - 28, th - 24, 17).forEach(([x, y], k) => {
+      const wag = state.time * 5 + k,
+        dx = Math.sin(state.time * 0.7 + k * 2 + ki) * 1.5,
+        dy = Math.cos(state.time * 0.6 + k * 3) * 1
+      p.at(x + dx, y + dy, () => {
+        if (ki % 2) p.ctx.scale(-1, 1)
+        trayCreature(p, kind, wag)
+      })
+      const live = which === 'all' || which === kind
+      spots.push(live ? { x: x + dx, y: y + dy, r: 9 } : { x: -1, y: -1, r: 0 })
+      if (live && state.counted.includes(n)) p.ring(x + dx, y + dy, 8, '#1a6a50')
+      n++
+    })
+  })
+  return spots
+}
+
+// ---------- moss-squeeze ----------
+// Params: ml (millilitres of water in the jug, the true reading), jugMax (top of the jug's scale, default
+// 250), division (millilitres between marks, default 10), grams (the moss's dry weight, shown on its label,
+// optional). A hand squeezes a clump of sphagnum and drops fall into the jug.
+function mossSqueeze({ W, H, scene, state, p, base }: Stage): Hotspot[] {
+  const q = scene.params
+  const ml = Math.max(0, num(q.ml, 100)),
+    jugMax = Math.max(10, num(q.jugMax, 250)),
+    division = Math.max(0.5, num(q.division, 10))
+  const jx = Math.round(W * 0.56),
+    jw = Math.round(W * 0.3),
+    jb = H - 8,
+    jt = 38
+  const ppu = (jb - jt - 4) / jugMax
+  const Y = (v: number) => jb - 2 - v * ppu
+  base((p) => {
+    p.box(0, 0, W, H, '#bfeadf')
+    p.box(0, H - 6, W, 6, '#8a6a46')
+    p.box(0, H - 6, W, 1, '#b8905a')
+    // The jug: clear, thick walls and a spout at the top left.
+    p.box(jx - 2, jt - 1, jw + 4, jb - jt + 3, ink)
+    p.box(jx - 1, jt, jw + 2, jb - jt + 1, '#e8f7ff')
+    p.box(jx, jt + 1, jw, jb - jt - 2, '#f6fcff')
+    p.box(jx - 5, jt - 2, 5, 3, ink)
+    p.box(jx - 4, jt - 1, 4, 1, '#e8f7ff')
+    p.box(jx + 3, jt + 3, 2, jb - jt - 8, white)
+    // The hand and the moss are drawn each frame below.
+  })
+  // Water in the jug: the level is exactly ml on the scale.
+  if (ml > 0) {
+    p.fine(jx, Y(ml), jw, jb - 1 - Y(ml), '#229adb')
+    p.fine(jx, Y(ml), jw, 1.2, '#97f3ed')
+    p.fine(jx + 3, Y(ml) + 1, 2, jb - 3 - Y(ml), '#61d8ef')
+  }
+  // The scale down the right-hand side of the jug.
+  const { every, places } = numbering(division, division * ppu, (pl) => textWidth(label(jugMax, pl)))
+  for (let k = 0; k * division <= jugMax + 1e-6; k++) {
+    const major = mod(k, every) === 0,
+      y = Y(k * division),
+      len = major ? 7 : mod(k, every / 2) === 0 && every % 2 === 0 ? 5 : 3
+    p.fine(jx + jw - len, y - 0.5, len, 1, ink)
+    if (major) p.text(label(k * division, places), jx + jw - 9, y - 2, ink, 1)
+  }
+  p.text('ML', jx + jw + 4, jt - 1, ink, 0)
+  // The hand: a fist round a clump of sphagnum, held over the jug's mouth.
+  const hx = jx + Math.round(jw * 0.45),
+    hy = 11,
+    squeeze = 0.5 + 0.5 * Math.sin(state.time * 3)
+  const red2 = '#d06a48'
+  p.oval(hx, hy + 8, 13, 10, '#6a2a2a')
+  p.oval(hx, hy + 7, 12, 9, '#4a9a48')
+  const r = rng(scene.seed + 111)
+  for (let i = 0; i < 50; i++) {
+    const a = r(6.28),
+      d = Math.sqrt(r()) * 11
+    p.box(hx + Math.cos(a) * d, hy + 7 + Math.sin(a) * d * 0.75, 2, 1, ['#7cc454', '#b4e078', '#4a9a48', red2][i % 4])
+  }
+  p.oval(hx + 1, hy - 2 + squeeze, 10, 4, '#c98a6a')
+  p.oval(hx, hy - 3 + squeeze, 10, 3, '#f2b98c')
+  for (let i = 0; i < 4; i++) {
+    p.oval(hx - 9 + i * 6, hy + 5 - squeeze, 3, 5, '#c98a6a')
+    p.oval(hx - 9 + i * 6, hy + 4 - squeeze, 2, 4, '#f2b98c')
+  }
+  p.oval(hx + 12, hy + 9, 3, 5, '#f2b98c')
+  // Water runs from the moss in drops that fall into the jug.
+  const dropFrom = hy + 18,
+    dropTo = Math.max(dropFrom + 2, Y(ml) - 1)
+  for (let i = 0; i < 4; i++) {
+    const life = mod(state.time * 0.9 + i * 0.25, 1)
+    p.oval(hx - 3 + (i % 2) * 6, dropFrom + life * life * (dropTo - dropFrom), 1, 2, '#97f3ed')
+  }
+  if (num(q.grams, 0) > 0) {
+    const t = `${label(num(q.grams, 0), decimals(num(q.grams, 0)))} G MOSS`
+    p.box(4, H - 17, textWidth(t) + 4, 9, ink)
+    p.box(5, H - 16, textWidth(t) + 2, 7, white)
+    p.text(t, 6, H - 15, ink, 0)
+  }
+  return []
+}
+
+// ---------- cave-drip ----------
+// Params: interval (seconds between one drip landing and the next, the true answer, default 4), lantern
+// (1 lit, 0 unlit, default 1). A drop swells at the tip, falls and lands every `interval` seconds, the first
+// landing `interval` seconds after the view opens.
+function caveDrip({ W, H, scene, state, p, base }: Stage): Hotspot[] {
+  const q = scene.params
+  const interval = clamp(num(q.interval, 4), 0.5, 30),
+    lit = q.lantern === undefined ? true : flag(q.lantern)
+  const sx = Math.round(W * 0.58),
+    floor = Math.round(H * 0.86),
+    tipY = Math.round(H * 0.58),
+    lx = Math.round(W * 0.2),
+    ly = floor - 6
+  base((p) => {
+    p.box(0, 0, W, H, '#14121a')
+    const r = rng(scene.seed + 121)
+    for (let i = 0; i < (W * H) / 30; i++) p.box(r(W), r(H), 2 + r(4), 1, ['#1c1a24', '#221e2a', '#100e16'][i % 3])
+    // Ceiling and walls close in; the floor is wet rock.
+    for (let x = 0; x < W; x += 5) p.box(x, 0, 6, 4 + mod(x * 7, 9), '#0c0a10')
+    p.box(0, floor, W, H - floor, '#1e1c26')
+    p.box(0, floor, W, 1, '#3a3648')
+    // The stalactite: cream calcite hanging from a stub in the roof, ridged along its length.
+    p.shape(ink, sx - 14, 0, sx + 14, 0, sx + 8, 8, sx + 2, tipY + 1, sx, tipY + 4, sx - 2, tipY + 1, sx - 8, 8)
+    p.shape('#a8946a', sx - 13, 0, sx + 13, 0, sx + 7, 8, sx + 1, tipY, sx, tipY + 3, sx - 1, tipY, sx - 7, 8)
+    p.shape('#e0cca0', sx - 13, 0, sx - 2, 0, sx - 4, 8, sx - 1, tipY, sx, tipY + 3, sx - 7, 8)
+    p.shape('#7a6848', sx + 3, 0, sx + 13, 0, sx + 7, 8, sx + 1, tipY)
+    for (let y = 6; y < tipY; y += 4) p.box(sx - 5 + Math.round((y / tipY) * 5), y, 1, 3, '#fff0c8')
+    // The puddle beneath it.
+    p.oval(sx, floor + 6, 20, 4, '#0a0810')
+    p.oval(sx, floor + 5, 19, 3, '#1c2a3a')
+  })
+  const t = state.time
+  if (lit) {
+    // Lantern light in steps: warm rings that die away into the dark.
+    const flick = 1 + 0.025 * Math.sin(t * 11) + 0.02 * Math.sin(t * 17)
+    for (let i = 6; i >= 1; i--) {
+      const rr = Math.round(i * (W * 0.075) * flick)
+      p.oval(lx + 6, ly - 6, rr, Math.round(rr * 0.8), `#ffc864${(0x1a + (7 - i) * 0x10).toString(16)}`)
+    }
+  }
+  // The lantern itself.
+  p.box(lx - 1, ly - 5, 9, 12, ink)
+  p.box(lx, ly - 4, 7, 10, '#6a4a2a')
+  p.box(lx + 1, ly - 3, 5, 7, lit ? '#ffe9a0' : '#3a3a40')
+  if (lit) p.box(lx + 2, ly - 2 + Math.round(Math.sin(t * 9)), 3, 4, '#ffb52e')
+  p.box(lx + 2, ly - 8, 3, 3, ink)
+  // The drop: it swells at the tip, falls, and rings the puddle where it lands.
+  const phase = mod(t, interval),
+    fall = 0.4
+  const lands = interval - phase
+  if (lit) {
+    if (lands > fall) {
+      const k = 1 - (lands - fall) / (interval - fall),
+        rr = 0.5 + k * 1.6
+      p.oval(sx, tipY + 4 + rr, Math.max(1, Math.round(rr - 0.4)), Math.max(1, Math.round(rr)), '#bfe4f4')
+      p.box(sx, tipY + 4, 1, 1, white)
+    } else {
+      const k = 1 - lands / fall,
+        y = tipY + 5 + k * k * (floor + 5 - tipY - 5)
+      p.oval(sx, y, 1, 2, '#bfe4f4')
+      p.box(sx, y - 1, 1, 1, white)
+    }
+    // Ripples spread from where the last drop landed.
+    const since = phase < interval ? phase : 0
+    if (since < 1.6) {
+      const k = since / 1.6
+      for (let ring = 0; ring < 2; ring++) {
+        const rr = 2 + (k - ring * 0.18) * 18
+        if (rr > 2 && k - ring * 0.18 > 0)
+          halo(p, sx, floor + 5, rr, rr * 0.22, `#bfe4f4${Math.round((1 - k) * 160 + 30).toString(16).padStart(2, '0')}`)
+      }
+    }
+  }
+  return []
+}
+
 // ---------- The one way in ----------
 
 const scenes: Record<string, (stage: Stage) => Hotspot[]> = {
@@ -3294,6 +4312,13 @@ const scenes: Record<string, (stage: Stage) => Hotspot[]> = {
   thermometer,
   compass,
   stones,
+  storm,
+  lodestone,
+  waterwheel,
+  'log-under': logUnder,
+  'pond-tray': pondTray,
+  'moss-squeeze': mossSqueeze,
+  'cave-drip': caveDrip,
 }
 
 const layers = new Map<string, HTMLCanvasElement>()

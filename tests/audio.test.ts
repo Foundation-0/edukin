@@ -1,0 +1,66 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {
+  AMBIENT_CEILING,
+  ambientGains,
+  chime,
+  motifSchedule,
+  nextChirp,
+  playMotif,
+  resetAudioForTests,
+  seededRandom,
+  setAmbient,
+  setSoundOn,
+  soundOn,
+} from '../src/audio'
+
+test('motifSchedule spaces notes by gap and stops after decay', () => {
+  const s = motifSchedule({ notes: [440, 660, 880], wave: 'sine', gap: 0.1, decay: 0.3 }, 2)
+  assert.equal(s.length, 3)
+  assert.deepEqual(s.map((n) => n.freq), [440, 660, 880])
+  assert.ok(Math.abs(s[1].start - 2.1) < 1e-9 && Math.abs(s[2].start - 2.2) < 1e-9)
+  for (const n of s) assert.ok(n.stop > n.start)
+  assert.deepEqual(motifSchedule({ notes: [], wave: 'sine', gap: 0.1, decay: 0.3 }, 0), [])
+})
+
+test('ambientGains clamps, scales to quiet ceilings and mutes when sound is off', () => {
+  const g = ambientGains({ dawnChorus: 2, rain: -1, river: 0.5, wind: NaN }, true)
+  assert.equal(g.dawnChorus, AMBIENT_CEILING.dawnChorus)
+  assert.equal(g.rain, 0)
+  assert.equal(g.river, AMBIENT_CEILING.river * 0.5)
+  assert.equal(g.wind, 0)
+  const off = ambientGains({ dawnChorus: 1, rain: 1, river: 1, wind: 1 }, false)
+  assert.deepEqual(Object.values(off), [0, 0, 0, 0])
+  for (const v of Object.values(AMBIENT_CEILING)) assert.ok(v <= 0.1)
+})
+
+test('birdsong is seeded and stays in a bird-like range', () => {
+  const a = seededRandom(5), b = seededRandom(5)
+  for (let i = 0; i < 20; i++) assert.deepEqual(nextChirp(a), nextChirp(b))
+  const r = seededRandom(9)
+  for (let i = 0; i < 200; i++) {
+    const c = nextChirp(r)
+    assert.ok(c.from > 1500 && c.from < 6000 && c.to > 1500 && c.to < 6000)
+    assert.ok(c.at > 0 && c.length > 0 && c.count >= 1)
+  }
+})
+
+test('every audio function is a safe no-op without AudioContext', () => {
+  resetAudioForTests()
+  assert.equal(typeof (globalThis as { AudioContext?: unknown }).AudioContext, 'undefined')
+  assert.doesNotThrow(() => chime('learn'))
+  for (const noise of [undefined, 'rustle', 'crackle', 'bubble'] as const)
+    assert.doesNotThrow(() => playMotif({ notes: [300, 400], wave: 'triangle', gap: 0.1, decay: 0.2, noise }))
+  assert.doesNotThrow(() => setAmbient({ dawnChorus: 1, rain: 1, river: 1, wind: 1 }))
+  assert.doesNotThrow(() => setAmbient({ dawnChorus: 0, rain: 0, river: 0, wind: 0 }))
+})
+
+test('sound toggle', () => {
+  resetAudioForTests()
+  assert.equal(soundOn(), true)
+  setSoundOn(false)
+  assert.equal(soundOn(), false)
+  assert.doesNotThrow(() => chime())
+  setSoundOn(true)
+  assert.equal(soundOn(), true)
+})

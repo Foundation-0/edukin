@@ -5,6 +5,7 @@ import { restoreBeds, type BeanBeds } from './bean-model'
 import { jobIds, qualified, type JobId } from './skills'
 import { restoreSky, type Sky } from './sky/state'
 import type { Living } from './living/types'
+import type { Curiosity } from './curiosity/types'
 import { restoreLiving } from './living/state'
 import { earnedOrigins, orbCapacity, type DiscoveryId } from './origin-rules'
 import { earnedGarden, type ChildId } from './breeding'
@@ -97,6 +98,8 @@ export type Game = {
   contracts?: JobId[]
   sky?: Sky
   living?: Living
+  /** Curious Valley: which companions have emerged, wonders seen, map explored. Restored by curiosity/state. */
+  curiosity?: Curiosity
   team: Mon[]
   lead: Id
   position: { x: number; y: number }

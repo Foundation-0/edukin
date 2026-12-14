@@ -15,6 +15,14 @@ export interface Look {
   leaf?: number
   /** How far the leaves have turned to their autumn colour, 0 green to 1 fully turned. */
   colour?: number
+  /** Waterfall and mill race: which frame of the running water to draw. Any whole number; it wraps every 8. */
+  frame?: number
+  /** Waterwheel: how far the wheel has turned, in radians. Drawn in 48 steps a turn, so it need not be rounded. */
+  angle?: number
+  /** Stepping stones: true when the river runs high and covers them. */
+  submerged?: boolean
+  /** Hollow oak: true when an owl is peeping out of the hollow. */
+  owl?: boolean
 }
 
 type Ramp = readonly string[]
@@ -452,13 +460,37 @@ function bareCrown(p: Pen, fork: number[], targets: Blob[], o: Bare) {
 
 // ---------- Trees ----------
 
-function oak(p: Pen, season: Season) {
+function oak(p: Pen, season: Season, feature?: Specimen['feature'], owl = false) {
   const bark = barks.oak
   trunk(p, bark, 9, 8, 37, 0, 6)
   for (let i = 0; i < 10; i++) {
     const x = -7 + p.R(15),
       y = -3 - p.R(30)
     p.line(x, y, x + p.R(3) - 1, y - 3 - p.R(5), i % 3 ? bark[1] : bark[4])
+  }
+  if (feature === 'hollow') {
+    // A dark hollow where a limb was lost and the heartwood rotted. A tawny owl may sit in it.
+    p.oval(1, -20, 5, 8, bark[0])
+    p.oval(1, -20, 4, 7, '#1a1210')
+    p.oval(1, -17, 3, 4, '#2a1c18')
+    p.box(-3, -27, 9, 1, bark[4])
+    if (owl) {
+      p.oval(1, -19, 3, 3, '#7a5a3c')
+      p.oval(1, -19, 2, 2, '#c9a878')
+      for (const x of [-1, 2]) {
+        p.box(x, -21, 2, 2, '#ffd23a')
+        p.box(x + (x < 0 ? 0 : 1), -20, 1, 1, '#1a1210')
+      }
+      p.box(0, -18, 2, 1, '#e8a040')
+    }
+  } else if (feature === 'scar') {
+    // Lightning ran down the trunk in a spiral and blew the bark off: a long pale strip of bare wood.
+    for (let y = -36; y <= -1; y++) {
+      const x = Math.round(Math.sin(y / 6.5) * (7 - (y > -8 ? (y + 8) / 4 : 0)) + 1)
+      p.box(x - 1, y, 4, 1, bark[1])
+      p.box(x, y, 2, 1, y % 5 ? '#e8d4a8' : '#cdb07c')
+      if (y % 7 === 0) p.box(x + 3, y, 2, 1, bark[4])
+    }
   }
   // A short thick trunk that splits low into heavy, wide boughs.
   if (p.leaf > 0.05)
@@ -1695,8 +1727,9 @@ function slate(p: Pen) {
   box(18, -4, 6, 1, '#a8b8cc')
 }
 
-function quartz(p: Pen) {
+function quartz(p: Pen, geode = false) {
   const { shape, line } = p
+  if (geode) return quartzGeode(p)
   boulder(
     p,
     { ink: '#3f4450', mid: '#7c7f86', shade: '#5c6068', light: '#a2a39c', top: '#c4c2ae', shine: '#dcd8c0' },
@@ -1729,6 +1762,34 @@ function quartz(p: Pen) {
     [5, -4, 5, 12, 3],
   ])
     point(x, y, tilt, h, r)
+}
+
+/** A geode: a rough grey rock cracked open to show a hollow lined with crystals. */
+function quartzGeode(p: Pen) {
+  const { shape, oval, line, box, R } = p
+  const rind = { ink: '#3f4450', mid: '#7c7f86', shade: '#5c6068', light: '#a2a39c', top: '#c4c2ae', shine: '#dcd8c0' }
+  // The back half stands whole, the near half has fallen open and tilts toward us.
+  boulder(p, rind, 3, -1, 0.7)
+  oval(-3, -11, 15, 11, rind.ink)
+  oval(-3, -11, 14, 10, rind.mid)
+  oval(-3, -11, 11, 8, '#d8d2c0')
+  oval(-3, -11, 9, 6, '#a8b0cc')
+  oval(-3, -11, 7, 5, '#8a7ec8')
+  oval(-3, -11, 5, 3, '#2c2650')
+  // Crystals grow inward from the wall of the hollow, all pointing at the middle.
+  for (let i = 0; i < 18; i++) {
+    const a = (i * TAU) / 18 + 0.2,
+      x0 = -3 + Math.cos(a) * 8,
+      y0 = -11 + Math.sin(a) * 6,
+      x1 = -3 + Math.cos(a) * (3 + R(2)),
+      y1 = -11 + Math.sin(a) * (2 + R(2))
+    line(x0, y0, x1, y1, i % 3 ? '#d6c8f4' : '#8a7ec8', 2)
+    box(x1, y1, 1, 1, '#ffffff')
+  }
+  shape('#ffffff', -9, -13, -6, -17, -7, -12)
+  // Chips lying beside it.
+  box(14, -2, 3, 2, rind.mid)
+  box(-18, -1, 3, 1, rind.shade)
 }
 
 /** Moss and lichen creep over the top from the shaded north side. */
@@ -1863,6 +1924,608 @@ function fence(panels: number) {
   return ctx.canvas
 }
 
+// ---------- The curious valley: new trees, shrubs, flowers, moss and fungus ----------
+
+leaves.beech = {
+  spring: ['#2c5a3c', '#3a7a44', '#58a04a', '#82c258', '#a8dc6a', '#c4ec80', '#dcf4a0', '#f2fcc4'],
+  summer: ['#17463c', '#1d5e48', '#277850', '#379a50', '#58b454', '#80cc5a', '#a8e070', '#d0f090'],
+  // Beech turns copper, and the dead leaves hang on a long while.
+  autumn: ['#3f2a2a', '#6a3424', '#8f4a22', '#b5682a', '#cf8434', '#e6a248', '#f2c070', '#ffdca0'],
+}
+// Holly is evergreen: dark, glossy and the same all year.
+const hollyLeaves: Ramp = ['#0d2a27', '#123a34', '#184e3c', '#1f6444', '#2c7c50', '#459660', '#6cb27c', '#a0d4a8']
+leaves.holly = { spring: [...hollyLeaves], summer: [...hollyLeaves], autumn: [...hollyLeaves] }
+const heatherLeaves: Ramp = ['#2a3a30', '#33483a', '#3f5a40', '#4d6c46', '#5e7e4c', '#74925a', '#8aa86a', '#a4bf84']
+leaves.heather = { spring: [...heatherLeaves], summer: [...heatherLeaves], autumn: [...heatherLeaves] }
+barks.beech = ['#3a3a3e', '#6c6b72', '#999a9c', '#bcbcba', '#dddcd8']
+barks.holly = ['#2e2e2c', '#4a4a44', '#6a6a60', '#8c8c7c', '#acac98']
+
+/**
+ * Beech: a tall smooth grey column under a wide dome. In winter a young tree keeps its dead copper
+ * leaves (marcescent), so `p.leaf` 0.55 with `p.colour` 1 gives thin copper clumps over bare twigs.
+ */
+function beech(p: Pen, season: Season) {
+  const bark = barks.beech
+  const { R } = p
+  trunk(p, bark, 7, 5, 42, 0, 6)
+  // Smooth bark with only a few shallow wrinkles, like eyebrows.
+  for (let i = 0; i < 6; i++) {
+    const x = -6 + R(10),
+      y = -6 - R(34)
+    p.box(x, y, 2 + R(3), 1, bark[1])
+    p.box(x + 1, y - 1, 2, 1, bark[3])
+  }
+  if (p.leaf > 0.05)
+    boughs(p, bark, [
+      [-3, -40, -24, -62, 6, 3],
+      [3, -40, 24, -64, 6, 3],
+      [0, -42, -3, -74, 5, 3],
+    ])
+  const list = build(p, [
+    [0, -54, 22, 12, 2],
+    [-27, -60, 16, 11, 2],
+    [27, -62, 16, 11, 2],
+    [-15, -70, 20, 13, 3],
+    [16, -72, 19, 13, 3],
+    [-35, -72, 11, 9, 3],
+    [35, -74, 11, 9, 3],
+    [0, -84, 22, 14, 3],
+    [-20, -90, 15, 11, 4],
+    [18, -94, 15, 11, 4],
+    [0, -102, 15, 10, 5],
+    [-9, -62, 16, 10, 2],
+    [10, -60, 15, 10, 2],
+  ])
+  foliage(p, leafColours(p, 'beech', season), list, () =>
+    bareCrown(p, [0, -42], list.slice(1, 12), {
+      bark,
+      twig: ['#4e403c', '#645450', '#7c6c62'],
+      droop: 0.2,
+      hang: 2,
+      density: 0.5,
+      thick: 5,
+      kink: 1,
+    }),
+  )
+  tufts(p, 15)
+}
+
+/** Holly: a dark, dense cone of glossy leaves with spiny edges. Female trees carry red berries in winter. */
+function holly(p: Pen, berried: boolean) {
+  const bark = barks.holly
+  const { box, R } = p
+  trunk(p, bark, 4, 3, 24, 0, 3)
+  const list = build(p, [
+    [0, -28, 17, 10, 2],
+    [-13, -38, 14, 10, 3],
+    [13, -40, 14, 10, 3],
+    [0, -50, 16, 11, 3],
+    [-9, -62, 12, 9, 4],
+    [9, -64, 11, 9, 4],
+    [0, -74, 9, 8, 5],
+    [-17, -28, 8, 6, 2],
+    [17, -30, 8, 6, 2],
+  ])
+  crown(p, hollyLeaves, list, 'leaf', 1, 0)
+  // Spines: tiny dark points all round the edge of every clump, and pale glints on the glossy blades.
+  for (const [cx, cy, rx, ry] of list)
+    for (let i = 0; i < 14; i++) {
+      const a = (i * TAU) / 14 + p.random(0.4),
+        x = Math.round(cx + Math.cos(a) * (rx + 1)),
+        y = Math.round(cy + Math.sin(a) * (ry + 1))
+      box(x, y, 1, 1, hollyLeaves[0])
+      box(x + Math.sign(Math.cos(a)), y + Math.sign(Math.sin(a)), 1, 1, hollyLeaves[1])
+    }
+  for (const [cx, cy, rx, ry] of list)
+    for (let i = 0; i < 5; i++) {
+      const x = cx - rx + R(rx * 2),
+        y = cy - ry + R(ry * 2)
+      if (((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 < 0.8) box(x, y, 2, 1, hollyLeaves[6])
+    }
+  if (berried)
+    for (let i = 0; i < 16; i++) {
+      const [x, y] = within(p, list, 0.9)
+      box(x, y, 2, 2, '#7a1018')
+      box(x, y, 2, 1, '#d8261e')
+      box(x, y, 1, 1, '#ff8a70')
+    }
+  tufts(p, 12, 8)
+}
+
+/** Heather: a low, wiry mound. In August and September it is thick with purple bells. */
+function heather(p: Pen, look: Look) {
+  const { box, R } = p
+  const list = [
+    [-18, -5, 10, 5, 3],
+    [0, -8, 14, 7, 3],
+    [16, -6, 11, 6, 3],
+    [-8, -3, 9, 4, 4],
+    [27, -3, 5, 3, 3],
+    [-28, -3, 5, 3, 3],
+  ]
+  crown(p, heatherLeaves, list, 'fine', 1)
+  for (let i = 0; i < 40; i++) {
+    const [x, y] = within(p, list, 1)
+    p.line(x, Math.min(0, y + 3), x + R(3) - 1, y - 3 - R(4), i % 2 ? '#4a3a3a' : '#5e4a44')
+  }
+  if (showFlowers(look)) {
+    const tones = ['#6a2a82', '#9a4ab0', '#c27ad0', '#e6a8e8']
+    for (let i = 0; i < 90; i++) {
+      const [x, y] = within(p, list, 1)
+      const c = tones[R(tones.length)]
+      box(x, y - 2, 1, 2, c)
+      if (R(2)) box(x + 1, y - 1, 1, 1, c)
+    }
+  } else
+    // Last year's flower heads, dry and brown.
+    for (let i = 0; i < 18; i++) {
+      const [x, y] = within(p, list, 1)
+      box(x, y - 2, 1, 2, '#8a6a58')
+    }
+  tufts(p, 30, 8)
+}
+
+/** Bluebell: arching stems hang their blue bells down one side in April and May. */
+function bluebell(p: Pen, count: number, look: Look) {
+  const { box, R } = p
+  const gone = look.season === 'winter'
+  const late = look.season === 'summer' || look.season === 'autumn'
+  const green = late ? ['#3a5a32', '#6a8a3a', '#a8b85a'] : ['#1f6a44', '#3f9a4c', '#8ccc64']
+  for (const [x, y] of spots(p, count, ...spread(count, 24), 7)) {
+    // Out of season only the bulb sleeps underground.
+    if (gone) {
+      box(x - 1, y - 1, 3, 1, '#6a5a3a')
+      continue
+    }
+    for (const d of [-1, 1])
+      for (let k = 0; k < 2; k++)
+        for (let j = 0; j < 8 - k * 2; j++) {
+          const bx = x + d * (1 + k * 2) + Math.round(d * j * 0.45 + d * j * j * 0.03)
+          box(bx, y - j, 1, 1, j % 3 ? green[1] : green[0])
+          if (j === 4) box(bx, y - j, 1, 1, green[2])
+        }
+    if (!look.flowering) continue
+    const h = 13 + R(5),
+      side = R(2) ? 1 : -1
+    for (let j = 0; j <= h; j++) {
+      const t = j / h
+      box(x + Math.round(side * Math.sin(t * 1.5) * 5), y - j, 1, 1, '#3f7a48')
+    }
+    for (let k = 0; k < 6; k++) {
+      const t = 0.45 + k * 0.09,
+        bx = x + Math.round(side * Math.sin(t * 1.5) * 5) + side,
+        by = y - Math.round(h * t)
+      // Each bell hangs, its lip turned out, all along one side of the stem.
+      box(bx, by, 2, 3, '#2c2a88')
+      box(bx, by, 2, 2, '#5a54c8')
+      box(bx, by, 1, 1, '#a4a4f4')
+      box(bx - (side < 0 ? 1 : 0), by + 3, 3, 1, '#7a74e0')
+    }
+    box(x + Math.round(side * Math.sin(1.5) * 5) + side * 2, y - h - 1, 1, 2, '#7a74e0')
+  }
+}
+
+/** Sundew: tiny red rosettes, every sticky hair tipped with a bright drop of dew. */
+function sundew(p: Pen, count: number, look: Look) {
+  const { box, oval, R } = p
+  // The bog moss it grows in.
+  oval(0, -2, clamp(10 + count * 1.4, 12, 22), 3, '#4a7a3a')
+  oval(0, -3, clamp(9 + count * 1.4, 11, 21), 2, '#74a84a')
+  for (const [x, y] of spots(p, count, ...spread(count, 20), 6)) {
+    oval(x, y - 1, 4, 2, '#7a1c24')
+    oval(x, y - 2, 3, 1, '#c03a30')
+    for (let i = 0; i < 9; i++) {
+      const a = (i * TAU) / 9 + R(3) * 0.1,
+        hx = x + Math.round(Math.cos(a) * 4),
+        hy = y - 2 + Math.round(Math.sin(a) * 1.6)
+      box(hx, hy, 1, 1, '#e8584a')
+      box(hx, hy - 1, 1, 1, '#fff0ee')
+    }
+    if (look.flowering) {
+      // A thin stalk with a tiny white flower, held well above the leaves.
+      const h = 8 + R(4)
+      box(x, y - 2 - h, 1, h, '#6a8a4a')
+      box(x - 1, y - 3 - h, 3, 2, '#fffaf4')
+      box(x, y - 3 - h, 1, 1, '#f0c850')
+    }
+  }
+}
+
+/** Reed: tall stems and long blades; a purple-brown plume in late summer, tan and dry in winter. */
+function reed(p: Pen, count: number, look: Look) {
+  const { box, R } = p
+  const dry = look.season === 'winter'
+  const stem = dry ? ['#8a7a4a', '#b8a468'] : ['#4a8a44', '#86bc58']
+  for (const [x, y] of spots(p, count, ...spread(count, 22), 6)) {
+    const h = 34 + R(14),
+      lean = R(3) - 1
+    for (let j = 0; j < h; j++) box(x + Math.round((lean * j * j) / (h * 14)), y - j, 1, 1, j % 5 ? stem[0] : stem[1])
+    // Long, flat blades sweep out from the stem.
+    for (const d of [-1, 1])
+      for (let j = 0; j < 14; j++) {
+        const bx = x + d * Math.round(j * 0.9),
+          by = y - Math.round(h * 0.55) + Math.round(j * j * 0.07) - j
+        box(bx, by, 1, 1, j % 3 ? stem[0] : stem[1])
+      }
+    const tx = x + Math.round(lean * 0.07 * h),
+      top = y - h
+    if (dry) {
+      box(tx - 1, top - 4, 3, 5, '#a8946a')
+      box(tx, top - 5, 1, 2, '#c8b488')
+    } else if (look.flowering) {
+      // The plume: a feathery, purple-brown head that nods in the wind.
+      for (let j = 0; j < 9; j++) {
+        const w = 1 + Math.min(j, 8 - j, 2)
+        box(tx - w + (j > 5 ? 1 : 0), top - 8 + j, 2 * w + 1, 1, j % 2 ? '#8a5a68' : '#6a3a4a')
+        box(tx - w + 1, top - 8 + j, 1, 1, '#b890a0')
+      }
+    }
+  }
+}
+
+/** Sphagnum: a soft carpet of tiny star-headed stems that holds many times its own weight in water. */
+function sphagnum(p: Pen, count: number) {
+  const { box, oval, R } = p
+  // The three variants run from fresh green to the rusty red of the same moss in full sun.
+  const tones = [
+    ['#2e6a3a', '#4a9a48', '#7cc454', '#b4e078'],
+    ['#5a5a30', '#88903c', '#b8b04a', '#dcd070'],
+    ['#6a2a2a', '#a8453a', '#d06a48', '#f0a070'],
+  ][p.v]
+  const w = clamp(14 + count * 1.6, 18, 30)
+  oval(0, -4, w + 1, 5, tones[0])
+  oval(0, -5, w, 5, tones[1])
+  oval(-2, -7, w - 4, 3, tones[2])
+  for (let i = 0; i < w * 5; i++) {
+    const x = R(w * 2) - w,
+      y = -R(10) - 1
+    if ((x / w) ** 2 + ((y + 5) / 6) ** 2 > 1) continue
+    box(x, y, 2, 1, tones[1 + R(3)])
+    if (R(4) === 0) box(x, y - 1, 1, 1, tones[3])
+  }
+  // The moss is full of water: pale blue glints and a few dark pools between the clumps.
+  for (let i = 0; i < 6; i++) box(R(w * 1.6) - w * 0.8, -3 - R(5), 2, 1, '#b8e0ec')
+  for (let i = 0; i < 3; i++) box(R(w) - w / 2, -2 - R(3), 3, 1, '#2a3a30')
+}
+
+/** Fairy ring champignon: small tan caps, standing in a ring when several grow together. */
+function champignon(p: Pen, count: number, look: Look) {
+  const { box, oval, R } = p
+  const ring = count >= 5
+  const rx = clamp(10 + count * 1.5, 12, 26),
+    ry = clamp(3 + count * 0.3, 4, 7)
+  // The ring is lush, dark grass long before and after the caps show.
+  if (ring)
+    for (let i = 0; i < 26; i++) {
+      const a = (i * TAU) / 26
+      p.line(
+        Math.round(Math.cos(a) * rx),
+        Math.round(-ry + Math.sin(a) * ry),
+        Math.round(Math.cos(a) * rx) + R(3) - 1,
+        Math.round(-ry + Math.sin(a) * ry) - 2 - R(3),
+        i % 2 ? '#1f6a3c' : '#2c8a44',
+      )
+    }
+  if (!look.fruiting) return
+  const where: number[][] = []
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * TAU + 0.3
+    where.push(
+      ring
+        ? [Math.round(Math.cos(a) * rx), Math.round(-ry + Math.sin(a) * ry)]
+        : [R(rx * 2) - rx, -R(ry * 2)],
+    )
+  }
+  where.sort((a, b) => a[1] - b[1])
+  where.forEach(([x, y], i) => {
+    const r = 3 + (i % 2),
+      h = 5 + (i % 3)
+    box(x, y - h, 1, h + 1, '#e8d8b8')
+    box(x + 1, y - h, 1, h, '#b8a888')
+    oval(x, y - h - 1, r + 1, 2, '#7a5a38')
+    oval(x, y - h - 1, r, 1, '#d6b27a')
+    box(x - r + 1, y - h - 2, r, 1, '#efd9a8')
+    // The small knob at the middle of the cap.
+    box(x, y - h - 2, 1, 1, '#a07a44')
+    box(x - r, y - h, 2 * r + 1, 1, '#f4ead0')
+  })
+}
+
+// ---------- The curious valley: rocks ----------
+
+/** Magnetite, the lodestone: a heavy, near black boulder with a hard metallic shine. */
+function magnetite(p: Pen) {
+  const c: Stone = {
+    ink: '#14161e',
+    mid: '#363a46',
+    shade: '#22252f',
+    light: '#505a6a',
+    top: '#76849a',
+    shine: '#b4c4da',
+  }
+  boulder(p, c, 0, -2, 0.85)
+  boulder(p, c, 15, -1, 0.42)
+  atop(p, () => {
+    // Metallic glints: thin pale streaks along the lit side and bright pin points.
+    for (let i = 0; i < 14; i++) {
+      const x = p.R(26) - 14,
+        y = -4 - p.R(14)
+      p.line(x, y, x + 2 + p.R(3), y - 1, i % 3 ? '#8fa0b8' : '#d4e2f4')
+    }
+    for (let i = 0; i < 26; i++) p.box(p.R(36) - 18, -p.R(18), 1, 1, i % 2 ? '#e8f2ff' : '#6a788e')
+    for (let i = 0; i < 4; i++) p.box(p.R(30) - 15, -2 - p.R(10), 2, 1, '#6a3a30')
+  })
+}
+
+/** Flowstone: cream calcite poured over the cave wall in folds like a curtain. */
+function flowstone(p: Pen, feature: Specimen['feature']) {
+  const { shape, line, box, R } = p
+  const cream = ['#4e3e32', '#b89a74', '#e0c89c', '#f4e6c4', '#fffaee']
+  if (feature === 'stalactite') {
+    // A ceiling stub, and the stalactite hung from it. The tip is on the bottom row, with one drop.
+    shape('#4a4038', -12, -48, -9, -55, 10, -55, 12, -48, 6, -43, -6, -43)
+    shape('#7a6c5c', -10, -48, -8, -54, 9, -54, 10, -48, 5, -44, -5, -44)
+    shape(cream[0], -7, -46, 7, -46, 1, 0, -1, 0)
+    shape(cream[2], -6, -46, 6, -46, 1, -2, -1, -2)
+    shape(cream[3], -6, -46, -1, -46, 0, -6, -1, -6)
+    shape(cream[1], 3, -46, 6, -46, 1, -2, 1, -22)
+    for (let y = -44; y < -4; y += 3) line(-4 + Math.round((y + 44) / 12), y, -3 + Math.round((y + 44) / 11), y + 2, cream[1])
+    box(-1, -3, 2, 3, '#bfe4f4')
+    box(-1, -3, 1, 1, '#ffffff')
+    return
+  }
+  boulder(
+    p,
+    { ink: cream[0], mid: cream[2], shade: cream[1], light: cream[3], top: cream[4], shine: '#ffffff' },
+    0,
+    -2,
+    1.2,
+  )
+  atop(p, () => {
+    // Curtains: ridges run straight down, light on the left of each fold and shadow on the right.
+    for (let x = -19; x <= 19; x += 4 + R(2)) {
+      const top = -22 + Math.round(Math.abs(x) * 0.5),
+        len = 10 + R(9)
+      for (let y = top; y < Math.min(0, top + len); y++) {
+        box(x, y, 1, 1, cream[4])
+        box(x + 1, y, 1, 1, cream[2])
+        box(x + 2, y, 1, 1, cream[1])
+      }
+    }
+    for (let i = 0; i < 40; i++) box(R(40) - 20, -R(24), 2, 1, i % 2 ? cream[3] : '#d8b888')
+  })
+  // A little rimstone ledge at the foot, holding a thread of water.
+  box(-22, -1, 44, 1, cream[1])
+  box(-10, 0, 20, 1, '#bfe4f4')
+}
+
+// ---------- The curious valley: structures and water ----------
+
+/** A mossy fallen trunk lying across the ground, with a ring of old wood at its cut end. */
+function deadlog(p: Pen) {
+  const { box, shape, line, oval, R } = p
+  const bark = ['#2c2220', '#4e3830', '#6e5040', '#8c6c52']
+  shape(bark[0], -30, 0, -32, -9, -26, -16, 26, -16, 31, -10, 31, 0)
+  shape(bark[2], -29, 0, -31, -9, -25, -15, 25, -15, 30, -10, 30, 0)
+  shape(bark[3], -29, -7, -25, -15, 25, -15, 30, -10, 20, -9, -22, -9)
+  shape(bark[1], -29, 0, 30, 0, 30, -4, -29, -4)
+  atop(p, () => {
+    for (let i = 0; i < 26; i++) {
+      const x = R(58) - 29
+      line(x, -2 - R(5), x + R(3) - 1, -9 - R(5), bark[i % 2 ? 0 : 1])
+    }
+  })
+  // The cut end on the right: pale wood with growth rings.
+  oval(28, -8, 3, 7, bark[0])
+  oval(28, -8, 2, 6, '#d8b884')
+  oval(28, -8, 1, 3, '#b8905c')
+  box(28, -8, 1, 1, '#8a6a3c')
+  // Moss on top, thick toward the shaded end, and a few ferny tufts.
+  for (let i = 0; i < 60; i++) {
+    const x = R(50) - 28,
+      y = -16 + R(6)
+    box(x, y, 2 + R(3), 1 + R(2), ['#2c6a3a', '#4a9a48', '#7cc454', '#58a84a'][R(4)])
+  }
+  for (let i = 0; i < 5; i++) {
+    const x = -24 + R(30)
+    line(x, -16, x - 1, -20 - R(3), '#3f9a4c')
+    line(x, -16, x + 2, -19 - R(3), '#58b454')
+  }
+  // The dark gap beneath where things shelter.
+  box(-26, 0, 52, 1, '#1a1412')
+}
+
+/** A millstone lying flat: a round slab of hard stone with furrows cut in a spoked pattern round the eye. */
+function millstone(p: Pen) {
+  const { oval, line, box } = p
+  oval(0, -2, 19, 7, '#3a342e')
+  oval(0, -3, 19, 7, '#7c7468')
+  oval(0, -9, 18, 7, '#4a443c')
+  oval(0, -10, 17, 6, '#bcb4a4')
+  oval(-2, -11, 12, 4, '#d4ccbc')
+  for (let i = 0; i < 12; i++) {
+    const a = (i * TAU) / 12
+    line(Math.round(Math.cos(a) * 3), -10 + Math.round(Math.sin(a) * 1.2), Math.round(Math.cos(a) * 16), -10 + Math.round(Math.sin(a) * 5.4), '#8a8274')
+    line(Math.round(Math.cos(a + 0.12) * 3), -10 + Math.round(Math.sin(a + 0.12) * 1.2), Math.round(Math.cos(a + 0.12) * 16), -10 + Math.round(Math.sin(a + 0.12) * 5.4), '#e8e0d0')
+  }
+  oval(0, -10, 3, 1, '#2c2824')
+  box(-1, -10, 2, 1, '#5a544a')
+}
+
+/**
+ * Stepping stones across the river: flat stones in a row. When the river runs high (`look.submerged`)
+ * the same stones lie under moving water, so the way across is shut.
+ */
+function steppingstones(p: Pen, submerged: boolean) {
+  const { oval, box, line, R } = p
+  const xs = [-24, -12, 0, 12, 24]
+  xs.forEach((x, i) => {
+    const w = 5 + (i % 2),
+      y = -3 - (i % 3)
+    if (submerged) {
+      oval(x, y, w, 2, '#1c5a78')
+      oval(x, y - 1, w - 1, 1, '#4a8aa8')
+    } else {
+      oval(x, y, w + 1, 3, '#3a3a40')
+      oval(x, y - 1, w, 2, '#8c8c92')
+      oval(x - 1, y - 2, w - 2, 1, '#bcbcc0')
+      box(x - w + 2, y - 3, 2, 1, '#dedee0')
+    }
+  })
+  if (submerged) {
+    // Water slides over them, piling up white on the upstream side of each one.
+    for (let i = 0; i < 40; i++) box(R(56) - 28, -R(8) - 1, 3 + R(4), 1, i % 3 ? '#6cc8e0' : '#c8f4fc')
+    xs.forEach((x, i) => line(x - 5, -2 - (i % 3), x + 5, -2 - (i % 3), '#e8fbff'))
+  }
+}
+
+/** Waterwheel: a wooden undershot wheel, drawn at `angle` radians so the game can turn it. */
+function waterwheel(p: Pen, angle: number) {
+  const { box, oval, shape, line } = p
+  const cx = 0,
+    cy = -34,
+    R0 = 25
+  const wood = ['#2e1f1a', '#5e3a2a', '#8a5a3a', '#b88050']
+  // Stone piers either side hold the axle.
+  for (const sx of [-30, 24]) {
+    box(sx, -48, 7, 48, '#3a3a40')
+    box(sx + 1, -47, 5, 47, '#8c8c92')
+    box(sx + 1, -47, 2, 47, '#b4b4b8')
+    for (let y = -42; y < 0; y += 7) box(sx + 1, y, 5, 1, '#5c5c64')
+  }
+  // The rim: two rings with the boards (paddles) set between them, and eight spokes.
+  const at = (a: number, r: number) => [cx + Math.cos(a) * r, cy + Math.sin(a) * r]
+  for (let i = 0; i < 8; i++) {
+    const a = angle + (i * TAU) / 8
+    const [x0, y0] = at(a, 3),
+      [x1, y1] = at(a, R0 - 2)
+    line(x0, y0, x1, y1, wood[0], 3)
+    line(x0, y0, x1, y1, wood[2], 1)
+  }
+  for (let i = 0; i < 8; i++) {
+    const a = angle + (i * TAU) / 8 + TAU / 16
+    const [x0, y0] = at(a, R0 - 1),
+      [x1, y1] = at(a, R0 + 5)
+    line(x0, y0, x1, y1, wood[0], 4)
+    line(x0, y0, x1, y1, wood[3], 2)
+  }
+  for (let k = 0; k < 64; k++) {
+    const a = (k * TAU) / 64
+    for (const r of [R0, R0 - 5]) {
+      const [x, y] = at(a, r)
+      box(x - 1, y - 1, 3, 3, wood[0])
+    }
+  }
+  for (let k = 0; k < 64; k++) {
+    const a = (k * TAU) / 64
+    for (const r of [R0, R0 - 5]) {
+      const [x, y] = at(a, r)
+      box(x, y, 1, 1, k % 3 ? wood[2] : wood[3])
+    }
+  }
+  oval(cx, cy, 5, 5, wood[0])
+  oval(cx, cy, 4, 4, wood[1])
+  oval(cx - 1, cy - 1, 2, 2, '#8a96a8')
+  // The trough of water at the foot, over the bottom of the wheel.
+  shape('#3a3a40', -30, 0, -30, -9, 30, -9, 30, 0)
+  p.shape('#2a7ea8', -23, -1, -23, -8, 24, -8, 24, -1)
+  p.shape('#56c0dc', -23, -8, 24, -8, 24, -6, -23, -6)
+  for (let x = -22; x < 24; x += 7) box(x + ((x * 3) & 3), -4 - ((x >> 1) & 1), 4, 1, '#c4f4f8')
+}
+
+/** A short, plank-lined stretch of mill race. `frame` slides the streaks of current along it. */
+function millrace(p: Pen, frame: number) {
+  const { box, shape } = p
+  // Back wall, water, front plank.
+  shape('#2c2018', -36, -4, -36, -17, 36, -17, 36, -4)
+  shape('#7a5232', -35, -5, -35, -16, 35, -16, 35, -5)
+  box(-35, -16, 70, 1, '#c89a64')
+  shape('#1c5a78', -35, -2, -35, -12, 35, -12, 35, -2)
+  shape('#2a8ab8', -34, -3, -34, -11, 34, -11, 34, -3)
+  shape('#56c0dc', -34, -11, 34, -11, 34, -8, -34, -8)
+  for (let k = 0; k < 9; k++) {
+    const x = ((k * 17 + frame * 9) % 68) - 34,
+      y = -10 + (k % 4) * 2
+    box(x, y, 4 + (k % 3) * 2, 1, k % 2 ? '#c4f4f8' : '#8adaee')
+  }
+  shape('#2c2018', -36, 1, -36, -4, 36, -4, 36, 1)
+  shape('#995836', -35, 0, -35, -3, 35, -3, 35, 0)
+  box(-35, -3, 70, 1, '#cf8146')
+  for (const x of [-30, -6, 18, 34]) {
+    box(x - 1, -17, 3, 18, '#2c2018')
+    box(x, -16, 1, 16, '#b88050')
+  }
+}
+
+/** A pond: still water with a muddy rim, ripples and a few floating leaves. */
+function pond(p: Pen) {
+  const { oval, box, R } = p
+  oval(0, -16, 43, 15, '#4a3a2a')
+  oval(0, -16, 42, 14, '#6a5a3c')
+  oval(0, -16, 40, 13, '#1c5a78')
+  oval(0, -17, 38, 12, '#2a8ab8')
+  oval(-2, -18, 32, 9, '#3aa4cc')
+  oval(-6, -20, 20, 5, '#56c0dc')
+  for (let i = 0; i < 9; i++) {
+    const x = R(60) - 30,
+      y = -13 - R(11)
+    box(x, y, 5 + R(6), 1, i % 2 ? '#c4f4f8' : '#8adaee')
+  }
+  for (const [x, y] of [
+    [14, -12],
+    [-20, -19],
+    [24, -22],
+  ]) {
+    oval(x, y, 3, 1, '#2c7a44')
+    box(x - 1, y - 1, 2, 1, '#74c868')
+  }
+  // Pebbles and mud at the edge.
+  for (let i = 0; i < 20; i++) {
+    const a = R(6.28),
+      x = Math.cos(a) * 41,
+      y = -16 + Math.sin(a) * 14
+    box(x, y, 2, 1, i % 3 ? '#8c8c92' : '#5a4a32')
+  }
+}
+
+/** A small waterfall: a mossy rock step with a sheet of water that falls and breaks into spray. `frame` runs the water. */
+function waterfall(p: Pen, frame: number) {
+  const { box, shape, oval, R } = p
+  const rockInk = '#2c3038'
+  // The rock step, a mossy ledge on each side of the fall.
+  shape(rockInk, -30, 0, -30, -50, -22, -66, -10, -66, -10, 0)
+  shape('#6c747c', -29, 0, -29, -50, -21, -65, -11, -65, -11, 0)
+  shape('#8c949c', -29, -30, -29, -50, -21, -65, -17, -64, -20, -40)
+  shape(rockInk, 10, 0, 10, -66, 22, -66, 30, -50, 30, 0)
+  shape('#5c646c', 11, 0, 11, -65, 21, -65, 29, -50, 29, 0)
+  for (let i = 0; i < 26; i++) {
+    const side = i % 2 ? 1 : -1
+    box(side * (12 + R(16)), -R(60), 2 + R(3), 1, i % 3 ? '#2c6a3a' : '#4a9a48')
+  }
+  box(-29, -66, 19, 3, '#4a9a48')
+  box(11, -66, 18, 3, '#4a9a48')
+  // Water: a sheet with pale threads that drop 8 pixels a frame.
+  box(-10, -62, 20, 62, '#2a8ab8')
+  box(-9, -62, 18, 62, '#56c0dc')
+  for (let x = -9; x < 9; x++) {
+    for (let k = 0; k < 6; k++) {
+      const y = ((frame * 8 + k * 11 + ((x * 7) & 15)) % 64) - 62
+      box(x, y, 1, 4 + (x & 1), (x + k) % 3 ? '#c4f4f8' : '#ffffff')
+    }
+  }
+  box(-10, -63, 20, 2, '#e8fbff')
+  // The plunge pool and the spray.
+  oval(0, -3, 24, 4, '#1c5a78')
+  oval(0, -4, 22, 3, '#3aa4cc')
+  for (let i = 0; i < 14; i++) {
+    const a = ((i + frame * 2) % 8) / 8
+    const x = Math.round((i % 2 ? 1 : -1) * (3 + a * 12 + R(3))),
+      y = -3 - Math.round(Math.sin(a * Math.PI) * (6 + (i % 4)))
+    box(x, y, 2, 2, '#ffffff')
+  }
+  oval(0, -4, 10, 2, '#e8fbff')
+}
+
 // ---------- The public face ----------
 
 const sizes: Partial<Record<TaxonId, [number, number]>> = {
@@ -1892,10 +2555,35 @@ const sizes: Partial<Record<TaxonId, [number, number]>> = {
   slate: [58, 36],
   quartz: [46, 46],
   standingstone: [34, 58],
+  beech: [112, 120],
+  holly: [60, 86],
+  heather: [66, 26],
+  bluebell: [60, 30],
+  sundew: [54, 22],
+  reed: [60, 64],
+  sphagnum: [66, 22],
+  champignon: [70, 28],
+  magnetite: [54, 40],
+  flowstone: [56, 52],
+  pond: [100, 36],
+  waterfall: [66, 72],
+  millrace: [78, 22],
+  waterwheel: [76, 76],
+  millstone: [50, 22],
+  steppingstones: [66, 22],
+  deadlog: [78, 30],
 }
 const lowSize: [number, number] = [42, 26]
 /** The most plants each patch picture can hold. */
-const patchMost: Partial<Record<TaxonId, number>> = { foxglove: 8, waterlily: 10, flyagaric: 6, bracket: 4 }
+const patchMost: Partial<Record<TaxonId, number>> = {
+  foxglove: 8,
+  waterlily: 10,
+  flyagaric: 6,
+  bracket: 4,
+  champignon: 12,
+  sundew: 12,
+  reed: 10,
+}
 const blank = () => sheet(1, 1).canvas
 const spare = 16
 /** Cut away the empty border, keeping the base on the bottom row and the centre line in the middle. */
@@ -1932,25 +2620,50 @@ const lowStone = (s: Specimen) => (s.structure?.height ?? 2) < 1.5
 /** Leaf and colour in tenths, so the sprite cache holds a few steps per tree, not one per day. */
 const tenths = (n: number | undefined) => (n === undefined ? '-' : Math.round(n * 10))
 const foliageKey = (look: Look) => `${look.season}:${tenths(look.leaf)}:${tenths(look.colour)}`
+/** A young beech keeps its dead leaves through winter, until the new buds push them off. */
+const holdsDeadLeaves = (s: Specimen, look: Look) =>
+  s.taxon === 'beech' && (look.leaf ?? (look.season === 'winter' ? 0 : 1)) <= 0.05 && (s.tree?.height ?? 99) < 8
+/** Female hollies carry the berries. Half of them are female. */
+const berriedHolly = (s: Specimen, look: Look) =>
+  (s.seed & 1) === 1 && (look.season === 'autumn' || look.season === 'winter')
+/** Waterwheel turns in 48 steps; its eight spokes repeat every six, so only six pictures exist. */
+const WHEEL_STEPS = 48
+const wheelStep = (angle: number | undefined) =>
+  (((Math.round(((angle ?? 0) / (Math.PI * 2)) * WHEEL_STEPS) % 6) + 6) % 6) as number
+const frameOf = (look: Look) => (((Math.floor(look.frame ?? 0) % 8) + 8) % 8) as number
+/** What picks the picture: every input that changes the sprite. Two specimens with the same key share a canvas. */
+export function spriteKey(s: Specimen, look: Look): string {
+  return keyOf(s, look)
+}
 function keyOf(s: Specimen, look: Look) {
   const id = s.taxon,
     v = (s.seed >>> 0) % 3
   switch (s.kind) {
+    case 'moss':
+      return `${id}:${v}:${plants(s, 8)}`
     case 'tree': {
+      if (id === 'beech') return `beech:${v}:${foliageKey(look)}:${holdsDeadLeaves(s, look)}`
+      if (id === 'holly') return `holly:${v}:${berriedHolly(s, look)}`
+      if (id === 'oak' && s.feature) return `oak:${v}:${foliageKey(look)}:${s.feature}:${!!look.owl}`
       if (id === 'pine') return `pine:${v}`
       if (id === 'spruce') return `spruce:${v}:${look.season === 'autumn' || look.season === 'winter'}`
       if (id === 'apple') return `apple:${v}:${foliageKey(look)}:${look.fruit}:${look.flowering}`
       return `${id}:${v}:${foliageKey(look)}`
     }
     case 'shrub':
+      if (id === 'heather') return `heather:${v}:${look.season === 'winter' || look.season === 'autumn'}:${!!showFlowers(look)}`
       return `${id}:${v}:${foliageKey(look)}:${look.fruit}:${!!showFlowers(look)}`
     case 'flower':
-      return `${id}:${v}:${plants(s, patchMost[id] ?? 20)}:${look.season === 'winter'}:${!!look.flowering}`
+      return `${id}:${v}:${plants(s, patchMost[id] ?? 20)}:${id === 'bluebell' || id === 'reed' ? look.season : look.season === 'winter'}:${!!look.flowering}`
     case 'fungus':
       return `${id}:${v}:${plants(s, patchMost[id] ?? 6)}:${!!look.fruiting}`
     case 'rock':
-      return `${id}:${v}:${lichenLevel(s)}:${!!s.rock?.hasFossil}`
+      return `${id}:${v}:${lichenLevel(s)}:${!!s.rock?.hasFossil}:${s.feature ?? ''}`
     default:
+      if (id === 'waterwheel') return `waterwheel:${wheelStep(look.angle)}`
+      if (id === 'waterfall' || id === 'millrace') return `${id}:${frameOf(look)}`
+      if (id === 'steppingstones') return `steppingstones:${!!look.submerged}`
+      if (id === 'deadlog') return `deadlog:${v}`
       if (id === 'fence') return `fence:${panelsOf(s)}`
       return id === 'standingstone' ? `standingstone:${lowStone(s) ? 'low' : v}` : id
   }
@@ -1971,9 +2684,69 @@ function paint(s: Specimen, look: Look, key: string): HTMLCanvasElement {
   // Without an almanac reading, the old whole-season look: bare in winter, full otherwise.
   p.leaf = look.leaf ?? (season === 'winter' ? (id === 'bramble' ? 0.3 : 0) : 1)
   p.colour = look.colour ?? (season === 'autumn' ? 1 : 0)
+  // Holly and heather keep their leaves all year.
+  if (id === 'holly' || id === 'heather') {
+    p.leaf = 1
+    p.colour = 0
+  }
+  if (holdsDeadLeaves(s, look)) {
+    p.leaf = 0.55
+    p.colour = 1
+  }
   switch (id) {
+    case 'beech':
+      beech(p, season)
+      break
+    case 'holly':
+      holly(p, berriedHolly(s, look))
+      break
+    case 'heather':
+      heather(p, look)
+      break
+    case 'bluebell':
+      bluebell(p, plants(s, 20), look)
+      break
+    case 'sundew':
+      sundew(p, plants(s, 12), look)
+      break
+    case 'reed':
+      reed(p, plants(s, 10), look)
+      break
+    case 'sphagnum':
+      sphagnum(p, plants(s, 8))
+      break
+    case 'champignon':
+      champignon(p, plants(s, 12), look)
+      break
+    case 'magnetite':
+      magnetite(p)
+      break
+    case 'flowstone':
+      flowstone(p, s.feature)
+      break
+    case 'pond':
+      pond(p)
+      break
+    case 'waterfall':
+      waterfall(p, frameOf(look))
+      break
+    case 'millrace':
+      millrace(p, frameOf(look))
+      break
+    case 'waterwheel':
+      waterwheel(p, (wheelStep(look.angle) * Math.PI * 2) / WHEEL_STEPS)
+      break
+    case 'millstone':
+      millstone(p)
+      break
+    case 'steppingstones':
+      steppingstones(p, !!look.submerged)
+      break
+    case 'deadlog':
+      deadlog(p)
+      break
     case 'oak':
-      oak(p, season)
+      oak(p, season, s.feature, !!look.owl)
       break
     case 'willow':
       willow(p, season)
@@ -2045,14 +2818,15 @@ function paint(s: Specimen, look: Look, key: string): HTMLCanvasElement {
       slate(p)
       break
     case 'quartz':
-      quartz(p)
+      quartz(p, s.feature === 'geode')
       break
     case 'standingstone':
       if (lowStone(s)) lowstone(p)
       else standingstone(p, v)
       break
   }
-  if (s.kind === 'rock') lichen(p, lichenLevel(s), size[0] / 2, size[1] - 2)
+  // Caves are dark, so flowstone grows no lichen.
+  if (s.kind === 'rock' && id !== 'flowstone') lichen(p, lichenLevel(s), size[0] / 2, size[1] - 2)
   return trim(p.ctx.canvas)
 }
 
@@ -2115,6 +2889,23 @@ const kinds: Record<TaxonId, Specimen['kind']> = {
   fence: 'structure',
   bridge: 'structure',
   standingstone: 'structure',
+  beech: 'tree',
+  holly: 'tree',
+  heather: 'shrub',
+  bluebell: 'flower',
+  sundew: 'flower',
+  reed: 'flower',
+  sphagnum: 'moss',
+  champignon: 'fungus',
+  magnetite: 'rock',
+  flowstone: 'rock',
+  pond: 'water',
+  waterfall: 'water',
+  millrace: 'water',
+  waterwheel: 'structure',
+  millstone: 'structure',
+  steppingstones: 'structure',
+  deadlog: 'structure',
 }
 /** Each taxon at its most recognisable: in leaf, in flower or in fruit. */
 function portrait(id: TaxonId): HTMLCanvasElement {
@@ -2132,12 +2923,17 @@ function portrait(id: TaxonId): HTMLCanvasElement {
     seed: 1,
     scale: 1,
   }
-  if (kind === 'flower' || kind === 'fungus') s.patch = { count: id === 'foxglove' ? 3 : 5, shaded: false }
+  if (kind === 'flower' || kind === 'fungus' || kind === 'moss') s.patch = { count: id === 'foxglove' ? 3 : 5, shaded: false }
   if (id === 'limestone') s.rock = { sampleMass: 0, sampleVolume: 0, lichen: 0, hasFossil: true }
   if (id === 'fence') s.block = { rx: 20, ry: 5, dy: -3 }
-  const look: Look = { season: 'summer', flowering: kind === 'flower' || id === 'dogrose', fruiting: true }
+  const look: Look = {
+    season: 'summer',
+    flowering: kind === 'flower' || id === 'dogrose' || id === 'heather',
+    fruiting: true,
+  }
   if (id === 'apple' || id === 'bramble' || id === 'bilberry' || id === 'hazel') look.fruit = 'ripe'
-  if (id === 'apple') look.season = 'autumn'
+  if (id === 'apple' || id === 'beech') look.season = 'autumn'
+  if (id === 'holly') look.season = 'winter'
   return specimenSprite(s, look)
 }
 function riverIcon() {

@@ -2,12 +2,15 @@
 // (src/scenery.ts), but every tree, shrub, rock, flower, fungus and river bank now has a taxon chosen by
 // ecology and real numbers: age, height, girth, rings, sample mass, flow speed.
 // Pure module: runs under Node.
+import { BOUNDS, LANDMARKS, PLACES, heightAt, placeAt } from '../curiosity/geography'
+import type { PlaceId } from '../curiosity/types'
 import {
   bridges,
   home,
   sign,
-  halfH,
-  halfW,
+  POOL,
+  RACE_HALF,
+  raceCentre,
   river,
   riverWidth,
   trails,
@@ -110,43 +113,85 @@ function segmentDistance(p: Point, a: Point, b: Point) {
   const t = len ? clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / len, 0, 1) : 0
   return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))
 }
+/** Trail centre lines cut into runs of 8 segments, each with a bounding box, so far-off runs are skipped. */
+const trailRuns = trailLines.flatMap((line) => {
+  const runs: { pts: Point[]; x0: number; x1: number; y0: number; y1: number }[] = []
+  for (let k = 0; k < line.length - 1; k += 8) {
+    const pts = line.slice(k, Math.min(line.length, k + 9))
+    const xs = pts.map((p) => p.x),
+      ys = pts.map((p) => p.y)
+    runs.push({ pts, x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) })
+  }
+  return runs
+})
 /** Distance in world units from a point to the nearest trail centre line. A trail is 66 units wide. */
-export function trailDistance(x: number, y: number) {
+export function trailDistance(x: number, y: number, within = Infinity) {
   let best = Infinity
   const p = { x, y }
-  for (const line of trailLines)
-    for (let k = 1; k < line.length; k++) {
-      const d = segmentDistance(p, line[k - 1], line[k])
+  for (const run of trailRuns) {
+    const reach = Math.min(best, within)
+    if (x < run.x0 - reach || x > run.x1 + reach || y < run.y0 - reach || y > run.y1 + reach) continue
+    for (let k = 1; k < run.pts.length; k++) {
+      const d = segmentDistance(p, run.pts[k - 1], run.pts[k])
       if (d < best) best = d
     }
+  }
   return best
 }
-export const onTrail = (x: number, y: number, reach = 33) => trailDistance(x, y) <= reach
+export const onTrail = (x: number, y: number, reach = 33) => trailDistance(x, y, reach) <= reach
 
 // ---------- the land: altitude, river, geology ----------
 
-const smooth = (t: number) => t * t * (3 - 2 * t)
 /**
- * Metres above the meadow. The meadow is flat (0). Starfall Ridge, north of y = -150, climbs smoothly to
- * about 300 m at the map edge. Simplification: the ridge is a ramp with a little ripple; real hills are
- * lumpier, but the point is the trend of air temperature with height.
+ * Metres above the meadow, from the wider valley's height model (src/curiosity/geography.ts): flat meadow,
+ * the ridge rising to about 180 m at the summit, and the river valley cut through it.
  */
 export function altitudeAt(where: RegionId, x: number, y: number): number {
   if (where !== 'valley') return 0
-  const t = clamp((-y - 150) / 270, 0, 1)
-  if (t <= 0) return 0
-  return round(clamp(300 * smooth(t) + 10 * t * Math.sin(x / 90), 0, 312), 1)
+  return round(heightAt(x, y), 1)
 }
 
-/** Distance in metres from a point to the nearest water, 0 in the river. */
+/**
+ * How many metres a spot lies below the ground around it, which is what lets cold air pool there on a clear
+ * calm night. Two kinds of hollow count: the bowl round Reed Pond (6 m deep at its centre, shallowing to
+ * nothing at the edge of the place) and any valley cut below the ground 230 units (115 m) to either side, such
+ * as the river's gorge in the ridge. Open meadow and hilltops give 0.
+ */
+export function hollowDepth(x: number, y: number): number {
+  const pond = PLACES['reed-pond']
+  const q = ((x - pond.x) / pond.rx) ** 2 + ((y - pond.y) / pond.ry) ** 2
+  const bowl = q < 1 ? 6 * (1 - q) : 0
+  const sides = (heightAt(x - 230, y) + heightAt(x + 230, y)) / 2 - heightAt(x, y)
+  return round(Math.max(bowl, sides, 0), 1)
+}
+
+const RIVER_HEAD_Y = -780
+/** Distance in metres from a point to the nearest water, 0 in the river or the pond. */
 function toWaterMetres(x: number, y: number) {
   let best = Infinity
   for (let v = y - 140; v <= y + 140; v += 2) {
+    if (v < RIVER_HEAD_Y) continue // above the falls the ravine is dry
     const across = Math.max(0, Math.abs(x - river(v)) - riverWidth(v))
     best = Math.min(best, Math.hypot(across, y - v))
+    if (v >= LANDMARKS.millRace.from && v <= LANDMARKS.millRace.to) {
+      const race = Math.max(0, Math.abs(x - raceCentre(v)) - RACE_HALF)
+      best = Math.min(best, Math.hypot(race, y - v))
+    }
+  }
+  // The pond and the plunge pool are ellipses: measure to 96 points round the rim.
+  for (const e of [LANDMARKS.pond, { ...LANDMARKS.plungePool, ...POOL }]) {
+    if (Math.hypot(x - e.x, y - e.y) > e.rx + 160) continue
+    if (ellipseIn(x, y, e)) return 0
+    for (let k = 0; k < 96; k++) {
+      const a = (k / 96) * Math.PI * 2
+      if (e === LANDMARKS.pond || y >= RIVER_HEAD_Y)
+        best = Math.min(best, Math.hypot(x - (e.x + e.rx * Math.cos(a)), y - (e.y + e.ry * Math.sin(a))))
+    }
   }
   return best * METRES_PER_UNIT
 }
+const ellipseIn = (x: number, y: number, e: { x: number; y: number; rx: number; ry: number }) =>
+  ((x - e.x) / e.rx) ** 2 + ((y - e.y) / e.ry) ** 2 < 1
 
 const slope = (y: number) => (river(y + 2) - river(y - 2)) / 4
 /** Signed curvature of the river centre line, per unit. Positive means the bend curls toward +x. */
@@ -221,6 +266,8 @@ const APPLE_RIPE: [number, number] = [250, 300]
 const FUNGUS_SEASON: Partial<Record<TaxonId, [number, number]>> = {
   flyagaric: [230, 320],
   bracket: [0, YEAR_DAYS - 1],
+  // Wildlife Trusts list fairy ring champignon from late spring to late autumn; these are about May to mid November.
+  champignon: [135, 320],
 }
 
 function flowerRange(s: Specimen): [number, number] | null {
@@ -346,6 +393,10 @@ export function ringsOf(s: Specimen): number[] {
 
 // ---------- placement ----------
 
+/** The old valley's half extents. The first valley is generated exactly as before, so its specimen ids hold. */
+const OLD_W = 620
+const OLD_H = 468
+
 type Spot = { kind: 'tree' | 'shrub' | 'rock'; x: number; y: number; s: number }
 
 const canopies: [number, number, number][] = [
@@ -452,13 +503,13 @@ function scatter(): Spot[] {
     spots.push({ kind: 'shrub', x, y, s })
   }
   const rock = (x: number, y: number, s: number) => spots.push({ kind: 'rock', x, y, s })
-  for (let iy = -halfH + 2; iy < halfH + 80; iy += 36) {
-    for (let ix = -halfW; ix < halfW + 10; ix += 46) {
+  for (let iy = -OLD_H + 2; iy < OLD_H + 80; iy += 36) {
+    for (let ix = -OLD_W; ix < OLD_W + 10; ix += 46) {
       const x = ix + rand(24),
         y = iy + rand(18)
       if (Math.abs(x) < 305 && y > -175 && y < 222) continue
       if (!clear(x, y)) continue
-      const edge = Math.abs(x) > halfW - 83 || Math.abs(y) > halfH - 65
+      const edge = Math.abs(x) > OLD_W - 83 || Math.abs(y) > OLD_H - 65
       const thicket = Math.sin(x / 70 + y / 32) + Math.sin(y / 53 - x / 70) > -0.2
       if (edge || (thicket && rand(5) > 0)) canopy(x, y, 0.78 + R(0.42))
       else if (x < -240 && rand(2) === 0) rock(x, y, 0.8 + R(0.55))
@@ -485,6 +536,8 @@ type Draft = {
   water?: Specimen['water']
   patch?: Specimen['patch']
   structure?: Specimen['structure']
+  feature?: Specimen['feature']
+  /** True for specimens of the wider valley: their ids come after the first valley's. */
 }
 
 /**
@@ -500,11 +553,446 @@ const SPRITE_HEIGHT: Record<TreeId, number> = {
   birch: 109,
   pine: 115,
   spruce: 130,
+  beech: 114,
+  holly: 83,
 }
 /** Drawn height in units: 24 + 2.7 per metre, so 3.4 m is about 33 units and 40 m about 132. */
 export const treeDrawnHeight = (heightMetres: number) => 24 + 2.7 * heightMetres
 export function treeScale(id: TreeId, heightMetres: number): number {
   return round(clamp(treeDrawnHeight(heightMetres) / SPRITE_HEIGHT[id], 0.3, 1.2), 3)
+}
+
+// ---------- the wider valley ----------
+
+const steepness = (x: number, y: number) => {
+  const h = 4,
+    gx = (heightAt(x + h, y) - heightAt(x - h, y)) / (2 * h * METRES_PER_UNIT),
+    gy = (heightAt(x, y + h) - heightAt(x, y - h)) / (2 * h * METRES_PER_UNIT)
+  return Math.hypot(gx, gy)
+}
+/** Steepest slope, in metres up per metre along, a specimen may stand on (0.7 is about 35 degrees). */
+const GROUND_STEEP = 0.7
+const inEllipse = (x: number, y: number, e: { x: number; y: number; rx: number; ry: number }, k = 1) =>
+  ((x - e.x) / (e.rx * k)) ** 2 + ((y - e.y) / (e.ry * k)) ** 2 <= 1
+/** Trees above this height gain (in metres above the meadow) are too exposed to grow. */
+const TREELINE = 110
+
+function rockFor(zone: PlaceId, x: number, y: number, u: number): RockId | null {
+  switch (zone) {
+    case 'starfall-ridge':
+    case 'ridge-summit':
+    case 'waterfall':
+      return 'granite'
+    case 'echo-cave':
+      return 'flowstone'
+    case 'heath':
+      return inEllipse(x, y, LANDMARKS.bog, 1.15) ? null : 'sandstone' // peat over sandstone: no rock in the bog
+    case 'reed-pond':
+      return 'sandstone'
+    case 'old-wood':
+      return u < 0.6 ? 'sandstone' : 'limestone'
+    case 'old-mill':
+    case 'coast-path':
+      return 'basalt'
+    case 'crystal-grove':
+      return u < 0.4 ? 'marble' : u < 0.75 ? 'slate' : 'quartz'
+    default:
+      return y > 320 ? 'basalt' : x > river(y) - 110 ? 'limestone' : 'sandstone'
+  }
+}
+
+function treeFor(zone: PlaceId, v: number): TreeId {
+  switch (zone) {
+    case 'starfall-ridge':
+    case 'ridge-summit':
+    case 'waterfall':
+      return v < 0.55 ? 'pine' : 'spruce'
+    case 'old-wood':
+      return v < 0.4 ? 'oak' : v < 0.8 ? 'beech' : v < 0.9 ? 'holly' : 'birch'
+    case 'heath':
+      return v < 0.7 ? 'birch' : 'pine'
+    case 'reed-pond':
+      return v < 0.45 ? 'willow' : v < 0.9 ? 'alder' : 'oak'
+    case 'old-mill':
+      return v < 0.3 ? 'willow' : v < 0.6 ? 'alder' : 'oak'
+    case 'coast-path':
+      return v < 0.5 ? 'pine' : v < 0.8 ? 'birch' : 'oak'
+    default:
+      return v < 0.25 ? 'birch' : 'oak'
+  }
+}
+function shrubFor(zone: PlaceId, v: number): ShrubId {
+  switch (zone) {
+    case 'starfall-ridge':
+    case 'ridge-summit':
+    case 'waterfall':
+      return 'bilberry'
+    case 'heath':
+      return v < 0.7 ? 'heather' : 'bilberry'
+    case 'old-wood':
+      return v < 0.5 ? 'hazel' : 'bramble'
+    case 'reed-pond':
+      return v < 0.5 ? 'bramble' : 'dogrose'
+    default:
+      return v < 0.4 ? 'bramble' : v < 0.7 ? 'hazel' : 'dogrose'
+  }
+}
+
+/**
+ * Everything beyond the first valley: the Old Wood, the heath and bog, Reed Pond, the Old Mill, the
+ * waterfall and Echo Cave, the summit, the coast path and the lands in between. It adds drafts after every
+ * old one (so old ids stay) and returns the new river-bank rows to pair. Deterministic: fixed seeds only.
+ * Density follows the old valley (about one specimen to every 44 by 44 units); trees thin out above the
+ * treeline; nothing stands on a trail, in water, on a slope steeper than 35 degrees, or near another specimen.
+ */
+function growValley(drafts: Draft[]): Draft[][] {
+  const C = rng(8128)
+  const placed: Point[] = drafts.map((d) => ({ x: d.x, y: d.y }))
+  const marks: Point[] = [
+    LANDMARKS.summit,
+    LANDMARKS.waterfall,
+    LANDMARKS.plungePool,
+    LANDMARKS.caveMouth,
+    LANDMARKS.millWheel,
+    LANDMARKS.steppingStones,
+    LANDMARKS.hollowOak,
+    LANDMARKS.scarredOak,
+    LANDMARKS.lodestone,
+  ]
+  const clear = (x: number, y: number, gap: number) =>
+    Math.abs(x) < BOUNDS.halfW - 30 &&
+    Math.abs(y) < BOUNDS.halfH - 30 &&
+    !placed.some((p) => Math.abs(p.x - x) < gap && Math.abs(p.y - y) < gap && dist(p, { x, y }) < gap) &&
+    !inEllipse(x, y, LANDMARKS.pond, 1.12) &&
+    marks.every((m) => dist(m, { x, y }) > 50) &&
+    wild.every((p) => dist(p, { x, y }) > 53) &&
+    !water(x, y) &&
+    !water(x - 22, y) &&
+    !water(x + 22, y) &&
+    steepness(x, y) <= GROUND_STEEP &&
+    !onTrail(x, y, 40)
+  const add = (d: Draft) => {
+    drafts.push(d)
+    placed.push({ x: d.x, y: d.y })
+  }
+
+  const tree = (id: TreeId, x: number, y: number, minAge = 0, feature?: Draft['feature']): Draft => {
+    const tr = taxon(id).tree!,
+      toWater = toWaterMetres(x, y)
+    const age = Math.max(5, minAge, Math.round(tr.maxAge * (0.08 + 0.55 * C() ** 2)))
+    const grown = tr.maxHeight * (1 - Math.exp(-tr.k * age)) * (0.96 + 0.08 * C())
+    const height = round(Math.min(tr.maxHeight, grown), 1)
+    const girth = Math.max(4, Math.round(tr.girthRate * age * (0.85 + 0.3 * C())))
+    const scale = treeScale(id, height)
+    return {
+      kind: 'tree',
+      taxon: id,
+      x,
+      y,
+      scale,
+      block: { rx: round(13 * scale, 2), ry: round(10 * scale, 2), dy: -8 },
+      tree: { age, height, girth, toWater: round(toWater, 1) },
+      feature,
+    }
+  }
+  const shrub = (id: ShrubId, x: number, y: number, s: number, shaded = false): Draft => ({
+    kind: 'shrub',
+    taxon: id,
+    x,
+    y,
+    scale: round(s, 2),
+    block: { rx: round(12 * s, 2), ry: round(5 * s, 2), dy: -4 },
+    patch: { count: 1, shaded },
+  })
+  const rock = (id: RockId, x: number, y: number, s: number, feature?: Draft['feature']): Draft => {
+    const t = taxon(id).rock!
+    const volume = Math.round(70 + 130 * C())
+    return {
+      kind: 'rock',
+      taxon: id,
+      x,
+      y,
+      scale: round(s, 2),
+      block: { rx: round(16 * s, 2), ry: round(8 * s, 2), dy: -5 },
+      rock: {
+        sampleVolume: volume,
+        sampleMass: Math.round(volume * t.density),
+        lichen: round(
+          id === 'basalt' || id === 'quartz' || id === 'marble' || id === 'magnetite' || id === 'flowstone'
+            ? 0.15 * C()
+            : 0.7 * C() ** 1.5,
+          2,
+        ),
+        hasFossil: t.fossils && C() < (id === 'limestone' ? 0.6 : 0.25),
+      },
+      feature,
+    }
+  }
+  const patchOf = (
+    kind: 'flower' | 'fungus' | 'moss',
+    id: TaxonId,
+    x: number,
+    y: number,
+    count: number,
+    shaded: boolean,
+    scale = 1,
+  ): Draft => ({ kind, taxon: id, x, y, scale, patch: { count, shaded } })
+  const structure = (
+    id: TaxonId,
+    x: number,
+    y: number,
+    height: number,
+    material: NonNullable<Specimen['structure']>['material'],
+    block?: Specimen['block'],
+    scale = 1,
+    patch?: Specimen['patch'],
+  ): Draft => ({ kind: 'structure', taxon: id, x, y, scale, block, structure: { height, material }, patch })
+  /** The nearest free ground to a target, searching outward in rings. */
+  const nearFree = (x: number, y: number, gap: number): Point | null => {
+    for (let r = 0; r <= 260; r += 10)
+      for (let k = 0; k < Math.max(1, Math.round(r / 5)); k++) {
+        const a = (k / Math.max(1, Math.round(r / 5))) * Math.PI * 2
+        const px = Math.round(x + Math.cos(a) * r),
+          py = Math.round(y + Math.sin(a) * r)
+        if (clear(px, py, gap)) return { x: px, y: py }
+      }
+    return null
+  }
+  const bankOf = (cx: number, y: number, dir: 1 | -1): number => {
+    let x = cx
+    for (let i = 0; i < 60 && water(x, y); i++) x += dir * 2
+    return Math.round(x + dir * 8)
+  }
+
+  // ----- the named features, placed exactly where the geography says -----
+  const hollow = tree('oak', LANDMARKS.hollowOak.x, LANDMARKS.hollowOak.y, 420, 'hollow')
+  add(hollow)
+  add(tree('oak', LANDMARKS.scarredOak.x, LANDMARKS.scarredOak.y, 180, 'scar'))
+  add(rock('magnetite', LANDMARKS.lodestone.x, LANDMARKS.lodestone.y, 1.5))
+  const geodeAt = nearFree(-400, 70, 40)
+  if (geodeAt) add(rock('quartz', geodeAt.x, geodeAt.y, 1.3, 'geode'))
+  // Echo Cave: flowstone on the walls, and one stalactite to time.
+  const cave = PLACES['echo-cave']
+  add(rock('flowstone', cave.x, cave.y - 6, 1.2, 'stalactite'))
+  for (const [dx, dy] of [
+    [-22, 4],
+    [20, -2],
+    [-8, 12],
+    [14, 10],
+  ])
+    add(rock('flowstone', cave.x + dx, cave.y + dy, 0.8 + C(0.4)))
+  // The falls, the stepping stones, the mill and the pond.
+  const wd = (taxonId: TaxonId, x: number, y: number, width: number, depth: number, speed: number): Draft => ({
+    kind: 'water',
+    taxon: taxonId,
+    x,
+    y,
+    scale: 1,
+    water: { width, depth, bank: 'straight', baseSpeed: speed },
+  })
+  add(wd('waterfall', LANDMARKS.waterfall.x, LANDMARKS.waterfall.y, 8, 1.4, 3))
+  add(structure('steppingstones', LANDMARKS.steppingStones.x, LANDMARKS.steppingStones.y, 0.3, 'granite'))
+  add(structure('waterwheel', LANDMARKS.millWheel.x, LANDMARKS.millWheel.y, 4, 'oak timber', { rx: 34, ry: 12, dy: -10 }))
+  add(structure('millstone', LANDMARKS.millWheel.x - 46, LANDMARKS.millWheel.y + 30, 0.4, 'granite', { rx: 12, ry: 6, dy: -3 }))
+  for (const y of [LANDMARKS.millRace.from + 40, LANDMARKS.millRace.to - 40]) {
+    const cx = river(y) + LANDMARKS.millRace.offset
+    add(wd('millrace', bankOf(cx, y, 1), y, 4, 0.6, 1.1))
+  }
+  const pond = LANDMARKS.pond
+  const pondWidth = round(pond.rx * 2 * METRES_PER_UNIT, 0)
+  add(wd('pond', pond.x + pond.rx + 16, pond.y + 8, pondWidth, 1.2, 0))
+  add(wd('pond', pond.x - 6, pond.y - pond.ry - 16, pondWidth, 1.2, 0))
+  // Water lilies float on the pond, moved here from the river's bends.
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + 0.4,
+      k = 0.35 + 0.35 * C()
+    add(patchOf('flower', 'waterlily', Math.round(pond.x + Math.cos(a) * pond.rx * k), Math.round(pond.y + Math.sin(a) * pond.ry * k), 3 + Math.floor(C(7)), false))
+  }
+  // Reeds ring the pond's edge.
+  for (let a = 0; a < Math.PI * 2; a += 0.17) {
+    const k = 1.2 + 0.08 * C()
+    const x = Math.round(pond.x + Math.cos(a) * pond.rx * k),
+      y = Math.round(pond.y + Math.sin(a) * pond.ry * k)
+    if (clear(x, y, 26)) add(patchOf('flower', 'reed', x, y, 15 + Math.floor(C(25)), false))
+  }
+  // The summit: a post to read the air at the top, granite crags and bilberry.
+  add(structure('signpost', LANDMARKS.summit.x, LANDMARKS.summit.y, 1.8, 'pine planks', { rx: 5, ry: 4, dy: -3 }))
+  for (let i = 0, got = 0; i < 80 && got < 7; i++) {
+    const a = C(Math.PI * 2),
+      r = 30 + C(70)
+    const x = Math.round(LANDMARKS.summit.x + Math.cos(a) * r),
+      y = Math.round(LANDMARKS.summit.y + Math.sin(a) * r * 0.6)
+    if (clear(x, y, 34)) {
+      add(rock('granite', x, y, 1 + C(0.7)))
+      got++
+    }
+  }
+  for (let i = 0, got = 0; i < 100 && got < 8; i++) {
+    const a = C(Math.PI * 2),
+      r = 35 + C(90)
+    const x = Math.round(LANDMARKS.summit.x + Math.cos(a) * r),
+      y = Math.round(LANDMARKS.summit.y + Math.sin(a) * r * 0.6)
+    if (clear(x, y, 26)) {
+      add(shrub('bilberry', x, y, 0.75 + C(0.35)))
+      got++
+    }
+  }
+  // Dead logs: a dozen in the Old Wood, one on the shore of Reed Pond.
+  const wood = PLACES['old-wood']
+  for (let i = 0, got = 0; i < 400 && got < 12; i++) {
+    const x = Math.round(wood.x + (C(2) - 1) * wood.rx * 0.8),
+      y = Math.round(wood.y + (C(2) - 1) * wood.ry * 0.8)
+    if (placeAt({ x, y }) === 'old-wood' && clear(x, y, 46)) {
+      add(structure('deadlog', x, y, 0.6, 'oak timber', { rx: 24, ry: 6, dy: -3 }, 1, { count: 1, shaded: true }))
+      got++
+    }
+  }
+  const shoreLog = nearFree(pond.x - pond.rx - 34, pond.y - 12, 34)
+  if (shoreLog)
+    add(structure('deadlog', shoreLog.x, shoreLog.y, 0.6, 'oak timber', { rx: 24, ry: 6, dy: -3 }, 1, { count: 1, shaded: true }))
+
+  // ----- trees, shrubs, rocks, bog plants by zone -----
+  for (let iy = -BOUNDS.halfH + 2; iy < BOUNDS.halfH; iy += 40) {
+    for (let ix = -BOUNDS.halfW; ix < BOUNDS.halfW; ix += 50) {
+      const x = Math.round(ix + C(24)),
+        y = Math.round(iy + C(18))
+      const u = C(),
+        v = C(),
+        w = C()
+      if (Math.abs(x) < OLD_W && Math.abs(y) < OLD_H) continue
+      const zone = placeAt({ x, y }),
+        h = heightAt(x, y)
+      const bog = inEllipse(x, y, LANDMARKS.bog, 1)
+      const edge = Math.abs(x) > BOUNDS.halfW - 83 || Math.abs(y) > BOUNDS.halfH - 65
+      if (bog) {
+        // Soft ground: moss, sundews and a little heather. No trees and no rock.
+        if (u < 0.4 && clear(x, y, 30)) add(patchOf('moss', 'sphagnum', x, y, 10 + Math.floor(C(20)), false))
+        else if (u < 0.58 && clear(x, y, 30)) add(patchOf('flower', 'sundew', x, y, 4 + Math.floor(C(8)), false))
+        else if (u < 0.75 && clear(x, y, 30)) add(shrub('heather', x, y, 0.8 + C(0.4)))
+        continue
+      }
+      if (!clear(x, y, 36)) continue
+      if (h > TREELINE) {
+        if (u < 0.12) add(rock('granite', x, y, 0.6 + C(0.7)))
+        else if (u < 0.22) add(shrub('bilberry', x, y, 0.7 + C(0.4)))
+        continue
+      }
+      const wooded = zone === 'old-wood' ? 0.5 : zone === 'heath' ? 0.07 : zone === 'coast-path' ? 0.14 : 0.3
+      const thicket = Math.sin(x / 70 + y / 32) + Math.sin(y / 53 - x / 70) > -0.2
+      if (edge || (thicket && u < wooded * 1.6) || (!thicket && u < wooded * 0.5)) {
+        let id = treeFor(zone, v)
+      // Willows and alders need wet feet: away from the water they give way to oak.
+      if ((id === 'willow' || id === 'alder') && toWaterMetres(x, y) > 40) id = 'oak'
+      add(tree(id, x, y))
+      } else if (u < wooded + (zone === 'heath' ? 0.55 : 0.12)) {
+        add(shrub(shrubFor(zone, v), x, y, 0.8 + C(0.4), w < 0.3))
+      } else if (u < wooded + (zone === 'heath' ? 0.55 : 0.12) + 0.05) {
+        const id = rockFor(zone, x, y, v)
+        if (id) add(rock(id, x, y, 0.5 + C(0.6)))
+      }
+    }
+  }
+
+  // ----- fungi tied to partner trees, as in the old valley -----
+  const wide = drafts.slice(0)
+  for (const d of wide) {
+    if (d.kind !== 'tree' || !d.tree) continue
+    if (taxon('flyagaric').fungus!.partners.includes(d.taxon as TreeId) && C() < 0.2) {
+      const a = C(Math.PI * 2),
+        r = 9 + C(11)
+      const x = Math.round(d.x + Math.cos(a) * r),
+        y = Math.round(d.y + Math.sin(a) * r * 0.6)
+      if (!water(x, y) && !onTrail(x, y, 24) && steepness(x, y) <= GROUND_STEEP)
+        add(patchOf('fungus', 'flyagaric', x, y, 1 + Math.floor(C(5)), true))
+    }
+    const old = d.tree.age >= 0.5 * taxon(d.taxon).tree!.maxAge
+    if (taxon('bracket').fungus!.partners.includes(d.taxon as TreeId) && old && C() < 0.8)
+      add(patchOf('fungus', 'bracket', d.x + 3, d.y + 1, 1 + Math.floor(C(3)), true))
+  }
+  // Fairy rings in the meadow, the orchard and elsewhere.
+  for (const [x, y] of [
+    [40, -95],
+    [-100, 95],
+    [150, 105],
+    [-30, 255],
+    [-210, 280],
+    [270, 520],
+    [520, 720],
+  ]) {
+    const at = nearFree(x, y, 40)
+    if (at) add(patchOf('fungus', 'champignon', at.x, at.y, 8 + Math.floor(C(8)), false))
+  }
+
+  // ----- flower patches -----
+  const trees = drafts.filter((d) => d.kind === 'tree')
+  const FC = rng(7701)
+  const patches: Point[] = drafts.filter((d) => d.kind === 'flower').map((d) => ({ x: d.x, y: d.y }))
+  for (let gy = -BOUNDS.halfH + 60; gy < BOUNDS.halfH - 60; gy += 30) {
+    for (let gx = -BOUNDS.halfW + 60; gx < BOUNDS.halfW - 60; gx += 30) {
+      const x = gx + Math.floor(FC(22)),
+        y = gy + Math.floor(FC(22))
+      const roll = FC(),
+        pick = FC()
+      if (Math.abs(x) < OLD_W - 30 && Math.abs(y) < OLD_H - 30) continue
+      const zone = placeAt({ x, y })
+      if (inEllipse(x, y, LANDMARKS.bog, 1) || heightAt(x, y) > TREELINE) continue
+      if (!clear(x, y, 26) || patches.some((p) => dist(p, { x, y }) < 38)) continue
+      const nearest = Math.min(...trees.map((t) => dist(t, { x, y })))
+      const crowd = trees.filter((t) => dist(t, { x, y }) < 90).length
+      let id: TaxonId | null = null
+      if (zone === 'old-wood') {
+        // Bluebells carpet the floor under the trees; foxgloves gather at the clearings.
+        if (nearest < 46 && crowd >= 2) id = roll < 0.55 ? 'bluebell' : null
+        else if (nearest > 24 && crowd >= 1) id = roll < 0.25 ? 'foxglove' : null
+      } else if (zone === 'heath') id = null
+      else if (nearest > 50) id = roll < 0.6 ? (pick < 0.4 ? 'clover' : pick < 0.7 ? 'dandelion' : 'daisy') : null
+      else if (nearest > 24 && nearest < 46 && crowd >= 2) id = roll < 0.5 ? 'foxglove' : null
+      if (!id) continue
+      const shaded = trees.some((t) => dist(t, { x, y }) < 26 * t.scale)
+      patches.push({ x, y })
+      const count =
+        id === 'foxglove' ? 3 + Math.floor(FC(5)) : id === 'bluebell' ? 20 + Math.floor(FC(25)) : 6 + Math.floor(FC(14))
+      add(patchOf('flower', id, x, y, count, shaded))
+    }
+  }
+
+  // ----- more of the river: the banks above the old valley and below it -----
+  const WR = rng(2025)
+  const rows: Draft[][] = []
+  const spans: [number, number][] = [
+    [-760, -470],
+    [470, 880],
+  ]
+  for (const [from, to] of spans) {
+    for (let y = from; y <= to; y += 70) {
+      const row: Draft[] = []
+      for (const side of [-1, 1] as const) {
+        const v = y + Math.round(WR(16)) - 8
+        const x = Math.round(river(v) + side * (riverWidth(v) + 12))
+        if (!clear(x, v, 14)) continue
+        if (dist({ x, y: v }, LANDMARKS.steppingStones) < 50) continue
+        const bank = bankKind(v, side)
+        const speed = bank === 'outer' ? 0.8 : bank === 'inner' ? 0.4 : 0.6
+        const d: Draft = {
+          kind: 'water',
+          taxon: 'river',
+          x,
+          y: v,
+          scale: 1,
+          water: {
+            width: round(riverWidth(v), 1),
+            depth: round(clamp(0.9 + 25 * Math.abs(curvature(v)), 0.9, 1.8), 1),
+            bank,
+            baseSpeed: round(speed + (WR() - 0.5) * 0.06, 2),
+          },
+        }
+        add(d)
+        row.push(d)
+      }
+      rows.push(row)
+    }
+  }
+  return rows
 }
 
 function build(): Specimen[] {
@@ -769,8 +1257,8 @@ function build(): Specimen[] {
   const treeDrafts = trees
   const patches: Point[] = []
   const FR = rng(5150)
-  for (let gy = -250; gy < halfH - 60; gy += 30) {
-    for (let gx = -halfW + 60; gx < halfW - 60; gx += 30) {
+  for (let gy = -250; gy < OLD_H - 60; gy += 30) {
+    for (let gx = -OLD_W + 60; gx < OLD_W - 60; gx += 30) {
       const x = gx + Math.floor(FR(22)),
         y = gy + Math.floor(FR(22))
       const roll = FR(),
@@ -800,25 +1288,22 @@ function build(): Specimen[] {
       })
     }
   }
-  // Water lilies float on the slow inside of tight bends, away from bridges, never on a straighter reach.
+  // Water lilies used to float on the inside of the river's tight bends. They now live on Reed Pond (see
+  // growValley), so none are placed here. The loop still runs so that the ids of the specimens that follow
+  // them keep their old numbers: `retiredLilies` is how many flower numbers are skipped.
   const LILY_CURVE = 0.012
   const LR = rng(8800)
+  const lilySpots: Point[] = []
   for (let y = -400; y <= 400; y += 26) {
     if (bridges.some((b) => Math.abs(b - y) < 40)) continue
     const side = curvature(y) > 0 ? 1 : -1
     if (bankKind(y, side) !== 'inner' || Math.abs(curvature(y)) < LILY_CURVE || LR() < 0.35) continue
     const x = Math.round(river(y) + side * (riverWidth(y) - 8))
-    if (patches.some((p) => dist(p, { x, y }) < 30)) continue
-    patches.push({ x, y })
-    drafts.push({
-      kind: 'flower',
-      taxon: 'waterlily',
-      x,
-      y,
-      scale: 1,
-      patch: { count: 3 + Math.floor(LR(7)), shaded: false },
-    })
+    if ([...patches, ...lilySpots].some((p) => dist(p, { x, y }) < 30)) continue
+    lilySpots.push({ x, y })
+    LR(7)
   }
+  const retiredLilies = lilySpots.length
 
   // ----- the river: a specimen on each bank about every 70 units -----
   const WR = rng(2024)
@@ -862,9 +1347,15 @@ function build(): Specimen[] {
     drafts.push(...row)
   }
 
+  // ----- the wider valley, after every old specimen -----
+  const oldCount = drafts.length
+  rows.push(...growValley(drafts))
+
   // ----- ids and seeds -----
   const counters: Record<string, number> = {}
-  const out: Specimen[] = drafts.map((d) => {
+  const out: Specimen[] = drafts.map((d, i) => {
+    // The retired river lilies' flower numbers stay empty, so no old flower id is ever reused.
+    if (i === oldCount) counters.flower = (counters.flower ?? 0) + retiredLilies
     const n = (counters[d.kind] = (counters[d.kind] ?? 0) + 1)
     const s: Specimen = {
       id: `valley:${d.kind}:${n}`,
@@ -883,6 +1374,7 @@ function build(): Specimen[] {
     if (d.water) s.water = d.water
     if (d.patch) s.patch = d.patch
     if (d.structure) s.structure = d.structure
+    if (d.feature) s.feature = d.feature
     return s
   })
   // Pair the two banks of each bend: same row, one inner and one outer.
@@ -931,7 +1423,9 @@ export interface StoneRing {
 }
 /** The standing stones and the azimuth each one marks, for `stone-sight`. */
 export function stoneRing(): StoneRing {
-  const all = specimensOf('valley').filter((s) => s.taxon === 'standingstone')
+  const all = specimensOf('valley')
+    .filter((s) => s.taxon === 'standingstone')
+    .slice(0, 9) // the ring: a centre stone and eight outer ones; no later stone belongs to it
   const [centre, ...outer] = all
   return {
     centre,

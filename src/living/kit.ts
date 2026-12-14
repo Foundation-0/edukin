@@ -5,10 +5,13 @@
 // fingernail as about 2.5. Everyday coins and nails vary, so the game uses the middle of the usual ranges.
 import { berryCapacity, species } from '../game'
 import type { Game, Id } from '../game'
-import { skyAt } from './almanac'
+import { nextTime, skyAt } from './almanac'
+import { NEW_GAME_START } from './state'
 import { fruitState } from './specimens'
 import { plural, taxon } from './taxa'
 import type { Instrument, InstrumentId, Specimen } from './types'
+import type { PlaceId } from '../curiosity/types'
+import { river, riverWidth } from '../land'
 
 const mohs = {
   label: 'Geology.com, Mohs Hardness Scale',
@@ -36,10 +39,106 @@ const lessonFor: Partial<Record<InstrumentId, { who: Id; lesson: number }>> = {
   dropper: { who: 'stone', lesson: 3 },
   almanac: { who: 'luna', lesson: 1 },
 }
-const ordinal = ['', 'first', 'second', 'third']
-const from = (id: InstrumentId) => {
-  const l = lessonFor[id]!
-  return `Learn ${species[l.who].name}'s ${ordinal[l.lesson]} lesson.`
+
+/**
+ * Where each instrument lies in the world, waiting to be found. The spot is a place on the map, a point in it
+ * and one line the child reads when they get close. The stick and the lens come with the game, so their spots
+ * (the cottage and the start) only say where they could be seen again. `place` is what `placeAt` says for
+ * the point.
+ */
+export const INSTRUMENT_SPOTS: Partial<
+  Record<InstrumentId, { place: PlaceId; x: number; y: number; look: string }>
+> = {
+  lens: { place: 'sunleaf-meadow', x: 14, y: 18, look: 'A hand lens lies in the grass, its glass catching the light.' },
+  tally: { place: 'sunleaf-meadow', x: -14, y: 20, look: 'A little brass counter sits on a flat stone. Click, click.' },
+  stick: { place: 'sunleaf-meadow', x: -132, y: -40, look: 'A straight stick and a roll of tape lean against the cottage wall.' },
+  thermometer: { place: 'sunleaf-meadow', x: -170, y: -40, look: 'A thermometer hangs by the cottage door, its red line sitting still.' },
+  almanac: {
+    place: 'sunleaf-meadow',
+    x: -150,
+    y: -36,
+    look: 'A small, worn almanac waits on the cottage windowsill, open at today.',
+  },
+  stopwatch: {
+    place: 'sunleaf-meadow',
+    x: Math.round(river(4) - riverWidth(4) - 16),
+    y: -6,
+    look: 'A stopwatch and a cork float lie in the reeds by the middle bridge.',
+  },
+  scratch: {
+    place: 'crystal-grove',
+    x: -420,
+    y: 100,
+    look: 'A little tin of scratching tools sits in a crack of rock: a coin, a nail, and a note.',
+  },
+  dropper: {
+    place: 'crystal-grove',
+    x: -380,
+    y: 160,
+    look: 'A glass dropper bottle stands in the moss. It smells of vinegar.',
+  },
+  compass: {
+    place: 'starfall-ridge',
+    x: -60,
+    y: -318,
+    look: 'A brass compass rests in the middle of the stone ring. Its needle trembles, then settles.',
+  },
+  borer: {
+    place: 'old-wood',
+    x: 680,
+    y: -505,
+    look: 'A long steel borer sticks out of the roots of the hollow oak, as if someone left it there.',
+  },
+  lantern: {
+    place: 'old-mill',
+    x: 296,
+    y: 548,
+    look: 'An old lantern hangs on a nail by the mill door. A box of matches sits below it.',
+  },
+  net: {
+    place: 'reed-pond',
+    x: -440,
+    y: 610,
+    look: 'A pond net and a white tray lie among the reeds at the water’s edge.',
+  },
+}
+const where = (id: InstrumentId) => {
+  const sp = INSTRUMENT_SPOTS[id]!
+  const words: Partial<Record<InstrumentId, string>> = {
+    tally: 'It lies near where you start.',
+    borer: 'It lies by the hollow oak in the Old Wood.',
+    thermometer: 'It hangs by the cottage door.',
+    stopwatch: 'It lies by the middle bridge.',
+    compass: 'It lies in the stone ring.',
+    scratch: 'It lies in Crystal Grove.',
+    dropper: 'It lies in Crystal Grove.',
+    almanac: 'It waits on the cottage windowsill, once you have spent a first evening in the valley.',
+    lantern: 'It hangs by the Old Mill door.',
+    net: 'It lies at the edge of Reed Pond.',
+  }
+  return words[id] ?? sp.look
+}
+
+/**
+ * The almanac lies on the cottage sill from the first dusk of a new game, so the child has seen a day go
+ * before the book about days appears. Old saves are long past it.
+ */
+export const almanacReady = (living: { t: number; seed: number }) =>
+  living.t >= nextTime(NEW_GAME_START, living.seed, 'dusk')
+
+/**
+ * Records that the child has found an instrument lying in the world. It goes straight into the kit, with the
+ * idea behind it explained. Finding it twice does nothing.
+ */
+export function foundInstrument(g: Game, id: InstrumentId): { ok: boolean; message: string } {
+  const living = g.living,
+    ins = instruments[id]
+  if (!living || !ins) return { ok: false, message: 'There is no kit to add that to.' }
+  if (living.kit.includes(id)) return { ok: true, message: `You already carry the ${ins.name}.` }
+  if (id === 'almanac' && !almanacReady(living))
+    return { ok: false, message: 'The almanac is not out yet. Come back once you have seen the first evening.' }
+  living.kit.push(id)
+  return { ok: true, message: `You find the ${ins.name.toLowerCase()} and add it to your kit. ${ins.calibration.why}` }
 }
 
 export const instruments: Record<InstrumentId, Instrument> = {
@@ -73,7 +172,7 @@ export const instruments: Record<InstrumentId, Instrument> = {
     id: 'tally',
     name: 'Tally counter',
     measures: 'Counts of things, such as insect visits',
-    earnedBy: from('tally'),
+    earnedBy: where('tally'),
     calibration: {
       question:
         'You click the tally once for each insect that lands. After 30 seconds it shows 7. At the same pace, how many in a full minute?',
@@ -86,7 +185,7 @@ export const instruments: Record<InstrumentId, Instrument> = {
     id: 'borer',
     name: 'Increment borer',
     measures: 'Rings in a tree, one per year',
-    earnedBy: from('borer'),
+    earnedBy: where('borer'),
     calibration: {
       question:
         'In a tree core, one ring is much thinner than the rings on both sides. What does it most likely show?',
@@ -100,7 +199,7 @@ export const instruments: Record<InstrumentId, Instrument> = {
     id: 'thermometer',
     name: 'Thermometer',
     measures: 'Temperature in degrees Celsius',
-    earnedBy: from('thermometer'),
+    earnedBy: where('thermometer'),
     calibration: {
       question: 'How do you hold a thermometer to read the temperature of the air?',
       choices: [
@@ -117,7 +216,7 @@ export const instruments: Record<InstrumentId, Instrument> = {
     id: 'stopwatch',
     name: 'Stopwatch and float',
     measures: 'Time in seconds, so speed',
-    earnedBy: from('stopwatch'),
+    earnedBy: where('stopwatch'),
     calibration: {
       question:
         'You time a cork over 10 m three times: 9.8 s, 10.4 s and 10.2 s. Which is the best single estimate?',
@@ -130,7 +229,7 @@ export const instruments: Record<InstrumentId, Instrument> = {
     id: 'compass',
     name: 'Compass',
     measures: 'Direction in degrees from north',
-    earnedBy: from('compass'),
+    earnedBy: where('compass'),
     calibration: {
       question: 'The needle points north and you turn to face the way it points. Which way is east?',
       choices: ['A quarter turn to your right', 'A quarter turn to your left', 'Straight behind you'],
@@ -142,7 +241,7 @@ export const instruments: Record<InstrumentId, Instrument> = {
     id: 'scratch',
     name: 'Scratch kit',
     measures: 'Hardness: fingernail, copper coin, steel nail',
-    earnedBy: from('scratch'),
+    earnedBy: where('scratch'),
     calibration: {
       question:
         'A copper coin scratches a rock, but your fingernail does not. What do you know about its hardness?',
@@ -160,7 +259,7 @@ export const instruments: Record<InstrumentId, Instrument> = {
     id: 'dropper',
     name: 'Vinegar dropper',
     measures: 'Whether a rock holds carbonate',
-    earnedBy: from('dropper'),
+    earnedBy: where('dropper'),
     calibration: {
       question: 'A drop of vinegar on a rock makes tiny bubbles. What does that tell you?',
       choices: ['The rock is very hard', 'The rock is igneous', 'The rock holds calcium carbonate'],
@@ -169,11 +268,43 @@ export const instruments: Record<InstrumentId, Instrument> = {
     },
     source: marble,
   },
+  lantern: {
+    id: 'lantern',
+    name: 'Lantern',
+    measures: 'Light for dark places, such as a cave',
+    earnedBy: where('lantern'),
+    calibration: {
+      question: 'You hold a lantern in a dark cave and can see the wall. Why can you see it?',
+      choices: [
+        'Light from the lantern bounces off the wall and into your eyes',
+        'The wall gives off its own light',
+        'The dark pulls the light out of your eyes',
+      ],
+      answer: 0,
+      why: 'We see things when light bounces off them into our eyes. In a dark cave the lantern is the only light there is to bounce.',
+    },
+  },
+  net: {
+    id: 'net',
+    name: 'Pond net and tray',
+    measures: 'What lives in a pond, counted in a white tray',
+    earnedBy: where('net'),
+    calibration: {
+      question: 'You tip a net full of pond water and weed into a white tray. Why a white tray?',
+      choices: [
+        'Small, dark animals show up well against white',
+        'White keeps the water warm',
+        'White makes the animals fall asleep',
+      ],
+      answer: 0,
+      why: 'Many pond animals are small and dull in colour. Against a plain white tray they are much easier to see and count.',
+    },
+  },
   almanac: {
     id: 'almanac',
     name: 'Pocket almanac',
     measures: 'Sky events and weather to come',
-    earnedBy: from('almanac'),
+    earnedBy: where('almanac'),
     calibration: {
       question: 'On the March equinox at 45 degrees north, about how long is it between sunrise and sunset?',
       choices: ['About 8 hours', 'About 16 hours', 'About 12 hours'],
@@ -185,11 +316,15 @@ export const instruments: Record<InstrumentId, Instrument> = {
 
 const order = Object.keys(instruments) as InstrumentId[]
 
-/** Which instruments the save qualifies for: the two starting ones plus one per lesson the team has passed. */
+/**
+ * Which instruments the save qualifies for: the two starting ones, anything already in the kit (found in the
+ * world), and, so old saves lose nothing, one per lesson the team has passed.
+ */
 export function earned(g: Game): InstrumentId[] {
   return order.filter((id) => {
+    if (id === 'stick' || id === 'lens' || g.living?.kit.includes(id)) return true
     const l = lessonFor[id]
-    if (!l) return true
+    if (!l) return false // the lantern and the net are only ever found
     return (g.team.find((m) => m.id === l.who)?.mastery ?? 0) >= l.lesson
   })
 }
@@ -211,6 +346,8 @@ const thinkAgain: Record<InstrumentId, string> = {
   compass: 'Picture the needle in front of you and turn the way a clock hand turns.',
   scratch: 'A harder thing scratches a softer one. Which did the coin scratch, and which did your nail not?',
   dropper: 'Bubbles are a gas given off when the acid reacts with something in the rock.',
+  lantern: 'Think about how you see anything at all, and what the lantern adds.',
+  net: 'Think about what makes a small dark animal easy or hard to spot.',
   almanac: 'Think about the days when the Sun is exactly half way between its summer and winter heights.',
 }
 

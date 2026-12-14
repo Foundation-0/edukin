@@ -32,6 +32,8 @@ import {
   Delete,
   Drill,
   Eye,
+  Fish,
+  Flashlight,
   Lock,
   MapPin,
   Minus,
@@ -149,6 +151,8 @@ const TOOL_ICON: Record<InstrumentId, IconNode> = {
   dropper: Pipette,
   tally: Tally5,
   almanac: BookOpen,
+  lantern: Flashlight,
+  net: Fish,
 }
 const LETTERS = 'ABCDEFGH'
 
@@ -803,7 +807,14 @@ export function openLens(panel: HTMLElement, g: Game, s: Specimen, hooks: LensHo
 
     // ----- timing: start and stop the watch -----
     function timing(st: StepOf<'timing'>) {
-      const startText = st.scene.id === 'river-float' ? 'Drop the cork and start' : 'Start the watch'
+      const startText =
+        st.scene.id === 'river-float'
+          ? 'Drop the cork and start'
+          : st.scene.id === 'storm'
+            ? 'Lightning! Start the watch'
+            : st.scene.id === 'cave-drip'
+              ? 'A drop falls. Start the watch'
+              : 'Start the watch'
       let phase: 'ready' | 'running' | 'stopped' = 'ready'
       let from = 0,
         elapsed = 0
