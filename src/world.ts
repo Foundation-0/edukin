@@ -2579,8 +2579,10 @@ export function world(
       const h = p.art.height * p.scale
       return { x: s.x, y: p.y - (s.kind === 'tree' ? h * 0.6 : h + 3) - 6 }
     }
-    if (scene || ceremony) {
-      // No name labels while a fight is on or a companion changes.
+    // A card or a modal on top owns the screen: world labels and prompt chips wait underneath it.
+    const covered = events.paused()
+    if (scene || ceremony || covered) {
+      // No name labels while a fight is on, a companion changes or a card is open.
     } else if (hover) {
       const familiar = g.team.some((m) => m.id === hover?.id)
       const labelText = familiar ? 'Practice · ' + targetName(hover) : targetName(hover)
@@ -2593,15 +2595,15 @@ export function world(
       const p = above(hoverSpec)
       label(p.x, p.y, specimenName(living, hoverSpec))
     }
-    if (!scene && !ceremony) for (const mark of marks) mark()
+    if (!scene && !ceremony && !covered) for (const mark of marks) mark()
     if (scene) {
       // The plates and the moves play over the lit scene.
       drawOverlay(ctx, scene, still)
       events.battle!.fx.draw(ctx, fxEnv())
     }
     prompt = undefined
-    const thing = scene || ceremony ? undefined : (nearThing ?? hoverThing)
-    if (scene || ceremony) {
+    const thing = scene || ceremony || covered ? undefined : (nearThing ?? hoverThing)
+    if (scene || ceremony || covered) {
       // nothing
     } else if (thing && !hover) {
       const lift = thing.kind === 'sign' ? 34 : 22,

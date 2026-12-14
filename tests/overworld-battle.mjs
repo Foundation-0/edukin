@@ -38,6 +38,44 @@ try {
     throw new Error('the animation never finished')
   }
   const dialog = () => page.locator('[role="dialog"]')
+  // A card on top owns the screen: the world's prompt chip is hidden, and the card's centre is the topmost thing.
+  const assertCovered = async (what) => {
+    await wait(400)
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#keys')).visibility), 'hidden', `the world prompt chip is hidden under ${what}`)
+    const top = await page.evaluate(() => {
+      const r = document.querySelector('[role="dialog"]').getBoundingClientRect()
+      const el = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
+      return !!el && !!el.closest('[role="dialog"]')
+    })
+    assert.ok(top, `nothing from the world sits above ${what}`)
+    const chips = await page.evaluate(() => [...document.querySelectorAll('#hud .prompt')].filter((e) => e.getBoundingClientRect().width && getComputedStyle(e.closest('#keys')).visibility !== 'hidden').length)
+    assert.equal(chips, 0, 'no prompt chip is showing')
+  }
+
+  // The top bar fits: nothing is cut off, nothing overlaps, and every button is at least 44 px (phones).
+  if (mobile) {
+    const bar = await page.evaluate(() => {
+      const parts = [...document.querySelectorAll('#hud .place, #hud .goal, #hud .skill-link, #hud .book-link, #hud .sky-link, #hud .tool, #hud .dial')]
+      const rects = parts.map((e) => {
+        const r = e.getBoundingClientRect()
+        return { name: e.className.toString().replace(/\s+/g, '.'), x: r.x, y: r.y, w: r.width, h: r.height, text: e.textContent.trim() }
+      })
+      const clipped = [...document.querySelectorAll('#hud .place, #hud .place span, #hud .goal, #hud .skill-link, #hud .book-link, #hud .sky-link')]
+        .filter((e) => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1)
+        .map((e) => e.textContent.trim())
+      return { rects, clipped }
+    })
+    assert.deepEqual(bar.clipped, [], 'no text in the top bar is cut off')
+    for (const r of bar.rects) {
+      assert.ok(r.x >= 0 && r.x + r.w <= viewport.width, `${r.name} is inside the screen (x ${r.x}, w ${r.w})`)
+      if (!/dial/.test(r.name)) assert.ok(r.h >= 44, `${r.name} is at least 44 px tall: ${r.h}`)
+    }
+    const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+    for (let i = 0; i < bar.rects.length; i++)
+      for (let j = i + 1; j < bar.rects.length; j++)
+        assert.ok(!hit(bar.rects[i], bar.rects[j]), `top bar: ${bar.rects[i].name} and ${bar.rects[j].name} overlap`)
+    await shot('00-top-bar')
+  }
 
   await page.evaluate(async () => {
     const game = await import('/src/game.ts')
@@ -158,6 +196,7 @@ try {
   assert.equal(await art.count(), 1, 'the card shows a picture of the move, not colour stripes')
   assert.ok((await art.evaluate((e) => e.naturalWidth)) > 100, 'the picture loaded')
   await shot('06-discovery')
+  await assertCovered('the discovery card')
   await press(dialog().locator('[data-do="close"]').last())
   assert.equal((await state()).meter, 0, 'the meter is spent')
 
@@ -185,6 +224,7 @@ try {
   await dialog().waitFor()
   assert.match(await dialog().innerText(), /Victory/)
   await shot('07-victory')
+  await assertCovered('the Victory card')
   await press(dialog().locator('[data-do="close"]').last())
   await wait(2500)
   assert.equal((await state()).active, false, 'the ring is gone')
