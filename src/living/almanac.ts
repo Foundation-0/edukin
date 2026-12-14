@@ -499,15 +499,33 @@ export function skyAt(t: Minutes, seed: number): Sky {
 
 // ---------- Temperatures ----------
 
+/**
+ * Cold-air pooling. On a clear, calm night, air that loses heat to the sky turns dense and drains downhill, so
+ * hollows and valley floors end up colder than open ground. `hollow` is how many metres the spot lies below the
+ * ground around it. The cooling is 0.6 C per metre of hollow, at most 3.5 C, strongest while the Sun is below the
+ * horizon and fading to nothing by the time the Sun is 10 degrees up. Cloud (cover 0.35 or more) or wind of 3 m/s
+ * or more stirs the air and stops it. Simplification: real pools reach 4 C or more on some nights (the COLPEX
+ * study of the Clun valley, UK, found valleys at least 1 C colder than the hilltops on 45 percent of nights and
+ * more than 4 C colder on 12 percent), and the game keeps to a safe middle.
+ * Source: https://eprints.whiterose.ac.uk/id/eprint/130494/ and
+ * https://www.metoffice.gov.uk/blog/2026/why-frost-can-still-occur-in-late-spring
+ */
+export function coldPool(sky: Sky, hollow: number): number {
+  if (hollow <= 0 || sky.weather.cover >= 0.35 || sky.weather.windSpeed >= 3) return 0
+  if (sky.weather.state === 'rain' || sky.weather.state === 'storm') return 0
+  const strength = clamp((10 - sky.sun.elevation) / 10, 0, 1)
+  return Math.min(3.5, 0.6 * hollow) * strength
+}
+
 /** Degrees C, one decimal. Altitude cools it at the standard lapse rate; a thermometer left in the Sun reads high. */
 export function airTemperature(
   t: Minutes,
   seed: number,
-  where: { altitude: number; inSun?: boolean },
+  where: { altitude: number; inSun?: boolean; hollow?: number },
 ): number {
   const sky = skyAt(t, seed)
   const e = easedWeather(t, seed)
-  let v = airSea(t, e.cover) - 0.0065 * where.altitude - 1.5 * e.wet
+  let v = airSea(t, e.cover) - 0.0065 * where.altitude - 1.5 * e.wet - coldPool(sky, where.hollow ?? 0)
   // The Sun's share follows the eased cover and sin(elevation), which is 0 at the horizon, so it never jumps.
   if (where.inSun && sky.sun.elevation > 0) v += 6 * Math.sin(sky.sun.elevation * RAD) * (1 - e.cover)
   return round1(v)
@@ -676,6 +694,7 @@ interface LeafDays {
 // measured for this valley.
 const LEAF_DAYS: Record<string, LeafDays> = {
   oak: { bud: 108, colour: 285 },
+  beech: { bud: 105, colour: 290 }, // not measured; Nature's Calendar puts beech leaf-burst in mid April and colour in late October
   willow: { bud: 88, colour: 292 },
   birch: { bud: 95, colour: 272 },
   alder: { bud: 105, colour: 295 },
@@ -724,3 +743,25 @@ export const leafFraction = (taxon: string, dayOfYear: number, key = 0) =>
 /** Is the tree in full enough leaf to make sugar in the Sun? At least half a crown. */
 export const inLeaf = (taxon: string, dayOfYear: number, key = 0) =>
   leafState(taxon, dayOfYear, key).leaf >= 0.5
+
+// ---------- Thunder ----------
+
+/**
+ * The next lightning flash during a thunderstorm, and how long its thunder takes to arrive. Null when no storm
+ * is raging at `t` or no flash comes before the burst ends. In a storm, each whole minute has a 30 percent chance
+ * of a flash. A flash is 1 to 8.5 km away in half-kilometre steps, fixed by the seed and the minute, and the gap
+ * from flash to bang is `seconds = km x 3`. Sound travels about 343 m/s, so a kilometre takes 2.9 s, and the
+ * game rounds that to 3 s a kilometre, the rule of thumb the children learn.
+ * Source: https://www.weather.gov/safety/lightning-science-thunder
+ */
+export function thunderAt(t: Minutes, seed: number): { flash: Minutes; seconds: number } | null {
+  const start = Math.ceil(t)
+  for (let m = start; m < start + 40; m++) {
+    if (weatherAt(m, seed).state !== 'storm') return null
+    if (unit(seed, m * 5 + 20001) < 0.3) {
+      const km = 1 + 0.5 * Math.floor(unit(seed, m * 5 + 20002) * 15.999)
+      return { flash: m, seconds: km * 3 }
+    }
+  }
+  return null
+}

@@ -30,6 +30,8 @@ const FULL = [
   'dropper',
   'tally',
   'almanac',
+  'lantern',
+  'net',
 ] as const
 
 /** A save at time `t` with every instrument. */
@@ -66,6 +68,13 @@ const subject: Record<InvestigationId, () => Specimen> = {
   'air-temp': () => first((s) => s.taxon === 'cottage'),
   'shadow-bearing': () => first((s) => s.taxon === 'signpost'),
   'stone-sight': () => stoneRing().centre,
+  'thunder-time': () => first((s) => s.taxon === 'cottage'),
+  'compass-swing': () => first((s) => s.taxon === 'magnetite'),
+  'wheel-turns': () => first((s) => s.taxon === 'waterwheel'),
+  'log-count': () => first((s) => s.taxon === 'deadlog'),
+  'pond-dip': () => first((s) => s.taxon === 'pond'),
+  'moss-squeeze': () => first((s) => s.taxon === 'sphagnum'),
+  'drip-time': () => first((s) => s.feature === 'stalactite'),
 }
 
 function scenario(id: InvestigationId) {
@@ -107,7 +116,7 @@ const closeAnswer = (st: Step): number | null => {
 }
 
 test('the table covers every id and each specimen kind gets sensible investigations', () => {
-  assert.equal(ids.length, 16)
+  assert.equal(ids.length, 23)
   for (const id of ids) assert.equal(investigations[id].id, id)
   const ofTaxon = (t: string) => investigationsFor(first((s) => s.taxon === t)).map((i) => i.id)
   assert.deepEqual(ofTaxon('oak'), ['tree-height', 'tree-girth', 'tree-rings', 'tree-leaf'])
@@ -509,13 +518,13 @@ test('water-temp and air-temp read the thermometer, and air-temp pairs shade the
   assert.equal(plan('air-temp', cottage, l!).result.extra!.inSun, 0)
   // forcing works
   assert.equal(plan('air-temp', cottage, l!, { inSun: true }).result.extra!.inSun, 1)
-  // the ridge is cooler than the meadow at the same moment, in shade
-  const high = all.filter((x) => x.kind === 'structure' && x.altitude > 200)[0]
+  // the summit is cooler than the meadow at the same moment, in shade
+  const high = all.filter((x) => x.kind === 'structure' && x.altitude > 150)[0]
   assert.ok(high)
   const meadow = living(START + 4 * 60)
   const up = plan('air-temp', high, meadow).result.value,
     down = plan('air-temp', cottage, meadow).result.value
-  assert.ok(up < down - 1)
+  assert.ok(up < down - 0.5)
   assert.equal(plan('air-temp', high, meadow).result.extra!.altitude, Math.round(high.altitude))
 })
 

@@ -5,11 +5,18 @@
 // Simplification, for docs/science.md: the river and the built things have no identification step, so the
 // guide counts them as known as soon as the player has examined one.
 import './fieldbook.css'
+import '../curiosity/mapbook.css'
 import { ArrowLeft, Check, Lock } from 'lucide'
 import { icon, portrait } from '../art/icons'
 import { painter, sheet } from '../art/pixel'
 import { taxonIcon } from '../art/specimens'
-import { species, type Game } from '../game'
+import { species, type Game, type Id } from '../game'
+import { RULES, isEmerged, progressOf, stageOf } from '../curiosity/emergence'
+import { unmetCompanionClues } from '../curiosity/companionbook'
+import { LORE } from '../curiosity/lore'
+import { renderMapPage, renderWonderingsPage, renderWondersPage } from '../curiosity/mapbook'
+import { QUESTIONS } from '../curiosity/questions'
+import { WONDERS } from '../curiosity/wonders'
 import { region } from '../land'
 import { clockText, dateText, skyAt } from './almanac'
 import { investigations, namedBy } from './investigations'
@@ -46,12 +53,16 @@ export interface BookHooks {
   /** Move the game clock on to this moment. */
   rest(until: Minutes): void
 }
-type Tab = 'guide' | 'readings' | 'patterns' | 'kit'
+type Tab = 'guide' | 'readings' | 'patterns' | 'kit' | 'map' | 'wonderings' | 'wonders' | 'companions'
 const TABS: [Tab, string][] = [
   ['guide', 'Guide'],
   ['readings', 'Readings'],
   ['patterns', 'Patterns'],
   ['kit', 'Kit'],
+  ['map', 'Map'],
+  ['wonderings', 'Wonderings'],
+  ['wonders', 'Wonders'],
+  ['companions', 'Companions'],
 ]
 const KINDS: [SpecimenKind, string][] = [
   ['tree', 'Trees'],
@@ -263,6 +274,26 @@ function kitIcon(id: InstrumentId): string {
     box(9, 8, 2, 2, ink)
     box(6, 1, 4, 3, ink)
     box(7, 2, 2, 2, red)
+  } else if (id === 'lantern') {
+    // A hanging lantern: a ring, a cap, glass with a flame, and a base.
+    oval(8, 2, 2, 2, ink)
+    oval(8, 2, 1, 1, pale)
+    box(4, 4, 8, 2, ink)
+    box(4, 6, 8, 7, ink)
+    box(5, 6, 6, 6, '#ffe9a6')
+    oval(8, 9, 2, 3, '#ffb33a')
+    box(8, 9, 1, 2, red)
+    box(3, 13, 10, 2, ink)
+    box(4, 13, 8, 1, '#c9783c')
+  } else if (id === 'net') {
+    // A pond net: a long handle and a round mesh, with a white tray below.
+    line(1, 1, 7, 7, '#5a3520', 2)
+    oval(10, 9, 5, 4, ink)
+    oval(10, 9, 4, 3, '#8fd0f4')
+    line(7, 7, 13, 11, pale)
+    line(7, 11, 13, 7, pale)
+    box(2, 13, 9, 3, ink)
+    box(3, 13, 7, 2, pale)
   } else {
     box(2, 1, 12, 14, ink)
     box(3, 2, 10, 12, '#2f5f8a')
@@ -344,7 +375,7 @@ export function openFieldbook(panel: HTMLElement, g: Game, hooks: BookHooks, tab
       known = isKnown(book, tx, seen)
     const n = seen.get(id) ?? 0,
       // Only those someone can stand beside: the outer rows of the border forest are scenery.
-      total = specimensOf('valley').filter((s) => s.taxon === id && inspectable(s, g.position)).length
+      total = specimensOf('valley').filter((s) => s.taxon === id && inspectable(s)).length
     const count = `<p class="fb-count">You have examined ${n} of the ${total} in the valley.</p>`
     const backButton = `<button class="fb-back" data-act="back">${svg(ArrowLeft, 18)} All kinds</button>`
     if (!known) {
@@ -461,8 +492,8 @@ export function openFieldbook(panel: HTMLElement, g: Game, hooks: BookHooks, tab
         ? question(key, c.question, c.choices)
         : `<p class="fb-blocked">${esc(p.blocked ?? '')}</p>`
     return `<article class="fb-card${p.found ? ' found' : ready ? ' ready' : ''}" id="fb-${key.replace(':', '-')}" tabindex="-1">
-      <header>${portrait({ id: pattern.companion })}<div><h2>${esc(pattern.title)}</h2>
-        <small>${species[pattern.companion].name} wants to know</small></div>${badge}</header>
+      <header>${isEmerged(g, pattern.companion) ? portrait({ id: pattern.companion }) : `<span class="mb-silhouette">${portrait({ id: pattern.companion })}</span>`}<div><h2>${esc(pattern.title)}</h2>
+        <small>${isEmerged(g, pattern.companion) ? `${species[pattern.companion].name} wants to know` : 'Someone in the valley wants to know'}</small></div>${badge}</header>
       <p class="fb-wonder">${esc(pattern.wonder)}</p>
       <ol class="fb-slots">${slots}</ol>
       <p class="fb-fair"><b>Fair test</b> ${esc(pattern.fairness)}</p>
@@ -523,8 +554,34 @@ export function openFieldbook(panel: HTMLElement, g: Game, hooks: BookHooks, tab
     const group = (title: string, ids: InstrumentId[], state: 'owned' | 'waiting' | 'locked') =>
       ids.length ? `<h2>${title}</h2>${ids.map((id) => kitCard(id, state)).join('')}` : ''
     return `<div class="fb-lead"><b>${owned.length} of ${all.length} instruments</b>
-        <span>${waiting.length ? `${waiting.length} ready to claim` : "Your companions' lessons earn the rest"}</span></div>
+        <span>${waiting.length ? `${waiting.length} ready to claim` : g.findKit ? 'The rest lie somewhere in the valley' : "Your companions' lessons earn the rest"}</span></div>
       ${group('Ready to claim', waiting, 'waiting')}${group('In your kit', owned, 'owned')}${group('Still to earn', locked, 'locked')}`
+  }
+
+  // ----- companions -----
+  function companionsPage(): string {
+    const ids = Object.keys(species) as Id[]
+    const card = (id: Id) => {
+      const stage = stageOf(g, id),
+        sp = species[id],
+        lore = LORE[id]
+      if (stage === 'emerged')
+        return `<article class="fb-card found" id="fb-companion-${id}" tabindex="-1">
+          <header>${portrait({ id })}<div><h2>${esc(sp.name)}</h2><small>${esc(sp.domain)}</small></div>
+            <span class="fb-badge found">${svg(Check, 14)} With you</span></header>
+          <p>${esc(lore.emergeLine)}</p>
+          <p class="fb-fair"><b>First words</b> ${esc(lore.firstWords)}</p>
+          <div class="fb-explain"><b>It helps you learn</b><p>${esc(lore.helps)}</p></div></article>`
+      return `<article class="fb-card ${stage === 'hidden' ? 'locked' : 'ready'}" id="fb-companion-${id}" tabindex="-1">
+        <header><span class="mb-silhouette">${portrait({ id })}</span><div><h2>${stage === 'hidden' ? 'Someone is out here' : 'Something is stirring'}</h2>
+          <small>${esc(sp.domain)}</small></div>
+          <span class="fb-badge ready">${stage === 'ready' ? 'Almost here' : stage === 'hidden' ? 'Hiding' : 'Stirring'}</span></header>
+        ${unmetCompanionClues(g, id, book.t)}
+        ${stage === 'ready' ? `<p class="fb-fair">${esc(RULES[id].waitHint)}</p>` : ''}</article>`
+    }
+    const out = ids.filter((id) => stageOf(g, id) === 'emerged').length
+    return `<div class="fb-lead"><b>${out} of ${ids.length} companions met</b>
+        <span>They come out as you learn</span></div>${ids.map(card).join('')}`
   }
 
   // ----- drawing and input -----
@@ -555,7 +612,15 @@ export function openFieldbook(panel: HTMLElement, g: Game, hooks: BookHooks, tab
           ? readings()
           : view.tab === 'patterns'
             ? patternsPage()
-            : kitPage()
+            : view.tab === 'map'
+              ? renderMapPage(g, WONDERS)
+              : view.tab === 'wonderings'
+                ? renderWonderingsPage(g, QUESTIONS, (id) => taxonIcon(id, true))
+                : view.tab === 'wonders'
+                  ? renderWondersPage(g, WONDERS)
+                  : view.tab === 'companions'
+                    ? companionsPage()
+                    : kitPage()
     counts()
     body.scrollTop = keepScroll ? scroll : 0
     if (!focus) return
@@ -621,6 +686,14 @@ export function openFieldbook(panel: HTMLElement, g: Game, hooks: BookHooks, tab
         return draw('.fb-chips button', false)
       case 'answer':
         return answer(id, Number(el.dataset.choice))
+      case 'wondering': {
+        // Take the player to the investigation filter or the pattern that answers this question.
+        hooks.chime('tap')
+        view.tab = (el.dataset.tab as Tab) ?? 'readings'
+        view.detail = null
+        view.filter = view.tab === 'readings' && id in investigations ? (id as InvestigationId) : 'all'
+        return draw(view.tab === 'patterns' ? `#fb-pattern-${id}` : undefined)
+      }
     }
   }
   // Left and right arrows step between the tabs, as in any tab list.

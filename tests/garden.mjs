@@ -58,11 +58,34 @@ try {
     return { page, button, press, click, see, parent, choice, save, garden, pair, fits }
   }
 
-  const fresh = await openGame()
+
+  // New games begin with no companion, so these flows start from a save as it was before the Curious Valley:
+  // Spriglet on the team. Loading such a save is itself a supported path (tests/living.mjs and tests/curiosity.mjs
+  // load one with no curiosity data at all).
+  async function legacySave() {
+    const page = await browser.newPage({ viewport })
+    if (game.startsWith('file:')) await page.context().setOffline(true)
+    await page.goto(game)
+    await page.locator('#hud').waitFor()
+    const fresh = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), saveKey)
+    await page.close()
+    // The same save after one session on this build: curiosity data exists and the spring swallows card has been
+    // seen (so it cannot open over a walk), and Spriglet is the only emerged companion.
+    fresh.curiosity = { ...fresh.curiosity, emerged: { pip: 0 }, wonders: { swallows: [fresh.living.t] } }
+    delete fresh.findKit
+    // A dry afternoon (day 196, 14:00, seed 7): Cindrift hides from rain, and a new game's weather seed is random,
+    // so without this the walk to Cindrift fails whenever the dice bring rain.
+    fresh.living.t = 283080
+    fresh.living.seed = 7
+    fresh.team = [{ id: 'pip', level: 5, mastery: 0, hp: 33, xp: 0, battles: 0 }]
+    fresh.lead = 'pip'
+    return fresh
+  }
+  const fresh = await openGame(await legacySave())
   assert.deepEqual((await fresh.save()).team.map(({ id, mastery }) => [id, mastery]), [['pip', 0]])
   await fresh.garden()
   await fresh.press(fresh.parent('pip'))
-  await fresh.click('On my sunny windowsill')
+  await fresh.click('The leaf in the sunshine')
   await fresh.see('Sun Sip learned!')
   await fresh.click('Continue')
   await fresh.parent('pip').waitFor()

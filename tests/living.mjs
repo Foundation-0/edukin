@@ -8,6 +8,7 @@ import { chromium } from 'playwright'
 import { plan } from '../src/living/investigations.ts'
 import { taxon as taxonOf } from '../src/living/taxa.ts'
 import { specimen } from '../src/living/specimens.ts'
+import { halfW, halfH } from '../src/land.ts'
 import { skyAt, clockText, inLeaf } from '../src/living/almanac.ts'
 
 const game = process.env.BASE_URL || pathToFileURL(resolve('dist/Edumon.html')).href
@@ -16,7 +17,9 @@ const mobile = process.env.MOBILE === '1'
 const viewport = mobile ? { width: 390, height: 844 } : { width: 1280, height: 800 }
 // The seed comes from Math.random on a new save. Pinning it pins the weather and the clock.
 const RANDOM = 0.42
-const TREE = 'valley:tree:390'
+// An oak in front of its neighbours on the wider map (the old tree sat at the map edge, under the HUD): a tap on
+// its trunk reaches it, not a taller tree drawn in front.
+const TREE = 'valley:tree:202'
 
 const browser = await chromium.launch()
 const errors = []
@@ -49,13 +52,18 @@ try {
     const screen = async (wx, wy) => {
       const g = await save()
       return page.evaluate(
-        ({ wx, wy, hero }) => {
+        ({ wx, wy, hero, halfW, halfH }) => {
           const c = document.querySelector('#world')
-          const cx = Math.floor(Math.min(620 - c.width, Math.max(-620, hero.x - c.width / 2)))
-          const cy = Math.floor(Math.min(468 - c.height, Math.max(-468, hero.y - c.height / 2 - 13)))
+          // The camera clamps to the map, and on a phone may travel past its top edge (the world's `inset`).
+          const w = c.offsetWidth,
+            h = c.offsetHeight
+          const scale = Math.max(w / 810, h / 590, Math.min(Math.max(w / 575, h / 394, 1.55), w / 270, h / 253))
+          const inset = w <= 610 ? Math.ceil(150 / scale) : 0
+          const cx = Math.floor(Math.min(halfW - c.width, Math.max(-halfW, hero.x - c.width / 2)))
+          const cy = Math.floor(Math.min(halfH - c.height, Math.max(-halfH - inset, hero.y - c.height / 2 - 13)))
           return { x: ((wx - cx) * c.clientWidth) / c.width, y: ((wy - cy) * c.clientHeight) / c.height }
         },
-        { wx, wy, hero: g.position },
+        { wx, wy, hero: g.position, halfW, halfH },
       )
     }
     const tapAt = (p) => (mobile ? page.touchscreen.tap(p.x, p.y) : page.mouse.click(p.x, p.y))
@@ -65,11 +73,14 @@ try {
   // ---- a fresh save ----
   let page = await open()
   let { press, save, screen, tapAt } = tools(page)
+  // A new game's first wonder shows only as a small chip the child may tap; it opens no card by itself.
   const start = await save()
   assert.ok(start.living, 'a new save has a living world')
   assert.equal(start.living.seed, Math.floor(RANDOM * 2 ** 31))
   assert.deepEqual([start.living.readings.length, start.living.known.length], [0, 0])
-  await page.locator('#notice', { hasText: 'Tap a tree or rock to look closer' }).waitFor()
+  // A new game has no companion yet, so the greeting asks the child to look at the plants with the lens.
+  assert.deepEqual(start.team, [], 'a new game starts with no companion')
+  await page.locator('#notice', { hasText: 'Look closely at the plants around you' }).waitFor()
   const dialLabel = await page.locator('#hud .dial canvas').getAttribute('aria-label')
   assert.match(dialLabel ?? '', /\d\d:\d\d/, 'the HUD dial names the time')
 
@@ -95,10 +106,11 @@ try {
   await tapAt(await screen(tree.x, tree.y - 6))
   await page.locator('.paper.lens').waitFor({ timeout: 30000 })
   assert.equal((await page.locator('.lens h1').textContent()).trim(), 'Unidentified tree')
-  assert.ok((await save()).living.seen.includes(TREE), 'examining marks the tree as seen')
   // Step back out: the prompt beside the tree, then back in the way a player would.
   await page.keyboard.press('Escape')
   await page.locator('#keys .prompt').waitFor()
+  // The mark is kept when the lens closes (the clock is paused while it is open, so the save waits for it).
+  assert.ok((await save()).living.seen.includes(TREE), 'examining marks the tree as seen')
   assert.match(await page.locator('#keys .prompt').textContent(), /Examine\s*·\s*Unidentified tree/)
   if (mobile) await page.locator('#keys .prompt').tap()
   else await page.keyboard.press('e')
@@ -241,14 +253,20 @@ try {
   await page.context().close()
 
   // ---- a save from before this feature loads cleanly ----
+  // As it was before the Curious Valley and before the living world: Spriglet on the team, no curiosity data.
   const old = JSON.parse(JSON.stringify(start))
   delete old.living
+  delete old.curiosity
+  delete old.findKit
+  old.team = [{ id: 'pip', level: 5, mastery: 0, hp: 33, xp: 0, battles: 0 }]
   assert.equal(old.living, undefined)
   const legacy = await open(old)
   const legacySave = await tools(legacy).save()
   assert.ok(legacySave.living, 'a save without a living world is given one')
   assert.deepEqual(legacySave.living.readings, [])
   assert.deepEqual(legacySave.position, old.position, 'the rest of the old save is untouched')
+  assert.deepEqual(legacySave.team, old.team, 'the old save keeps its team')
+  assert.equal(legacySave.curiosity.emerged.pip, 0, 'and its team species count as emerged')
   await legacy.locator('#notice', { hasText: 'Tap a tree or rock to look closer' }).waitFor()
   await legacy.context().close()
 

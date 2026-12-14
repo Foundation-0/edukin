@@ -233,3 +233,28 @@
     font-size: 12px;
   }
 }
+
+.sv-wonders {
+  display: grid;
+  gap: 8px;
+}
+.paper .sv-wonders h2 {
+  margin: 0;
+}
+.sv-wonders ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sv-wonders li {
+  padding: 8px 11px;
+  border: 2px solid #e3cf9f;
+  border-radius: 9px;
+  background: #fffdf0;
+}
+.sv-wonders li.sv-now-on {
+  border-color: #d9a441;
+  font-weight: 700;
+}

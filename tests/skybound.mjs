@@ -105,6 +105,19 @@ try {
   }
 
   await page.goto(process.env.BASE_URL || 'http://127.0.0.1:5173/')
+  // Skybound needs a companion aboard, and a new game has none until one emerges (journey.mjs plays that).
+  // The airship is a feature old saves keep, so this journey starts from one: Spriglet on the team and no
+  // curiosity data, set up in the dev build (window.edumonDev) and loaded as an old save.
+  await page.waitForFunction(() => window.edumonDev)
+  await page.evaluate(() => {
+    const { g, persist } = window.edumonDev
+    delete g.curiosity
+    delete g.findKit
+    g.team = [{ id: 'pip', level: 5, mastery: 0, xp: 0, hp: 33, battles: 0 }]
+    g.lead = 'pip'
+    persist()
+  })
+  await page.reload()
   await press('[data-do="sky"]')
   await chart()
   await sky('fly:3')

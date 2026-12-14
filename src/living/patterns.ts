@@ -18,12 +18,14 @@
 //   child's own numbers always agree with the conclusion.
 // - `thirsty-trees` needs each tree's distance to the water, and the other two trees must stand at least 20 m
 //   farther from it than the willow or alder.
+// - `companion` of each pattern is taken from LORE[id].evolvePatterns (see the loop after the table).
 // - `warm-wings` asks for both counts in a wind of 8 m/s or less, the wind at which the game halves visits.
 import { fieldXp } from '../game'
 import type { Game } from '../game'
 import { skyAt } from './almanac'
 import { DAY } from './types'
 import type { Pattern, PatternId, PatternProgress, PatternSlot, Reading, Living } from './types'
+import { LORE } from '../curiosity/lore'
 import { DECEMBER_SUNRISE, EQUINOX_SUNRISE, JUNE_SUNRISE } from './specimens'
 
 const src = (label: string, url: string) => ({ label, url })
@@ -82,6 +84,23 @@ const bees = src(
   'https://www.imperial.ac.uk/news/228213/bee-flight-suffers-under-temperature-extremes/',
 )
 const seasons = src('NASA Space Place, What causes the seasons', 'https://spaceplace.nasa.gov/seasons/en/')
+const thunder = src(
+  'National Weather Service, Lightning science: thunder',
+  'https://www.weather.gov/safety/lightning-science-thunder',
+)
+const coldPools = src(
+  'Met Office, Why frost can still occur in late spring',
+  'https://www.metoffice.gov.uk/blog/2026/why-frost-can-still-occur-in-late-spring',
+)
+const colpex = src(
+  'COLPEX, Cold air pools in the Clun valley, UK',
+  'https://eprints.whiterose.ac.uk/id/eprint/130494/',
+)
+const woodlice = src('Natural History Museum, Woodlice', 'https://www.nhm.ac.uk/discover/woodlice.html')
+const watermills = src(
+  'Britannica, Waterwheel',
+  'https://www.britannica.com/technology/waterwheel',
+)
 const stonehenge = src(
   'English Heritage, Stonehenge solstices',
   'https://www.english-heritage.org.uk/visit/places/stonehenge/things-to-do/solstice/',
@@ -111,8 +130,8 @@ export const patterns: Record<PatternId, Pattern> = {
       answer: 1,
       why: 'At midday the Sun is due south and as high as it climbs that day, so shadows point north and are at their shortest.',
     },
-    companion: 'volt',
-    reward: 'Your compass work shows the whole team how to find north from the Sun.',
+    companion: 'luna',
+    reward: 'Horolune learns that a midday shadow points north, so the Sun can tell you which way you are facing.',
     sources: [noonSun],
   },
   'one-sun': {
@@ -135,8 +154,8 @@ export const patterns: Record<PatternId, Pattern> = {
       answer: 2,
       why: 'One Sun lights every tree at the same angle, so shadow length grows with height. That is why the stick can measure the tree.',
     },
-    companion: 'luna',
-    reward: 'Horolune learns that one Sun gives one angle, so shadows can tell time and height.',
+    companion: 'pip',
+    reward: 'Spriglet learns that every tree stands under the same Sun, so each one\'s shadow can tell you its height.',
     sources: [sticks],
   },
   'thirsty-trees': {
@@ -197,10 +216,11 @@ export const patterns: Record<PatternId, Pattern> = {
     title: 'The cool ridge',
     wonder: 'Is it colder up the hill?',
     slots: [
-      slot('Low reading', 'air-temp', 'in shade, below 50 m'),
-      slot('High reading', 'air-temp', 'in shade, above 200 m'),
+      slot('Low reading', 'air-temp', 'in shade, below 30 m, not in a hollow'),
+      slot('High reading', 'air-temp', 'in shade, above 150 m, near the summit'),
     ],
-    fairness: 'Both in shade, one below 50 m and one above 200 m, on the same day, within 15 minutes.',
+    fairness:
+      'Both in shade, one below 30 m (and not in a hollow, where cold air pools) and one above 150 m near the summit, on the same day, within 15 minutes.',
     conclusion: {
       question:
         'Your two shade readings were taken close together in time, one low and one high. What do they show?',
@@ -210,7 +230,7 @@ export const patterns: Record<PatternId, Pattern> = {
         'Height makes no difference to air temperature',
       ],
       answer: 0,
-      why: 'Air cools about 6.5 °C for every kilometre you climb, so a ridge 300 m up is about 2 °C cooler.',
+      why: 'Air cools about 6.5 °C for every kilometre you climb, so the summit, about 180 m above the meadow, is about 1 °C cooler.',
     },
     companion: 'ember',
     reward: 'Cindrift learns that heat in the air thins out as you climb.',
@@ -350,8 +370,8 @@ export const patterns: Record<PatternId, Pattern> = {
       answer: 1,
       why: 'Insects need warm muscles to fly. Honeybees start to gather food at about 10 to 13 °C. Big furry bumblebees warm themselves up by shivering, so they can fly in cooler air, down to about 4 to 7 °C. The warmer it gets, the more insects you see.',
     },
-    companion: 'pip',
-    reward: 'Spriglet learns that flowers depend on the weather as much as the bees do.',
+    companion: 'ember',
+    reward: 'Cindrift learns that warmth wakes small animals up, so a warm day is a busy one.',
     sources: [bees],
   },
   'long-winter-shadow': {
@@ -403,7 +423,109 @@ export const patterns: Record<PatternId, Pattern> = {
     reward: 'Horolune learns that people have used the sky as a calendar for thousands of years.',
     sources: [stonehenge],
   },
+  'thunder-distance': {
+    id: 'thunder-distance',
+    title: 'Counting the storm away',
+    wonder: 'Does a longer wait for the thunder mean the storm is farther off?',
+    slots: [
+      slot('A near flash', 'thunder-time', 'lightning 3 km away or closer'),
+      slot('A far flash', 'thunder-time', 'lightning 5 km away or farther'),
+    ],
+    fairness:
+      'Two flashes from two different storms, at least an hour apart: one 3 km away or closer, one 5 km or more away.',
+    conclusion: {
+      question:
+        'In your first storm the thunder came soon after the flash. In your second it came much later. What does a longer gap tell you?',
+      choices: [
+        'The lightning was closer, because sound was held up',
+        'The lightning was farther away, because sound travels much more slowly than light',
+        'The gap tells you nothing about the lightning',
+      ],
+      answer: 1,
+      why: 'Light reaches you almost at once, but sound takes about 3 seconds to cover each kilometre. The longer the gap, the farther away the lightning.',
+    },
+    companion: 'volt',
+    reward: 'Zipfinch learns that a storm can be measured from where you stand.',
+    sources: [thunder],
+  },
+  'cold-air-pools': {
+    id: 'cold-air-pools',
+    title: 'Where the cold settles',
+    wonder: 'Why is the air at dawn colder in the hollows than on higher ground?',
+    slots: [
+      slot('In a hollow', 'air-temp', 'at dawn in shade, in a hollow at least 2 m deep (the reading says "in a hollow" when you are in one)'),
+      slot('On open ground', 'air-temp', 'at dawn in shade, on open ground or a dip under 2 m deep'),
+    ],
+    fairness:
+      'Both in shade within 1 hour after sunrise (the pooling fades once the Sun is about 10 degrees up), on the same morning within 30 minutes. The hollow reading is the cooler one, even though the open ground is no lower.',
+    conclusion: {
+      question:
+        'On a clear, still dawn the air in the hollow was colder than on open ground nearby. Why?',
+      choices: [
+        'Cold air is heavy. It slides downhill and pools in the lowest places',
+        'Hollows are closer to the Sun',
+        'Wind always blows harder in hollows',
+      ],
+      answer: 0,
+      why: 'Air that cools in the night becomes dense and drains downhill like water. It pools in hollows and valley floors, which is why frost often shows there first.',
+    },
+    companion: 'ember',
+    reward: 'Cindrift learns that cold air flows and settles, just as warm air rises.',
+    sources: [coldPools, colpex],
+  },
+  'damp-and-dark': {
+    id: 'damp-and-dark',
+    title: 'Damp and dark',
+    wonder: 'Why do woodlice hide under logs?',
+    slots: [
+      slot('A first log count', 'log-count', 'any log count'),
+      slot('A second log count', 'log-count', 'a count on a different day'),
+    ],
+    fairness:
+      'Two counts on different days, each with more animals on the damp, shady side than on the dry side.',
+    conclusion: {
+      question: 'Both times there were more animals on the damp, shady side of the log. Why?',
+      choices: [
+        'Woodlice lose water through their skin, so they gather where it is damp and dark',
+        'The shady side is warmer',
+        'They like to be together in the sun',
+      ],
+      answer: 0,
+      why: 'Woodlice are crustaceans that lose water through their skin and can dry out quickly, so they crowd into damp, dark places.',
+    },
+    companion: 'pip',
+    reward: 'Spriglet learns that the small animals of a wood choose their homes by moisture.',
+    sources: [woodlice],
+  },
+  'wheel-and-rain': {
+    id: 'wheel-and-rain',
+    title: 'The wheel and the rain',
+    wonder: 'Does the mill wheel turn faster after rain?',
+    slots: [
+      slot('Dry spell', 'wheel-turns', 'the river at its normal, low flow, with no recent rain'),
+      slot('After rain', 'wheel-turns', 'the river running high after heavy, recent rain'),
+    ],
+    fairness: 'The same wheel, once after a dry spell and once after heavy rain.',
+    conclusion: {
+      question: 'The wheel turned more times in 30 seconds after the rain. Why?',
+      choices: [
+        'Rain makes the wheel lighter',
+        'More rain runs into the river and the mill race, so more water pushes the paddles',
+        'The wheel turns faster when the Sun is out',
+      ],
+      answer: 1,
+      why: 'Rain runs off the land into the river. More water in the mill race pushes the paddles harder, so the wheel turns faster.',
+    },
+    companion: 'dew',
+    reward: 'Rillip learns that moving water can do work.',
+    sources: [watermills, storm],
+  },
 }
+
+// One source of truth for who cares about a pattern: LORE[id].evolvePatterns. The `companion` written in each
+// entry above is overwritten here, so the Patterns page, the lens and evolution can never disagree.
+for (const [id, lore] of Object.entries(LORE))
+  for (const p of lore.evolvePatterns) patterns[p].companion = id as Pattern['companion']
 
 const order = Object.keys(patterns) as PatternId[]
 
@@ -457,10 +579,57 @@ interface Rule {
   /** Null when the set is fair, otherwise the reason. */
   fair(rs: Reading[], ctx: Ctx): string | null
 }
+export const WHEEL_DRY_FACTOR = 1.05
+export const WHEEL_WET_FACTOR = 1.17
 const always = () => null
 const sameSpecimen = (a: Reading, b: Reading) => a.specimen === b.specimen
 
 const rules: Record<PatternId, Rule> = {
+  'thunder-distance': {
+    fits: (i, r) => (i === 0 ? r.value <= 3 : r.value >= 5),
+    fair: ([near, far]) =>
+      gap(near, far) < 60
+        ? 'Time flashes from two different storms, at least an hour apart.'
+        : far.value <= near.value
+          ? 'The far flash was not farther. Time another.'
+          : null,
+  },
+  'cold-air-pools': {
+    fits: (i, r) =>
+      num(r, 'inSun') === 0 &&
+      between(num(r, 'sinceSunrise'), 0, 1) &&
+      (i === 0 ? num(r, 'hollow') >= 2 : !(num(r, 'hollow') >= 2)),
+    fair: ([hollow, open]) =>
+      day(hollow) !== day(open) || gap(hollow, open) > 30
+        ? 'Take both readings on the same morning, within 30 minutes of each other.'
+        : num(open, 'altitude') < num(hollow, 'altitude') - 2
+          ? 'The open ground is lower than the hollow. Pick open ground at least as high.'
+          : hollow.value >= open.value
+            ? 'The hollow was not colder. Cold air pools only on clear, still nights. Try another dawn.'
+            : null,
+  },
+  'damp-and-dark': {
+    fits: (_, r) => num(r, 'damp') > num(r, 'dry'),
+    fair: ([a, b]) =>
+      day(a) === day(b) ? 'Count on two different days.' : null,
+  },
+  'wheel-and-rain': {
+    // Judged by the river factor the wheel itself follows (rain weighted with an 18 hour decay), so the label
+    // matches the count. The wheel turns round(3 + 9 x (factor - 1)) times in 30 s (up to 7): a factor under
+    // 1.05 gives the dry count of 3, and 1.17 or more gives 5 or more, always at least two turns above it.
+    // Older readings without a logged factor fall back to the 48 hour rain total.
+    fits: (i, r) => {
+      const f = num(r, 'factor')
+      if (Number.isFinite(f)) return i === 0 ? f < WHEEL_DRY_FACTOR : f >= WHEEL_WET_FACTOR
+      return i === 0 ? num(r, 'rain48') < 2 : num(r, 'rain48') >= 10
+    },
+    fair: ([dry, wet]) =>
+      !sameSpecimen(dry, wet)
+        ? 'Count the same wheel both times.'
+        : wet.value <= dry.value
+          ? 'The wheel did not turn more after the rain. Count again.'
+          : null,
+  },
   'noon-shadow': {
     fits: (i, r) => {
       const h = num(r, 'hour')
@@ -517,7 +686,10 @@ const rules: Record<PatternId, Rule> = {
     },
   },
   'cooler-ridge': {
-    fits: (i, r) => num(r, 'inSun') === 0 && (i === 0 ? num(r, 'altitude') < 50 : num(r, 'altitude') > 200),
+    // The low reading must not be taken in a hollow: cold air pools there at dawn and would hide the height effect.
+    fits: (i, r) =>
+      num(r, 'inSun') === 0 &&
+      (i === 0 ? num(r, 'altitude') < 30 && !(num(r, 'hollow') > 0.5) : num(r, 'altitude') > 150),
     fair: ([low, high]) =>
       day(low) !== day(high) || gap(low, high) > 15
         ? 'The air warms and cools through the day, so take the two readings within 15 minutes of each other.'
@@ -599,7 +771,7 @@ const rules: Record<PatternId, Rule> = {
           : null,
   },
   'stone-calendar': {
-    fits: (_, r) => stoneOf(r) !== null,
+    fits: (_, r) => num(r, 'moon') !== 1 && stoneOf(r) !== null,
     fair: ([a, b]) =>
       stoneOf(a) === stoneOf(b) ? 'The Sun must stand over stones for two different days.' : null,
   },
@@ -690,6 +862,10 @@ const lookAt: Record<PatternId, string> = {
   'warm-wings': 'Compare the two counts, and the temperature and sky for each.',
   'long-winter-shadow': 'Compare the two midday shadows, and the dates you took them.',
   'stone-calendar': 'Look at which stone the Sun stood over on each of your days.',
+  'thunder-distance': 'Compare the seconds you counted in each storm, and how far away each flash was.',
+  'cold-air-pools': 'Compare the two dawn readings, and where each one was taken: down in a hollow or out in the open.',
+  'damp-and-dark': 'Compare the animals on the damp, shady side with those on the dry, sunny side, both times.',
+  'wheel-and-rain': 'Compare the turns in 30 seconds, and how much rain fell before each count.',
 }
 
 /** Patterns a player has already missed in this session. Kept in memory only: a reload starts fresh. */

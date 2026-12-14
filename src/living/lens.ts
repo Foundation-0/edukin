@@ -32,6 +32,8 @@ import {
   Delete,
   Drill,
   Eye,
+  Fish,
+  Flashlight,
   Lock,
   MapPin,
   Minus,
@@ -51,6 +53,7 @@ import {
 } from 'lucide'
 import { paintScene, type Hotspot, type SceneState } from '../art/closeups'
 import { portrait } from '../art/icons'
+import { isEmerged } from '../curiosity/emergence'
 import { sheet } from '../art/pixel'
 import { specimenSprite, taxonIcon } from '../art/specimens'
 import { nameOf, species, type Game } from '../game'
@@ -149,6 +152,8 @@ const TOOL_ICON: Record<InstrumentId, IconNode> = {
   dropper: Pipette,
   tally: Tally5,
   almanac: BookOpen,
+  lantern: Flashlight,
+  net: Fish,
 }
 const LETTERS = 'ABCDEFGH'
 
@@ -332,7 +337,7 @@ export function openLens(panel: HTMLElement, g: Game, s: Specimen, hooks: LensHo
     const about = named()
       ? `${tx.scientific ? `<em>${esc(tx.scientific)}</em> ` : ''}${esc(tx.summary)}`
       : `You have not named this yet.${by ? ` "${esc(investigations[by].title)}" will tell you what it is.` : ''}`
-    const say = remark(g, s, sky)
+    const say = g.team.length ? remark(g, s, sky) : null
     const mate = say && g.team.find((m) => m.id === say.who)
     const list = investigationsFor(s)
     body.innerHTML = `
@@ -803,7 +808,14 @@ export function openLens(panel: HTMLElement, g: Game, s: Specimen, hooks: LensHo
 
     // ----- timing: start and stop the watch -----
     function timing(st: StepOf<'timing'>) {
-      const startText = st.scene.id === 'river-float' ? 'Drop the cork and start' : 'Start the watch'
+      const startText =
+        st.scene.id === 'river-float'
+          ? 'Drop the cork and start'
+          : st.scene.id === 'storm'
+            ? 'Lightning! Start the watch'
+            : st.scene.id === 'cave-drip'
+              ? 'A drop falls. Start the watch'
+              : 'Start the watch'
       let phase: 'ready' | 'running' | 'stopped' = 'ready'
       let from = 0,
         elapsed = 0
@@ -1084,7 +1096,11 @@ export function openLens(panel: HTMLElement, g: Game, s: Specimen, hooks: LensHo
       ...clues.map((p) => {
         const got = p.filled.filter(Boolean).length,
           open = p.blocked === null
-        return `<li class="${open ? 'is-ready' : 'is-clue'}">${portrait({ id: p.pattern.companion })}
+        // A companion that has not come out yet stays a shadow, so the clue does not give it away.
+        const face = isEmerged(g, p.pattern.companion)
+          ? portrait({ id: p.pattern.companion })
+          : `<span class="mb-silhouette">${portrait({ id: p.pattern.companion })}</span>`
+        return `<li class="${open ? 'is-ready' : 'is-clue'}">${face}
           <span><small>${open ? 'Pattern ready to answer' : 'Pattern clue'}</small><b>${esc(p.pattern.title)}</b>
           ${open ? 'You have every reading it needs.' : `${got} of ${p.pattern.slots.length} readings. ${esc(p.blocked ?? '')}`}</span></li>`
       }),

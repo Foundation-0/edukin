@@ -1,7 +1,7 @@
 import { STAKE_GAP } from './living/reach'
 import { home, type Block, type Point } from './land'
 import { painter, sheet, type Ctx } from './art/pixel'
-import { paintField } from './art/terrain'
+import { groundPainter, type Ground } from './art/terrain'
 import { specimenSprite, type Look } from './art/specimens'
 import { leafState, skyAt, soilMoisture } from './living/almanac'
 import { fruitState, fruiting, inFlower, specimenBlocks, specimensOf } from './living/specimens'
@@ -37,9 +37,32 @@ export interface Placed extends Sprite {
   cast: 'round' | 'card' | 'wall' | 'box' | 'flat'
 }
 
+/**
+ * What changes a specimen's picture from moment to moment rather than day to day: the frame of running
+ * water, how far the waterwheel has turned, whether the stepping stones are under the river, and the owl.
+ */
+export interface Motion {
+  /** Seconds on the world clock (the waterfall and the mill race run at 8 frames a second). */
+  clock?: number
+  /** The waterwheel's angle in radians, which the world keeps turning at the speed the river sets. */
+  wheel?: number
+  /** True when the river is low and the stepping stones stand dry. */
+  stonesDry?: boolean
+}
+/** Frames a second for running water. */
+const WATER_FPS = 8
+
 /** How a specimen looks today: the season, its blossom and fruit, and whether a fungus is showing. */
-export function lookOf(s: Specimen, sky: Sky, moisture: number, living?: Living): Look {
+export function lookOf(s: Specimen, sky: Sky, moisture: number, living?: Living, motion?: Motion): Look {
   const look: Look = { season: sky.season }
+  if (motion) {
+    if (s.taxon === 'waterfall' || s.taxon === 'millrace') look.frame = Math.floor((motion.clock ?? 0) * WATER_FPS)
+    if (s.taxon === 'waterwheel') look.angle = motion.wheel ?? 0
+    if (s.taxon === 'steppingstones') look.submerged = !motion.stonesDry
+  }
+  // A tawny owl sits in the hollow oak's hole from dusk, when it wakes to hunt, through the night.
+  // Source: RSPB, "Tawny owl" (https://www.rspb.org.uk/birds-and-wildlife/tawny-owl): active at dusk and at night.
+  if (s.feature === 'hollow') look.owl = sky.sun.elevation < 0
   // Leaves fill in and turn gradually through the year, a little differently for each tree.
   if (s.kind === 'tree' || s.kind === 'shrub') {
     const { leaf, colour } = leafState(s.taxon, sky.dayOfYear, s.seed)
@@ -84,7 +107,7 @@ export { STAKE_GAP }
  * the ground painting. A fungus that is not fruiting stays in the valley in a quiet form (leaf litter, or
  * last year's dried bracket) so it can still be walked up to and examined; its caps show only while it fruits.
  */
-export function dress(living: Living, sky = skyAt(Math.floor(living.t), living.seed)): Placed[] {
+export function dress(living: Living, sky = skyAt(Math.floor(living.t), living.seed), motion?: Motion): Placed[] {
   const moisture = soilMoisture(sky.t, living.seed)
   const sprites: Placed[] = []
   for (const s of specimensOf('valley')) {
@@ -94,12 +117,17 @@ export function dress(living: Living, sky = skyAt(Math.floor(living.t), living.s
         sprites.push({ x: s.x, y: s.y + dy, art: stake(), scale: 1, specimen: s, cast: 'round' })
       continue
     }
-    const look = lookOf(s, sky, moisture, living)
+    const look = lookOf(s, sky, moisture, living, motion)
+    // The picture is painted the first time something looks at it: a world of 1,660 specimens only needs
+    // the ones in view for its first frame, and the rest are painted between frames.
+    let art: HTMLCanvasElement | undefined
     sprites.push({
       x: s.x,
       // The fence picture ends at the foot of its posts, three pixels above where the old one was painted.
       y: s.taxon === 'fence' ? s.y + 3 : s.y,
-      art: specimenSprite(s, look),
+      get art() {
+        return (art ??= specimenSprite(s, look))
+      },
       scale: s.scale,
       specimen: s,
       cast: castOf(s),
@@ -108,16 +136,27 @@ export function dress(living: Living, sky = skyAt(Math.floor(living.t), living.s
   return sprites.sort((a, b) => a.y - b.y)
 }
 
-/** The valley's ground and the collision box of every specimen. `dress` gives the sprites for a moment. */
-export function scenery() {
-  const ground = paintField(),
-    { box } = painter(ground.getContext('2d')!)
-  // The last few steps to the cottage door.
+/**
+ * The valley's ground (painted a tile at a time, see `Ground`) and the collision box of every specimen.
+ * `dress` gives the sprites for a moment.
+ */
+export function scenery(): { ground: Ground; blocks: Block[] } {
   const { x, y } = home
-  for (let i = 0; i < 4; i++) {
-    box(x - 25 + i * 3, y - 1 + i * 5, 18, 4, '#998554')
-    box(x - 24 + i * 3, y - 1 + i * 5, 16, 3, '#e9d69d')
+  // The last few steps to the cottage door.
+  const steps = {
+    x0: x - 26,
+    y0: y - 2,
+    x1: x + 3,
+    y1: y + 22,
+    draw(ctx: Ctx) {
+      const { box } = painter(ctx)
+      for (let i = 0; i < 4; i++) {
+        box(x - 25 + i * 3, y - 1 + i * 5, 18, 4, '#998554')
+        box(x - 24 + i * 3, y - 1 + i * 5, 16, 3, '#e9d69d')
+      }
+    },
   }
-  const blocks: Block[] = specimenBlocks('valley')
+  const ground = groundPainter([steps]),
+    blocks: Block[] = specimenBlocks('valley')
   return { ground, blocks }
 }

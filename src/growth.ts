@@ -7,7 +7,7 @@ import { portrait, icon } from './art/icons'
 import { hatchling } from './art/hatchlings'
 import { originArt } from './art/origin-art'
 import { skyBeast } from './art/sky-beasts'
-import { canEncounter, ids, species, type Id, type Game } from './game'
+import { canEncounter, howToMeet, ids, species, type Id, type Game } from './game'
 import { recipes } from './breeding'
 import { discoveries, origins } from './origin-rules'
 import { projects } from './projects'
@@ -30,7 +30,7 @@ import {
 import { contracts } from './contracts'
 
 const rewards = {
-  observation: 'Raise your catch limit by 5 percentage points.',
+  observation: 'Spot tells one more tile away.',
   testing: 'Block 1 more damage with a shield.',
   prediction: 'Heal 4 more HP per berry.',
 }
@@ -132,9 +132,9 @@ function tree(g: Game) {
     const m = g.team.find((m) => m.id === id)
     const name = species[id].name
     lessons[id].forEach((lesson, i) => {
-      const canFind = canEncounter(g, id)
+      const canFind = !g.curiosity && canEncounter(g, id)
       const benefit =
-        (!m ? (canFind ? 'Catch ' + name + ' first. ' : 'Gather three companions to meet Horolune. ') : '') +
+        (!m ? howToMeet(g, id) + ' ' : '') +
         name +
         ' learns ' +
         species[id].moves[i + 1] +
@@ -146,8 +146,8 @@ function tree(g: Game) {
         portrait(m ?? { id }),
         paths[id][i],
         benefit,
-        m ? 'study:' + id + ':' + i + ':skills' : canFind ? 'find:' + id : 'map',
-        m ? (m.mastery > i ? 'Review with ' : 'Study with ') + name : canFind ? 'Find ' + name : 'Open map',
+        m ? 'study:' + id + ':' + i + ':skills' : canFind ? 'find:' + id : g.curiosity ? 'fieldbook:companions' : 'map',
+        m ? (m.mastery > i ? 'Review with ' : 'Study with ') + name : canFind ? 'Find ' + name : g.curiosity ? 'Open field book' : 'Open map',
         i ? [id + i] : [],
       )
     })
@@ -184,26 +184,11 @@ function tree(g: Game) {
         d.pair.map((p) => origins[p].name).join(' and ') +
         ' to find ' +
         origins[d.id].name +
-        '. Discover all six to carry a seventh orb.',
+        '.',
       'origins',
       'Open Origins',
       d.pair.filter((p) => nodes.has(p)),
     )
-  add(
-    'orbs',
-    'Orb pouch',
-    icon('orb'),
-    [
-      'systems_thinking',
-      'Science educator',
-      'Make a chart of all six discoveries. Explain why a spark can lead to a flame but a magnet cannot replace the fuel.',
-    ],
-    'Carry seven orbs when you rest at the cottage.',
-    'origins',
-    'Open Origins',
-    discoveries.map((d) => d.id),
-    discoveries.every((d) => marks.has(d.id)),
-  )
   for (const [i, island] of islands.entries()) {
     const art = image(skyBeast(i, false, 0).toDataURL())
     add(
@@ -316,7 +301,6 @@ function layout(page: number, project: number): Place[] {
       ['magnet', 18, 37, 'Magnet'],
       ['fire', 50, 37],
       ['melt', 50, 62],
-      ['orbs', 50, 86],
     ]
   return [
     ['sky0', 17, 12, 'Windmill'],
@@ -336,11 +320,11 @@ export function renderGrowth(root: HTMLElement, g: Game) {
   let page = 0,
     project = 0
   const total = Array.from(nodes.values()).filter(
-    (n) => !jobIds.some((id) => id === n.id) && !n.id.startsWith('crew') && n.id !== 'orbs',
+    (n) => !jobIds.some((id) => id === n.id) && !n.id.startsWith('crew'),
   ).length
   const jobs = jobIds.filter((id) => nodes.get(id)!.done)
   const milestones = Array.from(nodes.values()).filter(
-    (n) => n.done && !jobIds.some((id) => id === n.id) && !n.id.startsWith('crew') && n.id !== 'orbs',
+    (n) => n.done && !jobIds.some((id) => id === n.id) && !n.id.startsWith('crew'),
   ).length
   const found = livingCount(g)
   root.innerHTML = `<div class="gt-profile">${image(explorer('down', 0).toDataURL())}
@@ -418,7 +402,7 @@ export function renderGrowth(root: HTMLElement, g: Game) {
             `${jobs.length}/4 jobs open · Pick a badge`,
             '',
             'Hatch two families to meet Caldera',
-            'Find six to carry another orb',
+            'Find all six discoveries',
             'Recruit three to reach Stormcrown',
           ][page]
     let links = '',
@@ -429,13 +413,10 @@ export function renderGrowth(root: HTMLElement, g: Game) {
         const source = places.find((s) => s[0] === key)
         if (!source) continue
         const [, a, b] = source
-        if (id === 'orbs' && ['spark', 'fire'].includes(key)) continue
         const d =
-          id === 'orbs' && key === 'star'
-            ? 'M18 12 H5 V74 H50 V86'
-            : page === 1 && id.startsWith('field-')
-              ? `M${a} ${b} H${a < 50 ? 42 : 58} V${y} H${x}`
-              : `M${a} ${b} V${(b + y) / 2} H${x} V${y}`
+          page === 1 && id.startsWith('field-')
+            ? `M${a} ${b} H${a < 50 ? 42 : 58} V${y} H${x}`
+            : `M${a} ${b} V${(b + y) / 2} H${x} V${y}`
         links += `<path d="${d}" class="${nodes.get(key)!.done ? 'lit' : ''}"/>`
       }
       const state = n.done ? 'earned' : n.ready ? 'ready' : 'locked'

@@ -243,7 +243,8 @@
   grid-auto-rows: 1fr;
   gap: var(--battle-gap);
 }
-.battle-moves > :nth-child(3):last-child {
+.battle-moves > :nth-child(3):last-child,
+.battle-items > :nth-child(3):last-child {
   grid-column: 1/-1;
 }
 .battle-btn {
@@ -286,10 +287,6 @@
 .battle-learn {
   --face: #abebfa;
   --edge: #5db5d6;
-}
-.battle-catch {
-  --face: #c5f4c5;
-  --edge: #88c688;
 }
 .battle-btn:disabled {
   --face: #c4ccce;
@@ -335,8 +332,11 @@
     grid-template-columns: 1fr;
   }
   .battle-items {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 5px;
+  }
+  .battle-items > :nth-child(3):last-child {
+    grid-column: auto;
   }
   .battle-items .battle-btn {
     flex-direction: column;
@@ -483,4 +483,96 @@
   .battle-sprite b {
     display: none;
   }
+}
+
+/* Sky conditions and move factors */
+.battle-sky-caption {
+  position: absolute;
+  left: 8px;
+  /* Above the trail hint, which sits centred at the bottom and is wide on phones. */
+  bottom: calc(max(4px, 1.5cqh) + 34px);
+  max-width: calc(100% - 16px);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(20, 28, 48, 0.68);
+  color: #fff;
+  font: 800 12px/1.3 var(--body);
+  pointer-events: none;
+}
+.battle-sky-caption:empty {
+  display: none;
+}
+.battle-move {
+  position: relative;
+  display: flex;
+}
+.battle-move > .battle-btn {
+  flex: 1;
+  min-width: 0;
+}
+.battle-why {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--battle-ink);
+  border-radius: 50%;
+  background: #fff;
+  color: var(--battle-ink);
+  font: 900 14px/1 var(--body);
+  cursor: pointer;
+}
+.battle-why[aria-expanded='true'] {
+  background: #ffde77;
+}
+.battle-why:focus-visible {
+  outline: 3px solid #5683c8;
+  outline-offset: 1px;
+}
+.battle-factor {
+  display: inline-block;
+  margin-left: 0.4em;
+  padding: 0 0.3em;
+  border-radius: 5px;
+  font: 900 0.5em/1.4 var(--body);
+  font-style: normal;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.battle-factor.up {
+  background: #c5f4c5;
+  color: #1b6b32;
+}
+.battle-factor.down {
+  background: #ffd3cc;
+  color: #a23220;
+}
+.battle-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.battle-foe {
+  font-weight: 800;
+}
+.battle-log {
+  flex-wrap: wrap;
+}
+.battle-note {
+  margin: 0;
+  padding: 6px max(2vw, (100vw - 1420px) / 2);
+  background: #fff7d6;
+  border-bottom: 3px solid var(--battle-ink);
+  color: #3d455a;
+  font: 800 clamp(13px, 1.1vw, 18px) / 1.3 var(--body);
+}
+.battle-note[hidden] {
+  display: none;
 }

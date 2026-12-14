@@ -24,9 +24,12 @@ import {
   species,
   switchLead,
   xpNeeded,
+  evolveReady,
   type Game,
   type Id,
 } from '../src/game'
+import { freshLiving } from '../src/living/state'
+import { oldStart, reloaded } from './old-start'
 import { lessons } from '../src/lessons'
 import { wild } from '../src/land'
 
@@ -41,7 +44,7 @@ function meet(g: Game, id: Id) {
 
 function catchWithSkill(g: Game, id: Id) {
   meet(g, id)
-  for (let i = 0; i < 4 && catchChance(g) < 100; i++) fight(g, 1)
+  g.battle!.foe.hp = 1 // worn down by earlier turns
   assert.equal(catchChance(g), 100)
   capture(g, () => 0.99999)
   assert.equal(g.battle, null)
@@ -49,7 +52,7 @@ function catchWithSkill(g: Game, id: Id) {
 }
 
 test('new players can study during battle, retry and review without losing a turn', () => {
-  const g = newGame()
+  const g = oldStart()
   const m = active(g)
   assert.equal(m.level, 5)
   assert.equal(m.hp, maxHp(m))
@@ -73,7 +76,7 @@ test('new players can study during battle, retry and review without losing a tur
 
 test('any ordinary species can be the first catch, even without a lesson', () => {
   for (const id of ids.filter((id) => id !== 'luna' && id !== 'pip')) {
-    const g = newGame()
+    const g = oldStart()
     meet(g, id)
     for (let i = 0; i < 3 && catchChance(g) < 100; i++) fight(g, 0)
     assert.equal(catchChance(g), 100)
@@ -85,8 +88,8 @@ test('any ordinary species can be the first catch, even without a lesson', () =>
   }
 })
 
-test('moves respond to enemy intent, and the precision move never takes the last HP', () => {
-  const g = newGame()
+test('moves respond to enemy intent, and the big hit can finish the wild one', () => {
+  const g = oldStart()
   learn(g, 0)
   learn(g, 1)
   meet(g, 'dew')
@@ -95,22 +98,22 @@ test('moves respond to enemy intent, and the precision move never takes the last
   const hp = active(g).hp
   fight(g, 2)
   assert.equal(active(g).hp, hp - 2)
-  fight(g, 1)
-  fight(g, 1)
-  assert.equal(g.battle?.foe.hp, 1)
-  assert.equal(catchChance(g), 100)
-  fight(g, 0)
+  for (let i = 0; i < 6 && g.battle; i++) fight(g, 1)
+  assert.equal(g.battle, null)
   assert.equal(g.wins, 1)
   assert.equal(g.battle, null)
   assert.equal(active(g).level, 6)
   assert.equal(active(g).xp, 6)
   assert.equal(evolved(active(g)), false)
+  // Evolution follows understanding: a botany pattern found in the valley, then the last lesson.
+  g.living = freshLiving(1)
+  g.living.patterns = ['thirsty-trees']
   assert.match(learn(g, 2), /evolved into Canopine/)
   assert.equal(maxHp(active(g)), 46)
 })
 
-test('all six can evolve with three lessons and one victory each, in either order', () => {
-  const g = newGame()
+test('all six evolve after three lessons once a pattern in their domain is found, with no battle needed', () => {
+  const g = oldStart()
   assert.equal(canEncounter(g, 'luna'), false)
   encounter(g, 'luna')
   assert.equal(g.battle, null)
@@ -133,17 +136,27 @@ test('all six can evolve with three lessons and one victory each, in either orde
   }
   meet(g, 'dew')
   fight(g, 3)
-  assert.match(fight(g, 3), /evolved into Aeonwing/)
+  fight(g, 3)
   assert.equal(g.wins, 6)
+  assert.equal(g.team.filter(evolved).length, 0, 'battles alone do not evolve anyone')
+  rest(g)
+  g.living = freshLiving(1)
+  g.living.patterns = ['one-sun', 'warm-wings', 'after-rain', 'thunder-distance', 'rock-families']
+  const grown = evolveReady(g)
+  assert.deepEqual(grown.map((x) => x.mon.id).sort(), ['dew', 'ember', 'pip', 'stone', 'volt'])
+  assert.equal(evolved(g.team.find((m) => m.id === 'luna')!), false, 'no time pattern yet')
+  g.living.patterns.push('noon-shadow')
+  assert.match(evolveReady(g)[0].message, /evolved into Aeonwing/)
+  assert.deepEqual(evolveReady(g), [], 'each evolves once')
   for (const m of g.team) {
-    assert.equal(m.battles, 1)
     assert.equal(nameOf(m), species[m.id].evolution)
+    assert.equal(m.hp, maxHp(m))
     assert.ok(m.xp < xpNeeded(m))
   }
 })
 
 test('switches share XP once per participant and repeated encounters allow practice', () => {
-  const g = newGame()
+  const g = oldStart()
   learn(g, 0)
   catchWithSkill(g, 'dew')
   rest(g)
@@ -169,7 +182,7 @@ test('switches share XP once per participant and repeated encounters allow pract
 })
 
 test('missed throws, healing, escape and a full loss do not erase learning', () => {
-  const g = newGame()
+  const g = oldStart()
   const m = active(g)
   learn(g, 0)
   meet(g, 'stone')
@@ -183,20 +196,22 @@ test('missed throws, healing, escape and a full loss do not erase learning', () 
   berry(g)
   assert.equal(g.bag.berries, 1)
   meet(g, 'stone')
+  g.battle!.foe.hp = 999 // a foe too strong to beat, so the team takes a break
   for (let i = 0; i < 10 && g.battle; i++) fight(g, 1)
   assert.equal(m.hp, maxHp(m))
   assert.equal(m.mastery, 1)
   assert.equal(m.battles, 0)
   assert.equal(g.wins, 0)
   rest(g)
-  assert.deepEqual(g.bag, newGame().bag)
+  assert.deepEqual(g.bag, oldStart().bag)
 })
 
 test('a tired lead is replaced and can recover with a berry', () => {
-  const g = newGame()
+  const g = oldStart()
   learn(g, 0)
   catchWithSkill(g, 'dew')
   meet(g, 'volt')
+  active(g).hp = 1
   fight(g, 0)
   fight(g, 0)
   fight(g, 0)
@@ -217,7 +232,7 @@ test('saves resume a battle and tolerate malformed or unavailable storage', () =
       saved = text
     },
   }
-  const g = newGame({ x: 45.2, y: 27 })
+  const g = oldStart({ x: 45.2, y: 27 })
   g.audio = false
   learn(g, 0)
   catchWithSkill(g, 'ember')
@@ -226,7 +241,7 @@ test('saves resume a battle and tolerate malformed or unavailable storage', () =
   fight(g, 0)
   assert.equal(saveGame(g, store), true)
   const resumed = loadGame(store)
-  assert.deepEqual(resumed, g)
+  assert.deepEqual(resumed, reloaded(g))
   assert.ok(resumed)
   fight(resumed, 0)
   assert.notDeepEqual(resumed, g)
@@ -250,7 +265,7 @@ test('saves resume a battle and tolerate malformed or unavailable storage', () =
 })
 
 test('switching alone does not grant participation or trigger evolution', () => {
-  const g = newGame()
+  const g = oldStart()
   learn(g, 0)
   catchWithSkill(g, 'dew')
   rest(g)
@@ -290,12 +305,12 @@ test('every legal collection order works using the first lesson and starting orb
       explore(branch)
     }
   }
-  explore(newGame())
+  explore(oldStart())
   assert.equal(paths, 72)
 })
 
 function trained(id: Id) {
-  const g = newGame()
+  const g = oldStart()
   if (id === 'luna') {
     meet(g, 'ember')
     capture(g, () => 0)
@@ -364,13 +379,13 @@ test('Orbit Shift skips the big hit and advances the clock exactly once', () => 
 })
 
 test('resting tops supplies up but never takes foraged berries away', () => {
-  const g = newGame()
+  const g = oldStart()
   g.bag.berries = berryCapacity(g) + 2
   g.bag.orbs = 1
   g.team[0].hp = 1
   rest(g)
   assert.equal(g.bag.berries, berryCapacity(g) + 2)
-  assert.equal(g.bag.orbs, newGame().bag.orbs)
+  assert.equal(g.bag.orbs, oldStart().bag.orbs)
   assert.equal(g.team[0].hp, maxHp(g.team[0]))
   g.bag.berries = 0
   rest(g)

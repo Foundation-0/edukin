@@ -29,7 +29,7 @@ export const contracts = {
     title: 'Beacon keeper',
     name: 'The last ferry',
     task: 'Light a mirror signal for three nights. You have 9 drops. Each lit lantern costs one drop per night. Keep both ends lit to mark the harbour.',
-    reward: 'The signal lantern raises your guaranteed catch limit by 10 percentage points.',
+    reward: 'The signal lantern lets you spot tells two tiles farther away.',
     help: 'Divide your supply by the number of nights. An odd mirror pattern needs a light in the middle.',
   },
 }

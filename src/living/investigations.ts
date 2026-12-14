@@ -41,6 +41,7 @@ import {
   riverFactor,
   skyAt,
   soilMoisture,
+  thunderAt,
   waterTemperature,
 } from './almanac'
 import {
@@ -50,6 +51,7 @@ import {
   dryYears,
   fruitState,
   fruiting,
+  hollowDepth,
   inFlower,
   ringsOf,
   ripeCount,
@@ -58,6 +60,7 @@ import {
   visitorsIn30s,
 } from './specimens'
 import { plural, taxon, taxa } from './taxa'
+import { instruments as kitInstruments } from './kit'
 
 // ---------- small helpers ----------
 
@@ -115,6 +118,8 @@ const INSTRUMENT_NAME: Record<InstrumentId, string> = {
   dropper: 'vinegar dropper',
   tally: 'tally counter',
   almanac: 'pocket almanac',
+  lantern: 'lantern',
+  net: 'pond net and tray',
 }
 
 // ---------- the table ----------
@@ -216,7 +221,7 @@ export const investigations: Record<InvestigationId, Investigation> = {
     title: 'Air temperature',
     asks: 'Read the air temperature here, in the shade or in the Sun.',
     instrument: 'thermometer',
-    kinds: ['structure'],
+    kinds: ['structure', 'water'],
   },
   'shadow-bearing': {
     id: 'shadow-bearing',
@@ -228,9 +233,58 @@ export const investigations: Record<InvestigationId, Investigation> = {
   'stone-sight': {
     id: 'stone-sight',
     title: 'Sight along the stones',
-    asks: 'At sunrise or sunset, say which stone the Sun stands over.',
+    asks: 'At sunrise or sunset, or on a clear night with the Moon up, say which stone it stands over.',
     instrument: null,
     kinds: ['structure'],
+  },
+  'thunder-time': {
+    id: 'thunder-time',
+    title: 'How far away is the storm?',
+    asks: 'Time the gap from a lightning flash to its thunder, then work out the distance.',
+    instrument: 'stopwatch',
+    kinds: ['structure'],
+  },
+  'compass-swing': {
+    id: 'compass-swing',
+    title: 'Does it pull the compass?',
+    asks: 'Hold a compass near the stone and read how far the needle swings, close and farther away.',
+    instrument: 'compass',
+    kinds: ['rock'],
+  },
+  'wheel-turns': {
+    id: 'wheel-turns',
+    title: 'Count the wheel turns',
+    asks: 'Count how many times the waterwheel turns in 30 seconds.',
+    instrument: 'stopwatch',
+    kinds: ['structure'],
+  },
+  'log-count': {
+    id: 'log-count',
+    title: 'Roll the log',
+    asks: 'Count the woodlice and beetles on the damp, shady side and on the dry side.',
+    instrument: 'tally',
+    kinds: ['structure'],
+  },
+  'pond-dip': {
+    id: 'pond-dip',
+    title: 'Dip the pond',
+    asks: 'Sweep a net through the water and count what lives in the tray this month.',
+    instrument: 'net',
+    kinds: ['water'],
+  },
+  'moss-squeeze': {
+    id: 'moss-squeeze',
+    title: 'Squeeze the moss',
+    asks: 'Weigh a dry handful of moss, soak it, and weigh it again.',
+    instrument: 'lens',
+    kinds: ['moss'],
+  },
+  'drip-time': {
+    id: 'drip-time',
+    title: 'Time the drips',
+    asks: 'Time the seconds between drips from the stalactite.',
+    instrument: 'lantern',
+    kinds: ['rock'],
   },
 }
 
@@ -241,13 +295,23 @@ export const namedBy: Partial<Record<SpecimenKind, InvestigationId>> = {
   flower: 'flower-look',
   fungus: 'fungus-look',
   rock: 'rock-look',
+  moss: 'moss-squeeze',
 }
 
 export function investigationsFor(s: Specimen): Investigation[] {
   return Object.values(investigations).filter((inv) => {
     if (!inv.kinds.includes(s.kind)) return false
     if (inv.id === 'stone-sight') return s.taxon === 'standingstone'
-    if (inv.id === 'flower-visitors') return !!s.patch
+    // Reeds are a grass: the wind carries their pollen, so no insects visit to be counted.
+    if (inv.id === 'flower-visitors') return !!s.patch && s.taxon !== 'reed'
+    if (inv.id === 'water-speed') return s.taxon === 'river' || s.taxon === 'millrace'
+    if (inv.id === 'compass-swing') return s.taxon === 'magnetite'
+    if (inv.id === 'wheel-turns') return s.taxon === 'waterwheel'
+    if (inv.id === 'log-count') return s.taxon === 'deadlog'
+    if (inv.id === 'pond-dip') return s.taxon === 'pond'
+    // The pond bowl is a hollow a child would pick, so it offers the air reading too (cold-air-pools).
+    if (inv.id === 'air-temp' && s.kind === 'water') return s.taxon === 'pond'
+    if (inv.id === 'drip-time') return s.feature === 'stalactite'
     return true
   })
 }
@@ -272,6 +336,12 @@ function noSun(sky: Sky): string | null {
 const windowText = ([a, b]: [number, number]) =>
   `${dateText(a * DAY).split(',')[0]} to ${dateText(b * DAY).split(',')[0]}`
 
+/** Is the Moon above the horizon on a clear night, so a stone can be sighted against it? */
+function moonSight(sky: Sky): boolean {
+  if (sky.daylight || sky.moon.elevation < 2 || sky.weather.fog) return false
+  return sky.weather.state === 'clear' || sky.weather.state === 'fair'
+}
+
 /** Is the Sun above the horizon and within 40 minutes of rising or setting, with clear sight of it? */
 function sightWindow(sky: Sky): 'sunrise' | 'sunset' | null {
   if (!sky.daylight || sky.weather.fog || sky.weather.state === 'overcast') return null
@@ -288,16 +358,25 @@ export function availability(id: InvestigationId, s: Specimen, living: Living): 
   if (!inv || !investigationsFor(s).some((i) => i.id === id)) return no('You cannot do that to this.')
   if (inv.instrument && !owns(living, inv.instrument))
     return no(
-      `You do not have the ${INSTRUMENT_NAME[inv.instrument]} yet. A lesson with a team member earns it.`,
+      `You do not have the ${INSTRUMENT_NAME[inv.instrument]} yet. ${kitInstruments[inv.instrument].earnedBy}`,
     )
   const sky = skyAt(living.t, living.seed)
   const tx = taxon(s.taxon)
   if (id === 'stone-sight') {
     if (s.id !== stoneRing().centre.id) return no('Stand at the centre stone to sight along the ring.')
-    if (!sightWindow(sky))
+    if (!sightWindow(sky) && !moonSight(sky))
       return no(
-        'The Sun must be in clear sky and within 40 minutes of rising or setting. Come at dawn or dusk.',
+        'The Sun must be in clear sky and within 40 minutes of rising or setting, or the Moon must be up in a clear night sky. Come at dawn or dusk, or on a clear night.',
       )
+    return yes
+  }
+  if (id === 'thunder-time') {
+    return thunderAt(living.t, living.seed)
+      ? yes
+      : no('There is no thunderstorm to time. Wait for a storm, and watch from indoors.')
+  }
+  if (id === 'drip-time') {
+    if (!owns(living, 'stopwatch')) return no('You need the stopwatch and cork to time the drips.')
     return yes
   }
   if (!sky.daylight) return no('It is too dark to see. Come back after sunrise.')
@@ -757,6 +836,7 @@ const SHRUB_LEAF: Record<string, string> = {
   dogrose: 'Many small leaflets in pairs along a stalk',
   hazel: 'One large, round, soft leaf',
   bilberry: 'One small, oval leaf',
+  heather: 'Tiny scale-like leaves pressed flat along the stem',
 }
 
 /**
@@ -797,7 +877,12 @@ function planShrubFruit(s: Specimen, sky: Sky, living: Living): Procedure {
   const group = Object.values(taxa).filter((t) => t.shrub && t.shrub.thorny === sh.thorny)
   const leaves = place(
     SHRUB_LEAF[s.taxon] ?? 'Leaves like the picture',
-    group.filter((t) => t.id !== s.taxon).map((t) => SHRUB_LEAF[t.id] ?? 'Leaves unlike the picture'),
+    // One look-alike from the same group (chosen by the bush's seed), so the key always has two choices.
+    (() => {
+      const others = group.filter((t) => t.id !== s.taxon)
+      const o = others[Math.floor(s.seed / 7) % others.length]
+      return [SHRUB_LEAF[o.id] ?? 'Leaves unlike the picture']
+    })(),
     s.seed + 1,
   )
   const named = !leafless || living.known.includes(s.taxon)
@@ -922,7 +1007,16 @@ function planFlowerVisitors(s: Specimen, sky: Sky, living: Living): Procedure {
 }
 
 /** Colour and a drawn-parts count for the lens picture. A picture detail only, not a botanical claim. */
-const PARTS: Record<string, number> = { clover: 14, dandelion: 24, daisy: 21, foxglove: 5, waterlily: 20 }
+const PARTS: Record<string, number> = {
+  clover: 14,
+  dandelion: 24,
+  daisy: 21,
+  foxglove: 5,
+  waterlily: 20,
+  bluebell: 8,
+  sundew: 12,
+  reed: 18,
+}
 /** What each flower looks like under the lens, matching the pictures. */
 const FLOWER_LOOK: Record<string, string> = {
   clover: 'A round ball of small flowers, with leaves in threes',
@@ -930,6 +1024,16 @@ const FLOWER_LOOK: Record<string, string> = {
   daisy: 'A ring of white rays round a disc of tiny yellow flowers',
   foxglove: 'A tall spike of hanging bells with spotted lips',
   waterlily: 'Round leaves lying flat on the water',
+  bluebell: 'A bent stem with blue bells all hanging to one side',
+  sundew: 'Small round red leaves covered in sticky hairs, each tipped with a drop',
+  reed: 'A tall grass stem topped with a feathery purple-brown plume',
+}
+/** Where each flower grows, for the second question. Flowers not listed grow on land in grass or at a wood edge. */
+const HABITAT: Record<string, string> = {
+  waterlily: 'Floating on the water',
+  reed: 'Standing in shallow water and wet mud',
+  sundew: 'On wet, peaty bog ground',
+  bluebell: 'On the floor of a wood, in shade',
 }
 /** Two looks that are untrue of each flower, for the wrong choices. */
 const UNLIKE: Record<string, string[]> = {
@@ -938,6 +1042,9 @@ const UNLIKE: Record<string, string[]> = {
   daisy: ['foxglove', 'clover'],
   foxglove: ['clover', 'daisy'],
   waterlily: ['foxglove', 'daisy'],
+  bluebell: ['clover', 'daisy'],
+  sundew: ['foxglove', 'daisy'],
+  reed: ['foxglove', 'daisy'],
 }
 
 /**
@@ -953,10 +1060,10 @@ function planFlowerLook(s: Specimen): Procedure {
   const colours = [...new Set(flowers.map((t) => t.flower!.colour))].filter((c) => c !== fl.colour)
   const others = flowers.filter((t) => t.id !== s.taxon)
   const q1 = place(fl.colour, colours.slice(0, 3), s.seed)
-  const onWater = s.taxon === 'waterlily'
+  const here = HABITAT[s.taxon] ?? 'On land, in grass or at a wood edge'
   const q2 = place(
-    onWater ? 'Floating on the water' : 'On land, in grass or at a wood edge',
-    [onWater ? 'On land, in grass or at a wood edge' : 'Floating on the water'],
+    here,
+    [here === 'Floating on the water' ? 'On land, in grass or at a wood edge' : 'Floating on the water'],
     s.seed + 1,
   )
   // What the lens shows, in words. The wrong choices are looks that are false for this flower: none is
@@ -1005,7 +1112,7 @@ function planFlowerLook(s: Specimen): Procedure {
 }
 
 /** Gills or pores under the cap: standard field-guide knowledge, not held in the taxon traits. */
-const UNDERSIDE: Record<string, 'gills' | 'pores'> = { flyagaric: 'gills', bracket: 'pores' }
+const UNDERSIDE: Record<string, 'gills' | 'pores'> = { flyagaric: 'gills', bracket: 'pores', champignon: 'gills' }
 
 /**
  * fungus-look. Sends scene `fungus` with `role` ('mycorrhizal' or 'decomposer'), `fruiting` (1) and an extra
@@ -1015,13 +1122,23 @@ function planFungusLook(s: Specimen): Procedure {
   const tx = taxon(s.taxon),
     fu = need(tx.fungus, 'fungus traits')
   const under = UNDERSIDE[s.taxon] ?? 'gills'
-  const sc = sceneOf('fungus', s, { role: fu.role, fruiting: 1, underside: under })
+  // A fairy ring's toadstools: how many show, and the ring's width in metres (a picture detail: more caps, wider ring).
+  const ring: Record<string, number> =
+    s.taxon === 'champignon'
+      ? { count: s.patch?.count ?? 10, diameter: round(0.5 + 0.2 * (s.patch?.count ?? 10), 1) }
+      : {}
+  const sc = sceneOf('fungus', s, { role: fu.role, fruiting: 1, underside: under, ...ring })
   const q1 = place(
     under === 'gills' ? 'Gills, thin plates' : 'Pores, tiny holes',
     [under === 'gills' ? 'Pores, tiny holes' : 'Gills, thin plates'],
     s.seed,
   )
-  const joined = fu.role === 'mycorrhizal' ? 'The roots of a living tree' : 'Dead or dying wood'
+  const grass = s.taxon === 'champignon'
+  const joined = grass
+    ? 'Dead grass roots and old plant matter in the soil'
+    : fu.role === 'mycorrhizal'
+      ? 'The roots of a living tree'
+      : 'Dead or dying wood'
   const wrong = ['The roots of a living tree', 'Dead or dying wood', 'Only the bare soil'].filter(
     (c) => c !== joined,
   )
@@ -1051,7 +1168,9 @@ function planFungusLook(s: Specimen): Procedure {
     ],
     result: { value: 1, unit: 'species', text: `${tx.common}${tx.scientific ? ` (${tx.scientific})` : ''}` },
     meaning:
-      fu.role === 'mycorrhizal'
+      grass
+        ? `${tx.common}. Its threads feed on dead grass roots and old plant matter in the soil, and they spread outward from the centre, which is why the toadstools stand in a ring. ${tx.summary}`
+        : fu.role === 'mycorrhizal'
         ? `${tx.common}. Its threads join the roots of a living tree and the two swap food. ${tx.summary}`
         : `${tx.common}. Its threads feed on dead or dying wood. ${tx.summary}`,
     identifies: true,
@@ -1067,6 +1186,8 @@ const ROCK_COLOUR: Record<string, string> = {
   marble: 'white',
   slate: 'dark blue-grey',
   quartz: 'clear',
+  magnetite: 'black',
+  flowstone: 'cream',
 }
 const FAMILY_TEXT = {
   igneous: 'Igneous: cooled from melted rock',
@@ -1077,6 +1198,11 @@ const FAMILY_TEXT = {
 /** Rocks that look alike through a lens. Only a scratch or vinegar test on the rock tells them apart. */
 const LOOKALIKE = new Set(['marble', 'quartz'])
 const PALE = 'pale crystals'
+/** Looks that need their own words, because the taxon's texture word would match another rock. */
+const SPECIAL_LOOK: Record<string, string> = {
+  magnetite: 'heavy, dark, metallic crystals',
+  flowstone: 'smooth, banded crystals',
+}
 
 /**
  * rock-look. Sends scene `rock-face` with `texture` (the taxon's texture words), `layered` (0 or 1), `fossil`
@@ -1095,7 +1221,8 @@ function planRockLook(s: Specimen, living: Living): Procedure {
     colour: ROCK_COLOUR[s.taxon] ?? 'grey',
   })
   // What the child can say about the face. Marble and quartz both read as pale crystals.
-  const lookOf = (id: string, texture: string) => (LOOKALIKE.has(id) ? PALE : texture)
+  const lookOf = (id: string, texture: string) =>
+    LOOKALIKE.has(id) ? PALE : (SPECIAL_LOOK[id] ?? texture)
   const look = lookOf(s.taxon, r.texture)
   const textures = [
     ...new Set(Object.values(taxa).flatMap((t) => (t.rock ? [lookOf(t.id, t.rock.texture)] : []))),
@@ -1180,7 +1307,7 @@ function planRockLook(s: Specimen, living: Living): Procedure {
       extra: { family: r.family, texture: decisive ? r.texture : look },
     },
     meaning: decisive
-      ? `${tx.common}. ${r.origin}`
+      ? `${tx.common}. ${r.origin}${s.taxon === 'magnetite' ? ' It is magnetic, so bring a compass close and see what the needle does.' : ''}${s.taxon === 'flowstone' ? ' It is made of calcite, like limestone, so try the vinegar.' : ''}`
       : `Pale crystals. More than one kind of rock looks like this. Try the scratch test and the vinegar test on it, then look again.`,
     identifies: decisive,
   }
@@ -1399,12 +1526,14 @@ function holdInSun(s: Specimen, sky: Sky, living: Living): boolean {
  * `division`. The first step asks where to hold the thermometer. Left alone the plan reads in the shade; when
  * the Sun is out and the newest air reading here was in the shade within 20 minutes, it reads in the Sun
  * next, so two visits give the pair the `sun-and-shade` pattern needs. `inSun` forces one or the other.
- * The result's extras are `inSun` (1 or 0) and `altitude` (m).
+ * The result's extras are `inSun` (1 or 0), `altitude` (m), `hollow` (m below the ground around it, which cools a
+ * dawn reading on a clear calm night) and `sinceSunrise` (hours).
  */
 function planAirTemp(s: Specimen, sky: Sky, living: Living, inSun?: boolean): Procedure {
   const sun = inSun ?? holdInSun(s, sky, living)
   const where = sun && sky.sunny ? 'sun' : 'shade'
-  const v = airTemperature(living.t, living.seed, { altitude: s.altitude, inSun: where === 'sun' })
+  const hollow = round(hollowDepth(s.x, s.y), 1)
+  const v = airTemperature(living.t, living.seed, { altitude: s.altitude, inSun: where === 'sun', hollow })
   const sc = sceneOf('thermometer', s, { value: v, where, ...AIR_SCALE })
   const answer = where === 'sun' ? 1 : 0
   return {
@@ -1438,13 +1567,19 @@ function planAirTemp(s: Specimen, sky: Sky, living: Living, inSun?: boolean): Pr
     result: {
       value: v,
       unit: '°C',
-      text: `${v} °C in the ${where === 'sun' ? 'Sun' : 'shade'}, ${Math.round(s.altitude)} m up`,
-      extra: { inSun: where === 'sun' ? 1 : 0, altitude: Math.round(s.altitude) },
+      text: `${v} °C in the ${where === 'sun' ? 'Sun' : 'shade'}, ${Math.round(s.altitude)} m up${hollow >= 2 ? `, in a hollow ${Math.round(hollow)} m deep` : ''}`,
+      extra: {
+        inSun: where === 'sun' ? 1 : 0,
+        altitude: Math.round(s.altitude),
+        // How far the spot lies below the ground around it, and hours since sunrise: the cold-air-pools pattern.
+        hollow,
+        sinceSunrise: round(sky.hour - sky.sunrise, 2),
+      },
     },
     meaning:
       where === 'sun'
         ? `${v} °C in direct Sun. Compare it with your shade reading.`
-        : `${v} °C in the shade, ${Math.round(s.altitude)} m above the meadow. When the Sun is out, take another reading in the sunshine and compare.`,
+        : `${v} °C in the shade, ${Math.round(s.altitude)} m above the meadow${hollow >= 2 ? `, down in a hollow ${Math.round(hollow)} m deep where cold air can pool` : ''}. When the Sun is out, take another reading in the sunshine and compare.`,
     identifies: false,
   }
 }
@@ -1511,8 +1646,68 @@ const KEY_DAYS = { june: [171.25], december: [353.75], equinox: [80, 262.5] }
  * player has found the stone calendar the stones carry plain bearings, not their names. The result is the
  * horizon azimuth, with extras `dayOfYear` and `event`.
  */
+/**
+ * stone-sight by night. Sends scene `stones` with `event` ('moon'), `sunAzimuth` (the Moon's azimuth, kept under
+ * that name so the painter's one marker still works), `bodyAzimuth` (the same), `body` ('moon'), `elevation`
+ * (deg), `phase` (0 to 1) and `lit` (fraction lit), plus `stones` (the eight outer stones' azimuths). The player
+ * says which stone the Moon stands over, within 4 degrees, or "between two stones". Every outer stone is a
+ * choice, since the Moon can rise and set on many bearings. The result is the Moon's azimuth, with extras
+ * `dayOfYear`, `event` ('moon'), `moon` (1) and `phase` (0 to 1). The `stone-calendar` pattern ignores these.
+ */
+function planMoonSight(s: Specimen, sky: Sky, living: Living): Procedure {
+  const ring = stoneRing()
+  const az = sky.moon.azimuth
+  const sc = sceneOf('stones', s, {
+    event: 'moon',
+    body: 'moon',
+    sunAzimuth: round(az, 2),
+    bodyAzimuth: round(az, 2),
+    elevation: round(sky.moon.elevation, 1),
+    phase: round(sky.moon.phase, 3),
+    lit: round(sky.moon.lit, 2),
+    stones: ring.stones.map((x) => x.azimuth),
+  })
+  const named = living.patterns.includes('stone-calendar')
+  const label = (x: { azimuth: number; name: string }) =>
+    named ? x.name : `Stone at ${Math.round(x.azimuth)}° (${COMPASS8[Math.round(x.azimuth / 45) % 8]})`
+  const between = 'Between two stones'
+  const choices = [...ring.stones.map(label), between]
+  const near = ring.stones.reduce((a, b) =>
+    Math.abs(mod(a.azimuth - az + 180, 360) - 180) <= Math.abs(mod(b.azimuth - az + 180, 360) - 180) ? a : b,
+  )
+  const over = Math.abs(mod(near.azimuth - az + 180, 360) - 180) <= 4
+  return {
+    investigation: 'stone-sight',
+    specimen: s.id,
+    steps: [
+      {
+        type: 'choice',
+        scene: sc,
+        prompt: 'Stand at the centre stone and look at the Moon. Which stone does it stand over?',
+        choices,
+        answer: over ? choices.indexOf(label(near)) : choices.length - 1,
+        hint: 'Line the Moon up with the outer stones. It must be right over one to count.',
+        label: 'Stone',
+      },
+    ],
+    result: {
+      value: round(az, 1),
+      unit: '°',
+      text: over
+        ? `The ${sky.moon.name} over the ${label(near)}`
+        : `The ${sky.moon.name} between two stones`,
+      extra: { dayOfYear: sky.dayOfYear, event: 'moon', moon: 1, phase: round(sky.moon.phase, 3) },
+    },
+    meaning: `The ${sky.moon.name} stood ${round(sky.moon.elevation, 0)}° up at ${round(az, 1)}° from north, with ${Math.round(sky.moon.lit * 100)}% of its face lit. ${
+      over ? `It stood right over the ${label(near)}. ` : 'It stood between two stones. '
+    }The Moon rises and sets in different places from night to night, so come back on another night and sight again.`,
+    identifies: false,
+  }
+}
+
 function planStoneSight(s: Specimen, sky: Sky, living: Living): Procedure {
   const ring = stoneRing()
+  if (!sky.daylight) return planMoonSight(s, sky, living)
   const event = sky.hour < 12 ? 'sunrise' : 'sunset'
   const day0 = sky.day * DAY
   const az = skyAt(day0 + (event === 'sunrise' ? sky.sunrise : sky.sunset) * 60, living.seed).sun.azimuth
@@ -1580,6 +1775,508 @@ function planStoneSight(s: Specimen, sky: Sky, living: Living): Procedure {
     meaning: over
       ? `The Sun ${event === 'sunrise' ? 'rose' : 'set'} at ${round(az, 1)}° from north, right over the ${label(near)}. ${when}`
       : `The Sun ${event === 'sunrise' ? 'rose' : 'set'} at ${round(az, 1)}° from north, between two stones. Come back on another day and sight again.`,
+    identifies: false,
+  }
+}
+
+// ---------- Curious Valley: storms, magnets, mills, logs, ponds, moss and caves ----------
+
+/**
+ * thunder-time. Sends scene `storm` with `gap` (the true flash-to-bang gap in seconds, the answer; the scene runs
+ * in real time), `delay` (2.5 s of waiting before the flash), `dark` (0 to 1, how dark the sky is), and for
+ * reference `seconds` (= gap), `distance` (km), `speedOfSound` (343 m/s) and `boltX` (0 to 1). The player times
+ * the gap, then divides by 3 to get kilometres (sound takes about 3 s per km). Result: distance in km, extra
+ * `seconds`. The meaning says to go indoors: never shelter under a tree.
+ */
+function planThunderTime(s: Specimen, living: Living): Procedure {
+  const hit = need(thunderAt(living.t, living.seed) ?? undefined, 'thunderstorm')
+  const km = hit.seconds / 3
+  const bolt = rng(hit.flash ^ living.seed)()
+  const dark = round(Math.min(1, Math.max(0, 1 - skyAt(living.t, living.seed).light)), 2)
+  const sc = sceneOf('storm', s, {
+    gap: hit.seconds,
+    delay: 2.5,
+    dark,
+    seconds: hit.seconds,
+    distance: km,
+    speedOfSound: 343,
+    boltX: round(bolt, 2),
+  })
+  return {
+    investigation: 'thunder-time',
+    specimen: s.id,
+    steps: [
+      {
+        type: 'timing',
+        scene: sc,
+        prompt:
+          'Watch from indoors. Start the watch the instant you see the flash, and stop it when you hear the thunder.',
+        truth: hit.seconds,
+        label: 'Flash to bang',
+      },
+      {
+        type: 'calc',
+        scene: sc,
+        prompt:
+          'Sound takes about 3 seconds to travel 1 kilometre. Divide your seconds by 3 to find how many kilometres away the lightning struck.',
+        truth: km,
+        tolerance: 0.08,
+        unit: 'km',
+        label: 'Distance',
+        hint: 'Divide the seconds by 3. The answer is in kilometres.',
+      },
+    ],
+    result: {
+      value: round(km, 1),
+      unit: 'km',
+      text: `Lightning struck about ${round(km, 1)} km away, ${hit.seconds} s from flash to bang`,
+      extra: { seconds: hit.seconds },
+    },
+    meaning: `Light reaches you almost at once, but sound travels only about 343 metres a second, about a kilometre every 3 seconds. A gap of ${hit.seconds} seconds puts the lightning about ${round(km, 1)} km away. When you hear thunder, go indoors. Never shelter under a tree.`,
+    identifies: false,
+  }
+}
+
+/**
+ * The lodestone's pull on a compass. A small magnet's field falls with the cube of the distance, and the
+ * compass needle swings from north until the magnet's pull across it balances the Earth's pull along it, which
+ * gives tan(swing) = pull of the magnet / pull of the Earth, so tan(swing) = K / r cubed. K is set so that the
+ * needle swings 72 degrees (tan 3) at 1 m, and then 21 degrees at 2 m. A natural lodestone is far weaker than a
+ * boulder-sized game stone; the game's lodestone is a boulder of magnetite magnetised as a whole. Simplification:
+ * the compass sits due east or west of the stone, so the stone's field is at right angles to the Earth's.
+ * Source: https://hyperphysics.phy-astr.gsu.edu/hbase/magnetic/magfie.html (field of a dipole) and https://geology.com/minerals/magnetite.shtml
+ */
+const LODESTONE_TAN_AT_1M = 3
+const swingAt = (metres: number, k: number) => (Math.atan(k / metres ** 3) * 180) / Math.PI
+
+/**
+ * compass-swing. Sends scene `lodestone` with `deflection` (signed degrees, + with the boulder on the right: the
+ * compass sits west of it), `distance` (cm, 100 then 200), `division` (the dial's step in degrees), and for
+ * reference `swing` (= deflection), `swingNear` and `swingFar`, `target` ('near' or 'far') and `max`. The player reads the needle at 1 m and at
+ * 2 m, then divides to see how many times smaller the far swing is (about 3.4: the angle is tan^-1 of the pull,
+ * so it shrinks less than the pull, which falls 8 times; the meaning says so). Result: the swing at 1 m, extras `far` (the
+ * swing at 2 m) and `ratio`.
+ */
+function planCompassSwing(s: Specimen): Procedure {
+  const k = LODESTONE_TAN_AT_1M * (0.9 + 0.2 * ((s.seed % 1000) / 1000))
+  const near = swingAt(1, k),
+    far = swingAt(2, k)
+  const nearScale = span(near, '°', chips('°', ['m', 'cm'], s.seed)),
+    farScale = span(far, '°', chips('°', ['m', 'cm'], s.seed + 1))
+  const common = { swingNear: round(near, 2), swingFar: round(far, 2) }
+  const scNear = sceneOf('lodestone', s, {
+    ...common,
+    deflection: round(near, 2),
+    distance: 100,
+    division: nearScale.division,
+    swing: round(near, 2),
+    target: 'near',
+    max: nearScale.max,
+  })
+  const scFar = sceneOf('lodestone', s, {
+    ...common,
+    deflection: round(far, 2),
+    distance: 200,
+    division: farScale.division,
+    swing: round(far, 2),
+    target: 'far',
+    max: farScale.max,
+  })
+  const ratio = near / far
+  return {
+    investigation: 'compass-swing',
+    specimen: s.id,
+    steps: [
+      {
+        type: 'gauge',
+        scene: scNear,
+        prompt:
+          'Hold the compass 1 metre from the stone, due east of it. Read how many degrees the needle swings away from north.',
+        scale: nearScale,
+        truth: near,
+        label: 'Swing at 1 m',
+      },
+      {
+        type: 'gauge',
+        scene: scFar,
+        prompt: 'Now step back to 2 metres, in line with the stone. Read the swing again.',
+        scale: farScale,
+        truth: far,
+        label: 'Swing at 2 m',
+      },
+      {
+        type: 'calc',
+        scene: scFar,
+        prompt: 'How many times bigger was the swing at 1 m than at 2 m? Divide the first swing by the second.',
+        truth: ratio,
+        tolerance: 0.12,
+        unit: 'times',
+        label: 'Swing ratio',
+        hint: 'Divide the swing at 1 m by the swing at 2 m.',
+      },
+    ],
+    result: {
+      value: round(near, 0),
+      unit: '°',
+      text: `The needle swung ${round(near, 0)}° at 1 m and ${round(far, 0)}° at 2 m`,
+      extra: { far: round(far, 0), ratio: round(ratio, 1) },
+    },
+    meaning: `The stone is a natural magnet, and its pull on the needle fades fast with distance. Moving twice as far away cut the swing from ${round(near, 0)}° to ${round(far, 0)}°, about ${round(ratio, 1)} times smaller. The pull itself fell more than that: doubling the distance makes a magnet's pull about 8 times weaker. A needle tugged hard swings almost sideways whatever you do, so its angle shrinks by less than the pull does. Only a close needle feels the stone.`,
+    identifies: false,
+  }
+}
+
+/**
+ * Revolutions a minute the wheel turns in normal flow. A working mill wheel turns at a few to about 10 a minute.
+ * Simplification: a wheel's speed rises with the water pushing it, but the game makes the response steeper than the
+ * river's own rise (WHEEL_GAIN) so a wet week and a dry week differ by several turns in 30 s, enough to count,
+ * and caps the speed at WHEEL_MAX_RPM, the top of the real range.
+ */
+const WHEEL_RPM = 6
+const WHEEL_GAIN = 3
+const WHEEL_MAX_RPM = 14
+
+/** Turns a minute of the waterwheel at a river factor; the scenery wheel and the wheel-turns reading share it. */
+export const wheelRpm = (factor: number) => Math.min(WHEEL_MAX_RPM, WHEEL_RPM * (1 + WHEEL_GAIN * (factor - 1)))
+
+/**
+ * wheel-turns. Sends scene `waterwheel` with `turns` (the true count in 30 s, the answer), `seconds` (30, the
+ * real length of the watch), `flow` (0 to 1: how full the race runs, from the river factor) and for reference
+ * `rpm` (turns a minute now) and `factor` (the river factor). The wheel turns `WHEEL_RPM` times a minute in
+ * normal flow and faster with the river: rpm = min(14, 6 x (1 + 3 x (factor - 1))), so turns in 30 s = rpm / 2, rounded
+ * (3 in a dry week, up to 7 after heavy rain). The
+ * player taps each time the red paddle reaches the top (one tappable spot per turn). Result: the count, extras
+ * `rain48` (mm in 48 h) and `factor`.
+ */
+function planWheelTurns(s: Specimen, living: Living): Procedure {
+  const factor = riverFactor(living.t, living.seed)
+  const rpm = wheelRpm(factor)
+  const turns = Math.round(rpm / 2)
+  const sc = sceneOf('waterwheel', s, {
+    turns,
+    seconds: 30,
+    flow: round(Math.min(1, Math.max(0, (factor - 1) / 0.8)), 2),
+    rpm: round(rpm, 2),
+    factor: round(factor, 2),
+  })
+  const rain = round(rainSince(living.t, living.seed, 48), 1)
+  return {
+    investigation: 'wheel-turns',
+    specimen: s.id,
+    steps: [
+      {
+        type: 'count',
+        scene: sc,
+        prompt:
+          'Watch the wheel for 30 seconds. Tap each time the red paddle reaches the top.',
+        truth: turns,
+        label: 'Turns',
+        unit: 'turns',
+      },
+    ],
+    result: {
+      value: turns,
+      unit: 'turns in 30 s',
+      text: `${some(turns, 'turn')} in 30 s, with ${rain} mm of rain in the last 2 days`,
+      extra: { rain48: rain, factor: round(factor, 2) },
+    },
+    meaning: `The wheel turned ${some(turns, 'time')} in 30 seconds. More water in the mill race pushes the paddles harder, so the wheel turns faster. ${rain} mm of rain fell in the last two days. Count again after a dry spell and after heavy rain, and compare.`,
+    identifies: false,
+  }
+}
+
+/**
+ * log-count. Sends scene `log-under` with `liceDamp`, `liceDry`, `beetlesDamp`, `beetlesDry` (woodlice and beetles
+ * on each side; a quarter of the animals are beetles), `view` ('damp' for the first count, 'dry' for the second)
+ * and `soil` (soil wetness, 0 to 1). Spot order: damp lice, damp beetles, dry lice, dry beetles. The log's shaded side stays damp and dark; its sunny side dries out. Woodlice lose water through their
+ * skin, so they gather where it is damp. The count follows the soil wetness and the air temperature (small
+ * animals are less active in the cold): damp side = (5 + 13 x soil + up to 3) x activity, dry side =
+ * (1 + 3 x (1 - soil)) x (0.3 to 1) x activity, with activity = (air + 2) / 12 clamped to 0.25 to 1. Result:
+ * the damp-side count, extras `damp`, `dry` and `soil`.
+ */
+function planLogCount(s: Specimen, sky: Sky, living: Living): Procedure {
+  const soil = soilMoisture(living.t, living.seed)
+  const air = airTemperature(living.t, living.seed, { altitude: s.altitude, inSun: false })
+  const act = Math.min(1, Math.max(0.25, (air + 2) / 12))
+  const R = rng(s.seed ^ Math.imul(sky.day + 1, 0x9e3779b1))
+  const damp = Math.max(1, Math.round((5 + 13 * soil + 3 * R()) * act))
+  const dry = Math.round((1 + 3 * (1 - soil)) * (0.3 + 0.7 * R()) * act)
+  const beetlesOf = (n: number) => Math.round(n * 0.25)
+  const mk = (side: 'damp' | 'dry') =>
+    sceneOf('log-under', s, {
+      liceDamp: damp - beetlesOf(damp),
+      liceDry: dry - beetlesOf(dry),
+      beetlesDamp: beetlesOf(damp),
+      beetlesDry: beetlesOf(dry),
+      view: side,
+      soil: round(soil, 2),
+    })
+  return {
+    investigation: 'log-count',
+    specimen: s.id,
+    steps: [
+      {
+        type: 'count',
+        scene: mk('damp'),
+        prompt:
+          'Roll the log a little. Count every woodlouse and beetle on the damp, shady side, the side that faces north.',
+        truth: damp,
+        label: 'Shady side',
+        unit: 'animals',
+      },
+      {
+        type: 'count',
+        scene: mk('dry'),
+        prompt: 'Now count the animals on the dry, sunny side.',
+        truth: dry,
+        label: 'Sunny side',
+        unit: 'animals',
+      },
+    ],
+    result: {
+      value: damp,
+      unit: 'animals',
+      text: `${damp} on the shady side, ${dry} on the sunny side`,
+      extra: { damp, dry, soil: round(soil, 2) },
+    },
+    meaning: `There were ${damp} on the damp, shady side and ${dry} on the dry, sunny side. Woodlice lose water through their skin and dry out fast, so they crowd into damp, dark places. Count again on another day and see if the same thing happens.`,
+    identifies: false,
+  }
+}
+
+// The windows meet and never overlap, and they match the frogspawn wonder in wonders.ts (spawn 1 March to 9 April,
+// tadpoles 10 April to 30 June), so the stage graded is the stage the tray shows.
+const POND_SPAWN: [number, number] = [59, 98] // March to 9 April (Wildlife Trusts: spawn laid in spring)
+const POND_TADPOLES: [number, number] = [99, 180] // 10 April to 30 June, about three weeks after the spawn
+const POND_FROGLETS: [number, number] = [181, 212] // July: about 14 weeks after hatching
+const POND_NEWTS: [number, number] = [60, 212] // adult newts are in the water from about March to July, then leave
+const within = (d: number, [a, b]: [number, number]) => d >= a && d <= b
+
+/**
+ * pond-dip. Sends scene `pond-tray` with `tadpoles`, `snails`, `nymphs` (damselfly nymphs), `beetles` (water
+ * beetles), `shrimp` (freshwater shrimp), `newts`, `weed` (0 to 1, how much pond weed came up) and `count`
+ * ('all' for the count step: the spots are those animals in that order). Tadpoles are in the tray only from April
+ * to June (froglets leave from late June to July, and frogspawn floats at the surface in March and early April,
+ * so neither is in a net's tray), and adult newts only from March to July. Snails, nymphs, beetles and shrimp
+ * live in the pond all year, but fewer in cold water (activity = (water C - 3) / 10, 0.3 to 1). Counts come from
+ * the pond's seed and the day. Three steps: sweep the net, count the tray, say which young frogs the pond holds
+ * this month. Result: the total, extras `tadpoles`, `newts` and `stage` ('frogspawn', 'tadpoles', 'froglets'
+ * or 'none').
+ * Source: https://www.wildlifetrusts.org/wildlife-explorer/amphibians/common-frog
+ */
+function planPondDip(s: Specimen, sky: Sky, living: Living): Procedure {
+  const act = Math.min(1, Math.max(0.3, (waterTemperature(living.t, living.seed) - 3) / 10))
+  const R = rng(s.seed ^ Math.imul(sky.day + 1, 0x85ebca6b))
+  const d = sky.dayOfYear
+  const tadpoles = within(d, POND_TADPOLES) ? Math.round((6 + 8 * R()) * act) : 0
+  const newts = within(d, POND_NEWTS) ? 1 + Math.floor(R() * 3) : 0
+  const snails = Math.max(1, Math.round((2 + 4 * R()) * act))
+  const nymphs = Math.max(1, Math.round((1 + 3 * R()) * act))
+  const beetles = Math.max(1, Math.round((2 + 4 * R()) * act))
+  const shrimp = Math.max(1, Math.round((2 + 5 * R()) * act))
+  const total = tadpoles + newts + snails + nymphs + beetles + shrimp
+  const weed = round(0.3 + 0.6 * R(), 2)
+  const sc = sceneOf('pond-tray', s, { tadpoles, snails, nymphs, beetles, shrimp, newts, weed, count: 'all' })
+  // The young frogs this month: the latest stage whose months include today.
+  const stage = within(d, POND_FROGLETS)
+    ? 'froglets'
+    : within(d, POND_TADPOLES)
+      ? 'tadpoles'
+      : within(d, POND_SPAWN)
+        ? 'frogspawn'
+        : 'none'
+  const stageChoices = [
+    'Frogspawn, floating clumps of jelly with black dots',
+    'Tadpoles',
+    'Froglets, tiny frogs',
+    'No young frogs this month',
+  ]
+  const stageAnswer = stage === 'frogspawn' ? 0 : stage === 'tadpoles' ? 1 : stage === 'froglets' ? 2 : 3
+  const list = [
+    tadpoles ? some(tadpoles, 'tadpole') : '',
+    newts ? some(newts, 'newt') : '',
+    some(snails, 'pond snail'),
+    some(nymphs, 'damselfly nymph'),
+    some(beetles, 'water beetle'),
+    some(shrimp, 'freshwater shrimp').replace('shrimps', 'shrimp'),
+  ].filter(Boolean)
+  const stageName = { frogspawn: 'frogspawn', tadpoles: 'tadpole', froglets: 'froglet', none: '' }[stage]
+  return {
+    investigation: 'pond-dip',
+    specimen: s.id,
+    steps: [
+      {
+        type: 'apply',
+        scene: sc,
+        prompt: 'Sweep the net through the weed, then tip it gently into the white tray.',
+        tools: [
+          {
+            id: 'net',
+            label: 'Sweep the net',
+            result: 'Water, weed and a lot of wriggling. Small animals show up well against the white tray.',
+          },
+        ],
+        label: 'Net',
+      },
+      {
+        type: 'count',
+        scene: sc,
+        prompt: 'Tap every animal you can see in the tray.',
+        truth: total,
+        label: 'Finds',
+        unit: 'finds',
+      },
+      {
+        type: 'choice',
+        scene: sc,
+        prompt: 'Frogs lay their eggs in a pond. Which young frogs would you find in this pond at this time of year?',
+        choices: stageChoices,
+        answer: stageAnswer,
+        hint: 'Frogs lay frogspawn in early spring. It hatches into tadpoles in about three weeks. The tadpoles grow legs and leave the water as froglets in early summer.',
+        label: 'Young frogs',
+      },
+    ],
+    result: {
+      value: total,
+      unit: 'finds',
+      text: list.join(', '),
+      extra: { tadpoles, newts, stage },
+    },
+    meaning: `In the tray: ${list.join(', ')}. ${
+      stage === 'none'
+        ? 'No young frogs are in the pond now. Frogs live out of it for most of the year.'
+        : `The young frogs are at the ${stageName} stage. Frogs go through the same stages in the same months each year: frogspawn in March, tadpoles from April to June, froglets in early summer.`
+    } Snails, nymphs, beetles and shrimp live in the pond all year. Dip again in another month and see what has changed.`,
+    identifies: false,
+  }
+}
+
+/**
+ * moss-squeeze. Sends scene `moss-squeeze` with `ml` (millilitres of water the squeezed moss gives up, the
+ * answer), `jugMax` (250), `division` (10) and `grams` (the dry handful's weight). Sphagnum soaks up 16 to 26
+ * times its dry weight in water (iNaturalist, from species studies); each handful here holds 17 to 23 times. A
+ * millilitre of water weighs a gram, so a jug reading of `ml` is `ml` grams of water. Simplification: the
+ * squeeze is taken to give up all the water it soaked. The dry handful weighs 4 to 8 g and is stated in the
+ * prompt, so the sum needs only the jug reading. Identifies the moss: an ordinary moss does not behave like a
+ * sponge. Result: how many times its own dry weight the moss held, extras `grams` and `ml`.
+ * Source: https://www.inaturalist.org/guide_taxa/1219651
+ */
+function planMossSqueeze(s: Specimen): Procedure {
+  const u = (s.seed % 1000) / 1000
+  const grams = round(4 + (4 * ((s.seed >>> 10) % 1000)) / 1000, 1)
+  const factor = 17 + 6 * u
+  const ml = Math.round((grams * factor) / 5) * 5
+  const ratio = ml / grams
+  const JUG = 250,
+    DIV = 10
+  const scale: Scale = { min: 0, max: JUG, division: DIV, unit: 'ml', units: chips('ml', ['l', 'g'], s.seed) }
+  const sc = sceneOf('moss-squeeze', s, { ml, jugMax: JUG, division: DIV, grams })
+  const tx = taxon(s.taxon)
+  return {
+    investigation: 'moss-squeeze',
+    specimen: s.id,
+    steps: [
+      {
+        type: 'apply',
+        scene: sc,
+        prompt: `A dry handful of the moss weighs ${grams} g. Soak it in the bog pool, then squeeze it hard over the jug.`,
+        tools: [
+          {
+            id: 'soak',
+            label: 'Soak it, then squeeze it',
+            result: 'The moss swells as it drinks, then pours out water when you squeeze. Its leaves have big empty cells that fill like tiny bottles.',
+          },
+        ],
+        label: 'Soak and squeeze',
+      },
+      {
+        type: 'gauge',
+        scene: sc,
+        prompt: 'Read how much water is in the jug.',
+        scale,
+        truth: ml,
+        label: 'Water squeezed out',
+      },
+      {
+        type: 'calc',
+        scene: sc,
+        prompt: `One millilitre of water weighs one gram. How many times the moss's own dry weight (${grams} g) is the water it held? Divide the millilitres by ${grams}.`,
+        truth: ratio,
+        tolerance: 0.12,
+        unit: 'times',
+        label: 'Times its dry weight',
+        hint: `Divide the water in millilitres by ${grams}. A millilitre of water weighs a gram.`,
+      },
+    ],
+    result: {
+      value: round(ratio, 0),
+      unit: 'times dry weight',
+      text: `${tx.common}. A ${grams} g handful held ${ml} ml of water, about ${round(ratio, 0)} times its dry weight`,
+      extra: { grams, ml },
+    },
+    meaning: `${tx.common}. A dry handful of ${grams} g held ${ml} ml of water, which weighs ${ml} g, about ${round(ratio, 0)} times its dry weight. Sphagnum leaves have large, empty cells that fill with water like tiny bottles, so a bog moss works like a sponge. Dead sphagnum piles up slowly as peat.`,
+    identifies: true,
+  }
+}
+
+/**
+ * drip-time. Sends scene `cave-drip` with `interval` (s between drips, the answer: the first drop lands at
+ * t = interval), `lantern` (1, the lantern is lit; the investigation needs it), `perMinute` (drips a minute) and
+ * `soil` (soil wetness, 0 to 1). Water seeps down through the rock after rain, so the drips come faster when the soil
+ * is wet: interval = 4 + 16 x (1 - soil) seconds, 4 s in soaked ground and about 18 s in dry. The scene lets a
+ * drop land the instant the watch starts and the next at `interval`. Result: seconds between drips, extra `soil`.
+ * Stalactites grow about 0.1 to 0.25 mm a year, about a centimetre in a century (Moore 1962, Bulletin of the
+ * National Speleological Society).
+ */
+function planDripTime(s: Specimen, living: Living): Procedure {
+  const soil = soilMoisture(living.t, living.seed)
+  const interval = round(4 + 16 * (1 - soil), 1)
+  const perMinute = 60 / interval
+  const sc = sceneOf('cave-drip', s, { interval, lantern: 1, perMinute: round(perMinute, 2), soil: round(soil, 2) })
+  const growth = place(
+    'About a centimetre',
+    ['About a metre', 'About ten metres'],
+    s.seed,
+  )
+  return {
+    investigation: 'drip-time',
+    specimen: s.id,
+    steps: [
+      {
+        type: 'timing',
+        scene: sc,
+        prompt: 'Hold the lantern up to the stalactite. Start the watch as a drop falls and stop it as the next one falls.',
+        truth: interval,
+        label: 'Time between drips',
+      },
+      {
+        type: 'calc',
+        scene: sc,
+        prompt: 'How many drips fall in one minute? Divide 60 by your seconds between drips.',
+        truth: perMinute,
+        tolerance: 0.08,
+        unit: 'drips',
+        label: 'Drips a minute',
+        hint: 'A minute is 60 seconds. Divide 60 by the seconds between drips.',
+      },
+      {
+        type: 'choice',
+        scene: sc,
+        prompt:
+          'Each drop leaves a speck of calcite behind. About how much does a stalactite grow in 100 years?',
+        choices: growth.choices,
+        answer: growth.answer,
+        hint: 'Stalactites grow a tenth to a quarter of a millimetre in a year. Work out 100 years of that.',
+        label: 'Growth',
+      },
+    ],
+    result: {
+      value: interval,
+      unit: 's',
+      text: `One drip every ${interval} s`,
+      extra: { soil: round(soil, 2) },
+    },
+    meaning: `One drop every ${interval} seconds, about ${round(perMinute, 1)} a minute. Each drop carries a speck of calcite from the limestone above, and leaves a little when it hangs. A stalactite grows only about a tenth to a quarter of a millimetre a year, so this one took thousands of years. The drips come faster after rain.`,
     identifies: false,
   }
 }
@@ -1668,5 +2365,19 @@ export function plan(
       return planShadowBearing(s, sky)
     case 'stone-sight':
       return planStoneSight(s, sky, living)
+    case 'thunder-time':
+      return planThunderTime(s, living)
+    case 'compass-swing':
+      return planCompassSwing(s)
+    case 'wheel-turns':
+      return planWheelTurns(s, living)
+    case 'log-count':
+      return planLogCount(s, sky, living)
+    case 'pond-dip':
+      return planPondDip(s, sky, living)
+    case 'moss-squeeze':
+      return planMossSqueeze(s)
+    case 'drip-time':
+      return planDripTime(s, living)
   }
 }

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { answer, ids, loadGame, newGame, species } from '../src/game'
+import { oldStart } from './old-start'
 import { freshSky } from '../src/sky/state'
 import { freshBeds } from '../src/bean-model'
 import { METAMAP_CATALOG_DATA } from '../src/backend/metamap/catalog-data'
@@ -11,7 +12,7 @@ import { projects } from '../src/projects'
 import { fieldIdeas, jobIds, level, paths, qualified, skyIdeas, trades } from '../src/skills'
 
 test('a first lesson counts once and job eligibility awards no extra levels', () => {
-  const g = newGame()
+  const g = oldStart()
   assert.equal(level(g), 1)
   const m = g.team[0]
   answer(g, m.id, 0, lessons.pip[0].answer)
@@ -27,7 +28,7 @@ test('a first lesson counts once and job eligibility awards no extra levels', ()
 test('every job checks all of its requirements, in either order', () => {
   for (let mask = 0; mask < 1024; mask++) {
     const has = (i: number) => !!(mask & (1 << i))
-    const g = newGame()
+    const g = oldStart()
     g.team = ids.map((id, i) => ({ ...g.team[0], id, mastery: Number(i !== 1 && i < 4 && has(i)) }))
     g.sky = { ...freshSky(), solved: [0, 1, 3].filter((_, i) => has(i + 4)) }
     g.beds = { ...freshBeds(), fairTest: has(1) }
@@ -40,7 +41,7 @@ test('every job checks all of its requirements, in either order', () => {
 })
 
 test('a fully learned save reconstructs each accomplishment once, including reversed contracts', () => {
-  const g = newGame()
+  const g = oldStart()
   g.team = ids.map((id) => ({ ...g.team[0], id, level: species[id].level, hp: 1, mastery: 3 }))
   g.beds = { ...freshBeds(), fairTest: true }
   g.completedProjects = projects.map((p) => p.id)

@@ -2,6 +2,7 @@ import './garden.css'
 import { hatchling } from './art/hatchlings'
 import { portrait } from './art/icons'
 import { parentReady, recipeFor, recipes, type ChildId, type ParentId, type Recipe } from './breeding'
+import { ORIGINS_ON } from './flags'
 import { canEncounter, ids, nameOf, species, type Game, type Id, type Mon } from './game'
 
 const sprite = (id: ChildId | 'egg') => '<img alt="" class="pixel" src="' + hatchling(id) + '">'
@@ -17,7 +18,7 @@ function art(g: Game, id: ParentId) {
 }
 export function gardenTabs(g: Game, origins: boolean) {
   return `<div class="book-tabs"><button data-do="garden" aria-pressed="${!origins}">Breeding · ${g.garden.length}/${recipes.length}</button>
-    <button data-do="origins" aria-pressed="${origins}">Origins</button></div>`
+    ${ORIGINS_ON ? `<button data-do="origins" aria-pressed="${origins}">Origins</button>` : ''}</div>`
 }
 function pick(g: Game, id: ParentId) {
   const r = child(id)
@@ -31,9 +32,12 @@ function pick(g: Game, id: ParentId) {
       : mon
         ? 'Study'
         : sleeping
-          ? 'Need 3 species'
+          ? g.curiosity
+            ? 'Not met yet'
+            : 'Need 3 species'
           : 'Find'
-  const action = !r && !mon ? 'data-do="' + (sleeping ? 'quest' : 'find:' + id) + '"' : ''
+  const sleepAction = g.curiosity ? 'fieldbook:companions' : 'quest'
+  const action = !r && !mon ? 'data-do="' + (sleeping ? sleepAction : 'find:' + id) + '"' : ''
   return `<button class="garden-pick ${ready ? '' : 'waiting'}" data-parent="${id}" ${action} ${ready ? 'aria-pressed="false"' : ''}>
     ${art(g, id)}<strong>${name(g, id)}</strong><small>${hint}</small></button>`
 }

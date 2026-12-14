@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import { newGame, species, type Game } from '../src/game'
+import { oldStart } from './old-start'
 import { lessons } from '../src/lessons'
 import { discoveries } from '../src/origin-rules'
 import { recipes } from '../src/breeding'
@@ -155,7 +156,7 @@ test('Edumon hydration, live gameplay events, 4-class Aletheia probes, and Law 2
   const engine = createUnifiedLearningEngine()
 
   // 1. Hydrate a raw Edumon save containing unearned tampered entries (sanitized without mutating input)
-  const rawSave: Game = newGame()
+  const rawSave: Game = oldStart()
   rawSave.team[0].mastery = 1
   rawSave.completedProjects.push('nursery') // tampered: ember not caught yet
   rawSave.origins.push('melt') // tampered: prerequisites unmet
@@ -349,7 +350,7 @@ test('Game-theory hooks analyze live Edumon battles, Shapley fieldwork credit, N
   const engine = createUnifiedLearningEngine()
 
   // 1. Live Edumon battle turn analysis on Turn 2 (Big hit): Horolune Orbit Shift dodges Big hit (0 damage taken)
-  const g = newGame()
+  const g = oldStart()
   g.team.push({ id: 'luna', level: 6, xp: 0, hp: 36, mastery: 3, battles: 2 })
   g.lead = 'luna'
   g.battle = {

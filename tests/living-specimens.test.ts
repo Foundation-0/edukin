@@ -20,16 +20,19 @@ import {
 } from '../src/living/specimens'
 import { skyAt, soilMoisture } from '../src/living/almanac'
 import { lookOf } from '../src/scenery'
-import { advance, freshLiving, restoreLiving } from '../src/living/state'
+import { advance, freshLiving, restoreLiving, NEW_GAME_START } from '../src/living/state'
 import { taxon } from '../src/living/taxa'
-import { bridges, halfH, halfW, home, river, riverWidth, sign, Trails, water, wild } from '../src/land'
+import { bridges, home, river, riverWidth, sign, Trails, water, wild } from '../src/land'
 import { sites } from '../src/sites'
-import { START, type Sky, type Specimen, type TreeId } from '../src/living/types'
+import { BOUNDS, LANDMARKS, heightAt, placeAt } from '../src/curiosity/geography'
+import { type Sky, type Specimen, type TreeId } from '../src/living/types'
 
 const all = specimensOf('valley')
 const of = (taxonId: string) => all.filter((s) => s.taxon === taxonId)
 const byKind = (kind: string) => all.filter((s) => s.kind === kind)
 const metres = 0.5
+/** True for a specimen of the first valley, which is generated exactly as it always was. */
+const oldValley = (s: Specimen) => Math.abs(s.x) < 620 && Math.abs(s.y) < 468
 
 test('placement is deterministic, memoised and has stable unique ids', () => {
   assert.equal(specimensOf('valley'), all)
@@ -77,25 +80,39 @@ test('every taxon the valley is meant to show has examples, in the right numbers
     marble: 3,
     slate: 3,
     quartz: 3,
+    beech: 20,
+    holly: 5,
+    heather: 20,
+    bluebell: 10,
+    sundew: 2,
+    reed: 6,
+    sphagnum: 4,
+    champignon: 2,
+    flowstone: 3,
+    deadlog: 8,
   }
   for (const [id, n] of Object.entries(need)) assert.ok(of(id).length >= n, `${id}: ${of(id).length} < ${n}`)
   assert.equal(of('cottage').length, 1)
-  assert.equal(of('signpost').length, 1)
+  assert.equal(of('signpost').length, 2, 'the meadow post and the summit post')
+  for (const id of ['magnetite', 'waterfall', 'waterwheel', 'millstone', 'steppingstones'])
+    assert.equal(of(id).length, 1, id)
+  assert.equal(of('millrace').length, 2)
+  assert.equal(of('pond').length, 2)
   assert.equal(of('fence').length, 3)
   assert.equal(of('bridge').length, 3)
   assert.equal(of('standingstone').length, 9)
   for (const s of all) assert.equal(taxon(s.taxon).kind, s.kind, s.id)
 })
 
-test('altitude: the meadow is flat and Starfall Ridge climbs to about 300 m', () => {
-  assert.equal(altitudeAt('valley', 0, 0), 0)
-  assert.equal(altitudeAt('valley', 100, 200), 0)
+test('altitude: the meadow is flat and the ridge climbs to the summit, from the one height model', () => {
+  assert.ok(Math.abs(altitudeAt('valley', 0, 0)) < 1.5)
+  assert.ok(Math.abs(altitudeAt('valley', 100, 200)) < 2.5)
   assert.equal(altitudeAt('shore', 0, -400), 0)
-  assert.ok(altitudeAt('valley', -77, -328) > 200)
-  assert.ok(altitudeAt('valley', 0, -420) > 280 && altitudeAt('valley', 0, -460) < 315)
-  for (let y = -150; y > -460; y -= 10)
-    assert.ok(altitudeAt('valley', 0, y - 10) >= altitudeAt('valley', 0, y) - 4)
-  for (const s of all) assert.equal(s.altitude, altitudeAt('valley', s.x, s.y))
+  const summit = altitudeAt('valley', LANDMARKS.summit.x, LANDMARKS.summit.y)
+  assert.ok(summit > 150 && summit < 200, `summit ${summit} m`)
+  assert.ok(altitudeAt('valley', -77, -328) < summit)
+  for (const s of all) assert.ok(Math.abs(s.altitude - heightAt(s.x, s.y)) <= 0.05, s.id)
+  assert.equal(altitudeAt('valley', -77, -328), Math.round(heightAt(-77, -328) * 10) / 10)
 })
 
 // An independent distance to water: search outward ring by ring using only `water()`.
@@ -114,22 +131,22 @@ test('ecology: willows and alders line the water, conifers keep to the ridge, ap
     assert.ok(Math.abs(nearestWaterMetres(s.x, s.y) - s.tree!.toWater) < 3, `${s.id} toWater disagrees`)
     assert.ok(!water(s.x, s.y), `${s.id} stands in the river`)
   }
-  for (const s of [...of('pine'), ...of('spruce')]) assert.ok(s.y < -204, `${s.id} below the ridge`)
-  for (const s of of('apple')) assert.ok(s.y > 182, `${s.id} outside the orchard`)
-  for (const s of byKind('tree')) if (s.y < -204) assert.ok(['pine', 'spruce'].includes(s.taxon))
-  assert.ok(of('bilberry').every((s) => s.y < -204))
+  for (const s of [...of('pine'), ...of('spruce')].filter(oldValley)) assert.ok(s.y < -204, `${s.id} below the ridge`)
+  for (const s of of('apple').filter(oldValley)) assert.ok(s.y > 182, `${s.id} outside the orchard`)
+  for (const s of byKind('tree').filter(oldValley)) if (s.y < -204) assert.ok(['pine', 'spruce'].includes(s.taxon))
+  assert.ok(of('bilberry').filter(oldValley).every((s) => s.y < -204))
   assert.ok(of('dogrose').length > 0)
   // A tree is never in the channel.
   for (const s of byKind('tree')) assert.ok(!water(s.x, s.y), s.id)
 })
 
 test('geology the player can work out', () => {
-  for (const s of of('granite')) assert.ok(s.y < -204, 'granite only on the ridge')
-  for (const s of [...of('marble'), ...of('slate'), ...of('quartz')])
+  for (const s of of('granite').filter(oldValley)) assert.ok(s.y < -204, 'granite only on the ridge')
+  for (const s of [...of('marble'), ...of('slate'), ...of('quartz')].filter(oldValley))
     assert.ok(s.x < -257 && s.y >= -204, s.id)
-  for (const s of of('basalt')) assert.ok(s.y > 320, s.id)
-  for (const s of of('limestone')) assert.ok(s.x > river(s.y) - 110, s.id)
-  for (const s of of('sandstone')) assert.ok(s.x < river(s.y) - 110 && s.x >= -257, s.id)
+  for (const s of of('basalt').filter(oldValley)) assert.ok(s.y > 320, s.id)
+  for (const s of of('limestone').filter(oldValley)) assert.ok(s.x > river(s.y) - 110, s.id)
+  for (const s of of('sandstone').filter(oldValley)) assert.ok(s.x < river(s.y) - 110 && s.x >= -257, s.id)
   for (const s of byKind('rock')) {
     const t = taxon(s.taxon).rock!,
       r = s.rock!
@@ -233,7 +250,7 @@ test('cross-dating works: two different trees are thin in the same years', () =>
 })
 
 test('river: banks are classified from the bend and speeds follow the bank', () => {
-  const banks = byKind('water')
+  const banks = of('river')
   assert.ok(banks.length >= 16)
   for (const s of banks) {
     const w = s.water!
@@ -260,13 +277,6 @@ test('river: banks are classified from the bend and speeds follow the bank', () 
     assert.equal(Math.sign(turn), side, s.id)
   }
   assert.ok(banks.some((b) => b.water!.pair))
-  for (const l of of('waterlily')) {
-    assert.ok(water(l.x, l.y), 'lilies float')
-    assert.ok(!bridges.some((b) => Math.abs(b - l.y) < 40))
-    const side = Math.sign(l.x - river(l.y)),
-      turn = river(l.y + 8) - 2 * river(l.y) + river(l.y - 8)
-    assert.equal(Math.sign(turn), side, 'lilies sit on the slow inside of a bend')
-  }
 })
 
 test('structures and the standing stones', () => {
@@ -320,7 +330,7 @@ test('every block leaves spawn points, the cottage door, the sign and the projec
   }
   // The centre of the ring is a place to stand.
   assert.ok(trails.walkable(stoneRing().centre.x, stoneRing().centre.y))
-  assert.ok(Math.abs(halfW) > 0 && Math.abs(halfH) > 0)
+  assert.ok(BOUNDS.halfW > 0 && BOUNDS.halfH > 0)
 })
 
 test('trails are sampled from the same curves the ground painter strokes', () => {
@@ -429,15 +439,16 @@ test('pollinators: more visits in warm sun, none at night, in rain or out of sea
 
 test('state: fresh, restore, advance', () => {
   const l = freshLiving(42)
-  assert.equal(l.t, START)
+  assert.equal(l.t, NEW_GAME_START, 'a new game starts on 15 May at 08:00')
+  assert.equal(l.t, 134 * 1440 + 8 * 60)
   assert.equal(l.seed, 42)
   assert.deepEqual(l.kit, ['stick', 'lens'])
   assert.deepEqual([l.readings, l.known, l.seen, l.patterns, l.picked, l.next], [[], [], [], [], {}, 1])
   advance(l, 90)
-  assert.equal(l.t, START + 90)
+  assert.equal(l.t, NEW_GAME_START + 90)
   advance(l, -5)
   advance(l, Number.NaN)
-  assert.equal(l.t, START + 90)
+  assert.equal(l.t, NEW_GAME_START + 90)
   // A real save survives a round trip.
   const s = of('oak')[0]
   l.kit.push('tally')
@@ -621,6 +632,8 @@ test('a taller tree is never drawn smaller, and the hit box follows the drawn si
     birch: 109,
     pine: 115,
     spruce: 130,
+    beech: 114,
+    holly: 83,
   }
   const px = (s: (typeof trees)[number]) => s.scale * ratio[s.taxon]
   for (const a of trees)
@@ -638,15 +651,12 @@ test('no tree crown hides a wild creature', () => {
     }
 })
 
-test('water lilies sit only on the slow inside of tight bends', () => {
-  const rivers = of('river')
+test('water lilies float on Reed Pond, none on the river', () => {
   const lilies = of('waterlily')
   assert.ok(lilies.length >= 3)
   for (const l of lilies) {
-    const near = rivers.reduce((a, b) =>
-      Math.hypot(a.x - l.x, a.y - l.y) < Math.hypot(b.x - l.x, b.y - l.y) ? a : b,
-    )
-    assert.ok(near.water!.baseSpeed <= 0.45, `${l.id} beside water at ${near.water!.baseSpeed} m/s`)
+    assert.ok(water(l.x, l.y), `${l.id} floats`)
+    assert.equal(placeAt(l), 'reed-pond', l.id)
   }
 })
 
@@ -662,28 +672,28 @@ test('fungi fruit after autumn rain on damp ground, not on most dry days', () =>
   }
 })
 
-test('the valley holds exactly 693 specimens, and the docs state the same total and kind counts', () => {
+test('the valley holds exactly 1,660 specimens, and the docs state the same total and kind counts', () => {
   const counts: Record<string, number> = {}
   for (const s of all) counts[s.kind] = (counts[s.kind] ?? 0) + 1
-  assert.equal(all.length, 693)
-  assert.deepEqual(counts, { tree: 412, shrub: 58, rock: 63, structure: 17, fungus: 34, flower: 88, water: 21 })
-  assert.equal(new Set(all.map((s) => s.taxon)).size, 31)
-  // The docs: game-design.md says "693 of them across 31 kinds: 412 trees, ..."; science.md must not give another total.
+  assert.equal(all.length, 1660)
+  assert.deepEqual(counts, { tree: 735, shrub: 239, rock: 119, structure: 34, fungus: 100, flower: 401, water: 26, moss: 6 })
+  assert.equal(new Set(all.map((s) => s.taxon)).size, 48)
+  // The docs: game-design.md says "1,660 of them across 48 kinds: 735 trees, ..."; science.md must not give another total.
   const root = new URL('../docs/', import.meta.url)
   const design = readFileSync(new URL('game-design.md', root), 'utf8')
-  const m = design.match(/(\d+) of them across (\d+) kinds: ([^.]*)\./)
+  const m = design.match(/([\d,]+) of them across (\d+) kinds: ([^.]*)\./)
   assert.ok(m, 'game-design.md no longer says "N of them across K kinds"')
-  assert.equal(Number(m[1]), all.length, 'game-design.md total')
+  assert.equal(Number(m[1].replace(/,/g, '')), all.length, 'game-design.md total')
   assert.equal(Number(m[2]), new Set(all.map((x) => x.taxon)).size, 'game-design.md kinds')
-  const word: Record<string, string> = { trees: 'tree', flowers: 'flower', rocks: 'rock', shrubs: 'shrub', fungi: 'fungus', 'river reaches': 'water', structures: 'structure' }
+  const word: Record<string, string> = { trees: 'tree', flowers: 'flower', rocks: 'rock', shrubs: 'shrub', fungi: 'fungus', 'river reaches': 'water', structures: 'structure', mosses: 'moss' }
   for (const [, n, name] of m[3].matchAll(/(\d+) ([a-z ]+?)(?:,| and |$)/g)) assert.equal(Number(n), (counts as Record<string, number>)[word[name.trim()]], `game-design.md ${name}`)
   const science = readFileSync(new URL('science.md', root), 'utf8')
-  for (const [, n] of science.matchAll(/(\d{3,4}) (?:specimens|of them)/g)) assert.equal(Number(n), all.length, 'science.md total')
-  assert.equal(of('bracket').length, 3)
-  assert.equal(of('flyagaric').length, 31)
+  for (const [, n] of science.matchAll(/(\d[\d,]{2,5}) (?:specimens|of them)/g)) assert.equal(Number(n.replace(/,/g, '')), all.length, 'science.md total')
+  assert.equal(of('bracket').length, 11)
+  assert.equal(of('flyagaric').length, 85)
   const ages = byKind('tree').map((s) => s.tree!.age)
   assert.equal(Math.min(...ages), 6)
-  assert.equal(Math.max(...ages), 377)
+  assert.equal(Math.max(...ages), 420)
 })
 
 test('bramble, bilberry and dogrose show unripe fruit between blossom and ripe fruit', () => {

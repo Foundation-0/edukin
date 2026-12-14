@@ -31,6 +31,10 @@ import {
 } from './almanac'
 import type { BookHooks } from './fieldbook'
 import { instruments, pending } from './kit'
+import { heightAt, PLACES, placeAt } from '../curiosity/geography'
+import { seenWonders } from '../curiosity/mapbook'
+import { WONDERS } from '../curiosity/wonders'
+import type { Place, WonderId } from '../curiosity/types'
 import { altitudeAt } from './specimens'
 import {
   DAY,
@@ -761,6 +765,90 @@ function outlook(living: Living, sky: Sky): string {
     <p class="sv-small">Temperatures are for the meadow floor, in the shade.</p></section>`
 }
 
+// ---------- chances of the wonders you have seen ----------
+
+export interface WonderChance {
+  id: WonderId
+  name: string
+  now: boolean
+  /** The next minute it looks likely, found by reading the almanac forward. */
+  next?: Minutes
+  line: string
+}
+
+const SCAN_STEP = 20
+/** Short spells (mist, dew webs, the chorus) live near sunrise and sunset, so the scan looks closer there. */
+const FINE_STEP = 5
+const NEAR_HORIZON = 12 // degrees of Sun or Moon height either side of the horizon (Moon-gated wonders live while it is up)
+const SCAN_DAYS = 3
+const chanceCache = new WeakMap<object, { key: string; list: WonderChance[] }>()
+
+/** The scan step at a minute: fine near sunrise and sunset, while the Moon is up or about to rise or set, and just before midnight. */
+export function scanStep(t: Minutes, seed: number): number {
+  const { sun, moon } = skyAt(t, seed)
+  // Calendar windows (frogspawn, bluebells) open at midnight, so the step is fine for the last stretch before it too.
+  const toMidnight = DAY - (((t % DAY) + DAY) % DAY)
+  return Math.abs(sun.elevation) < NEAR_HORIZON || moon.elevation > -NEAR_HORIZON || toMidnight <= SCAN_STEP ? FINE_STEP : SCAN_STEP
+}
+
+/**
+ * Where to check a wonder: its own place if it has one, else where the player stands. Standing in Echo Cave
+ * counts as being outdoors, just outside it, because place-free wonders (dawn chorus, mist) happen outdoors.
+ */
+function placeFor(g: Game, where: string): Place {
+  const own = where in PLACES
+  const outside = !own && placeAt(g.position) === 'echo-cave'
+  const spot = own ? PLACES[where as keyof typeof PLACES] : outside ? PLACES.waterfall : g.position
+  return { x: spot.x, y: spot.y, altitude: Math.max(0, heightAt(spot.x, spot.y)) }
+}
+
+/** The words that say which spot a chance is for. */
+function spotWords(g: Game, where: string): string {
+  if (where in PLACES) return ` at ${PLACES[where as keyof typeof PLACES].name}`
+  return placeAt(g.position) === 'echo-cave' ? ' just outside the cave' : ' here'
+}
+
+/**
+ * For each wonder the player has already seen (never the others): is it happening now, and when is the
+ * next chance in the next three days? The almanac is deterministic, so the scan is honest, but the words
+ * say "chance". Unseen wonders are not listed and not scanned.
+ */
+export function wonderChances(g: Game): WonderChance[] {
+  const living = g.living
+  if (!living || !g.curiosity) return []
+  const ids = seenWonders(g.curiosity)
+  if (!ids.length) return []
+  const now = living.t
+  const key = `${Math.floor(now / SCAN_STEP)}|${ids.join()}|${Math.round(g.position.x)},${Math.round(g.position.y)}|${living.seed}`
+  const hit = chanceCache.get(g)
+  if (hit && hit.key === key) return hit.list
+  const list = ids.map((id): WonderChance => {
+    const def = WONDERS[id]
+    const at = placeFor(g, def.where)
+    if (def.strength(now, living.seed, at) > 0)
+      return { id, name: def.name, now: true, line: `${def.name}: happening now` }
+    const spot = spotWords(g, def.where)
+    const end = now + SCAN_DAYS * DAY
+    for (let t = now + FINE_STEP; t <= end; ) {
+      if (def.strength(t, living.seed, at) > 0)
+        return { id, name: def.name, now: false, next: t, line: `${def.name} chance${spot}: ${whenText(now, t).replace(/^(today|tomorrow)/, (w) => `${w} about`)}`.replace(/ at (\d\d:\d\d)/, ' $1') }
+      // The last look is exactly at the end of the range, so a window opening in the final step is not missed.
+      t = t < end ? Math.min(end, t + scanStep(t, living.seed)) : end + 1
+    }
+    return { id, name: def.name, now: false, line: `${def.name}: not in the next ${SCAN_DAYS} days${spot}. Look for it: ${def.when}` }
+  })
+  chanceCache.set(g, { key, list })
+  return list
+}
+
+function wonderSection(g: Game): string {
+  const list = wonderChances(g)
+  if (!list.length) return ''
+  return `<section class="sv-wonders"><h2>Rare sky events</h2><ul>${list
+    .map((w) => `<li class="${w.now ? 'sv-now-on' : ''}">${esc(w.line)}</li>`)
+    .join('')}</ul><p class="sv-small">These are chances, not promises. Go and look.</p></section>`
+}
+
 /** Opens the sky view in a dialog panel. It redraws itself whenever the game clock has moved. */
 export function openSky(panel: HTMLElement, g: Game, hooks: BookHooks): void {
   panel.setAttribute('aria-label', 'Sky')
@@ -831,6 +919,7 @@ export function openSky(panel: HTMLElement, g: Game, hooks: BookHooks): void {
         }
       </section>
       ${almanac ? outlook(living, sky) : ''}
+      ${wonderSection(g)}
     </div>`
     const canvas = panel.querySelector<HTMLCanvasElement>('.sv-frame canvas')!
     const ctx = canvas.getContext('2d')!
