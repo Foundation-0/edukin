@@ -200,6 +200,7 @@ const moments = createMomentView({
   blocked: () => !overlay.hidden || inFlight || ceremonyOn,
   reduced: () => quiet,
   hideWild: (id, seconds) => field.hideWild(id, seconds),
+  openSpot: (p) => field.openSpot(p),
   changed: () => render(),
 })
 // The valley's events seen from afar: signs, the arrow at the screen's edge, the things they protect.
@@ -1567,6 +1568,8 @@ if (import.meta.env.DEV)
         return said
       },
       battle: battleView,
+      /** The nearest open, walkable spot to a point (tests check the hero stands on one). */
+      openSpot: (p: { x: number; y: number }) => field.openSpot(p),
       /** Kin moments: start one now (fire, flood, frost, calm-hot, calm-fog, calm-mud, calm-fright, calm-coldwet). */
       moment(kind: Parameters<typeof startMomentNow>[0], wild?: Id, guided?: boolean) {
         return startMomentNow(kind, wild, guided)

@@ -4,13 +4,13 @@
   z-index: 6;
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 3px 9px 3px 6px;
+  gap: 8px;
+  padding: 5px 14px 5px 8px;
   border-radius: 99px;
   border: 2px solid #16203a;
   background: rgba(255, 244, 214, 0.95);
   color: #16203a;
-  font: 400 19px/1 var(--display, system-ui);
+  font: 400 20px/1.1 var(--display, system-ui);
   pointer-events: none;
   white-space: nowrap;
   box-shadow: 0 2px 0 rgba(22, 32, 58, 0.5);
@@ -39,4 +39,36 @@
 }
 .valley-arrow[data-kind='frost'] {
   background: rgba(236, 248, 255, 0.95);
+}
+
+.valley-arrow b {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #e8602a;
+  border: 2px solid #16203a;
+  flex: none;
+}
+.valley-arrow[data-kind='flood'] b {
+  background: #2f86d8;
+}
+.valley-arrow[data-kind='frost'] b {
+  background: #4aa3d8;
+}
+@media (max-width: 640px) {
+  .valley-arrow {
+    font-size: 16px;
+    gap: 6px;
+    padding: 4px 10px 4px 6px;
+  }
+  .valley-arrow b {
+    width: 26px;
+    height: 26px;
+  }
+  .valley-arrow b svg {
+    width: 18px;
+    height: 18px;
+  }
 }

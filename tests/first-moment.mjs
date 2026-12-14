@@ -58,6 +58,9 @@ try {
     const h = { ...window.edumonDev.g.position }
     return { hero: h, kin: m.units.map((u) => ({ ...u.pos })), glow: window.edumonDev.moments.state().guide.glow }
   })
+  // The hero stands on open ground: the nearest open spot to where the hero stands is the spot itself.
+  const stand = await page.evaluate((h) => window.edumonDev.openSpot(h), spots.hero)
+  assert.ok(stand && Math.hypot(stand.x - spots.hero.x, stand.y - spots.hero.y) <= 1, 'the hero is on open ground: ' + JSON.stringify([spots.hero, stand]))
   const pts = [spots.hero, ...spots.kin]
   for (let i = 0; i < pts.length; i++)
     for (let j = i + 1; j < pts.length; j++) assert.ok(Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y) >= 45, 'nobody stands on anybody: ' + JSON.stringify(pts))

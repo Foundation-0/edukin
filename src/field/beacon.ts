@@ -27,6 +27,12 @@ type Ctx = CanvasRenderingContext2D
 const TAU = Math.PI * 2
 const METRES_PER_UNIT = 0.5
 const PLAIN = new Set(['MAIN', 'BODY', 'HTML'])
+/** A clear little picture for each sign (white strokes on the badge): flame, water drop, snowflake. */
+const KIND_ICON: Record<EventKind, string> = {
+  fire: '<path d="M12 3c1 4 5 6 5 11a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-6 1-10z"/>',
+  flood: '<path d="M12 3c3 4 6 7 6 11a6 6 0 0 1-12 0c0-4 3-7 6-11z"/>',
+  frost: '<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9 4.5l3 2.5 3-2.5M9 19.5l3-2.5 3 2.5"/>',
+}
 const KIND_WORD: Record<EventKind, string> = { fire: 'Smoke', flood: 'High water', frost: 'Frost' }
 
 export interface Thing {
@@ -214,10 +220,11 @@ export function createBeacons(h: BeaconHooks) {
   arrow.className = 'valley-arrow'
   arrow.hidden = true
   arrow.setAttribute('role', 'status')
-  arrow.innerHTML = '<i></i><span></span>'
+  arrow.innerHTML = '<i></i><b aria-hidden="true"></b><span></span>'
   h.parent.append(arrow)
   const label = arrow.querySelector('span')!
   const pointer = arrow.querySelector('i') as HTMLElement
+  const badge = arrow.querySelector('b') as HTMLElement
   let placed: Point | null = null,
     placedAt = 0
   let skyAt = { minute: -1, wind: { x: 1, y: 0 }, speed: 0 }
@@ -330,6 +337,7 @@ export function createBeacons(h: BeaconHooks) {
     const metres = Math.round((Math.hypot(b.at.x - hero.x, b.at.y - hero.y) * METRES_PER_UNIT) / 10) * 10
     const text = `${KIND_WORD[b.kind]} ${metres} m`
     if (label.textContent !== text) label.textContent = text
+    if (arrow.dataset.kind !== b.kind) badge.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" fill="#fff" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${KIND_ICON[b.kind]}</svg>`
     arrow.dataset.kind = b.kind
     arrow.setAttribute('aria-label', `${KIND_WORD[b.kind]}, ${metres} metres away`)
     arrow.hidden = false

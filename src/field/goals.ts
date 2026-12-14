@@ -190,7 +190,7 @@ const toward = (from: Point, to: Point, by: number): Point => {
  * Where the grass fire sits: the orchard this far downwind of the moment's centre, the fire starting this far upwind of
  * the orchard in a patch of this radius, and the seconds with no flame left before the fire counts as out.
  */
-export const FIRE_SETUP = { orchardAhead: 100, startBack: 200, startRadius: 70, startWithin: 150, coolDown: 18 }
+export const FIRE_SETUP = { orchardAhead: 100, startBack: 200, startRadius: 40, startWithin: 150, coolDown: 18 }
 
 const fireDef: GoalDef = {
   prepare(f) {

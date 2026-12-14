@@ -36,6 +36,8 @@ export interface MomentHooks {
   reduced(): boolean
   /** Hide a wild kin's picture in the valley for some seconds (it has wandered off). */
   hideWild(id: Id, seconds: number): void
+  /** The nearest open, dry, walkable spot to a point (the guided scene stands the hero on one). */
+  openSpot?(near: Point): Point | null
   /** Tell the page to redraw its furniture (the toolbar hides while a moment is on). */
   changed(): void
 }
@@ -363,8 +365,13 @@ export function createMomentView(h: MomentHooks) {
           dx = (w.pos.x - at.x) / d,
           dy = (w.pos.y - at.y) / d
         if (d < 64) {
-          g.position.x = w.pos.x - dx * 64
-          g.position.y = w.pos.y - dy * 64
+          // Only onto open ground: never into the river, a trunk or a wall.
+          const want = { x: w.pos.x - dx * 64, y: w.pos.y - dy * 64 }
+          const spot = h.openSpot ? h.openSpot(want) : want
+          if (spot) {
+            g.position.x = spot.x
+            g.position.y = spot.y
+          }
         }
         const o = m.grid.origin
         helper.pos = { x: Math.min(o.x + 376, Math.max(o.x + 8, w.pos.x - dy * 48)), y: Math.min(o.y + 376, Math.max(o.y + 8, w.pos.y + dx * 48)) }
@@ -895,9 +902,54 @@ export function createMomentView(h: MomentHooks) {
   }
 
   /** Over everything: the ground tells of wind-ups, plan icons, the calm bar, shimmer on features, pop words. */
+  /**
+   * After dusk the hero carries a lantern: a soft warm pool of light around the hero, and a faint pale rim on the ground
+   * under every kin and cutting, so they read clearly without washing the night out. Added light only ('lighter').
+   */
+  function lantern(ctx: Ctx, m: Moment, env: ViewEnv) {
+    const el = m.sky.sunElevation,
+      x = (el + 6) / 12,
+      dark = 1 - (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x))
+    if (dark < 0.05) return
+    const c = hero(),
+      flick = env.reduced ? 0 : Math.sin(env.wall * 5.3) * 0.015 + Math.sin(env.wall * 2.1) * 0.01
+    ctx.save()
+    ctx.globalCompositeOperation = 'lighter'
+    const gr = ctx.createRadialGradient(c.x, c.y - 10, 8, c.x, c.y - 10, 190)
+    gr.addColorStop(0, `rgba(255,190,100,${((0.3 + flick) * dark).toFixed(3)})`)
+    gr.addColorStop(0.5, `rgba(255,170,80,${((0.14 + flick) * dark).toFixed(3)})`)
+    gr.addColorStop(1, 'rgba(255,160,70,0)')
+    ctx.fillStyle = gr
+    ctx.beginPath()
+    ctx.ellipse(c.x, c.y - 10, 190, 150, 0, 0, Math.PI * 2)
+    ctx.fill()
+    // The rim: a faint pale ring on the ground and a thin soft halo, for each kin and each cutting.
+    const mark = (px: number, py: number, rx: number, strength: number) => {
+      const hg = ctx.createRadialGradient(px, py - 8, 2, px, py - 8, rx * 1.5)
+      hg.addColorStop(0, `rgba(220,236,255,${(0.16 * strength * dark).toFixed(3)})`)
+      hg.addColorStop(1, 'rgba(220,236,255,0)')
+      ctx.fillStyle = hg
+      ctx.beginPath()
+      ctx.ellipse(px, py - 8, rx * 1.5, rx * 1.3, 0, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.strokeStyle = `rgba(214,234,255,${(0.34 * strength * dark).toFixed(3)})`
+      ctx.lineWidth = 1.5
+      ctx.beginPath()
+      ctx.ellipse(px, py, rx, rx * 0.4, 0, 0, Math.PI * 2)
+      ctx.stroke()
+    }
+    for (const u of m.units) {
+      const l = looks.get(u.key)
+      if (l && !u.downed) mark(l.x, l.y, 20, 1)
+    }
+    if (m.goal.kind === 'frost') for (const sd of m.goal.seedlings) if (!sd.lost) mark(sd.at.x, sd.at.y, 14, 1.1)
+    ctx.restore()
+  }
+
   function top(ctx: Ctx, env: ViewEnv) {
     const m = f
     if (!m) return
+    lantern(ctx, m, env)
     // The place the goal protects: a dashed ring and its name, over the crowns so it is never lost.
     if (m.goal.kind === 'fire' || m.goal.kind === 'flood') for (const a of m.goal.areas) paintArea(ctx, a.name, a.at, a.r, m.score, env.wall, env.reduced, !pops.some((q) => q.size >= 18 && q.age >= 0))
     // A move's name shows once per kin (its newest wind-up), for under a second, and never over the prompt.

@@ -49,6 +49,10 @@ try {
       // The arrow stays on the screen and off the HUD while the player walks toward it.
       const box = await page.locator('.valley-arrow').boundingBox()
       assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= viewport.width && box.y + box.height <= viewport.height, id + ': the arrow is wholly on screen')
+      // A child can read it: 16 px on a desktop, 14 px on a phone, with a picture beside the words.
+      const chip = await page.evaluate(() => ({ px: parseFloat(getComputedStyle(document.querySelector('.valley-arrow span')).fontSize), icon: !!document.querySelector('.valley-arrow b svg') }))
+      assert.ok(chip.px >= (mobile ? 14 : 16), id + ': the arrow text is ' + chip.px + ' px')
+      assert.ok(chip.icon, id + ': the arrow has a picture')
       // Walk in (a jump to the place): the moment starts there.
       await page.evaluate((at) => Object.assign(window.edumonDev.g.position, { x: at.x + 30, y: at.y + 30 }), link.pending.at)
     }
@@ -105,6 +109,21 @@ try {
     assert.deepEqual(small, [], id + ': HUD text is at least ' + smallest + ' px')
     const goal = await page.locator('.km-goal').innerText()
     assert.match(goal, /Calm \d+%|Orchard safe|Beehives safe|Beds dry|Nests dry|Seedlings \d of \d|Cuttings \d of \d/, id + ': a goal line: ' + goal)
+    if (id === 'frost') {
+      // The night is dark, but a lantern lights the hero: the middle of the screen is clearly brighter than the edge.
+      const lum = await page.evaluate(() => {
+        const c = document.querySelector('canvas')
+        const x = c.getContext('2d')
+        const avg = (cx, cy) => {
+          const d = x.getImageData(cx - 30, cy - 30, 60, 60).data
+          let t = 0
+          for (let i = 0; i < d.length; i += 4) t += 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]
+          return t / (d.length / 4)
+        }
+        return { mid: avg(c.width / 2, c.height / 2), edge: avg(60, 60) }
+      })
+      assert.ok(lum.mid > lum.edge * 1.15, id + ': the lantern lights the hero ' + JSON.stringify(lum))
+    }
     if (id === 'calm-hot' || id === 'fire') await shot(id)
     else if (id === 'flood' || id === 'frost') await shot(id)
 
