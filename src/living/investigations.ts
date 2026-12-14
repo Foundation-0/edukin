@@ -1936,6 +1936,9 @@ const WHEEL_RPM = 6
 const WHEEL_GAIN = 3
 const WHEEL_MAX_RPM = 14
 
+/** Turns a minute of the waterwheel at a river factor; the scenery wheel and the wheel-turns reading share it. */
+export const wheelRpm = (factor: number) => Math.min(WHEEL_MAX_RPM, WHEEL_RPM * (1 + WHEEL_GAIN * (factor - 1)))
+
 /**
  * wheel-turns. Sends scene `waterwheel` with `turns` (the true count in 30 s, the answer), `seconds` (30, the
  * real length of the watch), `flow` (0 to 1: how full the race runs, from the river factor) and for reference
@@ -1947,7 +1950,7 @@ const WHEEL_MAX_RPM = 14
  */
 function planWheelTurns(s: Specimen, living: Living): Procedure {
   const factor = riverFactor(living.t, living.seed)
-  const rpm = Math.min(WHEEL_MAX_RPM, WHEEL_RPM * (1 + WHEEL_GAIN * (factor - 1)))
+  const rpm = wheelRpm(factor)
   const turns = Math.round(rpm / 2)
   const sc = sceneOf('waterwheel', s, {
     turns,

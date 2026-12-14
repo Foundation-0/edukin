@@ -65,7 +65,7 @@ import { findInstrument, finishCalibration } from './main-found'
 import { investigations } from './living/investigations'
 import { patterns } from './living/patterns'
 import { skyAt } from './living/almanac'
-import { canEvolve, emerge, stageOf } from './curiosity/emergence'
+import { canEvolve, emerge, stageOf, stampReady } from './curiosity/emergence'
 import { LORE } from './curiosity/lore'
 import { QUESTIONS } from './curiosity/questions'
 import { WONDERS } from './curiosity/wonders'
@@ -121,6 +121,7 @@ function toast(message: string, ms = 2700) {
 }
 function persist() {
   let wrote = false
+  stampReady(g)
   if (pin) {
     const shown = { t: g.living.t, seed: g.living.seed }
     Object.assign(g.living, unpinned)

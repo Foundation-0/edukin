@@ -116,6 +116,7 @@ import {
   visitorsIn30s,
 } from './living/specimens'
 import { taxon } from './living/taxa'
+import { wheelRpm } from './living/investigations'
 import { BEANS_AT, Reach, gapFrom, reachOf, useReach } from './living/reach'
 import { MINUTES_PER_SECOND, type Living, type Sky, type Specimen } from './living/types'
 
@@ -300,8 +301,6 @@ function solid(art: HTMLCanvasElement, tan: number) {
 
 /** A thing in the world that is not a specimen but can be examined: a stirring sign or a lost instrument. */
 type Thing = Point & ({ kind: 'sign'; id: Id } | { kind: 'instrument'; id: InstrumentId })
-/** Turns a minute of the waterwheel, in normal flow (investigations.ts WHEEL_RPM: 8 x the river factor). */
-const WHEEL_RPM = 8
 
 type Flier = { bee: boolean; c: string; at?: Placed; to?: Placed; p: number; wait: number; k: number }
 
@@ -901,7 +900,11 @@ export function world(
   function examine(th: Thing) {
     if (th.kind === 'sign') {
       const c = g.curiosity
-      if (c && c.signs[th.id] === undefined) c.signs[th.id] = Math.floor(living.t)
+      if (c && c.signs[th.id] === undefined) {
+        c.signs[th.id] = Math.floor(living.t)
+        // Where the sign stood when it was seen (it follows the last thing studied), for the companion book.
+        ;(c.signPlaces ??= {})[th.id] = placeAt(th)
+      }
       events.sign?.(th.id)
     } else events.instrument?.(th.id)
     refreshThings()
@@ -2281,7 +2284,8 @@ export function world(
         flutter(dt)
         wander(dt)
         // The waterwheel turns faster when the river runs high after rain.
-        wheel += (dt * WHEEL_RPM * flow * Math.PI * 2) / 60
+        // Same rate as the wheel-turns reading (6 a minute at factor 1), so the eye and the count agree.
+        wheel += (dt * wheelRpm(flow) * Math.PI * 2) / 60
       }
       update(dt)
       draw()

@@ -124,6 +124,8 @@ export interface Curiosity {
   emerged: Partial<Record<Id, number>>
   /** Minute the stirring sign was first examined. */
   signs: Partial<Record<Id, number>>
+  /** The place where each sign was seen (old saves have none; the book then falls back to the first spot). */
+  signPlaces?: Partial<Record<Id, PlaceId>>
   /** Minutes each wonder was seen (newest last, at most 8 kept per wonder). */
   wonders: Partial<Record<WonderId, number[]>>
   /** Explored map cells as a base64 bitset over a 64 x 48 grid of the map. */

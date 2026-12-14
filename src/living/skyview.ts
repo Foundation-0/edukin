@@ -779,9 +779,17 @@ export interface WonderChance {
 const SCAN_STEP = 20
 /** Short spells (mist, dew webs, the chorus) live near sunrise and sunset, so the scan looks closer there. */
 const FINE_STEP = 5
-const NEAR_HORIZON = 12 // degrees of Sun height either side of the horizon
+const NEAR_HORIZON = 12 // degrees of Sun or Moon height either side of the horizon (Moon-gated wonders live while it is up)
 const SCAN_DAYS = 3
 const chanceCache = new WeakMap<object, { key: string; list: WonderChance[] }>()
+
+/** The scan step at a minute: fine near sunrise and sunset, while the Moon is up or about to rise or set, and just before midnight. */
+export function scanStep(t: Minutes, seed: number): number {
+  const { sun, moon } = skyAt(t, seed)
+  // Calendar windows (frogspawn, bluebells) open at midnight, so the step is fine for the last stretch before it too.
+  const toMidnight = DAY - (((t % DAY) + DAY) % DAY)
+  return Math.abs(sun.elevation) < NEAR_HORIZON || moon.elevation > -NEAR_HORIZON || toMidnight <= SCAN_STEP ? FINE_STEP : SCAN_STEP
+}
 
 /**
  * Where to check a wonder: its own place if it has one, else where the player stands. Standing in Echo Cave
@@ -820,10 +828,12 @@ export function wonderChances(g: Game): WonderChance[] {
     if (def.strength(now, living.seed, at) > 0)
       return { id, name: def.name, now: true, line: `${def.name}: happening now` }
     const spot = spotWords(g, def.where)
-    for (let t = now + SCAN_STEP; t <= now + SCAN_DAYS * DAY; ) {
+    const end = now + SCAN_DAYS * DAY
+    for (let t = now + FINE_STEP; t <= end; ) {
       if (def.strength(t, living.seed, at) > 0)
         return { id, name: def.name, now: false, next: t, line: `${def.name} chance${spot}: ${whenText(now, t).replace(/^(today|tomorrow)/, (w) => `${w} about`)}`.replace(/ at (\d\d:\d\d)/, ' $1') }
-      t += Math.abs(skyAt(t, living.seed).sun.elevation) < NEAR_HORIZON ? FINE_STEP : SCAN_STEP
+      // The last look is exactly at the end of the range, so a window opening in the final step is not missed.
+      t = t < end ? Math.min(end, t + scanStep(t, living.seed)) : end + 1
     }
     return { id, name: def.name, now: false, line: `${def.name}: not in the next ${SCAN_DAYS} days${spot}. Look for it: ${def.when}` }
   })

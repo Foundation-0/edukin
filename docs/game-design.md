@@ -146,7 +146,9 @@ Next, ask a player to make more sugar after brighter light stops helping. Watch 
 
 The capability ID is `living-world`. The owner set its purpose: “I want nothing in the world to feel fake. The trees right now are just artificial constructs. Everything should be interactive and relevant and pertain to the learning process and journey.”
 
-The valley’s trees, bushes, flowers, rocks and river used to be painted scenery. Each is now a specimen with its own data. The first valley had 693 of them across 31 kinds. The wider valley has 1,660 across 48 (see below). A test pins the total. Specimens in the outer rows of the border forest stand past the walkable edge, so the field book counts only those a player can stand beside. Press E at one and the [lens](../src/living/lens.ts) lists what can be measured there.
+The valley’s trees, bushes, flowers, rocks and river used to be painted scenery. Each is now a specimen with its own data. The first valley had 693 of them across 31 kinds. The wider valley has 1,660 across 48 (see below). A test pins the total.
+
+Specimens in the outer rows of the border forest stand past the walkable edge, so the field book counts only those a player can stand beside. Press E at one and the [lens](../src/living/lens.ts) lists what can be measured there.
 
 The player reads the tape, counts the rings or stops the watch. The instrument never prints the answer. A finished reading goes into the [field book](../src/living/fieldbook.ts), which keeps the newest 240.
 
@@ -290,16 +292,20 @@ The capability ID is `curiosity`. It builds on `living-world` and `companion-gro
 
 Each species has four stages. It is hidden until the player makes a first discovery in its domain, then stirring. It is ready when every learning need is met. It has emerged once it has shown itself in the world. The field book's Companions tab lists each need with a count.
 
-A stirring species leaves a sign beside its place. Examining the sign gives a true hint about what to learn. When a species is ready and the player stands near its place in the right conditions, it shows itself for 3 seconds. A card then gives its story, its first words and what it helps with. It joins the team, and the first one to join leads. If two are ready, they come out one at a time.
+A stirring species leaves a sign beside its place. Signs are drawn twice as big as an instrument, over a soft glow, so a 9 year old sees one from across the screen. Examining the sign gives a true hint about what to learn, and the goal line under the clock names the newest sign and where it is, for example "A leaf turns in Sunleaf Meadow · 2/3", or "· go and look" once it is ready.
+
+When a species is ready and the player is near the right place in the right conditions, it comes out of the thing the player studied last for it, on open ground in view. The camera pans to it in 0.7 seconds and holds while it comes out. Input waits until the camera hands back.
+
+The card that follows tells where it happened (the lodestone, the hearth, the stretch of river that was timed), then its first words and what it helps with. It joins the team, and the first one to join leads. If two are ready, they come out one at a time. The ready stage is stamped in the save, so trimming old readings never sends a companion back.
 
 | Companion | Learning needs | Where and when it shows itself | Sign |
 | --- | --- | --- | --- |
-| Spriglet | Name 3 different plants (tree, shrub, flower or moss) | In daylight at the nearest tree the player has named, or one of the three oaks nearest the cottage | A leaf that turns against the wind |
-| Cindrift | 3 temperature readings, air or water, with a pair: air in sun and in shade, or one air and one water | Beside a rock in sun with cloud under 0.6, or at the cottage hearth from sunset to 23:00 | Heat shimmer above a rock |
-| Rillip | A river speed, and a temperature taken in a wet moment: rain, fog, 1 mm of rain in the last day, or air within 1.5 °C of its dew point | At the river in the first 90 minutes after sunrise with air within 1.5 °C of dew point, or in rain and the hour after | A ripple that runs upstream |
-| Zipfinch | A thunder timing and a compass swing at the lodestone | At the lodestone at any time, or at the lightning-scarred oak in a storm and the hour after | The compass needle wobbles near the scarred oak |
+| Spriglet | Name 3 different plants (tree, shrub, flower or moss) | In daylight, from the plant the player named last | A leaf that turns against the wind on a plant not yet named, within 150 units of the last one. It moves on each time a plant is named |
+| Cindrift | 3 temperature readings, with air in sun and air in shade taken within two hours | Beside a rock in sun with cloud under 0.6, or at the cottage hearth from sunset to 23:00 | Heat shimmer above a rock |
+| Rillip | A river speed, and a temperature taken by the water while it is wet now: rain, fog, or air within 1.5 °C of its dew point | At the river in the first 90 minutes after sunrise with air within 1.5 °C of dew point, or in rain and the hour after | A ripple that runs upstream |
+| Zipfinch | A thunder timing and a compass swing at the lodestone | At the lodestone, a dark, heavy boulder | The compass needle wobbles near the lodestone |
 | Shardle | Name 2 rocks from 2 different families, and scratch-test a rock | At the cracked geode in Crystal Grove, at any time | A pebble that clinks by itself |
-| Horolune | A shadow read at midday, and the Moon sighted along the standing stones on 2 different nights | At the stone ring on a night with the Sun 6 degrees down, the Moon up and cloud under 0.5 | A star that is not on the chart, in a dark sky |
+| Horolune | A shadow read at midday, and the Moon sighted along the standing stones on 2 different nights, with bearings at least 10 degrees apart | At the stone ring on a night with the Sun 6 degrees down, the Moon up and cloud under 0.5 | A star that is not on the chart, in a dark sky |
 
 A night for Horolune runs from noon to noon, so 23:00 and 01:00 are one night. "Near" means within about 42 m of the place.
 
@@ -311,36 +317,48 @@ A companion evolves when its three lessons are done and the player has found at 
 
 | Companion | Patterns that let it evolve |
 | --- | --- |
-| Spriglet | One Sun for every tree, Thirsty trees, Sun and shade, Thin years |
-| Cindrift | Warm wings, Sun and shade, The cool ridge |
-| Rillip | After the rain, The fast outside, The wheel and the rain, Where the cold settles |
+| Spriglet | One Sun for every tree, Thirsty trees, Thin years, Damp and dark |
+| Cindrift | Warm wings, Sun and shade, The cool ridge, Where the cold settles |
+| Rillip | After the rain, The fast outside, The wheel and the rain |
 | Zipfinch | Counting the storm away |
 | Shardle | Three rock families, The fizzing stone |
 | Horolune | The midday shadow, The stone calendar, The long winter shadow |
 
+Each pattern belongs to one companion. The list lives once, in `LORE` in [lore.ts](../src/curiosity/lore.ts), and the patterns read their owner from it.
+
 ### Wild ones and battles
 
-Ten wild spots keep their old places. A spot shows a kind only if that kind has come out, and only when its part of the world suits it. Spriglets fold up in the dark. Cindrifts hide from rain. Horolunes show only when the Sun is 6 degrees down. The other three show at all times.
+Wild spots sit in every zone, the new ones included, and each wild one wanders up to 26 units from its spot. A spot shows a kind only if that kind has come out, and only when its part of the world suits it. Spriglets fold up in the dark. Cindrifts hide from rain. Horolunes show only when the Sun is 6 degrees down, the Moon is up and cloud is under 0.5. The other three show at all times.
 
-The battle backdrop shows the real time, cloud and weather at the meeting. Each move's button says whether today's sky makes it stronger or weaker, and an "i" gives the reason. The wild creature's moves follow the sky too. Shardle's moves never change. The [science notes](science.md) list each factor.
+Nothing is caught. Winning a battle earns experience and a card that says which companion won. The battle backdrop is drawn for the place of the meeting (meadow, wood, pond, heath, ridge, river, cave, grove or stone ring) and shows the real time, cloud and weather.
+
+Each move's button says whether today's sky makes it stronger or weaker, and an "i" gives the reason. The wild creature's moves follow the sky too. Shardle's moves never change. The [science notes](science.md) list each factor.
 
 ### Hints, not labels
 
 The floating "?" markers are gone. The world hints and does not label.
 
-* Within about 48 m, a thing the player has not examined gives a small tell of its own kind: a leaf flutter for trees and shrubs, pollen for flowers, a glint that follows the Sun on rocks, a ripple on water, a spore puff on fungi and moss, and a creak on built things. A tell shows about 2 seconds in every 9 to 15.
+* Within about 48 m (more with practice and the Beacon), a thing the player has not examined gives a tell of its own kind: a leaf flutter for trees and shrubs, pollen for flowers, a glint that follows the Sun on rocks, a ripple on water, a spore puff on fungi and moss, and a creak on built things.
+* Tells are drawn twice the old size, and the thing's own outline catches the light, drawn in depth order so a creature in front still covers it.
+* Things in the world carry no name labels. Only the thing the player can examine now (the E target) is labelled.
 * A thing that has been examined tells again only when something new has opened, such as a season, the weather, the hour or a new instrument. This counts once for each kind, so the valley stays calm.
-* Every 20 to 60 seconds the lead companion turns to the most interesting thing within about 65 m that the player has not examined. A thought bubble shows a leaf, stone, drop, sun, spark or star and never words.
-* Pressing E or tapping the companion while the bubble shows makes it wonder aloud. The question never holds its answer. It goes in the field book's Wonderings page, and it ticks when the player has a matching reading or pattern.
+* Every 20 to 60 seconds the lead companion trots to the most interesting thing within about 65 m that the player has not examined and sits facing it. A big thought bubble shows a leaf, stone, drop, sun, spark or star for 12 seconds, and never words.
+* Pressing E or tapping the companion while the bubble shows makes it wonder aloud, in a speech card. The question never holds its answer. It goes in the field book's Wonderings page, and it ticks when the player has a matching reading or pattern.
 * An instrument lying in the grass can be examined from about 13 m. Before the first companion, the hand lens glints toward the nearest plants for two minutes.
 
 ### The wider valley, the field book and sound
 
-The map is four times the area of the first valley and has 14 named places. A new place shows its name when the player first enters it. The summit shows the whole map in the field book. The stepping stones open only after a dry week at low water. Echo Cave opens once the lantern is in the kit. The [science notes](science.md) give the numbers.
+The map is four times the area of the first valley and has 14 named places. A new place shows its name when the player first enters it. The corner map stays fogged where the player has not walked.
+
+Reaching the very top of the ridge gives a short line and a slow pan across the valley, and shows the whole map in the field book. A ledge at the falls lets the player stand beside the waterfall, and the cave flowstones can all be reached.
+
+The stepping stones open only after a dry week at low water. Echo Cave opens once the lantern is in the kit. The [science notes](science.md) give the numbers.
 
 The field book has eight tabs: Guide, Readings, Patterns, Kit, Map, Wonderings, Wonders and Companions. The Map page keeps fog over what the player has not walked. It adds a name for each place visited, a dot for each thing examined and a diamond for each wonder seen. It also draws a north arrow and a 100 m bar.
 
-The first sighting of a wonder plays a chime and opens a card. The Wonders page then keeps its explanation and how to look for it again. The sky view lists chances for the wonders already seen. It never lists ones the player has not seen.
+The first sighting of a wonder plays a chime and shows a small chip, "Rainbow! Tap to read". The card opens only when the player taps it. The chip waits until 7 seconds after the greeting and 4 seconds after a new place's name, so cards never pile up, and fades after 20 seconds. Cards that do arrive together wait their turn.
+
+The Wonders page then keeps its explanation and how to look for it again. The sky view lists chances for the wonders already seen. It never lists ones the player has not seen.
 
 Each companion has a short sound motif that plays when it comes out. Four quiet ambient layers follow the real valley: the dawn chorus, rain, the river and wind. The river is louder near water and after rain and roars at the waterfall. Inside Echo Cave the outside sounds drop to 30 percent. Sound waits for the first tap or key press and follows the sound setting.
 
@@ -349,7 +367,8 @@ Each companion has a short sound motif that plays when it comes out. Four quiet 
 A save from before this work has no `curiosity` field. On load the game rebuilds one.
 
 * Every species on the team counts as emerged. Nobody on the team goes back into hiding.
-* The team, lessons, readings, field book, kit, bag, garden, Origins and contracts stay. A lesson still earns the instruments it used to.
+* The team, lessons, readings, field book, kit, bag, garden, Origins and contracts stay. Origins is hidden for now, because its creature roster does not match the valley (`ORIGINS_ON` in [flags.ts](../src/flags.ts)).
+* A save made on the stepping stones or in the cave opens that way when it loads, and a hero saved inside something solid is moved to open ground. A lesson still earns the instruments it used to.
 * A companion with three lessons and a battle on record keeps its evolution. Others need a pattern.
 * A kind not on the team has to come out by the rules above, Horolune included. The old rule of three species is gone.
 * The save keeps its own clock. A save from before the living world gets a clock that starts on 15 May.
@@ -365,7 +384,7 @@ A save from before this work has no `curiosity` field. On load the game rebuilds
 
 ### What the tests cover
 
-The curiosity rules have their own test files under `tests/curiosity-*.test.ts`. They cover emergence for all six companions, the move factors across a year, the saved state, the game rules, the wider land and its walkable places, the tells and reveals, the wonders and the map pages.
+The curiosity rules have their own test files under `tests/curiosity-*.test.ts`, and the fixes from the code, science and play reviews have theirs under `tests/w4-*.test.ts`. They cover emergence for all six companions, the move factors across a year, the saved state, the game rules, the wider land and its walkable places, the tells and reveals, the wonders and the map pages.
 
 `tests/old-start.ts` builds the old-save shape. Wonder tests sweep a year on two seeds. The drawings were checked against a fake canvas, and not all of them have been looked at on screen.
 
@@ -379,3 +398,5 @@ No test measures whether a player stays curious without the hints, or whether a 
 * Ask how they would find the next meteor shower. See whether the sky view or the field book helps.
 * Ask why the stepping stones are sometimes under water.
 * Watch whether a wondering feels like an invitation or like homework.
+* Watch whether the player follows the turning leaf from plant to plant, and whether they notice the companion sitting by something.
+* See whether a wonder chip gets tapped, or whether the player walks past it.

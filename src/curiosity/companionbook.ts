@@ -22,7 +22,7 @@ export function unmetCompanionClues(g: Game, id: Id, now: Minutes): string {
   const lore = LORE[id],
     sp = species[id]
   const seenAt = g.curiosity?.signs[id]
-  const where = PLACES[placeAt(RULES[id].spots[0])].name
+  const where = PLACES[g.curiosity?.signPlaces?.[id] ?? placeAt(RULES[id].spots[0])].name
   const sign =
     seenAt === undefined
       ? `<p class="fb-fair"><b>Look for</b> ${esc(lore.sign)}</p>

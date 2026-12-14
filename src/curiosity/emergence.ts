@@ -340,6 +340,14 @@ export function stageOf(g: Game, id: Id): Stage {
   return discovered || progress.some((p) => p.have > 0) ? 'stirring' : 'hidden'
 }
 
+/**
+ * Stamps every species whose learning needs are all done. Call after readings are recorded, before old
+ * readings can be trimmed, so a finished need is never lost.
+ */
+export function stampReady(g: Game): void {
+  for (const id of Object.keys(RULES) as Id[]) if (!isEmerged(g, id)) stageOf(g, id)
+}
+
 /** True when the learning is done and the world allows the reveal here and now. */
 export function readyToReveal(g: Game, id: Id, t: Minutes, at: Place): boolean {
   return stageOf(g, id) === 'ready' && RULES[id].worldReady(t, seedOf(g), at)

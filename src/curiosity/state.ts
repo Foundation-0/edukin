@@ -123,6 +123,9 @@ export function restoreCuriosity(raw: unknown, team: Id[]): Curiosity {
       for (const [id, t] of Object.entries(r.emerged)) if (has(SPECIES, id) && minute(t)) c.emerged[id] = t
     if (isObject(r.signs))
       for (const [id, t] of Object.entries(r.signs)) if (has(SPECIES, id) && minute(t)) c.signs[id] = t
+    if (isObject(r.signPlaces))
+      for (const [id, p] of Object.entries(r.signPlaces))
+        if (has(SPECIES, id) && c.signs[id] !== undefined && has(PLACES, p)) (c.signPlaces ??= {})[id] = p
     if (isObject(r.ready))
       for (const [id, t] of Object.entries(r.ready))
         if (has(SPECIES, id) && minute(t)) (c.ready ??= {})[id] = t
