@@ -110,8 +110,8 @@ export const FIRSTS: Record<FirstId, First> = {
   'first-sky': {
     id: 'first-sky',
     title: 'Up they went',
-    saw: 'From the airship we blew a clock over sunny rock. The seeds did not fall. They climbed, and the ship climbed with them.',
-    wonder: 'Is it the same thing that lifted my seed over the warm path?',
+    saw: 'We blew a clock from the bow of the airship. The seeds did not fall. They went up and up.',
+    wonder: 'What was underneath them when they went up?',
     icon: 'lift',
   },
 }

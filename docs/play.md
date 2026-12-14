@@ -120,8 +120,9 @@ up the warm column, which leans downwind. On the side of a cliff that the wind h
 Under Stormcrown's storm nothing rises. The kin hops when the ship is in rising air or in the geese's draft.
 
 So the child can find lift by looking, and can test a guess by blowing. No sentence explains it. The first time
-seeds are carried well above the ship, a sketch goes into the field book: "Up they went", with the question "Is it the
-same thing that lifted my seed over the warm path?"
+seeds are carried well above where they were let go, a sketch goes into the field book: "Up they went", with the
+question "What was underneath them when they went up?" The sketch says only that they rose. It may have been sunny
+rock or a cliff in the wind, and which it was is left for the child to look down and see.
 
 Two things were taken away so the sky can be looked at:
 
