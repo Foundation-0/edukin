@@ -235,3 +235,18 @@ test('moments end when the danger passes and finishMoment writes the results bac
   void cellCentre
   void evs
 })
+
+test('a lead kin that fell in a moment hands the lead on, so the game can still be saved', () => {
+  const g = game(['dew', 'pip'], 540)
+  const f = startCalm(g, wildKin('ember'), g.position, { force: true, need: 'hot' })!
+  g.moment = f
+  quickFinish(f)
+  const lead = f.units.find((u) => u.key === g.lead)!
+  lead.hp = 0
+  lead.downed = true
+  const other = f.units.find((u) => u.side === 'ally' && u.key !== g.lead)!
+  other.downed = false
+  other.hp = Math.max(1, other.hp)
+  finishMoment(g, f)
+  assert.ok(g.team.find((m) => m.id === g.lead)!.hp > 0)
+})

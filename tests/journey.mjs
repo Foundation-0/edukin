@@ -56,7 +56,6 @@ try {
     await page.waitForFunction(() => !window.edumonWorld.filming, null, { timeout: 20000 })
     await click('Open valley map')
     await press(destination(button(new RegExp('^Walk to ' + name))))
-    await page.getByText('Wild ' + name + ' appeared!').waitFor({ timeout: 20000 })
   }
   async function answer(choice, reward) {
     await click(choice)
@@ -137,11 +136,14 @@ try {
   )
 
   // ---- Battle and learning ----
-  // The fight goes through the shared helper (tests/lib/battle.mjs), so a redesign of the battle screen only
-  // changes that file. A reload mid-battle keeps the fight; nothing is caught; winning adds no companion.
+  // The encounter goes through the shared helper (tests/lib/battle.mjs), so a redesign of the moment only changes
+  // that file. A reload mid-moment keeps it; nothing is caught; calming it adds no companion.
   await travel('Cindrift', (pins) => pins.first())
+  await battleOn(page, 20000)
+  await page.waitForTimeout(600)
   await page.reload()
   await battleOn(page, 20000)
+  assert.ok(await page.evaluate(() => window.edumonDev.moments.active || !!window.edumonDev.g.battle), 'the encounter survives a reload')
   await winBattle(page)
   assert.equal((await save()).battle, null)
   assert.equal((await save()).team.length, 2, 'winning catches nothing')

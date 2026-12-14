@@ -522,6 +522,12 @@ export function finishMoment(g: Game, f: Moment): MomentResult {
     if (h === undefined) continue
     m.hp = everyone ? maxHp(m) : Math.min(maxHp(m), Math.max(0, h))
   }
+  // The game cannot be saved while its lead is at zero health, so a lead that fell hands the lead to a kin still up.
+  if ((g.team.find((m) => m.id === g.lead)?.hp ?? 0) <= 0) {
+    const up = g.team.find((m) => m.hp > 0)
+    if (up) g.lead = up.id
+    else if (g.team[0]) g.team[0].hp = 1
+  }
   g.reactions = [...new Set([...(g.reactions ?? []), ...r.reactions])]
   g.together = [...new Set([...(g.together ?? []), ...r.combos])]
   g.noticing = { right: { ...r.noticing.right }, ...(r.noticing.last ? { last: r.noticing.last } : {}) }

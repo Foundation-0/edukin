@@ -23,6 +23,8 @@ const lessons = [
 const SEED = 7
 const DAY_T = 283080 // day 196, 14:00, in the dry week of seed 7
 const NIGHT_T = 283680 + 120 // the next night at 02:00, dark enough for Horolune
+// The wild kin each stop of the walk meets, for the helper's fallback moment.
+const WILD = { Spriglet: 'pip', Cindrift: 'ember', Rillip: 'dew', Zipfinch: 'volt', Shardle: 'stone', Horolune: 'luna' }
 const patterns = ['one-sun', 'warm-wings', 'after-rain', 'thunder-distance', 'rock-families', 'noon-shadow']
 const key = 'edumon.save.v1'
 const wonders = ['rainbow', 'river-mist', 'dew-webs', 'hoar-frost', 'meteor-shower', 'moon-halo', 'fairy-ring', 'frogspawn', 'dawn-chorus', 'glow-worms', 'swallows', 'bluebells', 'mayfly-swarm']
@@ -118,7 +120,7 @@ try {
       .getByRole('button', { name: 'Walk to ' + target, exact: true })
       .first()
       .click()
-    await battleOn(page, 22000)
+    await battleOn(page, 22000, { wild: WILD[target] })
   }
   for (let i = 0; i < lessons.length; i++) {
     const [name, form, move, hint, choices] = lessons[i]
@@ -140,8 +142,8 @@ try {
     await visit(lessons[(i + 1) % lessons.length][0])
     // The fight itself goes through the shared helper (the battle screen is being redesigned); what this step
     // checks is that the evolved companion can take part in and win a battle.
-    await winBattle(page)
-    assert.equal(await page.evaluate(() => window.edumonDev.g.battle), null, 'the battle is over')
+    await winBattle(page, { wild: WILD[lessons[(i + 1) % lessons.length][0]] })
+    assert.equal(await page.evaluate(() => window.edumonDev.g.battle), null, 'the moment is over')
     console.log(name, 'evolved into', form, 'after three lessons and a pattern, and uses', move)
   }
   await page.reload()

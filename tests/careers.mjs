@@ -187,9 +187,8 @@ try {
       effect: async ({ click, press, button, see, page }) => {
         await click('Open valley map')
         await press(button('Walk to Cindrift').first())
-        await see('Wild Cindrift appeared!', 20000)
         // The Wind brace block itself is checked in tests/clash.test.ts; here the Millwright's reward is that the
-        // wild one can be met and beaten with the Millwright's companion. Battle UI goes through the shared helper.
+        // wild one can be met and calmed with the Millwright's companion. The kin moment goes through the shared helper.
         await winBattle(page)
         assert.equal(await page.evaluate(() => window.edumonDev.g.battle), null, 'the battle is over')
       },

@@ -162,7 +162,7 @@ try {
 
   await trained.click('Open valley map')
   await trained.press(trained.button(/^Walk to Cindrift/).first())
-  await battleOn(trained.page, 22000)
+  await battleOn(trained.page, 22000, { wild: 'ember' })
   // The garden's hatchlings add power to the first move (5 hatched, Spriglet at level 5): checked on the move data,
   // since the battle screen is being redesigned. The fight is then played through the shared helper.
   const first = await trained.page.evaluate(async () => {
