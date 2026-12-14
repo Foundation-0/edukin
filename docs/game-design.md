@@ -146,7 +146,7 @@ Next, ask a player to make more sugar after brighter light stops helping. Watch 
 
 The capability ID is `living-world`. The owner set its purpose: “I want nothing in the world to feel fake. The trees right now are just artificial constructs. Everything should be interactive and relevant and pertain to the learning process and journey.”
 
-The valley’s trees, bushes, flowers, rocks and river used to be painted scenery. Each is now a specimen with its own data. The first valley had 693 of them across 31 kinds. The wider valley has 1,660 across 48 (see below). A test pins the total.
+The valley’s trees, bushes, flowers, rocks and river used to be painted scenery. Each is now a specimen with its own data. The first valley had 693. The wider valley has 1,660 of them across 48 kinds: 735 trees, 401 flowers, 239 shrubs, 119 rocks, 100 fungi, 34 structures, 26 river reaches and 6 mosses (see below). A test pins the total.
 
 Specimens in the outer rows of the border forest stand past the walkable edge, so the field book counts only those a player can stand beside. Press E at one and the [lens](../src/living/lens.ts) lists what can be measured there.
 
@@ -236,7 +236,7 @@ The birch polypore fact says it grows only on birch, yet the generator had put o
 
 ### What the tests cover
 
-Ten living test files hold 187 tests. The [curious tests](../tests/living-curious.test.ts) cover the wider valley.
+Ten living test files hold 192 tests. The five rules files (almanac, investigations, patterns, specimens, taxa) hold the most, and the [curious tests](../tests/living-curious.test.ts) cover the wider valley.
 
 * The [almanac tests](../tests/living-almanac.test.ts) check the Sun at the equinox and solstices, the Moon’s phases, and that pressure falls before every rain.
 * A [checker in Python](../tools/verify-almanac.py) shares no code with the game. It recomputes the sky at 608 random moments and agrees on all 50 checks.

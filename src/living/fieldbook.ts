@@ -154,7 +154,7 @@ function readingText(r: Reading, living: Living): { value: string; note: string 
     case 'water-speed':
       return {
         value: `${r.value} m/s`,
-        note: `${x.bank === 'straight' ? 'Straight reach' : `${capital(String(x.bank))} bank`}, ${x.rain48} mm of rain in 48 h, ${x.recent ?? x.rain48} mm counted with newer rain first`,
+        note: `${x.bank === 'straight' ? 'Straight reach' : `${capital(String(x.bank))} bank`}, ${x.rain48} mm of rain in 48 h${typeof x.recent === 'number' ? `, ${x.recent} mm counted with newer rain first` : ''}`,
       }
     case 'air-temp':
       return { value: `${r.value} °C`, note: `In the ${x.inSun ? 'Sun' : 'shade'}, ${x.altitude} m up` }

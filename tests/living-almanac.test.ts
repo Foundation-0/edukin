@@ -700,3 +700,47 @@ test('a rest until sunrise ends with the Sun at or above the horizon', () => {
     assert.ok(skyAt(n, 7).sun.elevation >= -0.01, `day ${d}: Sun at ${skyAt(n, 7).sun.elevation}`)
   }
 })
+
+test('dew point and in-Sun air ease: no one-minute jump over a seed 7 year, at the meadow and at 300 m', () => {
+  for (const altitude of [0, 300]) {
+    let worstDew = 0
+    let worstSun = 0
+    let dew = dewPoint(0, 7, altitude)
+    let sun = airTemperature(0, 7, { altitude, inSun: true })
+    for (let t = 1; t < 365 * DAY; t++) {
+      const d = dewPoint(t, 7, altitude)
+      const s = airTemperature(t, 7, { altitude, inSun: true })
+      worstDew = Math.max(worstDew, Math.abs(d - dew))
+      worstSun = Math.max(worstSun, Math.abs(s - sun))
+      dew = d
+      sun = s
+    }
+    // Measured: dew point 0.7 C at 0 m and 0.6 C at 300 m (it was 9.3 and 7.9); in Sun 0.2 C (it was 2.8).
+    assert.ok(worstDew < 1, `dew point step ${worstDew} C at ${altitude} m`)
+    assert.ok(worstSun < 0.5, `in-Sun step ${worstSun} C at ${altitude} m`)
+  }
+})
+
+test('the dew point cap at 300 m binds only above the cloud base (sea level spread of 1.38 C or less)', () => {
+  let capped = 0
+  for (let t = 0; t < 365 * DAY; t += 30) {
+    const air = airTemperature(t, 7, { altitude: 300 })
+    if (dewPoint(t, 7, 300) !== air) continue
+    capped++
+    // The spread shrinks 4.6 C per km (6.5 minus 1.9), so 0.3 km closes 1.38 C. Three roundings add up to 0.15 C.
+    const spread = airTemperature(t, 7, { altitude: 0 }) - dewPoint(t, 7, 0)
+    assert.ok(spread <= 1.38 + 0.2, `minute ${t}: capped at 300 m with a sea level spread of ${spread} C`)
+  }
+  assert.ok(capped > 1000, `only ${capped} capped samples`)
+})
+
+test('sunrise and sunset both land on the daylight side of the horizon over seed 7 days', () => {
+  for (let d = 0; d < 365; d++) {
+    for (const [ev, from] of [['sunrise', d * DAY - 1], ['sunset', d * DAY + 720 - 1]] as const) {
+      const m = nextTime(from, 7, ev)
+      const el = skyAt(m, 7).sun.elevation
+      // Geometric horizon, no refraction: elevation is zero at the crossing and rounding moves it by under 0.2 degrees.
+      assert.ok(el >= -1e-9 && el < 0.25, `day ${d} ${ev}: elevation ${el}`)
+    }
+  }
+})

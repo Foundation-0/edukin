@@ -83,7 +83,7 @@ The rising point stalls near the solstices and sweeps fast near the equinoxes, s
 Simplified or unsourced:
 
 * Clock time is solar time. The Sun is due south at 12:00 every day. Real clocks and the Sun drift apart through the year, and the game leaves that out.
-* Sunrise and sunset are when the Sun’s centre crosses a flat horizon. Air does not bend the light.
+* Sunrise and sunset are when the Sun’s centre crosses a flat horizon. Air does not bend the light. Whole minutes round toward the daylight: sunrise up, sunset down.
 * The declination changes once a day, at midnight.
 * Day 80 is the equinox and the calendar shows it as 22 March. The real one falls on 20 or 21 March. The solstices land on 21 June and 21 December.
 * Map sprites are drawn larger than life. A drawn shadow has the true direction and the true ratio to the sprite’s height, but not a true length in metres. The map caps it at four times the height and fades it in while the Sun climbs from 4 to 8 degrees. Tree height is measured in the close-up, where one scale holds for heights and lengths.
@@ -145,9 +145,11 @@ Shade air at the meadow is a seasonal mean, `10 + 9 sin(2π(d - 110) / 365)` °C
 
 The meadow is flat and the ground climbs to the summit of Starfall Ridge, about 175 m above it, where the air is about 1 °C cooler. Heights come from one model (`heightAt` in `src/curiosity/geography.ts`). [Penn State METEO 300](https://courses.ems.psu.edu/meteo300/node/594) gives that rate and a usual range of about 5 to 8.
 
-A thermometer held in direct Sun reads up to 6 °C high: `6 × sin(elevation) × (1 - cover)`. [Penn State METEO 3](https://courses.ems.psu.edu/meteo3/book/export/html/1974) explains why air temperature is read in the shade. The river is `10 + 7 sin(2π(d - 125) / 365)` °C with an afternoon swing of up to 0.8 °C. It lags the air by about two weeks and changes less.
+A thermometer held in direct Sun reads up to 6 °C high: `6 × sin(elevation) × (1 - cover)`, using the same eased cover as the shade air, so a cloud crossing the Sun moves it by under 0.5 °C in a minute. [Penn State METEO 3](https://courses.ems.psu.edu/meteo3/book/export/html/1974) explains why air temperature is read in the shade. The river is `10 + 7 sin(2π(d - 125) / 365)` °C with an afternoon swing of up to 0.8 °C. It lags the air by about two weeks and changes less.
 
-The dew point is the seasonal mean minus 7.5 °C, plus 6 °C times the soil moisture, less 1.9 °C for each kilometre of height (moist air cools more slowly with height than the air around it, so the gap to the air stays near the gap at sea level), and never above the air. Falling rain puts it 0.3 °C under the air, eased in over the same half hour.
+The dew point is the seasonal mean minus 7.5 °C, plus 6 °C times the soil moisture, less 1.9 °C for each kilometre of height (moist air cools more slowly with height than the air around it, so the gap to the air stays near the gap at sea level), and never above the air. Falling rain puts it 0.3 °C under the air, eased in over the same half hour from the first rainy minute, so it moves by under 1 °C in a minute.
+
+The cap at the air temperature binds above the cloud base: air at 300 m is saturated whenever the gap at the meadow is 1.38 °C or less, because the gap shrinks 4.6 °C for each kilometre.
 
 Simplified or unsourced:
 
