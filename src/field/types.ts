@@ -184,7 +184,7 @@ export interface Seedling {
  */
 export type Goal =
   | { kind: 'calm'; need: Need; calm: number; wild: string; met: number; limit: number }
-  | { kind: 'fire'; areas: Area[]; limit: number }
+  | { kind: 'fire'; areas: Area[]; limit: number; /** Seconds with no flame left so far. */ out?: number }
   | { kind: 'flood'; areas: Area[]; rise: number; limit: number }
   | { kind: 'frost'; seedlings: Seedling[]; limit: number }
 

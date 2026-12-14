@@ -340,12 +340,15 @@ function say(g: Game, message: string) {
   return message
 }
 
+/** Experience each kin gets for a finished field moment (the same small amount a project gives). */
+export const FIELD_XP = 3
+
 function grow(m: Mon, cause: 'lesson' | 'battle' | 'project') {
   const oldName = nameOf(m)
   const oldMax = maxHp(m)
   if (cause === 'lesson') m.mastery++
   if (cause === 'battle') m.battles++
-  m.xp += { lesson: 6, battle: 18, project: 3 }[cause]
+  m.xp += { lesson: 6, battle: 18, project: FIELD_XP }[cause]
   const messages: string[] = []
   if (m.xp >= xpNeeded(m)) {
     m.xp -= xpNeeded(m)

@@ -18,6 +18,7 @@ import {
   completeProject,
   encounter,
   bindGame,
+  companion,
   evolveReady,
   fight,
   flee,
@@ -56,6 +57,10 @@ import { createBattleView } from './clash/view'
 import './playtest.css'
 import { PLAYTEST_SEED, enterPlaytest, playtestFrom, playtestGame, showPlaytestBadge } from './playtest'
 import { startField } from './clash/engine'
+import './field/view.css'
+import { createMomentView } from './field/view'
+import { startCalm, startEvent } from './field/sim'
+import type { Need, Point } from './field/types'
 import { comboCard } from './curiosity/companionbook'
 import { renderStudy } from './study'
 import { sites, type Site } from './sites'
@@ -129,7 +134,7 @@ const effects = (sound: Parameters<typeof chime>[0]) => {
 }
 function toast(message: string, ms = 2700) {
   // The battle panel owns the bottom of the screen: no toasts over it while a ring is up.
-  if (inField()) return
+  if (inField() || moments.active) return
   notice.textContent = message
   clearTimeout(timer)
   timer = window.setTimeout(() => (notice.textContent = ''), ms)
@@ -160,7 +165,7 @@ let greetHold = 0,
 const wonderChips: WonderId[] = []
 let chipEl: HTMLButtonElement | undefined, chipTimer = 0
 let ceremonyOn = false
-const busy = () => inFlight || !!g.battle || !overlay.hidden || ceremonyOn
+const busy = () => inFlight || !!g.battle || !overlay.hidden || ceremonyOn || moments.active
 /** A battle in the valley itself (the ring on the ground) rather than the old battle screen. */
 const inField = () => OVERWORLD_BATTLES && !!g.battle?.field
 // The battle panel and the animations that play over the world (battles in the valley).
@@ -172,6 +177,18 @@ const battleView = createBattleView({
   blocked: () => !overlay.hidden || inFlight,
   discovered: (combo, actors, next) => discoveryCard(combo, actors, next),
   ended: (result, message, foe) => fieldEnded(result, message, foe),
+})
+// Kin moments in the valley (calming a wild kin, a grass fire, a flood, a frost night): no ring, a few small cards.
+const moments = createMomentView({
+  game: g,
+  parent: find('main'),
+  persist,
+  chime: (s) => effects(s),
+  toast: (m, ms) => toast(m, ms),
+  blocked: () => !overlay.hidden || inFlight || ceremonyOn,
+  reduced: () => quiet,
+  hideWild: (id, seconds) => field.hideWild(id, seconds),
+  changed: () => render(),
 })
 // A save made mid-battle whose ring was dropped on load: start it again at the wild one's spot.
 if (OVERWORLD_BATTLES && g.battle && !g.battle.field) {
@@ -186,6 +203,7 @@ function showCard(key: string, show: () => void) {
 const field = world(canvas, g, {
   paused: () => inFlight || (!!g.battle && !inField()) || !overlay.hidden,
   battle: battleView,
+  moment: moments,
   moved: persist,
   interact,
   message: toast,
@@ -254,7 +272,7 @@ function render() {
   stage.replaceChildren()
   const classic = !!g.battle && !inField()
   if (inField()) notice.textContent = ''
-  toolbar.hidden = !!g.battle
+  toolbar.hidden = !!g.battle || moments.active
   canvas.inert = classic
   stage.hidden = !classic
   if (classic) renderBattle(g, stage, battleAction)
@@ -706,13 +724,43 @@ function interact(t: Target) {
     toast('It looks at you, then away. Wild ones meet you once a companion travels with you.', 5000)
   } else if (!canEncounter(g, t.id)) {
     toast('Something is there, but you cannot quite see it yet. Keep learning about the valley.', 5000)
-  } else {
-    encounter(g, t.id, t.fromProject)
-    // The fight happens where you stand: a ring on the ground round the wild one, no change of screen.
-    if (OVERWORLD_BATTLES && g.battle) startField(g, { x: t.x, y: t.y })
-    effects('battle')
-    resume()
+  } else calmWild(t.id as Id, { x: t.x, y: t.y })
+}
+/**
+ * A wild kin meets the player. If the real weather has it in trouble the kin moment starts where they stand; otherwise
+ * it just looks at the player and wanders off. (The ring battle is kept in the tree for the dev hook only.)
+ */
+function calmWild(id: Id, at: Point) {
+  if (moments.active || g.moment) return
+  if (!g.team.some((m) => m.hp > 0)) {
+    toast('Your kin need a rest before they can help.', 4000)
+    return
   }
+  const mid = { x: (g.position.x + at.x) / 2, y: (g.position.y + at.y) / 2 }
+  const m = startCalm(g, companion(id), mid)
+  if (!m) {
+    toast(species[id].name + ' looks at you, then wanders off.', 4000)
+    field.hideWild(id, 40)
+    return
+  }
+  effects('tap')
+  moments.begin(m, { wildAt: at })
+  resume()
+}
+const WILD_FOR: Record<Need, Id> = { hot: 'ember', coldwet: 'dew', fog: 'volt', mud: 'dew', fright: 'volt' }
+/** Starts a moment now beside the player, whatever the weather (playtest presets and the dev hook only). */
+function startMomentNow(kind: 'fire' | 'flood' | 'frost' | `calm-${Need}`, wild?: Id): string {
+  if (moments.active || g.moment) return 'busy'
+  const at = { ...g.position }
+  let m
+  if (kind.startsWith('calm-')) {
+    const need = kind.slice(5) as Need
+    m = startCalm(g, companion(wild ?? WILD_FOR[need]), at, { need, force: true })
+  } else m = startEvent(g, kind as 'fire' | 'flood' | 'frost', at, { force: true })
+  if (!m || !m.units.some((u) => u.side === 'ally')) return 'none'
+  moments.begin(m, { wildAt: kind.startsWith('calm-') ? { x: at.x + 80, y: at.y - 14 } : undefined })
+  resume()
+  return ''
 }
 function study(m: Mon, index: number, after: () => void) {
   // A lesson can finish an evolution: its card comes first, then wherever the lesson was going.
@@ -1308,6 +1356,16 @@ document.addEventListener('keydown', (e) => {
     }
     return
   }
+  if (moments.active && !movementKeys.includes(k)) {
+    if (e.repeat && ['1', '2', '3', 'q', 'r', 'f', 'e', ' ', 'enter'].includes(k)) {
+      e.preventDefault()
+      return
+    }
+    if (moments.key(k)) {
+      e.preventDefault()
+      return
+    }
+  }
   if (g.battle) return
   if (movementKeys.includes(k)) {
     e.preventDefault()
@@ -1383,7 +1441,13 @@ openDestination()
 window.addEventListener('hashchange', openDestination)
 if (playtest) {
   // A wild one about 100 units from the hero, ready to tap. The badge says this is not the real game.
-  field.placeWild(playtest.foe, { x: playtest.at.x + 100, y: playtest.at.y })
+  if (playtest.moment) {
+    const pm = playtest.moment
+    // Stand in the open, as near the preset's spot as there is room.
+    const open = field.openSpot(playtest.at)
+    if (open) Object.assign(g.position, open)
+    startMomentNow(pm.kind === 'calm' ? (`calm-${pm.need}` as `calm-${Need}`) : pm.kind, pm.wild)
+  } else field.placeWild(playtest.foe, { x: playtest.at.x + 100, y: playtest.at.y })
   showPlaytestBadge(playtest)
   window.addEventListener('hashchange', () => location.reload())
 }
@@ -1428,6 +1492,13 @@ if (import.meta.env.DEV)
         return said
       },
       battle: battleView,
+      /** Kin moments: start one now (fire, flood, frost, calm-hot, calm-fog, calm-mud, calm-fright, calm-coldwet). */
+      moment(kind: Parameters<typeof startMomentNow>[0], wild?: Id) {
+        return startMomentNow(kind, wild)
+      },
+      /** Runs the moment in progress to its end with the kin deciding for themselves, then shows the end card. */
+      finishMoment: () => moments.finish(),
+      moments,
     },
   })
 window.addEventListener('pageshow', (e) => {

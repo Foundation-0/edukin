@@ -87,6 +87,21 @@ const ACCIDENTS: Partial<Record<Effect, string>> = {
   roll: 'Kicked rocks',
 }
 
+/**
+ * How a wild kin settles, tuned so a calm takes about 30 to 60 seconds with the right helper and two minutes or more
+ * with none: `start` is the calm it begins with, `idle` the slow drift when nobody is near, `steady` and `curious` the
+ * rates a gentle kin near it adds each second, and `help` the calm one met need gives (halving each time after).
+ */
+export const CALM_TUNE = {
+  start: 10,
+  idle: -0.15,
+  steady: 0.5,
+  curious: 0.3,
+  near: 0.05,
+  /** Per trouble: how many kin can fix it and how fast differs, so the same care takes about the same time. */
+  help: { hot: 17, coldwet: 20, fog: 24, mud: 15, fright: 20 } as Record<Need, number>,
+}
+
 const calmDef: GoalDef = {
   prepare(f) {
     const g = f.goal
@@ -108,13 +123,13 @@ const calmDef: GoalDef = {
     if (g.kind !== 'calm') return
     const w = unitOf(f, g.wild)
     if (!w) return
-    let rate = -0.4
+    let rate = CALM_TUNE.idle
     for (const a of allies(f)) {
       if (a.downed) continue
       const d = dist(a.pos, w.pos)
-      if (a.temper === 'steady' && d < 60) rate += 1.1
-      else if (a.temper === 'curious' && d < 60) rate += 0.7
-      else if (a.temper === 'bold') rate += d < 45 && Math.hypot(a.vel.x, a.vel.y) > 10 ? -2.5 : d < 60 ? 0.2 : 0
+      if (a.temper === 'steady' && d < 60) rate += CALM_TUNE.steady
+      else if (a.temper === 'curious' && d < 60) rate += CALM_TUNE.curious
+      else if (a.temper === 'bold') rate += d < 45 && Math.hypot(a.vel.x, a.vel.y) > 10 ? -2.5 : d < 60 ? CALM_TUNE.near : 0
     }
     const before = g.calm
     g.calm = clamp(g.calm + rate * dt, 0, 100)
@@ -135,7 +150,7 @@ const calmDef: GoalDef = {
     const w = unitOf(f, g.wild)
     if (!w || !NEED_WANTS[g.need].includes(effect)) return
     if (dist(at, w.pos) > (g.need === 'mud' ? 24 : 46)) return
-    const gain = 35 / (1 + g.met * 0.5)
+    const gain = CALM_TUNE.help[g.need] / (1 + g.met * 0.5)
     g.met++
     g.calm = clamp(g.calm + gain, 0, 100)
     push(f, { kind: 'calm', calm: g.calm, delta: gain, why: NEED_WHY[g.need] })
@@ -169,6 +184,12 @@ const toward = (from: Point, to: Point, by: number): Point => {
   return { x: from.x + ((to.x - from.x) / d) * by, y: from.y + ((to.y - from.y) / d) * by }
 }
 
+/**
+ * Where the grass fire sits: the orchard this far downwind of the moment's centre, the fire starting this far upwind of
+ * the orchard in a patch of this radius, and the seconds with no flame left before the fire counts as out.
+ */
+export const FIRE_SETUP = { orchardAhead: 100, startBack: 200, startRadius: 70, coolDown: 18 }
+
 const fireDef: GoalDef = {
   prepare(f) {
     const g = f.goal
@@ -181,8 +202,8 @@ const fireDef: GoalDef = {
     // The fire starts upwind of the area, so the wind carries it toward it.
     const w = windToward(f.sky)
     const a = g.areas[0]
-    const start = { x: a.at.x - w.x * 130, y: a.at.y - w.y * 130 }
-    for (const i of cellsWithin(grid, start, 12)) if (flammable(grid.ground[i])) setGround(f, i, 'fire', 6)
+    const start = { x: a.at.x - w.x * FIRE_SETUP.startBack, y: a.at.y - w.y * FIRE_SETUP.startBack }
+    for (const i of cellsWithin(grid, start, FIRE_SETUP.startRadius)) if (flammable(grid.ground[i])) setGround(f, i, 'fire', 6)
   },
   objectives(f) {
     const g = f.goal
@@ -229,13 +250,22 @@ const fireDef: GoalDef = {
     if (f.goal.kind !== 'fire') return false
     if (f.time >= f.goal.limit) return true
     if (f.time < 2) return false
-    for (let i = 0; i < SIZE; i++) if (f.grid.ground[i] === 'fire') return false
-    return true
+    for (let i = 0; i < SIZE; i++)
+      if (f.grid.ground[i] === 'fire') {
+        f.goal.out = 0
+        return false
+      }
+    // The last flame is out; the embers cool for a few seconds before anyone calls it over.
+    f.goal.out = (f.goal.out ?? 0) + 0.05
+    return f.goal.out >= FIRE_SETUP.coolDown
   },
   won: (f, s) => s >= 0.5,
 }
 
 // ---- Flood ----------------------------------------------------------------------------------------------------------
+
+/** How fast the river spreads over low ground: the chance per half second that a wet cell floods a neighbour (before downhill). */
+export const FLOOD_TUNE = { spread: 0.06 }
 
 const floodDef: GoalDef = {
   prepare() {},
@@ -269,7 +299,7 @@ const floodDef: GoalDef = {
           const d = dist(ci, cj)
           const dot = ((cj.x - ci.x) * grid.downX[i] + (cj.y - ci.y) * grid.downY[i]) / d
           const align = dot > 0.3 ? 1.6 : dot < -0.3 ? 0.4 : 1
-          if (rand(f) > 0.1 * align) continue
+          if (rand(f) > FLOOD_TUNE.spread * align) continue
           if (k === 'rocks' || k === 'bank') {
             tell(f, 'divert', cj)
             continue

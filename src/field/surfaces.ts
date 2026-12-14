@@ -296,7 +296,7 @@ export function setCharge(f: Moment, i: number, seconds: number) {
     push(f, { kind: 'surface', cell: i, at: cellCentre(g, i), from: was ? 'puddle' : 'bare', to: seconds > 0 ? 'puddle' : 'bare', layer: 'charge' })
 }
 
-const FUEL_TIME: Partial<Record<Ground, number>> = { leaves: 6, grass: 5, vines: 4 }
+const FUEL_TIME: Partial<Record<Ground, number>> = { leaves: 10, grass: 9, vines: 6 }
 
 /** Sets a cell alight if it is fuel and nothing wet is on it. Returns whether it caught. */
 function kindle(f: Moment, i: number, chance: number): boolean {
@@ -312,7 +312,7 @@ export interface EffectOpts {
   flint?: boolean
   wire?: boolean
 }
-export const EFFECT_RADIUS: Record<Effect, number> = { ignite: 14, drench: 20, mist: 36, flood: 44, zap: 16, roll: 10, vines: 20, gust: 40, warm: 22, bank: 20, cover: 0, shade: 0, soothe: 0, none: 0 }
+export const EFFECT_RADIUS: Record<Effect, number> = { ignite: 14, drench: 20, mist: 36, flood: 30, zap: 16, roll: 10, vines: 20, gust: 40, warm: 22, bank: 20, cover: 0, shade: 0, soothe: 0, none: 0 }
 
 /** A move lands on the land at `at`. Changes the surfaces and tells the player which reactions happened. */
 export function applyEffect(f: Moment, e: Effect, at: Point, o: EffectOpts) {
@@ -517,6 +517,9 @@ export function stepRolls(f: Moment, dt: number) {
 }
 
 /** Advances the land by dt seconds: fire spreads and burns out, rain puts it out, gas drifts and fades. */
+/** How fast a grass fire spreads: the chance per half second that a burning cell lights a dry neighbour (before wind). */
+export const FIRE_TUNE = { spread: 0.14 }
+
 export function tickSurfaces(f: Moment, dt: number) {
   const g = f.grid
   const acc = (f.told.__slow ?? 0) + dt
@@ -573,7 +576,7 @@ export function tickSurfaces(f: Moment, dt: number) {
       const factor = clamp(1 + 2.2 * cos * Math.min(ws, 9) / 6, 0.12, 3.5) * (d > CELL * 1.2 ? 0.7 : 1)
       const k = g.ground[j]
       if (flammable(k)) {
-        if (kindle(f, j, 0.22 * factor)) tell(f, 'spread', cj, spreadWhy(f))
+        if (kindle(f, j, FIRE_TUNE.spread * factor)) tell(f, 'spread', cj, spreadWhy(f))
       } else if (isWet(k) || k === 'ice' || k === 'frost') tell(f, 'wetStops', cj)
     }
   }

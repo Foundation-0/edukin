@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { goalDef, NEED_WHY, NEED_TEXT, needFor } from '../src/field/goals'
+import { CALM_TUNE, goalDef, NEED_WHY, NEED_TEXT, needFor } from '../src/field/goals'
 import { drainEvents, eventPossible, finishMoment, quickFinish, startCalm, startEvent, step } from '../src/field/sim'
 import { cellAt, cellCentre, SIZE } from '../src/field/surfaces'
 import type { Moment, Point } from '../src/field/types'
@@ -70,8 +70,8 @@ test('calm: gentle tempers calm faster and a bold one rushing in lowers calm', (
     bold = trial('bold', true)
   assert.ok(steady.calm > bold.calm + 5, `steady ${steady.calm} bold ${bold.calm}`)
   assert.ok(curious.calm > bold.calm)
-  assert.ok(bold.min < 25 - 2, 'rushing in lowers calm below where it began: ' + bold.min)
-  assert.ok(steady.min >= 24)
+  assert.ok(bold.min < CALM_TUNE.start - 2, 'rushing in lowers calm below where it began: ' + bold.min)
+  assert.ok(steady.min >= CALM_TUNE.start - 1)
 })
 
 test('calm: a frightened spark kin charges the puddles around it and kin must dodge; a hot one scorches dry grass', () => {

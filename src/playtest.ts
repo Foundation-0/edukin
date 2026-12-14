@@ -8,6 +8,7 @@ import { join, maxHp, newGame, setSaveKey, ids, type Game, type Id } from './gam
 import { freshCuriosity } from './curiosity/state'
 import { freshLiving } from './living/state'
 import type { Point } from './curiosity/types'
+import type { Need } from './field/types'
 
 export const PLAYTEST_KEY = 'edumon.playtest.v1'
 export const PLAYTEST_SEED = 7
@@ -20,6 +21,17 @@ export interface Preset {
   /** Game minute the clock is held at. */
   t: number
   foe: Id
+  /** A kin moment that starts at once beside the player, with a team of three at level 8. */
+  moment?: MomentSetup
+}
+
+export interface MomentSetup {
+  kind: 'fire' | 'flood' | 'frost' | 'calm'
+  /** Calm: the trouble, and which wild kin is in it. */
+  need?: Need
+  wild?: Id
+  /** The three kin on the team. */
+  team: Id[]
 }
 
 export const PRESETS: Preset[] = [
@@ -30,6 +42,15 @@ export const PRESETS: Preset[] = [
   { id: 'coast', about: 'Moon Tide on the coast path', at: { x: 420, y: 880 }, t: 210, foe: 'volt' },
   { id: 'storm', about: 'A thunderstorm with the river running high', at: { x: 129, y: 0 }, t: 172590, foe: 'stone' },
   { id: 'night', about: 'Frost Lace: a clear cold night with the Moon up', at: { x: 129, y: 0 }, t: 240, foe: 'stone' },
+  // Kin moments. Each minute is a real one of the playtest valley (seed 7): its sky allows the moment by the same rules
+  // as the main game.
+  { id: 'fire', about: 'A grass fire on a dry, breezy afternoon, heading for the orchard', at: { x: -109, y: 365 }, t: 123260, foe: 'dew', moment: { kind: 'fire', team: ['dew', 'stone', 'pip'] } },
+  { id: 'flood', about: 'The river running high by the seed beds', at: { x: 129, y: 0 }, t: 120420, foe: 'stone', moment: { kind: 'flood', team: ['stone', 'pip', 'dew'] } },
+  { id: 'frost', about: 'A frost night: save the seedlings', at: { x: -1, y: 39 }, t: 60, foe: 'stone', moment: { kind: 'frost', team: ['pip', 'dew', 'ember'] } },
+  { id: 'calm-hot', about: 'Calm a Cindrift that is overheated in the Sun', at: { x: 129, y: 0 }, t: 252900, foe: 'ember', moment: { kind: 'calm', need: 'hot', wild: 'ember', team: ['dew', 'pip', 'luna'] } },
+  { id: 'calm-fog', about: 'Calm a Zipfinch lost in the fog', at: { x: 129, y: 0 }, t: 7740, foe: 'volt', moment: { kind: 'calm', need: 'fog', wild: 'volt', team: ['luna', 'pip', 'stone'] } },
+  { id: 'calm-mud', about: 'Calm a Rillip stuck in the mud', at: { x: 129, y: 0 }, t: 13700, foe: 'dew', moment: { kind: 'calm', need: 'mud', wild: 'dew', team: ['stone', 'pip', 'ember'] } },
+  { id: 'calm-fright', about: 'Calm a Zipfinch frightened by the thunder', at: { x: 129, y: 0 }, t: 172590, foe: 'volt', moment: { kind: 'calm', need: 'fright', wild: 'volt', team: ['luna', 'stone', 'pip'] } },
 ]
 
 export interface Playtest {
@@ -53,13 +74,13 @@ export function playtestGame(p: Preset): Game {
   g.curiosity = freshCuriosity()
   g.living = freshLiving(PLAYTEST_SEED)
   g.living.t = p.t
-  for (const id of ids) {
+  for (const id of p.moment ? p.moment.team : ids) {
     const m = join(g, id, 0)
     m.level = Math.max(m.level, 8)
     m.mastery = 3
     m.hp = maxHp(m)
   }
-  g.lead = 'pip'
+  g.lead = p.moment ? p.moment.team[0] : 'pip'
   return g
 }
 

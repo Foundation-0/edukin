@@ -1,0 +1,466 @@
+/* Kin moments: small furniture only. No ring, no big buttons. */
+.km-hud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  font: 400 17px/1.15 var(--display, system-ui);
+  color: #fff8dd;
+  z-index: 5;
+}
+.km-hud[hidden] {
+  display: none;
+}
+.km-hud > * {
+  position: absolute;
+  pointer-events: auto;
+}
+.km-hud [hidden] {
+  display: none !important;
+}
+.km-hud img.pixel {
+  image-rendering: pixelated;
+}
+.km-cards {
+  top: max(8px, env(safe-area-inset-top));
+  left: 8px;
+  display: flex;
+  gap: 6px;
+  max-width: calc(100% - 100px);
+}
+.km-card {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 3px 6px 3px 3px;
+  height: 42px;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: rgba(35, 48, 75, 0.92);
+  border: 2px solid #151c2e;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1px #f7de9d80;
+  cursor: pointer;
+}
+.km-card.on {
+  box-shadow: inset 0 0 0 2px #ffd86c;
+}
+.km-card.down {
+  opacity: 0.55;
+}
+.km-pic {
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #1b2540;
+  overflow: hidden;
+}
+.km-pic img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.km-pic i {
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  font: normal 12px/1 var(--display, system-ui);
+  color: #ffd86c;
+  text-shadow: 0 1px #151c2e, 1px 0 #151c2e, -1px 0 #151c2e;
+}
+.km-info {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.km-info b {
+  font-weight: 400;
+  font-size: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.km-bar {
+  display: block;
+  width: 60px;
+  height: 5px;
+  border-radius: 3px;
+  background: #101a30;
+  overflow: hidden;
+}
+.km-bar > span {
+  display: block;
+  height: 100%;
+}
+.km-bar.stamina > span {
+  background: #6cc8ff;
+}
+.km-bar.health {
+  height: 4px;
+}
+.km-bar.health > span {
+  background: #8fe08a;
+}
+.km-plan {
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+.km-plan img {
+  width: 24px;
+  height: 24px;
+}
+.km-goal {
+  top: max(8px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 190px;
+  max-width: min(320px, 70%);
+  padding: 5px 12px 6px;
+  text-align: center;
+  background: rgba(35, 48, 75, 0.92);
+  border: 2px solid #151c2e;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1px #f7de9d80;
+  pointer-events: none;
+}
+.km-goal b {
+  font-weight: 400;
+  font-size: 20px;
+}
+.km-goal em {
+  margin-left: 8px;
+  font-style: normal;
+  font-size: 14px;
+  color: #ffd86c;
+}
+.km-goal small {
+  display: block;
+  margin-top: 3px;
+  font-size: 14px;
+  color: #cfd8ee;
+}
+.km-meter {
+  display: block;
+  height: 8px;
+  margin-top: 3px;
+  border-radius: 4px;
+  background: #101a30;
+  overflow: hidden;
+}
+.km-meter > span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #ff9a6b, #ffd36b);
+  transition: width 0.3s;
+}
+.km-toast {
+  top: 74px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(640px, 94%);
+  padding: 6px 12px;
+  font-size: 16px;
+  line-height: 1.25;
+  text-align: center;
+  background: rgba(24, 33, 56, 0.94);
+  border: 2px solid #151c2e;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1px #f7de9d80;
+  pointer-events: none;
+}
+.km-toast b {
+  font-weight: 400;
+  color: #ffd86c;
+}
+.km-strip {
+  left: 8px;
+  bottom: max(8px, env(safe-area-inset-bottom));
+  display: flex;
+  gap: 5px;
+}
+.km-btn {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  font: inherit;
+  color: inherit;
+  background: rgba(35, 48, 75, 0.92);
+  border: 2px solid #151c2e;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px #f7de9d80;
+  cursor: pointer;
+}
+.km-btn > img {
+  width: 22px;
+  height: 22px;
+}
+.km-kin > img {
+  width: 30px;
+  height: 30px;
+}
+.km-btn kbd {
+  position: absolute;
+  right: -2px;
+  bottom: -3px;
+  min-width: 14px;
+  padding: 1px 3px;
+  font: 400 11px/1.1 var(--display, system-ui);
+  text-align: center;
+  color: #16203a;
+  background: #f7de9d;
+  border-radius: 5px;
+}
+.km-btn.on {
+  background: #4a5f94;
+  box-shadow: inset 0 0 0 2px #ffd86c;
+}
+.km-btn.hot {
+  background: #6a5a22;
+  box-shadow: inset 0 0 0 2px #ffd86c, 0 0 8px #ffd86c;
+}
+.km-ask {
+  left: 50%;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: min(560px, calc(100% - 16px));
+  padding: 8px 10px 8px;
+  background: rgba(24, 33, 56, 0.97);
+  border: 3px solid #151c2e;
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 2px #f7de9d, 0 5px #121b31;
+}
+.km-q {
+  margin: 0 0 6px;
+}
+.km-what {
+  display: block;
+  font-size: 13px;
+  color: #ffd86c;
+  margin-bottom: 2px;
+}
+.km-q b {
+  font-weight: 400;
+  font-size: 19px;
+  line-height: 1.2;
+}
+.km-ask.reason {
+  padding: 8px 12px;
+}
+.km-ask.reason.right {
+  box-shadow: inset 0 0 0 2px #8fe08a, 0 5px #121b31;
+}
+.km-ask.reason.wrong {
+  box-shadow: inset 0 0 0 2px #ffb36b, 0 5px #121b31;
+}
+.km-ask.reason .km-q {
+  margin: 0;
+}
+.km-opts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.km-opt {
+  position: relative;
+  flex: 1 1 100px;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 4px 10px 4px 24px;
+  font: inherit;
+  font-size: 17px;
+  line-height: 1.1;
+  color: inherit;
+  background: #34476f;
+  border: 2px solid #151c2e;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px #f7de9d80;
+  cursor: pointer;
+}
+.km-opt:focus-visible,
+.km-btn:focus-visible,
+.km-card:focus-visible,
+.km-x:focus-visible,
+.km-done:focus-visible {
+  outline: 3px solid #ffd86c;
+  outline-offset: 2px;
+}
+.km-opt img {
+  width: 28px;
+  height: 28px;
+}
+.km-opt kbd {
+  position: absolute;
+  left: 5px;
+  top: 5px;
+  font: 400 12px/1 var(--display, system-ui);
+  color: #16203a;
+  background: #f7de9d;
+  border-radius: 5px;
+  padding: 2px 4px;
+}
+.km-x {
+  display: block;
+  margin: 6px 0 0 auto;
+  padding: 2px 8px;
+  font: inherit;
+  font-size: 14px;
+  color: #cfd8ee;
+  background: none;
+  border: 0;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.km-end {
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(400px, calc(100% - 24px));
+  padding: 14px 16px 14px;
+  text-align: center;
+  background: rgba(24, 33, 56, 0.98);
+  border: 3px solid #151c2e;
+  border-radius: 16px;
+  box-shadow: inset 0 0 0 2px #f7de9d, 0 6px #121b31;
+}
+.km-end h2 {
+  margin: 0 0 6px;
+  font: 400 26px/1.1 var(--display, system-ui);
+  color: #ffd86c;
+}
+.km-end p {
+  margin: 4px 0;
+  font-size: 18px;
+}
+.km-found span {
+  display: inline-block;
+  margin: 2px 3px;
+  padding: 1px 8px;
+  background: #34476f;
+  border-radius: 8px;
+}
+.km-found b {
+  display: block;
+  font-weight: 400;
+  font-size: 14px;
+  color: #cfd8ee;
+}
+.km-done {
+  margin-top: 8px;
+  min-height: 44px;
+  padding: 4px 18px;
+  font: inherit;
+  font-size: 20px;
+  color: #16203a;
+  background: #f7de9d;
+  border: 2px solid #151c2e;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.km-done kbd {
+  margin-left: 6px;
+  font: inherit;
+  font-size: 13px;
+  opacity: 0.7;
+}
+/* While a moment is on, the usual toolbar stays out of the way. */
+body.in-moment .playtest-badge {
+  left: auto;
+  right: 6px;
+  top: max(6px, env(safe-area-inset-top));
+  padding: 2px 10px;
+  pointer-events: none;
+}
+body.in-moment .playtest-badge button,
+body.in-moment .playtest-badge span {
+  display: none;
+}
+body.in-moment .playtest-badge b {
+  font-size: 13px;
+}
+@media (max-width: 610px) {
+  .km-hud {
+    font-size: 16px;
+  }
+  .km-cards {
+    gap: 4px;
+    left: 6px;
+    max-width: calc(100% - 78px);
+  }
+  .km-card {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 40px;
+    gap: 4px;
+    padding-right: 4px;
+  }
+  .km-pic {
+    width: 30px;
+    height: 30px;
+  }
+  .km-info b {
+    font-size: 14px;
+  }
+  .km-bar {
+    width: 100%;
+    min-width: 28px;
+  }
+  .km-plan,
+  .km-plan img {
+    width: 18px;
+    height: 18px;
+  }
+  .km-goal {
+    top: 54px;
+    max-width: 94%;
+    min-width: 200px;
+    padding: 3px 10px 4px;
+  }
+  .km-goal b {
+    font-size: 18px;
+  }
+  .km-goal small {
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  .km-toast {
+    top: 118px;
+    max-width: 96%;
+    padding: 4px 8px;
+    font-size: 13px;
+    line-height: 1.18;
+  }
+  .km-strip {
+    left: 6px;
+    gap: 3px;
+  }
+  .km-btn {
+    width: 40px;
+    height: 40px;
+  }
+  .km-ask {
+    bottom: 8px;
+  }
+  .km-q b {
+    font-size: 17px;
+  }
+  .km-opt {
+    flex: 1 1 90px;
+    font-size: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .km-meter > span {
+    transition: none;
+  }
+}

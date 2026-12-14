@@ -85,7 +85,7 @@ function restoreGoal(raw: unknown): Goal | undefined {
     if (!Array.isArray(r.areas) || r.areas.length < 1 || r.areas.length > 4) return undefined
     const areas = r.areas.map(restoreArea)
     if (areas.some((a) => !a)) return undefined
-    if (r.kind === 'fire') return { kind: 'fire', areas: areas as Area[], limit }
+    if (r.kind === 'fire') return { kind: 'fire', areas: areas as Area[], limit, ...(num(r.out, 0, 1e4) ? { out: r.out as number } : {}) }
     if (!num(r.rise, -1e4, 1e4)) return undefined
     return { kind: 'flood', areas: areas as Area[], rise: r.rise as number, limit }
   }

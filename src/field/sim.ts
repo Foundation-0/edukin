@@ -7,7 +7,7 @@ import { bestComboFor } from '../clash/combos'
 import { DEFAULT_SEED, DEFAULT_T, surroundingsAt } from '../clash/surroundings'
 import { rainSince } from '../living/almanac'
 import { fieldXp, maxHp, species, type Game, type Id, type Mon } from '../game'
-import { goalDef, hazard, needFor, unitOf } from './goals'
+import { CALM_TUNE, FIRE_SETUP, goalDef, hazard, needFor, unitOf } from './goals'
 import { DODGE_COST, decide, dodgeChance, rand, speedMult, traitsFor } from './mind'
 import { SLOT, moveEffect, moveName } from './moves'
 import {
@@ -149,7 +149,7 @@ export function startCalm(g: Game, wild: Mon, at: Point, opts: StartOpts = {}): 
   const wet = sky.rain > 0 || rainSince(Math.floor(t0), seed, 6) >= 0.3
   const need = opts.need ?? needFor(sky, wet)
   if (!need) return null
-  const goal: Goal = { kind: 'calm', need, calm: need === 'fright' ? 15 : 25, wild: 'wild', met: 0, limit: 180 }
+  const goal: Goal = { kind: 'calm', need, calm: CALM_TUNE.start, wild: 'wild', met: 0, limit: 180 }
   return build(g, at, goal, opts, wild)
 }
 
@@ -161,8 +161,8 @@ export function startEvent(g: Game, kind: EventKind, at: Point, opts: StartOpts 
   const area = (name: string, p: Point, r: number): Area => ({ name, at: p, r, hits: [], fuel: 0 })
   if (kind === 'fire') {
     const to = (sky.windFrom + 180) * (Math.PI / 180)
-    const p = { x: at.x + Math.sin(to) * 60, y: at.y - Math.cos(to) * 60 }
-    return build(g, at, { kind: 'fire', areas: [area('the orchard', p, 36)], limit: 240 }, opts)
+    const p = { x: at.x + Math.sin(to) * FIRE_SETUP.orchardAhead, y: at.y - Math.cos(to) * FIRE_SETUP.orchardAhead }
+    return build(g, at, { kind: 'fire', areas: [area('the orchard', p, 36)], limit: 120 }, opts)
   }
   if (kind === 'frost') {
     const seedlings = [0, 1, 2, 3].map((i) => ({
