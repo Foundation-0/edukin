@@ -114,11 +114,38 @@ try {
   assert.ok(lifted.vy < -1, 'the thermal lifts the ship while it steers sideways: vy ' + lifted.vy)
   await sleep(700)
   await page.keyboard.up('d')
-  await see('Warm air rises over sunny rock.', 6000)
+  // The note names what was met and no more. Nothing explains the air while the ship is in it: the kin at the
+  // bow jumps, and the seeds from its dandelion clock go up (docs/play.md).
+  await see('Noted in the sky log', 6000)
+  assert.equal(await page.getByText('Warm air rises over sunny rock.').count(), 0, 'no paragraph over the flight')
+  assert.equal(await page.locator('.vy-boost:not([hidden])').count(), 0, 'and no label for the air the ship is in')
   await sleep(500)
   await shot('4-thermal')
   assert.ok((await saved()).seen.log.includes('thermal'))
   assert.ok(th, 'thermal known')
+
+  // 4b. The kin blows its clock in the warm column and the seeds are carried up. That is a first time: it is
+  // kept with the valley's sketches, and no card says so.
+  await page.evaluate(() => window.edumonSky.place('thermal', 0))
+  await sleep(250)
+  const ripe = await air()
+  assert.equal(ripe.head, 1, 'the clock at the bow is ripe')
+  await page.keyboard.press('b')
+  const puffed = await until((s) => s.heads === ripe.heads + 1 && s.tufts >= 10, 'B blows the clock', 3000)
+  assert.ok(puffed.head < 1, 'the head is bare for a moment')
+  await until((s) => s.highest > 45, 'the seeds climb in the warm air', 6000)
+  await shot('4b-seeds-rise')
+  await page.waitForFunction(() => window.edumonDev.g.play.firsts['first-sky'] !== undefined, null, { timeout: 4000 })
+  assert.equal(await page.getByRole('dialog').count(), 0, 'nothing opened')
+  await until((s) => s.head === 1, 'the head grows back', 8000)
+  // In open air, a tap on the ship does the same, and the seeds go downwind.
+  await page.evaluate(() => window.edumonSky.place('upper'))
+  await sleep(700)
+  const aloft = await air()
+  if (mobile) await page.touchscreen.tap(aloft.at.x, aloft.at.y)
+  else await page.mouse.click(aloft.at.x, aloft.at.y)
+  await until((s) => s.heads === aloft.heads + 1, 'a tap on the ship blows the clock', 3000)
+  assert.ok(Math.abs((await air()).vx) < 0.5, 'and does not send the ship anywhere')
 
   // 5. The other air: ridge lift, a V of geese, a cloud, the upper wind and a rainbow.
   await page.evaluate(() => window.edumonSky.place('ridge', 0))
@@ -146,7 +173,13 @@ try {
   await shot('5c-rainbow')
   const log = (await saved()).seen.log
   for (const id of ['thermal', 'ridge', 'geese', 'cloud', 'upper', 'rainbow']) assert.ok(log.includes(id), 'log has ' + id + ' ' + log)
-  console.log('Air features and the sky log passed')
+  // The why is on the chart for whoever wants to read it.
+  await press('.sk-bar [data-sky="chart"]')
+  await see('Warm air rises over sunny rock.', 4000)
+  assert.equal(await page.locator('.sk-log li').count(), log.length, 'the chart lists every note in the sky log')
+  await press('[data-sky="close"]')
+  await page.waitForFunction(() => window.edumonSky.state().mode === 'fly')
+  console.log('Air features, the seeds and the sky log passed')
 
   // 6. Dock. Too fast downwind just bumps; into the wind, slowly, is a smooth landing.
   await page.evaluate(() => window.edumonSky.place('ring', 2))

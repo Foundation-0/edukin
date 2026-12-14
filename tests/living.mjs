@@ -238,9 +238,13 @@ try {
   await press(page.getByRole('button', { name: 'Rest and restock' }))
   await page.locator('#notice', { hasText: /slept until 06:00/ }).waitFor()
   const rested = (await save()).living
-  assert.equal(rested.t % 1440, 360, 'resting moves the clock to 06:00')
+  // The valley is awake again as soon as the card closes, and a change waiting to be saved (a clock blown on the
+  // way to the cottage, say) may be written a moment later. The notice above is the proof of 06:00 exactly. The
+  // save is allowed the minute that may have passed since.
+  const woke = rested.t % 1440
+  assert.ok(woke >= 360 && woke <= 361, `resting moves the clock to 06:00, got minute ${woke}`)
   assert.equal(Math.floor(rested.t / 1440), day + 1, 'on the next morning')
-  assert.equal(clockText(rested.t), '06:00')
+  assert.match(clockText(rested.t), /^06:0[01]$/)
   await page.waitForFunction(() => /06:0\d/.test(document.querySelector('#hud .dial canvas')?.getAttribute('aria-label') ?? ''))
 
   // ---- reload keeps readings ----

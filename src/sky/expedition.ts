@@ -15,11 +15,12 @@ import {
   Sparkles,
   Binoculars,
 } from 'lucide'
-import { type Game, active, nameOf } from '../game'
+import { type Game, active, nameOf, shownEvolved } from '../game'
 import { icon, portraitSrc } from '../art/icons'
 import { skyBeast } from '../art/sky-beasts'
+import { creature } from '../art/creatures'
 import { skyScene } from '../art/sky-scenes'
-import { chime } from '../audio'
+import { chime, playSound } from '../audio'
 import { svg } from '../hud'
 import { flight, type Cue } from './flight'
 import { createVoyage } from './voyage'
@@ -53,7 +54,7 @@ export function expedition(
   const seen = (sky.seen ??= freshSeen())
   const host = document.createElement('div')
   host.id = 'skybound'
-  host.innerHTML = `<canvas id="air" tabindex="0" aria-label="Drag to steer, or use the arrow keys or WASD. Tap an island to fly there on autopilot. E to dock. M opens the sky chart."></canvas>
+  host.innerHTML = `<canvas id="air" tabindex="0" aria-label="Drag to steer, or use the arrow keys or WASD. Tap an island to fly there on autopilot. E to dock. M opens the sky chart. Tap the ship or press B and your companion blows a dandelion clock from the bow: the seeds show where the air is going."></canvas>
     <div class="sk-hud"></div><div class="sk-front" hidden></div>`
   document.querySelector('main')!.append(host)
   const map = host.querySelector('canvas')!
@@ -91,7 +92,8 @@ export function expedition(
         guide = text ? { text, tone } : null
         prompt()
       },
-      boost: (text) => voyage.boost(text),
+      // No label for the air the ship is in ("Thermal! Warm air lifts you"). The ship climbs, the kin at the
+      // bow jumps and the seeds go up: that is the telling (docs/play.md).
       unlocked: () => seen.unlocked.includes(3),
       open: (i) => available(i, sky.crew),
       land,
@@ -111,6 +113,20 @@ export function expedition(
       telemetry(sample) {
         reading = sample
         updateGauge()
+      },
+      crew: () =>
+        sky.lead === null
+          ? creature(active(g).id, shownEvolved(active(g)))
+          : skyBeast(sky.lead, sky.evolved.includes(sky.lead), 0),
+      puffed: () => {
+        if (g.audio) playSound('puff')
+      },
+      // A first time, kept with the valley's (docs/play.md): no card, the sketch is in the field book.
+      seedsRose() {
+        if (!g.play || g.play.firsts['first-sky']) return
+        g.play.firsts['first-sky'] = Math.floor(g.living?.t ?? 0)
+        if (g.audio) playSound('sketch')
+        options.persist()
       },
     },
     sky.port ?? undefined,
@@ -220,6 +236,14 @@ export function expedition(
         })
         .join('')}</div>
       <p class="sk-tip">Tap an island to fly there. You can also steer with WASD or the arrow keys and press E to land.</p>
+      ${
+        seen.log.length
+          ? `<section class="sk-log" aria-label="Sky log"><h2>Sky log</h2><ul>${(seen.log as LogId[])
+              .filter((id) => logEntries[id])
+              .map((id) => `<li><b>${logEntries[id][0]}</b>${logEntries[id][1]}</li>`)
+              .join('')}</ul></section>`
+          : ''
+      }
       ${choice('return', 'Return to Sunleaf Valley', true)}${options.storageOff() ? '<p>Storage is off. Keep this tab open to keep playing.</p>' : ''}`,
       back,
       'sk-wide',
@@ -721,6 +745,7 @@ export function expedition(
         else vessel.interact()
       }
       if (key === 'm') chart()
+      if (key === 'b') vessel.blow()
       if (key === 't') crew()
       if (key === 'o') observe(0)
     } else if (mode === 'duel' && commands[+key - 1]) {

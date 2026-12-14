@@ -317,6 +317,123 @@ export function drawWake(ctx: Ctx, parts: { x: number; y: number; life: number }
   ctx.restore()
 }
 
+/** Dandelion seeds in the air: a white parachute over a dark seed, fading in as each leaves and out as it is lost. */
+export function drawTufts(ctx: Ctx, tufts: readonly { x: number; y: number; age: number; life: number; spin: number }[]) {
+  const { box } = painter(ctx)
+  ctx.save()
+  for (const s of tufts) {
+    ctx.globalAlpha = clamp(Math.min(s.age * 6, (s.life - s.age) / 1.5), 0, 1)
+    const tilt = Math.sin(s.spin + s.age * 3) > 0 ? 1 : 0,
+      x = Math.round(s.x) + tilt,
+      y = Math.round(s.y)
+    // A soft blue edge first, so a white parachute still shows against a white cloud.
+    box(x - 3, y - 4, 7, 3, '#2f558040')
+    box(x - 2, y - 4, 1, 1, '#ffffff')
+    box(x + 2, y - 4, 1, 1, '#ffffff')
+    box(x - 2, y - 3, 5, 1, '#ffffff')
+    box(x - 1, y - 2, 3, 1, '#f6f3e2')
+    box(Math.round(s.x), y - 1, 1, 1, '#d8cfae')
+    box(Math.round(s.x), y, 1, 1, '#5d452e')
+  }
+  ctx.restore()
+}
+
+/** Three colours for the small figure at the bow, taken from the kin's own picture. */
+export interface CrewLook {
+  body: string
+  light: string
+  trim: string
+}
+const SPRIG: CrewLook = { body: '#58b548', light: '#f3e2b4', trim: '#2f8a3c' }
+export function crewLook(sprite: HTMLCanvasElement | null): CrewLook {
+  if (!sprite) return SPRIG
+  try {
+    const data = sprite.getContext('2d')!.getImageData(0, 0, sprite.width, sprite.height).data
+    const count = new Map<number, number>()
+    for (let i = 0; i < data.length; i += 4) {
+      const r = data[i],
+        g = data[i + 1],
+        b = data[i + 2]
+      // Not the clear background and not the dark outline.
+      if (data[i + 3] < 200 || r + g + b < 170) continue
+      const key = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3)
+      count.set(key, (count.get(key) ?? 0) + 1)
+    }
+    const top = [...count.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 10)
+      .map(([key]) => [((key >> 10) & 31) << 3, ((key >> 5) & 31) << 3, (key & 31) << 3])
+    if (!top.length) return SPRIG
+    const hex = (c: number[]) => '#' + c.map((v) => Math.min(255, v + 4).toString(16).padStart(2, '0')).join('')
+    const apart = (a: number[], b: number[]) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2])
+    const sum = (c: number[]) => c[0] + c[1] + c[2]
+    const body = top[0]
+    const light = top.reduce((best, c) => (sum(c) > sum(best) ? c : best), body)
+    const trim = top.find((c) => apart(c, body) > 70 && apart(c, light) > 70) ?? body.map((v) => Math.round(v * 0.62))
+    return { body: hex(body), light: hex(light), trim: hex(trim) }
+  } catch {
+    return SPRIG
+  }
+}
+
+/**
+ * The lead kin on the prow, holding a dandelion clock out ahead. Ship coordinates, bow to the right: the caller
+ * has already turned the ship. `hop` is its jump (0 to 1), `lean` how hard the air is streaming past (0 to 1) and
+ * `head` how full the clock is (0 just blown, 1 ready).
+ */
+export function drawCrew(ctx: Ctx, look: CrewLook, s: { hop: number; lean: number; head: number; t: number }) {
+  const { box } = painter(ctx)
+  const ink = '#1d2140'
+  const up = Math.round(Math.sin(clamp(s.hop, 0, 1) * Math.PI) * 5)
+  const x = 12,
+    y = 3 - up
+  // Two tall ears, swept back by the air and fluttering at the tips.
+  const back = Math.round(s.lean * 2),
+    flap = s.lean > 0.2 && Math.sin(s.t * 14) > 0 ? 1 : 0
+  for (const e of [1, 4]) {
+    box(x + e - back - 1, y - 1, 3, 3, ink)
+    box(x + e - back + (e === 1 ? -flap : 0), y - 1, 1, 1, look.trim)
+    box(x + e - back, y, 1, 1, look.trim)
+    box(x + e, y + 1, 1, 1, look.trim)
+  }
+  // Head and body with a dark edge, so it reads against the hull and against the sky.
+  box(x - 1, y + 2, 8, 5, ink)
+  box(x, y + 6, 6, 3, ink)
+  box(x, y + 2, 6, 4, look.body)
+  box(x + 1, y + 6, 4, 2, look.body)
+  box(x + 3, y + 4, 3, 2, look.light)
+  box(x + 2, y + 7, 2, 1, look.light)
+  box(x + 4, y + 3, 1, 2, ink)
+  // Feet on the deck, or tucked up in a jump.
+  if (!up) {
+    box(x + 1, y + 9, 1, 1, ink)
+    box(x + 4, y + 9, 1, 1, ink)
+  }
+  // Arms thrown up in a jump. Otherwise one holds the stalk.
+  if (up) {
+    box(x - 2, y + 1, 1, 3, ink)
+    box(x - 1, y + 1, 1, 2, look.body)
+    box(x + 7, y + 1, 1, 3, ink)
+    box(x + 6, y + 1, 1, 2, look.body)
+  }
+  // The clock on its stalk, held out ahead of the bow.
+  const cx = x + 11,
+    cy = y + 2
+  box(x + 6, y + 6, 2, 1, look.body)
+  box(x + 8, y + 5, 1, 1, '#3f7d33')
+  box(x + 9, y + 4, 1, 1, '#3f7d33')
+  box(x + 10, y + 3, 1, 1, '#3f7d33')
+  if (s.head >= 1) {
+    box(cx - 2, cy - 2, 5, 5, '#2f558050')
+    box(cx - 1, cy - 2, 3, 5, '#ffffff')
+    box(cx - 2, cy - 1, 5, 3, '#ffffff')
+    box(cx, cy, 1, 1, '#d9d0a8')
+  } else if (s.head > 0.45) {
+    box(cx - 1, cy - 1, 3, 3, '#ffffffd0')
+    box(cx, cy, 1, 1, '#d9d0a8')
+  } else box(cx, cy, 1, 2, '#d9d0a8')
+}
+
 /** The on-screen stick: a ring where the finger went down and a knob where it is now. */
 export function drawStick(screen: Ctx, a: Point, b: Point, active: boolean) {
   const r = 58

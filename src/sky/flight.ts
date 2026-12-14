@@ -25,8 +25,10 @@ import {
   type LogId,
 } from './air'
 import {
+  crewLook,
   drawBeam,
   drawBow,
+  drawCrew,
   drawGeese,
   drawJetty,
   drawMist,
@@ -36,12 +38,15 @@ import {
   drawShower,
   drawStick,
   drawThermal,
+  drawTufts,
   drawWake,
   drawWindsock,
   lampGlow,
   stepBeads,
   type Bead,
+  type CrewLook,
 } from './airfx'
+import { HEAD, releaseTufts, risen, stepTufts, type Tuft } from './tufts'
 import { landingTimeline, takeoffTimeline, unlockTimeline, type Mark } from './cine'
 
 type Point = { x: number; y: number }
@@ -77,6 +82,12 @@ type Events = {
   repairs?: () => Works | null
   telemetry?: (sample: Sample) => void
   inspected: (i: number | null) => void
+  /** The lead kin's picture. A small figure in its colours rides at the bow with a dandelion clock. */
+  crew?: () => HTMLCanvasElement | null
+  /** A whole head of seeds was blown from the bow. */
+  puffed?: () => void
+  /** Seeds from the bow were seen to be carried up by rising air. */
+  seedsRose?: () => void
 }
 
 const names = ['Windmill Reach', 'Bellwater', 'Lantern Peak', 'Stormcrown']
@@ -156,6 +167,17 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
   const beadRand = rng(9031)
   const wake: { x: number; y: number; life: number }[] = []
   let wakeClock = 0
+  // The kin at the bow with its dandelion clock, and the seeds it has let go (tufts.ts). The seeds go where the
+  // air goes, so they show the wind and the rising air without a word.
+  const tufts: Tuft[] = []
+  const tuftRand = rng(4417)
+  let head = 1, // how full the clock is: 0 just blown, 1 ready
+    shed = 1.5, // seconds until a loose seed slips off by itself
+    hop = 0, // the kin's jump, fading from 1
+    hopRest = 0,
+    heads = 0,
+    roseTold = false
+  let look: { from: HTMLCanvasElement | null; colours: CrewLook } | null = null
   let lift = 0,
     draft = 0,
     liftFrom = ''
@@ -277,10 +299,24 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
   function interact() {
     if (focus === null && near != null && !events.paused() && !cine) flyTo(near)
   }
+  /** Where the clock is held, just ahead of the bow. */
+  const prow = () => ({ x: ship.x + facing * 24, y: ship.y + 5 })
+  /** The kin blows the whole head. The seeds leave with some of the ship's speed and then belong to the air. */
+  function blow() {
+    if (focus !== null || cine || events.paused() || head < 1) return false
+    head = 0
+    heads++
+    hop = 1
+    hopRest = 1.4
+    tufts.push(...releaseTufts(prow(), { x: vx, y: vy }, HEAD, tuftRand))
+    events.puffed?.()
+    return true
+  }
 
   // ---- Scenes: takeoff, landing, unlock ---------------------------------------------------------------------
   function begin(scene: Scene, line: Active['line'], extra: Partial<Active> = {}) {
     stop()
+    tufts.length = 0
     cine = { scene, u: 0, line, fired: 0, skippable: 2, ...extra }
     update()
   }
@@ -510,6 +546,8 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
   }
   function tap(e: { clientX: number; clientY: number }) {
     const { x, y, island } = hit(e.clientX, e.clientY)
+    // A tap on the ship itself is for the kin at the bow.
+    if (Math.abs(x - ship.x) < 30 && Math.abs(y - ship.y) < 24 && blow()) return
     if (island >= 0) return flyTo(island)
     stop()
     target = { x: clamp(x, -355, 355), y: clamp(y, -230, 230) }
@@ -801,6 +839,7 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
       oval(target.x, target.y, 4, 2, '#3a5270')
     }
     if (focus === null) drawWake(ctx, wake)
+    if (focus === null) drawTufts(ctx, tufts)
     ctx.save()
     ctx.translate(Math.round(ship.x), Math.round(ship.y + Math.sin(t * 2.6) * 2))
     const pitch = clamp((tk ? -0.0 : 0) + bank, -0.24, 0.24)
@@ -816,7 +855,12 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
     }
     if (Math.abs(vx) + Math.abs(vy) > 1 && !calm())
       for (let j = 0; j < 6; j++) box(-24 - ((t * 45 + j * 7) % 30), 10 + Math.sin(j * 5) * 7, 4, 1, '#fff9da')
-    if (focus === null) ctx.drawImage(skyship(t * 14), -36, -24)
+    if (focus === null) {
+      ctx.drawImage(skyship(t * 14), -36, -24)
+      const sprite = events.crew?.() ?? null
+      if (!look || look.from !== sprite) look = { from: sprite, colours: crewLook(sprite) }
+      drawCrew(ctx, look.colours, { hop, lean: cine ? 0 : clamp(Math.hypot(vx, vy) / 15, 0, 1), head, t })
+    }
     ctx.restore()
     // The ropes thrown when docking.
     if (landed && landed.state.rope > 0) {
@@ -980,6 +1024,28 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
     }
     while (wake.length && wake[0].life <= 0) wake.shift()
     if (wake.length > 40) wake.splice(0, wake.length - 40)
+    // The clock at the bow. A loose seed slips off now and then while the ship is under way, the head grows back
+    // after it is blown, and the kin jumps when the ship is lifted. Every seed in the air goes where the air goes.
+    hop = Math.max(0, hop - dt * 1.7)
+    hopRest = Math.max(0, hopRest - dt)
+    if (focus === null && !cine && !frozen) {
+      head = Math.min(1, head + dt / 3.5)
+      if (!calm()) {
+        if (head >= 1 && speed > 2 && (shed -= dt) <= 0) {
+          shed = 1 + tuftRand() * 1.2
+          tufts.push(...releaseTufts(prow(), { x: vx, y: vy }, 1, tuftRand))
+        }
+        if ((lift > 0.8 || draft > 0) && hopRest <= 0) {
+          hop = 1
+          hopRest = 1.6
+        }
+      }
+      stepTufts(tufts, dt, wind, cleared3())
+      if (!roseTold && heads > 0 && risen(tufts, 45)) {
+        roseTold = true
+        events.seedsRose?.()
+      }
+    }
     if (focus === null && !cine && !frozen) noticeAir(dt)
     else if (lastBoost) {
       lastBoost = ''
@@ -1020,9 +1086,17 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
   }
   /** For tests and dev hooks: where the ship is and what the air is doing to it. */
   function state() {
+    const rect = canvas.getBoundingClientRect()
+    const W = ctx.canvas.width,
+      H = ctx.canvas.height
     return {
       x: ship.x,
       y: ship.y,
+      /** Where the ship is on the page, for a check that taps it. */
+      at: {
+        x: rect.left + ((ship.x + originX - W / 2) * zoom + W / 2) * scale,
+        y: rect.top + ((ship.y + originY - H / 2) * zoom + H / 2) * scale,
+      },
       vx,
       vy,
       lift,
@@ -1032,6 +1106,10 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
       facing,
       zoom,
       wind: localWind(),
+      tufts: tufts.length,
+      head,
+      heads,
+      highest: tufts.reduce((most, s) => Math.max(most, s.y0 - s.y), 0),
       scene: cine?.scene ?? null,
       u: cine?.u ?? 0,
       armed: [...armed],
@@ -1073,5 +1151,5 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
     armed.forEach((_, k) => (armed[k] = ringDistance(k) > RING_RADIUS + 16))
     updateNear()
   }
-  return { flyTo, destroy, interact, stop, watch, takeoff, unlock, skip, finish, state, place, busy: () => !!cine }
+  return { flyTo, destroy, interact, blow, stop, watch, takeoff, unlock, skip, finish, state, place, busy: () => !!cine }
 }

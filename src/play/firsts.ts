@@ -15,6 +15,7 @@ export type FirstId =
   | 'first-still'
   | 'first-landing'
   | 'first-water'
+  | 'first-sky'
 
 export interface First {
   id: FirstId
@@ -105,6 +106,13 @@ export const FIRSTS: Record<FirstId, First> = {
     saw: 'Seeds that came down on the river did not sink. The water carried them off.',
     wonder: 'Where does the river take them?',
     icon: 'float',
+  },
+  'first-sky': {
+    id: 'first-sky',
+    title: 'Up they went',
+    saw: 'From the airship we blew a clock over sunny rock. The seeds did not fall. They climbed, and the ship climbed with them.',
+    wonder: 'Is it the same thing that lifted my seed over the warm path?',
+    icon: 'lift',
   },
 }
 

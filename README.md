@@ -62,7 +62,7 @@ A save from before this change keeps its team. Every companion on it counts as a
 
 ## Above the valley
 
-Press **K** or board the airship. Fly with the arrow keys, tap an island or use the chart. Try **Observe** at Windmill Reach. Reverse the wind and fly the same route again. After you repair the pump, the gauge shows how the wind changes your speed over the ground.
+Press **K** or board the airship. Fly with the arrow keys, tap an island or use the chart. Your lead companion rides at the bow with a dandelion clock: tap the ship or press **B** and it blows the seeds, which go wherever the air is going. Watch where they climb. Try **Observe** at Windmill Reach. Reverse the wind and fly the same route again. After you repair the pump, the gauge shows how the wind changes your speed over the ground.
 
 Fix the windmill, balance the bell pools and restore the festival lights in any order. Each guardian can lead your next duel. Bring all three to Stormcrown to light the beacon. The sky crew stays aboard and helps your valley partner recover after a win.
 

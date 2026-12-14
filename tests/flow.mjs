@@ -65,6 +65,13 @@ try {
   const mon = (id, level) => ({ id, level, mastery: 0, xp: 0, hp: 18 + level * 3, battles: 0 })
   async function seedOldSave(team, emerged) {
     await page.waitForFunction(() => window.edumonDev)
+    // The spring swallows are sighted in the first seconds of a new game. Let that be written down first: a
+    // sighting needs the curiosity record, which the next step takes away from the page while it is still running.
+    await page.waitForFunction(
+      () => JSON.parse(localStorage.getItem('edumon.save.v1') ?? '{}').curiosity?.wonders?.swallows?.length >= 1,
+      null,
+      { timeout: 20000 },
+    )
     await page.evaluate((team) => {
       const { g, persist } = window.edumonDev
       delete g.curiosity

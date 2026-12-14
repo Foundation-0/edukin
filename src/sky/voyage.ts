@@ -67,11 +67,14 @@ export function createVoyage(host: HTMLElement, reduced: () => boolean): Voyage 
     const [name, sentence] = logEntries[id]
     logBox.hidden = false
     logBox.className = 'vy-log' + (reduced() ? ' vy-still' : '')
-    logBox.innerHTML = `<small>New in your sky log</small><b>${name}</b><span>${sentence}</span>`
+    // A name and no more: what it is was just seen, and why is on the chart's sky log for whoever wants to read it.
+    // A paragraph here used to cover the very thing it described.
+    logBox.innerHTML = `<small>Noted in the sky log</small><b>${name}</b>`
+    logBox.title = sentence
     // Restart the entrance animation for a second entry.
     void logBox.offsetWidth
     logBox.classList.add('vy-in')
-    logTimer = window.setTimeout(next, queue.length ? 3500 : 6000)
+    logTimer = window.setTimeout(next, queue.length ? 1500 : 2600)
   }
   function log(id: LogId) {
     queue.push(id)

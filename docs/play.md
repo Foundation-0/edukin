@@ -87,8 +87,9 @@ label, opens the lens as before. Nothing in the lens has been removed.
 
 ### First times
 
-There are eleven things the game notices the first time they happen: the first puff of seeds, the first seed the kin
-catches, the first seed that floats, the first time keeping still brought the kin closer, and so on. When one happens,
+There are twelve things the game notices the first time they happen: the first puff of seeds, the first seed the kin
+catches, the first seed that floats, the first time keeping still brought the kin closer, the first seeds carried up
+past the airship, and so on. When one happens,
 a small sketch lifts off the spot and drifts into the field book. Nothing opens.
 
 The Sketches page shows each one as the child's own drawing, with a line saying what they saw and a question it left
@@ -107,6 +108,29 @@ meant for a dandelion would open a card.
 A new game also wakes to a dry, breezy morning. The weather seed is chosen so that the first six hours have no rain,
 fog or dew and a steady wind. After that the weather is the almanac's own.
 
+### The airship: a kin at the bow
+
+The same toy goes up with the ship. The lead kin rides at the bow holding a dandelion clock, drawn in its own colours.
+Tap the ship or press **B** and it blows the clock. The head grows back in a few seconds. While the ship is under way a
+loose seed slips off now and then, so there is nearly always one in the air to watch.
+
+The seeds go where the air goes, by the same functions the ship flies by. In open air they stream off downwind and
+fall behind the ship, faster in the high wind than in the low. Over sunny rock they do not fall: they turn and climb
+up the warm column, which leans downwind. On the side of a cliff that the wind hits, they are pushed up the face.
+Under Stormcrown's storm nothing rises. The kin hops when the ship is in rising air or in the geese's draft.
+
+So the child can find lift by looking, and can test a guess by blowing. No sentence explains it. The first time
+seeds are carried well above the ship, a sketch goes into the field book: "Up they went", with the question "Is it the
+same thing that lifted my seed over the warm path?"
+
+Two things were taken away so the sky can be looked at:
+
+- The pill that named the air the ship was in ("Thermal! Warm air lifts you") is gone. The seeds, the kin and the
+  ship's own climb say it.
+- A new thing in the air used to open a box with a paragraph. Now a small line reads "Noted in the sky log" with the
+  name, and goes after two and a half seconds. The sentences are kept in the Chart, under **Sky log**, for whoever
+  wants them.
+
 ## How it is put together
 
 | File | What it holds |
@@ -121,9 +145,12 @@ fog or dew and a steady wind. After that the weather is the almanac's own.
 | `src/play/view.ts` | Draws all of it in the valley and takes taps. |
 | `src/play/sketchbook.ts` | The Sketches page. |
 | `src/art/play.ts` | The pictures. |
+| `src/sky/tufts.ts` | Seeds let go from the airship: what the air is doing at a point, and a seed's flight in it. Pure. |
 
 The world calls the view through one optional `play` entry, the same way it calls battles and moments. Rules have unit
-tests in `tests/play.test.ts`. `tests/play.mjs` plays the opening in a browser.
+tests in `tests/play.test.ts`. `tests/play.mjs` plays the opening in a browser. The airship's seeds are drawn by
+`src/sky/airfx.ts` and stepped by `src/sky/flight.ts`. Their rules are tested in `tests/sky-tufts.test.ts`, and
+`tests/voyage.mjs` blows a clock in a warm column and in open air.
 
 ## What this does not do yet
 
@@ -132,8 +159,10 @@ This is one slice, built to prove the rules. The rest of the game still has the 
 - **The lens and its forms** are untouched behind the second tap. The next step is to move each investigation into
   the world the way seeds were: measure a shadow by standing in it, read the river by floating something on it.
 - **Kin moments** still use bars, command strips and noticing quizzes.
-- **The airship** still flies on a side-on map with chevrons and a card for each new thing. The seed rules are a
-  ready start: rising air is already in the valley, and the same air could carry the ship.
+- **The airship** has its kin and its seeds, but the flight around them is the old one: a small side-on sky with
+  chevrons painted on the rising air, a bar of advice along the bottom ("Too fast! Face the wind to slow down") and a
+  large banner the first time the ship nears an island, which can cover the seeds. The chevrons should go once the
+  seeds have been watched by real children and found to be enough. The sky duels and trials are untouched.
 - **Other kin** still emerge from instrument readings. Each needs its own toy, as the Spriglet has seeds: stones to
   stack or skim for Shardle, a stream to dam for Rillip, shadows for Horolune.
 - **Wonder chips** ("Tap to read") still open a card of facts once the first kin has joined, and specimen name
