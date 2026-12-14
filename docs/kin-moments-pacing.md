@@ -1,6 +1,6 @@
 # Kin moments: pacing and first steps
 
-Playtest notes from A, 2026-12-14. The world looked good, but as a player it was hard to tell what was going on. The game dropped the player straight into a moment with no warm-up. Things happened all at once: text popped up, bars changed, and every click did something. Events should be spread across the valley and come up naturally, not crowd one screen.
+Playtest notes from the design lead, 2026-12-14. The world looked good, but as a player it was hard to tell what was going on. The game dropped the player straight into a moment with no warm-up. Things happened all at once: text popped up, bars changed, and every click did something. Events should be spread across the valley and come up naturally, not crowd one screen.
 
 This doc says how we answer that. It builds on `kin-moments.md`.
 

@@ -1,6 +1,6 @@
 # Field battles: companions with minds of their own
 
-Replaces the ring battle in v2. Direction from A (2026-12-13): no ring and no big buttons on the main screen; the player
+Replaces the ring battle in v2. Direction from the design lead (2026-12-13): no ring and no big buttons on the main screen; the player
 walks with the keys as always and gives short commands; companions are their own beings and fight mostly on their own,
 like an autobattler; the player prepares the team (who comes, how they fight, what they carry, how they grow) and,
 during the fight, helps by noticing things in the land that feed a companion's ability, through a small learning
@@ -131,5 +131,5 @@ A Team page (menu, any time outside a fight):
 
 ## 8. Name
 
-A wants a better word than "-mon", which suggests monsters. The game already calls them companions on screen. Open for
+The design lead wants a better word than "-mon", which suggests monsters. The game already calls them companions on screen. Open for
 A: keep "companions", or a short word of our own that fits curiosity.

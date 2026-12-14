@@ -1,6 +1,6 @@
 # Kin moments: what the kin do with the player
 
-Decisions from A (2026-12-13):
+Decisions from the design lead (2026-12-13):
 
 - The creatures are **kin**. The working name of the game is **Edukin**.
 - The game is not about battling. Four kinds of moment, woven into the valley, replace battles. All four use the same
