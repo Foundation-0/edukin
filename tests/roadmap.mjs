@@ -68,13 +68,13 @@ try {
     assert.equal(await page.locator('.node').count(), 1)
     assert.equal(await save(), before)
     await press(page.locator('#next'))
-    await page.locator('#stop a[href="../#origins"]').waitFor()
+    await page.locator('#stop a[href="../#breeding"]').waitFor()
     await stops.first().focus()
     await page.keyboard.press('ArrowRight')
     assert.equal(await page.locator('#stop h2').innerText(), 'Field notes')
     await press(page.locator('#prev'))
     await press(page.locator('#stop a'))
-    // Origins is switched off (ORIGINS_ON = false), so its deep link lands in the game with no Origins panel.
+    // Origins is switched off (ORIGINS_ON = false), so the first stop links to the garden, which lands in the game with no Origins panel.
     await page.locator('#hud .roadmap').waitFor()
     assert.equal(await page.locator('[data-origin]').count(), 0)
     assert.equal(await save(), before)

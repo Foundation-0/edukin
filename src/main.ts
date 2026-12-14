@@ -1162,7 +1162,7 @@ function openDestination() {
   } else if (hash === '#skybound' || g.sky?.aboard) {
     board()
     if (hash !== '#skybound') return
-  } else if ((ORIGINS_ON && hash === '#origins') || hash === '#breeding') {
+  } else if (hash === '#origins' || hash === '#breeding') {
     garden(ORIGINS_ON && hash === '#origins')
   } else if (hash === '#fieldbook') {
     fieldbook()

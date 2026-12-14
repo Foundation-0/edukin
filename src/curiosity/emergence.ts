@@ -318,8 +318,9 @@ const DOMAIN: Record<Id, { investigations: InvestigationId[]; taxon: (id: TaxonI
   luna: { investigations: ['shadow-bearing', 'stone-sight'], taxon: () => false },
 }
 
+/** Out in the world: marked emerged, or already on the team (a companion that joined another way is never revealed again). */
 export const isEmerged = (g: Game, id: Id) =>
-  g.curiosity ? g.curiosity.emerged[id] !== undefined : g.team.some((m) => m.id === id)
+  g.team.some((m) => m.id === id) || (g.curiosity ? g.curiosity.emerged[id] !== undefined : false)
 
 /**
  * How far a species has come. Reaching 'ready' is stamped in `g.curiosity.ready` (with the game minute), so

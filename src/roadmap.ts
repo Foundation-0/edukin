@@ -12,6 +12,7 @@ import {
 import { drawAtlas } from './art/atlas'
 import { icon, portrait, portraitSrc } from './art/icons'
 import { type Id, species } from './game'
+import { ORIGINS_ON } from './flags'
 
 const el = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!
 const glyph = (node: IconNode, size = 22) =>
@@ -29,9 +30,12 @@ const stops = [
     name: 'Sunleaf Valley',
     status: 'Playable now',
     id: 'pip',
-    plan: 'Find six wild companions, unlock moves in 18 lessons and breed five hatchlings. In Origins, discover how an electric field can lead to a spark, a fire and even molten iron.',
-    link: '../#origins',
-    label: 'Try Origins',
+    plan: 'Find six wild companions, unlock moves in 18 lessons and breed five hatchlings. ' +
+      (ORIGINS_ON
+        ? 'In Origins, discover how an electric field can lead to a spark, a fire and even molten iron.'
+        : 'The Origins story, from an electric field to a spark, a fire and molten iron, is on hold for now.'),
+    link: ORIGINS_ON ? '../#origins' : '../#breeding',
+    label: ORIGINS_ON ? 'Try Origins' : 'Visit the garden',
   },
   {
     point: [30, 31],
