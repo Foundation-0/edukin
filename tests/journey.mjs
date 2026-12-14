@@ -184,11 +184,16 @@ try {
   })
   await click('Back')
   await click('Close') // closing the panel is when the game notices who has grown
-  await page.locator('.evolution').waitFor()
-  await see('Spriglet is now Canopine')
-  await see(/You worked out: One Sun for every tree/)
-  await click('Keep exploring')
+  // Ready: still Spriglet on every screen. A chip waits, and the ceremony plays in the world when it is tapped.
+  await page.locator('.evolve-chip').waitFor()
   assert.equal((await save()).team.find((m) => m.id === 'pip').evolved, true)
+  assert.equal(await page.locator('.evolution').count(), 0, 'no card until the player watches')
+  await page.locator('.evolve-chip').click()
+  await page.locator('.evolve-card').waitFor({ timeout: 20000 })
+  await see('Spriglet became Canopine!')
+  await see(/You worked out/)
+  await see('One Sun for every tree')
+  await click('Keep exploring')
 
   // ---- Team, reload and journal ----
   await click(/^Team/)

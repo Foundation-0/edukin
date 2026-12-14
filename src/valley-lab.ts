@@ -2,7 +2,7 @@ import './valley-lab.css'
 import { portrait } from './art/icons'
 import { paintTrial } from './art/valley-lab'
 import { comparison, freshBeds, growWeek, observe, sunlight, type BeanBeds } from './bean-model'
-import { nameOf, type Game } from './game'
+import { shownName, type Game } from './game'
 import { closeIcon } from './hud'
 import { lessons } from './lessons'
 
@@ -104,7 +104,7 @@ export function openBeanBeds(panel: HTMLElement, g: Game) {
       const badge =
         mastery >= 2 && beds.grown && ['light', 'carbon dioxide'].includes(comparison(beds))
           ? 'Fair test of ' + comparison(beds)
-          : nameOf(pip)
+          : shownName(pip)
       result.innerHTML = `<b>${badge}</b> · ${guidance(beds, mastery)}`
     }
   }

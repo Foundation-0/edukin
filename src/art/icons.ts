@@ -1,7 +1,7 @@
 import { painter, sheet } from './pixel'
 import { creature } from './creatures'
 import type { Mon } from '../game'
-import { evolved } from '../game'
+import { shownEvolved } from '../game'
 export type Icon =
   | 'team'
   | 'bag'
@@ -160,10 +160,16 @@ export function icon(id: Icon, cls = '') {
   return '<img class="pixel ' + cls + '" src="' + cache.get(id) + '" alt="">'
 }
 export function portraitSrc(m: Mon | Pick<Mon, 'id'>) {
-  const form = 'mastery' in m && evolved(m),
+  const form = shownEvolved(m),
     key = m.id + Number(form)
   if (!cache.has(key)) cache.set(key, creature(m.id, form).toDataURL())
   return cache.get(key)!
+}
+/** A creature's picture in a chosen form (the evolution card shows both side by side). */
+export function formPicture(id: Mon['id'], evolvedForm: boolean, cls = '') {
+  const key = id + Number(evolvedForm)
+  if (!cache.has(key)) cache.set(key, creature(id, evolvedForm).toDataURL())
+  return '<img class="pixel ' + cls + '" src="' + cache.get(key) + '" alt="">'
 }
 export function portrait(m: Mon | Pick<Mon, 'id'>, cls = '') {
   return '<img class="pixel ' + cls + '" src="' + portraitSrc(m) + '" alt="">'

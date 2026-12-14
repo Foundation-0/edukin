@@ -130,13 +130,46 @@ export type Game = {
   origins: DiscoveryId[]
   /** Together moves found so far (ids from clash/combos). Strictly restored: unknown ids are dropped. */
   together?: string[]
+  /**
+   * Companions whose evolution the player has watched. A companion that is evolved by the rules but not in this
+   * list is still shown in its old form, glowing, until the player taps it and watches it grow. Strictly restored.
+   */
+  evolutionsSeen?: Id[]
 }
 
 /** The companion travelling with the player. Only call it when the team is not empty (see `hasCompanion`). */
 export const active = (g: Game) => g.team.find((m) => m.id === g.lead)!
 export const hasCompanion = (g: Game) => g.team.length > 0
 export const evolved = (m: Mon) => m.mastery === 3 && m.evolved === true
+/** The name by the rules: the evolved name as soon as the companion is evolved, whether or not it was watched. */
 export const nameOf = (m: Mon) => (evolved(m) ? species[m.id].evolution : species[m.id].name)
+// The game the screens belong to, so a picture or a name can ask what the player has seen without being handed it.
+let bound: Game | undefined
+export function bindGame(g: Game | undefined) {
+  bound = g
+}
+/** Evolved by the rules, and its change has been watched (or the game predates watching). */
+export function shownEvolved(m: Mon | Pick<Mon, 'id'>, g: Game | undefined = bound): boolean {
+  if (!('mastery' in m) || !evolved(m)) return false
+  return !g || g.evolutionsSeen === undefined || g.evolutionsSeen.includes(m.id)
+}
+/** The name the player has seen: the old name until the evolution has been watched. */
+export const shownName = (m: Mon, g?: Game) => (shownEvolved(m, g) ? species[m.id].evolution : species[m.id].name)
+/** The companion that evolved by the rules but has not been watched yet, if any. The lead goes first. */
+export function awaitingEvolution(g: Game): Mon | undefined {
+  const waiting = g.team.filter((m) => evolved(m) && !shownEvolved(m, g))
+  return waiting.find((m) => m.id === g.lead) ?? waiting[0]
+}
+/** The player watched this evolution. Returns whether anything changed. */
+export function markEvolutionSeen(g: Game, id: Id): boolean {
+  const seen = (g.evolutionsSeen ??= [])
+  if (seen.includes(id)) return false
+  seen.push(id)
+  return true
+}
+/** Takes the rules' sentence about a growth out of a message, so the surprise is kept for the ceremony. */
+export const withoutEvolution = (message: string) =>
+  message.replace(/ ?[A-Z][a-z]+ evolved into [A-Z][a-z]+!/g, '').trim()
 export const maxHp = (m: Mon) => 18 + m.level * 3 + (evolved(m) ? 10 : 0)
 export const xpNeeded = (m: Mon) => 14 + m.level * 2
 export const berryCapacity = (g?: Game) => (g?.contracts?.includes('grower') ? 4 : 3)
@@ -195,6 +228,7 @@ export function newGame(position = { x: 0, y: 0 }): Game {
     completedProjects: [],
     garden: [],
     origins: [],
+    evolutionsSeen: [],
   }
 }
 
@@ -607,6 +641,19 @@ function validGame(g: Game) {
   )
 }
 
+/**
+ * Which evolutions the player has watched. A save without the record (from before watching existed) counts every
+ * companion that is already evolved as watched, so nobody gets a surprise replay. A damaged record keeps only
+ * companions that are on the team, evolved and not repeated.
+ */
+export function restoreSeen(g: Pick<Game, 'team' | 'evolutionsSeen'>): Id[] {
+  const grown = g.team.filter(evolved).map((m) => m.id)
+  if (!Array.isArray(g.evolutionsSeen)) return grown
+  const out: Id[] = []
+  for (const id of g.evolutionsSeen) if (grown.includes(id) && !out.includes(id)) out.push(id)
+  return out
+}
+
 export function loadGame(store?: Store): Game | null {
   try {
     const raw = (store ?? localStorage).getItem(saveKey)
@@ -654,6 +701,7 @@ export function loadGame(store?: Store): Game | null {
       g.contracts = []
       for (const job of jobIds) if (earned.includes(job) && qualified(g, job)) g.contracts.push(job)
     }
+    g.evolutionsSeen = restoreSeen(g)
     return g
   } catch {
     return null

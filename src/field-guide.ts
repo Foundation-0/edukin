@@ -1,5 +1,5 @@
 import './field-guide.css'
-import { canEncounter, howToMeet, nameOf, species, type Game, type Id } from './game'
+import { canEncounter, howToMeet, shownName, species, type Game, type Id } from './game'
 import {
   berryHealing,
   guard,
@@ -118,7 +118,7 @@ export function projectBrief(g: Game, site: Site, here: boolean) {
         label = 'Learn ' + lessons[n.id][m.mastery].title
       }
       return `<button class="requirement ${known ? 'met' : ''}" data-do="${cmd}">
-      ${portrait(m ?? n)}<span><strong>${m ? nameOf(m) : s.name}</strong><small>${label}</small>
+      ${portrait(m ?? n)}<span><strong>${m ? shownName(m) : s.name}</strong><small>${label}</small>
       ${!known && (!m || m.mastery < n.lesson - 1) ? '<small>Goal · ' + needed + '</small>' : ''}</span>${known ? check : forward}</button>`
     })
     .join('')
@@ -140,7 +140,7 @@ export function taskStep(g: Game, p: Project, index: 0 | 1) {
     <p class="task-hint" role="status"></p>`
 }
 export function results(g: Game, p: Project, reward?: string) {
-  const team = p.needs.map((n) => nameOf(findMember(g, n.id)!))
+  const team = p.needs.map((n) => shownName(findMember(g, n.id)!))
   return `${backdrop(g, p, 2)}
     <div class="project-meta">${icon('star')}${reward ? 'Project complete!' : 'Completed'}<span>${team.join(' & ')}</span></div>
     <p>${p.outcome}</p>

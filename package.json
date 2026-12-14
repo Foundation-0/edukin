@@ -20,7 +20,8 @@
     "origins": "node tests/origins.mjs",
     "living": "node --import tsx tests/living.mjs",
     "curiosity": "node --import tsx tests/curiosity.mjs",
-    "overworld": "node --import tsx tests/overworld-battle.mjs"
+    "overworld": "node --import tsx tests/overworld-battle.mjs",
+    "evolution": "node tests/evolution.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",

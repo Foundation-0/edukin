@@ -1,4 +1,4 @@
-import { answer, evolved, nameOf, species, type Game, type Id } from './game'
+import { answer, shownEvolved, shownName, withoutEvolution, species, type Game, type Id } from './game'
 import { readyProjects } from './fieldwork'
 import { lessons } from './lessons'
 import { creature } from './art/creatures'
@@ -463,7 +463,7 @@ export function renderStudy(
     onDone()
     return
   }
-  const oldName = nameOf(partner)
+  const oldName = shownName(partner)
   const review = lessonIndex < partner.mastery
   const prize = species[id].moves[lessonIndex + 1]
   const [action, result] = trials[id][lessonIndex]
@@ -504,7 +504,7 @@ export function renderStudy(
   }
   mastery()
   find('.study-close').onclick = onDone
-  find('.study-guide').prepend(portrait(id, evolved(partner)))
+  find('.study-guide').prepend(portrait(id, shownEvolved(partner)))
 
   const ctx = sheet(168, 44)
   ctx.canvas.setAttribute('aria-hidden', 'true')
@@ -605,7 +605,7 @@ export function renderStudy(
     button.onclick = () => {
       if (complete || button.disabled) return
       const correct = index === lesson.answer
-      const message = answer(g, id, lessonIndex, index)
+      const message = withoutEvolution(answer(g, id, lessonIndex, index))
       onSave(correct)
       showTrial(true)
       if (!correct) {
@@ -618,7 +618,7 @@ export function renderStudy(
         return
       }
       complete = true
-      const changed = nameOf(partner) !== oldName
+      const changed = shownName(partner) !== oldName
       const unlocked = review
         ? []
         : readyProjects(g).filter((p) => p.needs.some((n) => n.id === id && n.lesson === lessonIndex + 1))
