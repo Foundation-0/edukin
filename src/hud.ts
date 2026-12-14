@@ -2,6 +2,8 @@ import { level } from './skills'
 import { explorer } from './art/village'
 import { skyship } from './art/sky-world'
 import {
+  BookOpen,
+  MapPin,
   createElement,
   Volume2,
   VolumeX,
@@ -19,6 +21,12 @@ import { icon, portrait } from './art/icons'
 import { readyProjects } from './fieldwork'
 import { region } from './land'
 import { targetName, type Target } from './world'
+import { skyAt } from './living/almanac'
+import { pending } from './living/kit'
+import { progress } from './living/patterns'
+import { paintDial } from './living/skyview'
+import { specimenName } from './living/specimens'
+import type { Specimen } from './living/types'
 
 export const svg = (i: IconNode, size = 22) =>
   createElement(i, { width: size, height: size, 'stroke-width': 2.8, 'aria-hidden': 'true' }).outerHTML
@@ -42,15 +50,30 @@ export function health(m: Mon) {
   const ratio = (100 * m.hp) / maxHp(m)
   return `<div class="health"><span>HP</span><i><b style="width:${ratio}%;background:${ratio > 50 ? '#57df87' : ratio > 25 ? '#ffcb58' : '#ff7763'}"></b></i><span>${m.hp}/${maxHp(m)}</span></div>`
 }
-export function hud(g: Game, root: HTMLElement, near?: Target) {
-  const lead = active(g)
+/** Something waits in the field book: an instrument to claim, or a pattern with every reading it needs. */
+const bookNews = (g: Game) =>
+  !!g.living && (pending(g).length > 0 || progress(g.living).some((p) => !p.found && p.blocked === null))
+/** Paints the HUD's sky dial for the minute on the game clock. */
+export function dial(g: Game) {
+  const canvas = document.querySelector<HTMLCanvasElement>('#hud .dial canvas')
+  if (canvas && g.living) paintDial(canvas, skyAt(Math.floor(g.living.t), g.living.seed))
+}
+export function hud(g: Game, root: HTMLElement, near?: Target, spec?: Specimen) {
+  const lead = active(g),
+    news = bookNews(g)
   root.innerHTML = `
     <div class="location">
-      <button class="frame place" data-do="map" aria-label="Open valley map">
-        ${icon('sun')}<span id="region">${region(g.position)}</span>
-      </button>
+      <div class="here">
+        <button class="frame place" data-do="map" aria-label="Open valley map">
+          ${svg(MapPin, 30)}<span id="region">${region(g.position)}</span>
+        </button>
+        <button class="frame dial" data-do="skyview" title="Sky (Y)"><canvas></canvas></button>
+      </div>
       <button class="goal" data-do="quest"><i></i>${goal(g)}</button>
-      <button class="skill-link" data-do="skills" aria-label="Skill tree" title="Skill tree (P)"><img class="pixel" src="${explorer('down', 0).toDataURL()}" alt="">Lv. ${level(g)} · Skills</button>
+      <div class="chips">
+        <button class="skill-link" data-do="skills" aria-label="Skill tree" title="Skill tree (P)"><img class="pixel" src="${explorer('down', 0).toDataURL()}" alt=""><span class="lv">Lv. </span>${level(g)} · Skills</button>
+        <button class="book-link${news ? ' has-news' : ''}" data-do="fieldbook" aria-label="Field book${news ? ', something is ready' : ''}" title="Field book (N)">${svg(BookOpen, 20)}<span class="full">Field book</span><span class="short">Book</span></button>
+      </div>
     </div>
     <button class="frame sky-link" data-do="sky" aria-label="Fly to Skybound" title="Fly to Skybound (K)"><img class="pixel" src="${skyship(0).toDataURL()}" alt="">Skybound</button>
     <div class="tools">
@@ -83,12 +106,15 @@ export function hud(g: Game, root: HTMLElement, near?: Target) {
         .join('')}
     </nav>
     <div id="keys"></div>`
-  proximity(near)
+  dial(g)
+  proximity(g, near, spec)
 }
-export function proximity(t?: Target) {
+/** The prompt for what E would do now: a creature or landmark first, then the specimen within reach. */
+export function proximity(g: Game, t?: Target, s?: Specimen) {
   const keys = document.querySelector('#keys')
   if (!keys) return
-  keys.innerHTML = t
-    ? `<button class="prompt" data-do="interact"><kbd>E</kbd> ${targetName(t)} ${forward}</button>`
+  const name = t ? targetName(t) : s && g.living ? `Examine · ${specimenName(g.living, s)}` : ''
+  keys.innerHTML = name
+    ? `<button class="prompt" data-do="interact"><kbd>E</kbd> ${name} ${forward}</button>`
     : `<div class="controls"><div class="desktop"><div class="wasd"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div> Move <i></i><kbd>E</kbd> Interact</div><div class="mobile">Tap to walk or interact</div></div>`
 }

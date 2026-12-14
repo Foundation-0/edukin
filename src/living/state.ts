@@ -1,0 +1,199 @@
+// Saved state of the living world. Pure: runs under Node.
+import { specimen } from './specimens'
+import {
+  START,
+  type InstrumentId,
+  type InvestigationId,
+  type Living,
+  type PatternId,
+  type Reading,
+  type RegionId,
+  type TaxonId,
+} from './types'
+
+// Record types make the compiler complain if an id is added to the contract and not here.
+const INSTRUMENTS: Record<InstrumentId, true> = {
+  stick: true,
+  lens: true,
+  thermometer: true,
+  stopwatch: true,
+  compass: true,
+  borer: true,
+  scratch: true,
+  dropper: true,
+  tally: true,
+  almanac: true,
+}
+const INVESTIGATIONS: Record<InvestigationId, true> = {
+  'tree-height': true,
+  'tree-girth': true,
+  'tree-rings': true,
+  'tree-leaf': true,
+  'shrub-fruit': true,
+  'flower-visitors': true,
+  'flower-look': true,
+  'fungus-look': true,
+  'rock-look': true,
+  'rock-scratch': true,
+  'rock-acid': true,
+  'water-speed': true,
+  'water-temp': true,
+  'air-temp': true,
+  'shadow-bearing': true,
+  'stone-sight': true,
+}
+const PATTERNS: Record<PatternId, true> = {
+  'noon-shadow': true,
+  'one-sun': true,
+  'thirsty-trees': true,
+  'thin-years': true,
+  'cooler-ridge': true,
+  'sun-and-shade': true,
+  'fast-outside': true,
+  'rock-families': true,
+  'fizzing-stone': true,
+  'after-rain': true,
+  'warm-wings': true,
+  'long-winter-shadow': true,
+  'stone-calendar': true,
+}
+const TAXA: Record<TaxonId, true> = {
+  oak: true,
+  willow: true,
+  birch: true,
+  alder: true,
+  apple: true,
+  pine: true,
+  spruce: true,
+  bramble: true,
+  hazel: true,
+  bilberry: true,
+  dogrose: true,
+  clover: true,
+  dandelion: true,
+  daisy: true,
+  foxglove: true,
+  waterlily: true,
+  flyagaric: true,
+  bracket: true,
+  granite: true,
+  basalt: true,
+  sandstone: true,
+  limestone: true,
+  marble: true,
+  slate: true,
+  quartz: true,
+  river: true,
+  cottage: true,
+  signpost: true,
+  fence: true,
+  bridge: true,
+  standingstone: true,
+}
+const REGIONS: Record<RegionId, true> = { valley: true, shore: true }
+
+const MAX_READINGS = 240
+/** Saved clocks beyond this (about 1,900 game years) are treated as damage. */
+const MAX_CLOCK = 1e9
+const DEFAULT_SEED = 7
+
+export const freshLiving = (seed: number): Living => ({
+  t: START,
+  seed,
+  kit: ['stick', 'lens'],
+  readings: [],
+  next: 1,
+  known: [],
+  seen: [],
+  patterns: [],
+  picked: {},
+})
+
+const has = <T extends string>(table: Record<T, true>, v: unknown): v is T =>
+  typeof v === 'string' && Object.prototype.hasOwnProperty.call(table, v)
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null
+const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
+const unique = <T>(items: T[]) => [...new Set(items)]
+
+function cleanReading(raw: unknown): Reading | null {
+  if (!isObject(raw)) return null
+  const { n, investigation, specimen: id, taxon, region, t, value, unit, grade, extra } = raw
+  if (!Number.isSafeInteger(n) || (n as number) < 1) return null
+  if (!has(INVESTIGATIONS, investigation) || !has(TAXA, taxon) || !has(REGIONS, region)) return null
+  if (typeof id !== 'string' || !specimen(id)) return null
+  if (!finite(t) || t < 0 || !finite(value) || typeof unit !== 'string' || unit.length > 24) return null
+  if (grade !== 'exact' && grade !== 'close') return null
+  const reading: Reading = {
+    n: n as number,
+    investigation,
+    specimen: id,
+    taxon,
+    region,
+    t,
+    value,
+    unit,
+    grade,
+  }
+  if (isObject(extra)) {
+    const kept: Record<string, number | string> = {}
+    for (const [k, v] of Object.entries(extra).slice(0, 12))
+      if (k.length <= 24 && (finite(v) || (typeof v === 'string' && v.length <= 120))) kept[k] = v
+    if (Object.keys(kept).length) reading.extra = kept
+  }
+  return reading
+}
+
+/** Rebuilds a save from untrusted data: keeps only known ids and sane numbers. Never throws. */
+export function restoreLiving(raw: unknown): Living {
+  try {
+    const r = isObject(raw) ? raw : {}
+    const living = freshLiving(finite(r.seed) && Number.isSafeInteger(r.seed) ? r.seed : DEFAULT_SEED)
+    if (finite(r.t) && r.t >= 0 && r.t <= MAX_CLOCK) living.t = r.t
+    living.kit = unique<InstrumentId>([
+      'stick',
+      'lens',
+      ...list(r.kit).filter((id): id is InstrumentId => has(INSTRUMENTS, id)),
+    ])
+    const seen = new Set<number>()
+    living.readings = list(r.readings)
+      .map(cleanReading)
+      .filter((x): x is Reading => {
+        if (!x || seen.has(x.n)) return false
+        seen.add(x.n)
+        return true
+      })
+      .slice(-MAX_READINGS)
+    const top = living.readings.reduce((m, x) => Math.max(m, x.n), 0)
+    living.next = Number.isSafeInteger(r.next) && (r.next as number) > top ? (r.next as number) : top + 1
+    living.known = unique(list(r.known).filter((id): id is TaxonId => has(TAXA, id)))
+    living.seen = unique(list(r.seen).filter((id): id is string => typeof id === 'string' && !!specimen(id)))
+    living.patterns = unique(list(r.patterns).filter((id): id is PatternId => has(PATTERNS, id)))
+    if (isObject(r.picked))
+      for (const [id, day] of Object.entries(r.picked))
+        if (finite(day) && day >= 0 && specimen(id)) living.picked[id] = day
+    return living
+  } catch {
+    return freshLiving(DEFAULT_SEED)
+  }
+}
+
+/** Moves the game clock on. Negative or broken amounts do nothing. */
+export function advance(living: Living, minutes: number): void {
+  if (finite(minutes) && minutes > 0) living.t += minutes
+}
+
+/** Drops the oldest readings past the cap, but never one in `keep` (the readings a pattern leans on). */
+export function trimReadings(living: Living, keep: ReadonlySet<number> = new Set()): void {
+  let extra = living.readings.length - MAX_READINGS
+  if (extra <= 0) return
+  living.readings = living.readings.filter((x) => {
+    if (extra > 0 && !keep.has(x.n)) {
+      extra--
+      return false
+    }
+    return true
+  })
+  // If protected readings alone overfill the log, the oldest of them give way.
+  if (living.readings.length > MAX_READINGS) living.readings.splice(0, living.readings.length - MAX_READINGS)
+}

@@ -50,8 +50,8 @@ export const trails = [
 export type Block = { x: number; y: number; rx: number; ry: number }
 export function blocked(x: number, y: number, blocks: Block[]) {
   return (
-    Math.abs(x) > halfW - 50 ||
-    Math.abs(y) > halfH - 45 ||
+    Math.abs(x) > halfW - 30 ||
+    Math.abs(y) > halfH - 30 ||
     (water(x, y) && !onBridge(x, y)) ||
     blocks.some((b) => Math.abs(x - b.x) <= b.rx && Math.abs(y - b.y) <= b.ry)
   )

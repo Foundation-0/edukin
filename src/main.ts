@@ -42,7 +42,7 @@ import { renderOrigins } from './origins'
 import { lessons } from './lessons'
 import { icon, portrait, portraitSrc, type Icon } from './art/icons'
 import { chime } from './audio'
-import { back, check, closeIcon, forward, goal, health, hud, proximity, roadmapUrl } from './hud'
+import { back, check, closeIcon, dial, forward, goal, health, hud, proximity, roadmapUrl } from './hud'
 import { distance, halfH, halfW, region, wild } from './land'
 import { movementKeys, targetName, targets, world, type Target } from './world'
 import { renderBattle } from './battle'
@@ -51,6 +51,13 @@ import { sites, type Site } from './sites'
 import { flag } from './art/flags'
 import { berryHealing, catchThreshold, projectState } from './fieldwork'
 import { fieldGuide, nextSite, projectBrief, projectLink, results, tabs, taskStep } from './field-guide'
+import { clockText, dateText } from './living/almanac'
+import { openFieldbook, type BookHooks } from './living/fieldbook'
+import { openLens } from './living/lens'
+import { openSky } from './living/skyview'
+import { specimensOf } from './living/specimens'
+import { advance, freshLiving } from './living/state'
+import { DAY, type Living, type Specimen, type TaxonId } from './living/types'
 
 const find = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!
 const canvas = find<HTMLCanvasElement>('#world'),
@@ -58,9 +65,23 @@ const canvas = find<HTMLCanvasElement>('#world'),
   stage = find('#stage'),
   overlay = find('#overlay'),
   notice = find('#notice')
+// A tap on a message puts it away.
+notice.addEventListener('click', () => (notice.textContent = ''))
 find<HTMLLinkElement>('link[rel="icon"]').href = portraitSrc({ id: 'pip' })
-const g = loadGame() ?? newGame()
-let current: Target | undefined
+const saved = loadGame() ?? newGame()
+// A save from before the living world, and a new one, get a clock and weather of their own here.
+let greet = !saved.living
+saved.living ??= freshLiving(Math.floor(Math.random() * 2 ** 31))
+const g = saved as typeof saved & { living: Living }
+// A dev-only pin for screenshots: `#t=<minutes>` and optionally `&seed=<n>` hold the game clock at that moment.
+const pin = import.meta.env.DEV ? /[#&]t=(\d+)/.exec(location.hash) : null
+// What the pin overwrites is kept, so the save never receives the pinned time or seed.
+const unpinned = { t: g.living.t, seed: g.living.seed }
+if (pin) {
+  g.living.t = Number(pin[1])
+  g.living.seed = Number(/[#&]seed=(\d+)/.exec(location.hash)?.[1] ?? g.living.seed)
+}
+let current: Target | undefined, currentSpec: Specimen | undefined
 let quiet = matchMedia('(prefers-reduced-motion: reduce)').matches
 try {
   quiet = quiet || localStorage.getItem('edumon.reduced') === 'true'
@@ -72,13 +93,23 @@ let notified = false,
 const effects = (sound: Parameters<typeof chime>[0]) => {
   if (g.audio) chime(sound)
 }
-function toast(message: string) {
+function toast(message: string, ms = 2700) {
   notice.textContent = message
   clearTimeout(timer)
-  timer = window.setTimeout(() => (notice.textContent = ''), 2700)
+  timer = window.setTimeout(() => (notice.textContent = ''), ms)
 }
 function persist() {
-  if (!saveGame(g) && !notified) {
+  let wrote = false
+  if (pin) {
+    const shown = { t: g.living.t, seed: g.living.seed }
+    Object.assign(g.living, unpinned)
+    try {
+      wrote = saveGame(g)
+    } finally {
+      Object.assign(g.living, shown)
+    }
+  } else wrote = saveGame(g)
+  if (!wrote && !notified) {
     notified = true
     toast('Browser storage is full or off. This game will last until you close it.')
   }
@@ -95,18 +126,39 @@ const field = world(canvas, g, {
   },
   proximity: (t) => {
     current = t
-    proximity(t)
+    proximity(g, t, currentSpec)
   },
   pet: () => details(active(g)),
   reduced: () => quiet,
+  inspect: lens,
+  nearby: (s) => {
+    currentSpec = s
+    proximity(g, current, s)
+  },
+  tick: (minutes) => {
+    if (!pin) clock(g.living.t + minutes)
+    if (greet && !notice.textContent) {
+      greet = false
+      toast('Tap a tree or rock to look closer.', 5000)
+    }
+  },
 })
+/** Moves the game clock on to `t` and brings the dial, the world and the save up to date with it. */
+function clock(t: number) {
+  const before = g.living.t
+  advance(g.living, t - before)
+  const whole = (m: number, size = 1) => Math.floor(m / size)
+  if (whole(g.living.t) !== whole(before)) dial(g)
+  if (whole(g.living.t, DAY) !== whole(before, DAY)) field.refresh()
+  if (whole(g.living.t, 60) !== whole(before, 60)) persist()
+}
 function render() {
   stage.replaceChildren()
   toolbar.hidden = canvas.inert = !!g.battle
   stage.hidden = !g.battle
   if (g.battle) renderBattle(g, stage, battleAction)
   else {
-    hud(g, toolbar, current)
+    hud(g, toolbar, current, currentSpec)
     field.draw()
   }
 }
@@ -164,6 +216,35 @@ function board() {
     },
   })
 }
+const chimes = { tap: 'tap', right: 'learn', wrong: 'miss', win: 'catch' } as const
+const bookHooks: BookHooks = {
+  close: () => closeAction(),
+  persist,
+  chime: (sound) => effects(chimes[sound]),
+  reduced: () => quiet,
+  walkTo: (s) => {
+    resume()
+    field.walkTo(s, s)
+  },
+  // Waiting heals nobody. It only moves the clock, and the world follows.
+  rest: (until) => clock(until),
+}
+function lens(s: Specimen) {
+  field.stop()
+  openLens(modal('paper lens'), g, s, { ...bookHooks, openBook: fieldbook })
+}
+function fieldbook(tab?: string) {
+  openFieldbook(modal('paper fieldbook'), g, bookHooks, tab as Parameters<typeof openFieldbook>[3])
+}
+function skyview() {
+  openSky(modal('paper skyview'), g, bookHooks)
+}
+/** Opens the lens on the nearest specimen of a kind, for the landmarks whose E key does something else. */
+function examine(taxon: TaxonId) {
+  const all = specimensOf('valley').filter((s) => s.taxon === taxon)
+  if (!all.length) return
+  lens(all.reduce((a, b) => (distance(a, g.position) <= distance(b, g.position) ? a : b)))
+}
 function skills(node?: string) {
   const frame = panel('Skill tree', 'star', '', 'growth')
   renderGrowth(frame.querySelector('.panel-body')!, g)
@@ -177,7 +258,13 @@ function interact(t: Target) {
   field.stop()
   persist()
   if (t.id === 'airship') {
-    board()
+    // One question, so a stray tap never carries the child out of the valley.
+    panel(
+      'Fly to Skybound?',
+      'star',
+      `<p>The airship will take you up to Skybound. Your valley will wait for you.</p>
+      ${action('sky', 'Fly')}${action('close', 'Stay here', 'secondary')}`,
+    )
     return
   }
   if (t.id === 'beans') {
@@ -193,17 +280,21 @@ function interact(t: Target) {
     panel(
       'Meadow Cottage',
       'home',
-      `<p>The kettle is warm. Stay for a rest to heal your whole team and refill your bag.</p>
+      `<p>The kettle is warm. Stay for a rest to heal your whole team and refill your bag. You will sleep until 06:00.</p>
       <div class="supplies">${icon('berry')} ${g.bag.berries} / ${berryCapacity(g)} berries ${icon('orb')} ${g.bag.orbs} / ${orbCapacity(g)} orbs</div>
-      ${action('rest', 'Rest and restock')}${action('jobs', 'Cottage job board', 'secondary')}`,
+      ${action('rest', 'Rest and restock')}${action('jobs', 'Cottage job board', 'secondary')}
+      ${action('examine:cottage', 'Examine the cottage', 'secondary')}`,
     )
   } else if (t.id === 'sign') {
     effects('tap')
     panel(
       'Trail sign',
       'map',
-      `<div class="sign-list"><p>↑ Starfall Ridge</p><p>→ Willow Banks</p><p>↓ Amber Orchard</p><p>← Crystal Grove</p></div>
-      <p>The guardian on the ridge wakes when three species travel together.</p>${action('map', 'Open the map')}`,
+      `<div class="sign-list"><p>↑ Starfall Ridge <small>standing stones</small></p><p>→ Willow Banks <small>the river</small></p>
+      <p>↓ Amber Orchard <small>fruit trees</small></p><p>← Crystal Grove <small>shining rocks</small></p></div>
+      <p>The guardian on the ridge wakes when three species travel together.</p>
+      <p>Every tree, flower, rock and stretch of river in the valley can be examined. Walk up to one and take a closer look.</p>
+      ${action('map', 'Open the map')}${action('examine:signpost', 'Examine the signpost', 'secondary')}`,
     )
   } else if (!canEncounter(g, t.id)) {
     panel(
@@ -532,7 +623,9 @@ function settings() {
     ${action('motion', 'Reduced motion · ' + (quiet ? 'On' : 'Off'), 'secondary')}
     <h2>How to play</h2>
     <p>Tap to move and interact, or walk with WASD or the arrow keys. Press E or Space near a creature, flag, sign or cottage.</p>
-    <p>T opens your team, B your bag, J your journal, F fieldwork, G the Breeding Garden, O Origins and M your map. K boards the airship and P opens your skill tree. Escape closes a menu.</p>
+    <p>Every tree, bush, flower, rock and stretch of river can be examined. Walk up to one and press E, or tap it. Measure it with the tools in your kit and your readings go into your field book.</p>
+    <p>Time passes while you walk: one second is one minute in the valley. The Sun, the Moon, the weather and the seasons all move with the clock. Open the sky view to see them or to wait for a later hour. A rest at the cottage lasts until 06:00.</p>
+    <p>T opens your team, B your bag, J your journal, N your field book, Y the sky view, F fieldwork, G the Breeding Garden, O Origins and M your map. K boards the airship and P opens your skill tree. Escape closes a menu.</p>
     <p>In battle, guide the blue light through stars to the other creature. Each star adds two damage. Touch a star and avoid every cloud to dodge. When the golden ring appears, trace it to make a catch.</p>
     <p>Learn a move to split the trail. Drag through the path that meets the goal for four extra damage. Release early or press Backspace to try a different route.</p>
     <p>You can also press 1 to 4 for moves, L to learn, C to catch, B for a berry or T to switch.</p>
@@ -661,10 +754,26 @@ function dispatch(cmd: string, source?: HTMLElement) {
               : details(m, from),
         )
       break
-    case 'rest':
+    case 'rest': {
       effects('heal')
-      toast(rest(g))
+      const healed = rest(g)
+      // A night's sleep: the clock moves on to the next 06:00.
+      clock((Math.floor((g.living.t - 360) / DAY) + 1) * DAY + 360)
       resume()
+      toast(
+        `${healed} You slept until ${clockText(g.living.t)} on ${dateText(g.living.t).split(',')[0]}.`,
+        5000,
+      )
+      break
+    }
+    case 'fieldbook':
+      fieldbook(id)
+      break
+    case 'skyview':
+      skyview()
+      break
+    case 'examine':
+      examine(id as TaxonId)
       break
     case 'map':
       map()
@@ -758,6 +867,8 @@ document.addEventListener('keydown', (e) => {
       t: 'team',
       b: 'bag',
       j: 'guide',
+      n: 'fieldbook',
+      y: 'skyview',
       f: 'fieldwork',
       g: 'garden',
       o: 'origins',
@@ -790,6 +901,10 @@ function openDestination() {
     if (hash !== '#skybound') return
   } else if (hash === '#origins' || hash === '#breeding') {
     garden(hash === '#origins')
+  } else if (hash === '#fieldbook') {
+    fieldbook()
+  } else if (hash === '#sky') {
+    skyview()
   } else {
     return
   }

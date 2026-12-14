@@ -4,6 +4,8 @@ import { practiceRoute, restorePractice } from './route-science'
 import { restoreBeds, type BeanBeds } from './bean-model'
 import { jobIds, qualified, type JobId } from './skills'
 import { restoreSky, type Sky } from './sky/state'
+import type { Living } from './living/types'
+import { restoreLiving } from './living/state'
 import { earnedOrigins, orbCapacity, type DiscoveryId } from './origin-rules'
 import { earnedGarden, type ChildId } from './breeding'
 import { lessons } from './lessons'
@@ -94,6 +96,7 @@ export type Game = {
   beds?: BeanBeds
   contracts?: JobId[]
   sky?: Sky
+  living?: Living
   team: Mon[]
   lead: Id
   position: { x: number; y: number }
@@ -196,6 +199,11 @@ function grow(m: Mon, cause: 'lesson' | 'battle' | 'project') {
   if (oldName !== nameOf(m)) messages.push(oldName + ' evolved into ' + nameOf(m) + '!')
   if (m.hp > 0) m.hp += maxHp(m) - oldMax
   return messages
+}
+
+// A discovery in the field is shared: every teammate gains the same small amount a project gives.
+export function fieldXp(g: Game) {
+  return g.team.flatMap((m) => grow(m, 'project'))
 }
 
 export function answer(g: Game, id: Id, lessonIndex: number, choiceIndex: number) {
@@ -461,6 +469,7 @@ export function loadGame(store?: Store): Game | null {
     if (g.notes !== undefined) g.notes = restoreNotes(g.notes)
     if (g.beds !== undefined) g.beds = restoreBeds(g.beds)
     if (g.sky !== undefined) g.sky = restoreSky(g.sky, !!g.battle)
+    if (g.living !== undefined) g.living = restoreLiving(g.living)
     if (g.contracts !== undefined) {
       const earned = Array.isArray(g.contracts) ? g.contracts : []
       g.contracts = []

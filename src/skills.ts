@@ -4,6 +4,7 @@ import { projects } from './projects'
 import { recipes } from './breeding'
 import { discoveries } from './origin-rules'
 import { ports } from './sky/state'
+import { livingMarks } from './living/patterns'
 
 export const jobIds = ['grower', 'water', 'mill', 'beacon'] as const
 export type JobId = (typeof jobIds)[number]
@@ -37,7 +38,12 @@ export function qualified(g: Game, job: JobId): boolean {
   const marks = evidence(g)
   return jobNeeds[job].every((id) => marks.has(id))
 }
-export const level = (g: Game) => 1 + evidence(g).size
+
+// Field discoveries (instruments, patterns found, living things named) have no node in the
+// skill tree, so they are counted apart and raise the level more slowly than lessons do.
+export const LIVING_PER_LEVEL = 5
+export const livingCount = (g: Game) => new Set(livingMarks(g)).size
+export const level = (g: Game) => 1 + evidence(g).size + Math.floor(livingCount(g) / LIVING_PER_LEVEL)
 
 // These examples connect game actions to MetaMap skills. They describe
 // practice opportunities, never a skill score or a professional credential.
