@@ -157,6 +157,14 @@ planner have no counterpart in a 2D canvas: the browser does the per-pixel work 
 table idea is the nearest relation of the kernel work (work out once what depends only on a few small integers),
 and the gates are the nearest relation of its tests.
 
+Foundation-0's own computing research (`silic0n`) was read as well. It holds exact certificate suites (machine
+arithmetic, Boolean circuits, cryptography, quantum circuits) and a study of memory-cell timing, and nothing that
+draws. Its form is the useful part: a claim, a separate checker, and a checksum of the result. The pixel check is
+that form with one change. A checksum of a frame kept in the repository would not hold, because nothing promises
+that the same canvas calls give the same pixels in another browser, or in another version of this one (both faults
+found above came from the browser's own arithmetic). So the check compares two drawings made in the same browser in
+the same run, and keeps no checksum.
+
 ## What is not known
 
 - **Every number here is from one regime**: headless Chromium drawing in software on a server. That is how the
