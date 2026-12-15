@@ -46,11 +46,11 @@ A fixed tune is a room. It starts when you walk in and it is the same every time
 | Walking | More goes on: the bass comes in after a few seconds of walking and the pulse quickens a little. Standing still thins the music down to the held chord and the wind. |
 | The team | The lead kin sings. Its phrases are its own call, moved, turned over, cut short or answered, and another kin on the team sometimes answers in its own voice. A phrase is two bars, then a rest. The tune keeps to the five notes of the scale that never clash, and now and then slips in the one note that tells this scale from its neighbours. |
 | A shy kin near | It sings nothing at first. As its trust grows it sings one note of its call, then two, then more, and each new note it has dared it tries out at once. When the player keeps still beside it the rest of the music drops back to listen. Walk straight at it and it bolts with three quick falling notes. |
-| A kin joins | Its whole call, a held chord, and the harmony comes home. From then on it is the tune. |
+| A kin joins | The Spriglet, won over through play: its whole call twice, the second time with another voice above it, then a held chord as the harmony comes home. Any other kin comes out with its own call, moved into the key. From then on they are in the tune. |
 | A wonder appears, or a kin asks something | Three notes that rise and stop short of home. While it waits, and while the companion sits by something it has noticed, the third of every chord is held back, so the harmony stays open. |
 | It is looked at, or something is learned | Three notes falling onto the home note, and the next bar is the home chord with its third put back. |
 | A first time | Three rising notes. |
-| A puff on a dandelion clock | Five quick soft notes going up, one for the seeds leaving. |
+| A puff on a dandelion clock | Five quick soft notes going up. |
 | A card is open | The tune, the figure and the bass step back so the words can be read. The held chord stays. |
 | A battle, a kin moment | Faster, a steady bass, a light tick on the off-beats. A kin moment does the same by a smaller amount. |
 | A kin changes form | The music drops to a fifth of its loudness while the light gathers, and when it is over the kin sings its call. |
@@ -64,7 +64,8 @@ an eight-bar section, the tempo moves by at most five beats a minute in a bar, a
 
 Settings has **Sound** and, under it, **Music**. Music plays only when both are on. With Music off, every other sound
 is exactly as it was before there was music: the chimes are at their old pitches and the airship's horn and fanfares
-are in the key they were written in. A save from before this has no music setting and counts as on.
+are in the key they were written in. The airship's old round is gone, so with Music off a flight has only those
+one-off sounds. A save from before this has no music setting and counts as on.
 
 Nothing is heard, and no audio is made, until the player has touched or pressed something. Browsers require this.
 
