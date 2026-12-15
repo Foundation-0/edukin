@@ -10,6 +10,7 @@ import { createEngine } from './engine'
 import { gesture, tuned, tunedOne, type GestureId } from './gestures'
 import { knownByTrust, moodOf, singer, type Doing, type Scene, type Singer } from './mood'
 import { hz, midiOf, snap } from './theory'
+import { stir } from '../stir'
 
 export type { Scene, Setting } from './mood'
 export { settingOf } from './mood'
@@ -36,7 +37,8 @@ export type MusicEvent = GestureId | 'say' | 'home'
 const unit = (x: number) => (x > 0 ? Math.min(1, x) : 0)
 
 export function createMusic(o: MusicOptions) {
-  const engine = createEngine(sharedAudio, o.seed)
+  // Every note played is told to the stir stream, so the world can move to it (src/stir).
+  const engine = createEngine(sharedAudio, o.seed, stir.stream)
   let scene: Scene | undefined
   const doing: Required<Doing> = { moving: 0, tension: 0, hush: 0, urgency: 0, rise: 0 }
   let team: Singer[] = [],
@@ -67,10 +69,11 @@ export function createMusic(o: MusicOptions) {
   })
 
   function play(id: GestureId, singerId?: string) {
-    const h = engine.harmony()
+    // Written whether or not it is heard: with the music off the world still answers what happened.
+    const h = engine.harmony() ?? engine.written()
     if (!h) return
     const s = who(singerId)
-    engine.play(gesture(id, h, s), s ? [s] : undefined)
+    engine.play(gesture(id, h, s), s ? [s] : undefined, id)
   }
 
   return {

@@ -10,6 +10,7 @@ import type { Id } from '../game'
 import type { InstrumentId, SpecimenKind } from '../living/types'
 import { creature } from './creatures'
 import { painter, sheet, type Ctx } from './pixel'
+import { stir } from '../stir'
 
 // ---------- small tools ----------
 
@@ -645,11 +646,13 @@ export function drawDewWeb(ctx: Ctx, p: WebParams, time: number) {
   if (p.sunny === false) return
   const n = 3 + Math.round(2 * p.strength)
   for (let i = 0; i < n; i++) {
-    const tw = frac(time * 0.5 + hash(p.seed, i, 7))
-    if (tw > 0.18) continue
+    const tw = frac(time * 0.5 + hash(p.seed, i, 7)),
+      // A drop on the web flashes in its turn, and now and then on a note of the music (src/stir).
+      lit = stir.glow('dew', Math.round(p.seed * 61 + i * 29), 0.85)
+    if (tw > 0.18 && lit < 0.35) continue
     const a = hash(p.seed, i, 8) * TAU,
       r = 2 + hash(p.seed, i, 9) * 6
-    star4(ctx, p.x + Math.cos(a) * r, p.y + Math.sin(a) * r * 0.8, 1 + (tw < 0.09 ? 1 : 0), '#e9fbff', '#ffffff', p.strength)
+    star4(ctx, p.x + Math.cos(a) * r, p.y + Math.sin(a) * r * 0.8, 1 + (tw < 0.09 || lit > 0.7 ? 1 : 0), '#e9fbff', '#ffffff', p.strength)
   }
 }
 
@@ -870,7 +873,8 @@ export function drawGlowWorms(ctx: Ctx, p: PatchParams, time: number) {
     const x = Math.round(p.x + hash(p.seed, i, 1) * p.w),
       y = Math.round(p.y + hash(p.seed, i, 2) * p.h)
     const s = Math.max(0, Math.sin(time * (0.9 + hash(p.seed, i, 3) * 0.8) + hash(p.seed, i, 4) * TAU))
-    const g = s * s
+    // Each brightens of its own accord, and a few of them on a note of the music (src/stir).
+    const g = Math.min(1, s * s + 0.8 * stir.glow('flame', Math.round(p.seed * 131 + i * 17), 0.6))
     if (g < 0.05) continue
     box(ctx, x - 2, y, 5, 1, '#7be04a', 0.1 * g)
     box(ctx, x, y - 2, 1, 5, '#7be04a', 0.1 * g)
@@ -932,7 +936,9 @@ export function drawBluebells(ctx: Ctx, p: PatchParams, time: number) {
       if (h > dens) continue
       const x = p.x + i * cell + Math.floor(hash(p.seed, i, j + 100) * 3),
         y = p.y + j * cell + Math.floor(hash(p.seed, i, j + 200) * 3)
-      const bend = Math.sin(time * 1.2 + h * 40) > 0.75 ? 1 : 0
+      // A bell nods in its turn, and a few of them on a note of the tune (src/stir).
+      const bend =
+        Math.sin(time * 1.2 + h * 40) > 0.75 || stir.move('bloom', Math.round(p.seed * 97 + i * 131 + j), 0.7) > 0.4 ? 1 : 0
       box(ctx, x, y, 1, 3, '#3f7a3b')
       box(ctx, x - 1, y + 2, 1, 1, '#5aa04a')
       const head = h < dens * 0.4 ? '#6c6cd8' : h < dens * 0.75 ? '#5a54c4' : '#8c8cec'

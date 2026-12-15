@@ -201,13 +201,20 @@ try {
   await press(page.locator('#overlay [data-do="music"]'))
   await page.locator('#overlay [data-do="music"]', { hasText: 'Off' }).waitFor()
   s = await until('music off in the settings stops the music', (m) => !m.on && !m.running)
-  const barAtOff = s.bar
+  const barAtOff = s.bar,
+    playedAtOff = JSON.stringify(s.played)
   const without = await loudness()
   assert.ok(
     without.rms < playing.rms * 0.75,
     `it is quieter without the music: ${without.rms.toFixed(5)} against ${playing.rms.toFixed(5)}`,
   )
-  assert.equal((await music()).bar, barAtOff, 'no more bars are written')
+  // The score goes on being written, unheard, so that the world still has something to move to (docs/stir.md).
+  s = await until(
+    'the score is still written with the music off',
+    (m) => m.bar > barAtOff && !m.running,
+    20000,
+  )
+  assert.equal(JSON.stringify(s.played), playedAtOff, 'and not a note of it is played')
   assert.deepEqual(
     (await chime()).map((f) => Math.round(midiOf(f))),
     plain,

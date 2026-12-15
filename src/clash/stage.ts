@@ -3,6 +3,7 @@ import { creature } from '../art/creatures'
 import { creatureScale } from '../art/curiosity'
 import { nudgePlates, type PlateBox } from './plates'
 import type { Scene, Unit } from './scene'
+import { stir } from '../stir'
 
 type Ctx = CanvasRenderingContext2D
 const TAU = Math.PI * 2
@@ -41,7 +42,8 @@ export function drawRing(ctx: Ctx, scene: Scene, calm: boolean) {
   const { x, y } = scene.centre,
     r = scene.radius,
     t = scene.t,
-    pulse = calm ? 0.85 : 0.78 + 0.18 * Math.sin(t * 2.4)
+    // The ring's light beats with the quick pulse of the battle's music (src/stir).
+    pulse = calm ? 0.85 : Math.min(1, 0.74 + 0.14 * Math.sin(t * 2.4) + 0.3 * stir.level('tick'))
   ctx.save()
   ctx.globalAlpha = scene.ring
   // A soft lighter disc, so the ground inside reads as the arena.

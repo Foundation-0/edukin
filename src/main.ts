@@ -79,6 +79,7 @@ import { specimensOf } from './living/specimens'
 import { advance, freshLiving } from './living/state'
 import { DAY, type InstrumentId, type Living, type Sky, type Specimen, type TaxonId } from './living/types'
 import { createMusic, settingOf, type Scene, type Setting } from './music'
+import { stir } from './stir'
 import { instruments } from './living/kit'
 import { findInstrument, finishCalibration } from './main-found'
 import { investigations } from './living/investigations'
@@ -1700,6 +1701,7 @@ if (import.meta.env.DEV)
       g,
       play: playView.debug,
       music,
+      stir,
       reveal,
       sawWonder,
       wondering: wonderingCard,

@@ -50,6 +50,7 @@ import {
 } from './airfx'
 import { HEAD, releaseTufts, risen, stepTufts, type Tuft } from './tufts'
 import { landingTimeline, takeoffTimeline, unlockTimeline, type Mark } from './cine'
+import { stir } from '../stir'
 
 type Point = { x: number; y: number }
 export type Scene = 'takeoff' | 'landing' | 'unlock'
@@ -159,7 +160,11 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
   let vx = 0,
     vy = 0,
     wind = 4,
-    windDistance = 0
+    windDistance = 0,
+    /** Extra drift of the far clouds, which surge once a bar of the music (src/stir). */
+    surge = 0,
+    /** The birds' wingbeat, in radians. */
+    wings = 0
   let focus: number | null = null
   let lastSample = ''
   // Voyage state
@@ -637,31 +642,40 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
     ctx.fillStyle = sky
     ctx.fillRect(0, 0, W, H)
     const { x: sx, y: sy } = sunAt()
-    for (let i = 5; i >= 0; i--) oval(sx, sy, 23 + i * 8, 23 + i * 8, i ? '#fffbc21a' : '#ffffd2')
+    // The Sun's glow swells a little with the held chord (src/stir).
+    const swell = 2.5 * stir.level('pad')
+    for (let i = 5; i >= 0; i--) oval(sx, sy, 23 + i * (8 + swell * 0.4), 23 + i * (8 + swell * 0.4), i ? '#fffbc21a' : '#ffffd2')
     ctx.drawImage(rays.canvas, Math.round(sx - rays.canvas.width + 100), 0)
     const rand = rng(6526)
     for (let i = 0; i < 32; i++) {
-      const x = wrap(rand(1600) + windDistance * 0.075 - cameraX * 0.18, 1600) - 100,
+      const x = wrap(rand(1600) + (windDistance + surge) * 0.075 - cameraX * 0.18, 1600) - 100,
         y = rand(H * 0.69) - cameraY * 0.09
       const r = rand(40) + 8
       oval(x, y, r, 1 + r * 0.08, '#e6ffff5e')
       oval(x - r * 0.12, y - r * 0.09, r * 0.42, r * 0.17, '#e6ffff5e')
       box(x + r * 0.3, y + 5, r, 1, '#eeffffaa')
+      // The rim of a wisp catches the Sun on a note (src/stir).
+      const lit = stir.glow('star', 9000 + i, 0.7)
+      if (lit > 0.25) {
+        ctx.globalAlpha = Math.min(0.9, lit)
+        box(x - r * 0.5, y - 1 - r * 0.06, r * 0.9, 1, '#ffffff')
+        ctx.globalAlpha = 1
+      }
     }
     function layer(image: HTMLCanvasElement, x: number, y: number) {
       for (let u = Math.round(x % image.width) - image.width; u < W; u += image.width)
         ctx.drawImage(image, u, Math.round(y))
     }
-    layer(clouds, windDistance * 0.05 - cameraX * 0.15, H * 0.45 - cameraY * 0.09)
+    layer(clouds, (windDistance + surge) * 0.05 - cameraX * 0.15, H * 0.45 - cameraY * 0.09)
     ctx.globalAlpha = 0.48
     layer(spires, -cameraX * 0.33, H * 0.52 - 91 - cameraY * 0.18)
     ctx.globalAlpha = 1
-    layer(mist, windDistance * 0.15 - cameraX * 0.45, H * 0.68 - 62 - cameraY * 0.26)
-    layer(clouds, windDistance * 0.22 - cameraX * 0.59 - 134, H * 0.91 - 44 - cameraY * 0.18)
+    layer(mist, (windDistance + surge) * 0.15 - cameraX * 0.45, H * 0.68 - 62 - cameraY * 0.26)
+    layer(clouds, (windDistance + surge) * 0.22 - cameraX * 0.59 - 134, H * 0.91 - 44 - cameraY * 0.18)
     for (let i = 0; i < 7; i++) {
       const x = (W * 0.66 + i * 16 - t * 9 - cameraX * 0.37 + W * 2) % W,
         y = H * 0.32 + Math.sin(i) * 13 - cameraY * 0.3
-      const flap = Math.sin(t * 4 + i) * 2
+      const flap = Math.sin(wings + i) * 2
       line(x - 4, y - flap, x, y + 1, '#4377a3')
       line(x + 4, y - flap, x, y + 1, '#4377a3')
     }
@@ -681,7 +695,8 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
       if (x < cameraX - W / 2 - 40 || x > cameraX + W / 2 + 40) continue
       const length = 3 + Math.abs(speed) * 1.7
       const high = inUpperBand(y)
-      ctx.globalAlpha = high ? 0.75 : 0.5
+      // A streak brightens on a note of the wind's figure (src/stir).
+      ctx.globalAlpha = Math.min(1, (high ? 0.75 : 0.5) + 0.4 * stir.glow('blade', 7000 + i, 0.6, 2))
       box(x, y, -Math.sign(wind) * length, 1, high ? '#ffffff' : '#ffffff99')
       if (high) box(x - Math.sign(wind) * length * 0.5, y + 2, -Math.sign(wind) * length * 0.6, 1, '#ffffffaa')
       ctx.globalAlpha = 1
@@ -810,7 +825,8 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
       for (let k = 0; k < 12; k++) {
         const u = rand(172) - 86,
           v = rand(92) - 61
-        if (Math.sin(t * 3 + k * 5 + i) > 0.72) {
+        // An island glitters at its own pace, and a few of its lights on a note of the music (src/stir).
+        if (Math.sin(t * 3 + k * 5 + i) > 0.72 || stir.glow('star', 500 + i * 40 + k, 0.8) > 0.45) {
           box(u - 2, v, 5, 1, '#ffffda')
           box(u, v - 3, 1, 7, '#ffffda')
         }
@@ -974,9 +990,16 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
     frame = requestAnimationFrame(loop)
     if (!w || !h) return
     wind = clamp(events.wind?.() ?? 4, -12, 12)
+    // The sky stirs with the music (src/stir). The far clouds drift on in a surge that comes once a bar: they are
+    // scenery, and the streaks and the seeds, which show the real wind, are left alone.
+    stir.frame(events.reduced())
     if (!events.reduced()) {
       t += dt
       windDistance += wind * dt * pxPerMetre
+      const beat = stir.beat()
+      surge += Math.sign(wind || 1) * dt * 16 * (beat.bar < 0 ? 0 : 1 - Math.cos(2 * Math.PI * beat.phase))
+      // The birds beat their wings once every two beats of the music, or at their own pace when there is none.
+      wings = beat.bar < 0 ? wings + dt * 4 : (beat.bar + beat.phase) * 4 * Math.PI
     }
     ringFlash = Math.max(0, ringFlash - dt)
     if (ringFlash <= 0) ringState = ringState.map((s) => (s === 'bump' ? 'idle' : s))

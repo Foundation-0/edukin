@@ -2,6 +2,7 @@
 // ring and the people on the dock. Each picture is made from the same numbers air.ts uses for the boost, so
 // what a child sees is what the ship feels.
 import { painter, rng, type Ctx } from '../art/pixel'
+import { stir } from '../stir'
 import {
   type Point,
   type Puff,
@@ -270,7 +271,8 @@ export function drawJetty(ctx: Ctx, island: Point, side: number, lamps: number, 
     box(x, deckY - 18, 2, 18, '#3a2b3f')
     if (on) {
       ctx.save()
-      ctx.globalAlpha = 0.28
+      // A lamp's flame leaps a little on a note it answers (src/stir).
+      ctx.globalAlpha = 0.28 + 0.14 * stir.glow('flame', Math.round(island.x * 3 + k * 11), 0.5)
       oval(x + 1, deckY - 20, 15, 15, '#ffe27a')
       ctx.restore()
     }

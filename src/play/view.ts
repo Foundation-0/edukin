@@ -21,6 +21,7 @@ import { FALL, HAND, STALK, landingGuess, release, stepSeeds, type SeedAir } fro
 import { BOLD, freshShy, pet, stepShy, type Emote, type Shy } from './shy'
 import type { Clock, Ground, Head, Play, Seed } from './types'
 import { DRIFT, downwind, gustAt, windAt } from './wind'
+import { scatter, stir } from '../stir'
 
 export interface PlayHooks {
   game: Game & { living: Living; play: Play }
@@ -691,6 +692,16 @@ export function createPlayView(hooks: PlayHooks) {
           life: 1 + rand() * 0.9,
           trail: [],
         })
+      // The wind's own notes in the music are seen as well as heard: one more streak sets off on each (src/stir).
+      for (const hit of stir.fresh())
+        if (hit.part === 'fig' && streaks.length < want + 3)
+          streaks.push({
+            x: env.cam.x + scatter(hit, 0) * env.w,
+            y: env.cam.y + scatter(hit, 1) * env.h,
+            age: 0,
+            life: 0.7 + 0.8 * hit.vel,
+            trail: [],
+          })
       for (let i = streaks.length - 1; i >= 0; i--) {
         const s = streaks[i]
         s.age += dt
@@ -924,9 +935,11 @@ export function createPlayView(hooks: PlayHooks) {
       paint: (ctx) => {
         const x = Math.round(k.x),
           y = Math.round(k.y)
-        const tw = env.reduced ? 0 : hidden ? Math.sin(env.wall * 5 + k.x) * 0.6 : 0
+        // Each note it sings is seen: its ears twitch in the grass, or it lifts a little (src/stir).
+        const sung = stir.voice('pip')
+        const tw = env.reduced ? 0 : hidden ? Math.sin(env.wall * 5 + k.x) * 0.6 + sung * 1.6 : 0
         ctx.save()
-        ctx.translate(x, y - Math.round(k.hop))
+        ctx.translate(x, y - Math.round(k.hop) - (sunk ? 0 : Math.round(2.4 * sung)))
         if (k.face < 0) ctx.scale(-1, 1)
         // Squash on landing, stretch in the air.
         const air = clamp(k.hop / 15, 0, 1),
@@ -1042,6 +1055,13 @@ export function createPlayView(hooks: PlayHooks) {
         ctx.fillRect(Math.round(s.x - s.vx * 0.045 * k), Math.round(s.y - s.h - 3 - s.vy * 0.045 * k), 1, 1)
       }
       drawSeed(ctx, s.x, s.y, s.h, s.vx / 40, show)
+      // A seed turning in the air catches the light on a note (src/stir).
+      const lit = stir.glow('dew', Math.round(s.n * 7919) + 17, 0.8)
+      if (lit > 0.3) {
+        ctx.globalAlpha = Math.min(1, lit * 1.2)
+        ctx.fillStyle = '#ffffff'
+        ctx.fillRect(Math.round(s.x) - 1, Math.round(s.y - s.h) - 4, 2, 2)
+      }
     }
   }
 

@@ -4,6 +4,8 @@ import { skyship, skyshipDusk } from './art/sky-world'
 import { active, awaitingEvolution, canEncounter, evolved, shownEvolved, species, type Game, type Id } from './game'
 import { dress, lookOf, stamp, stampSway, scenery, STAKE_GAP, type Motion, type Placed, type Sprite } from './scenery'
 import type { PlayEnv, PlayView } from './play/view'
+import { stir } from './stir'
+import { blades, breath, drops, glimmer, listen, rustle, type Leafy, type Light } from './stir/valley'
 import { sites, type Site } from './sites'
 import { flag } from './art/flags'
 import { projectState } from './fieldwork'
@@ -250,6 +252,8 @@ type Mob = Sprite & {
   /** Pixels its top leans in the wind, and how much of its height (from the foot) stays put. */
   sway?: number
   rooted?: number
+  /** A plant whose leaves stir with the music (src/stir): its own number and what kind it is. */
+  leafy?: { seed: number; kind: Leafy }
 }
 const runs = new WeakMap<HTMLCanvasElement, Int16Array>()
 const solids = new WeakMap<HTMLCanvasElement, { level: number; pad: number; art: HTMLCanvasElement }>()
@@ -1907,6 +1911,14 @@ export function world(
       still = events.reduced()
     // Blowing toward: the wind's bearing turned round. East is +x and north is -y.
     const gust = { x: -Math.sin(weather.windFrom * RAD), y: Math.cos(weather.windFrom * RAD) }
+    // The world stirs with the music (src/stir): the notes that have just sounded, and the light there is to catch.
+    stir.frame(still)
+    const moonlight =
+      sky.moon.elevation > 0 && !weather.fog ? clamp(sky.moon.lit * (1 - weather.cover), 0, 1) : 0
+    const light: Light = { sunny: sky.sunny, dark, moon: moonlight }
+    const blow = gust.x > 0.25 ? 1 : gust.x < -0.25 ? -1 : 0
+    // Something answered sends a ring out from where it happened.
+    listen((kind) => (kind === 'question' && notice ? notice.at : kind === 'call' ? undefined : hero))
     // A companion that is ready to evolve glows, but only the one in the world (the lead) can.
     const ready = awaitingEvolution(g)
     ctx.save()
@@ -1936,15 +1948,29 @@ export function world(
           const a = (clock * 1.7 + p.d) % 1
           oval(p.x + Math.sin(p.d * 9) * p.rx * 0.4, p.y, 1 + a * 3, a * 1.5, '#ffffff66')
         }
+        // And a wider one, now and then, on a note: a drop the music played, or a footfall in the bass.
+        const u = stir.since('ripple', Math.round(p.d * 4099), 0.4)
+        if (u >= 0) {
+          ctx.globalAlpha = 0.7 * (1 - u)
+          oval(p.x - Math.cos(p.d * 5) * p.rx * 0.3, p.y, 1.5 + u * p.rx * 0.8, 0.8 + u * p.ry * 0.8, '#eef8ff')
+          oval(p.x - Math.cos(p.d * 5) * p.rx * 0.3, p.y, 0.5 + u * p.rx * 0.8, u * p.ry * 0.8, '#9cbfd2')
+          ctx.globalAlpha = 1
+        }
       }
     for (const q of glints) {
       if (q.y < cam.y - 4 || q.y > cam.y + H + 4 || bridges.some((b) => Math.abs(b - q.y) < 28)) continue
       const x = river(q.y) + q.side * (riverWidth(q.y) - 7)
+      // A few of them lengthen and flare on a note (src/stir): the Sun's glints by day, the Moon's at night.
+      const caught = stir.glow('glint', Math.round(q.d * 9973), 0.35 + 0.6 * Math.abs(q.side))
       // The streaks show which way the water runs. Only a Sun in clear sky makes the white glints.
-      box(x, q.y, 3 + 2 * Math.sin(clock * 2 + q.d), 1, sky.sunny ? '#cefcff99' : '#9fb4c055')
+      box(x, q.y, 3 + 2 * Math.sin(clock * 2 + q.d) + Math.round(3 * caught), 1, sky.sunny ? '#cefcff99' : '#9fb4c055')
       if (sky.sunny && Math.sin(q.d * 17 + clock * 4) > 0.92) {
         box(x - 2, q.y, 5, 1, '#ffffff')
         box(x, q.y - 2, 1, 5, '#ffffff')
+      } else if (caught > 0.5 && (sky.sunny || moonlight > 0.25)) {
+        const c = sky.sunny ? '#ffffff' : '#dbe6ff'
+        box(x - 1, q.y, 3 + (caught > 0.8 ? 2 : 0), 1, c)
+        box(x, q.y - 1, 1, 3, c)
       }
     }
     if (route.length) {
@@ -1958,6 +1984,16 @@ export function world(
     }
     inView = new Set()
     groundWonders(W, H)
+    // Blades of grass bend and catch the light on the notes of the wind's figure.
+    if (!snow)
+      blades(
+        ctx,
+        { x: cam.x, y: cam.y, w: W, h: H },
+        (x, y) => !water(x, y) && trailDistance(x, y, 22) > 20 && placeAt({ x, y }) !== 'echo-cave',
+        weather,
+        wall,
+        light,
+      )
 
     // Shadows: every silhouette laid on the ground, pointing away from the Sun, as long as the thing is tall
     // divided by the tangent of the Sun's height. They are gathered on one layer so that where two overlap
@@ -2146,6 +2182,8 @@ export function world(
         const sway = Math.round(events.play.lean(penv, s.x, s.y, it.id, limber))
         if (sway) m = { ...m, sway, rooted: it.kind === 'tree' ? 0.4 : it.kind === 'shrub' ? 0.15 : 0 }
       }
+      // And a few of its leaves move on each note (src/stir).
+      if (limber && !still) m = { ...m, leafy: { seed: it.seed, kind: it.kind as Leafy } }
       mobs.push(m)
       if (tagged.has(it.id)) continue
       const d = distance(it, hero)
@@ -2206,7 +2244,9 @@ export function world(
         // The ceremony paints this companion itself (see below).
         return y - s * art.height
       }
-      mobs.push({ x, y: y - hop, art, scale: s, flip, priority: y, cast: 'round', ground: y })
+      // The companion is the tune (docs/music.md): it lifts a little on each note it sings (src/stir).
+      const sung = isPet ? Math.round(2.4 * stir.voice(id)) : 0
+      mobs.push({ x, y: y - hop - sung, art, scale: s, flip, priority: y, cast: 'round', ground: y })
       if (isPet && !ceremony && ready?.id === id) {
         // Ready to grow: a soft pulsing light behind it, sparkles, and a "!" over its head.
         const top = y - hop - s * art.height,
@@ -2253,7 +2293,7 @@ export function world(
       if (awake) {
         for (const a of [-16, 16]) {
           ctx.save()
-          ctx.globalAlpha = 0.3 + 0.12 * Math.sin(clock * 3)
+          ctx.globalAlpha = 0.3 + 0.12 * Math.sin(clock * 3) + 0.16 * stir.glow('flame', 801 + a, 0.5)
           oval(x + a, y - 6, 9, 9, '#ffe27a')
           ctx.restore()
         }
@@ -2475,10 +2515,12 @@ export function world(
     events.beacons?.ground(ctx, momentEnv())
     if (events.moment?.active) events.moment.ground(ctx, momentEnv())
     mobs.sort((a, b) => (a.priority ?? a.y) - (b.priority ?? b.y))
-    for (const m of mobs)
+    for (const m of mobs) {
       if (m.paint) m.paint()
       else if (m.sway) stampSway(ctx, m, m.sway, m.rooted)
       else stamp(ctx, m)
+      if (m.leafy) rustle(ctx, m, m.sway ?? 0, m.rooted ?? 0, m.leafy.seed, m.leafy.kind, light, blow)
+    }
     for (const cue of cues) cue()
     events.beacons?.air(ctx, momentEnv())
     if (events.moment?.active) events.moment.air(ctx, momentEnv())
@@ -2508,10 +2550,12 @@ export function world(
       for (const { x, y, d } of sparkSpots()) {
         if (d > sparkle * 10 || !visible({ x, y })) continue
         const t = clock + d * 12,
-          shine = Math.sin(t * 1.2)
-        if (shine > 0.6) {
+          shine = Math.sin(t * 1.2),
+          // A drop flashes outright on a note of the tune or a high one (src/stir).
+          flash = stir.glow('dew', Math.round(d * 7919 + x), 0.8)
+        if (shine > 0.6 || flash > 0.3) {
           box(x, y, 2, 2, '#fffaaeaa')
-          if (shine > 0.96) {
+          if (shine > 0.96 || flash > 0.6) {
             box(x - 1, y, 4, 1, '#ffffdf')
             box(x, y - 2, 1, 5, '#fffad5')
           }
@@ -2521,7 +2565,8 @@ export function world(
       if (!f.at) continue
       let x = f.at.x + Math.sin(f.k) * 9,
         y = f.at.y - 5 - (f.k % 5),
-        flap = Math.sin(clock * 3 + f.k)
+        // At rest its wings open and close slowly, and flick on a note of the tune (src/stir).
+        flap = clamp(Math.sin(clock * 3 + f.k) + 1.6 * stir.move('wing', Math.round(f.k * 613), 0.7), -1, 1)
       if (f.to) {
         const p = smooth(f.p)
         x += (f.to.x + Math.sin(f.k) * 9 - x) * p + Math.sin(clock * 5 + f.k) * 4
@@ -2549,7 +2594,8 @@ export function world(
     // Cloud shadows cross the ground the way the wind is blowing.
     if (sky.daylight && weather.cloud === 'cumulus') {
       const n = Math.round(clamp(weather.cover / 0.5, 0, 1) * clouds.length)
-      ctx.globalAlpha = 0.2 * (1 - dark)
+      // A shade deeper while the held chord is at its fullest (src/stir).
+      ctx.globalAlpha = (0.2 + 0.035 * stir.level('pad')) * (1 - dark)
       for (const c of clouds.slice(0, n)) {
         const w = c.art.width * c.size,
           h = c.art.height * c.size
@@ -2567,7 +2613,9 @@ export function world(
           y = (i * 53.7 + clock * fall) % (H + 10),
           x =
             (((i * 71.3 + Math.sin(clock * 0.9 + i) * 6 + gust.x * weather.windSpeed * y * 0.15) % W) + W) % W
-        box(x, y, i % 4 ? 1 : 2, i % 4 ? 1 : 2, i % 3 ? '#f6faffcc' : '#ffffff')
+        // A flake here and there turns and catches the light on a note (src/stir).
+        const turn = stir.glow('fall', i + 3001, 0.75) > 0.4
+        box(x, y, i % 4 && !turn ? 1 : 2, i % 4 && !turn ? 1 : 2, i % 3 && !turn ? '#f6faffcc' : '#ffffff')
       }
     } else if (weather.rain) {
       // Drops fall at about 7 m/s, so a wind of 7 m/s tilts them 45 degrees.
@@ -2596,6 +2644,8 @@ export function world(
           box(px, py - 1, 1, 1, '#ffffffaa')
         }
       }
+      // The drops the music plays are seen to land (src/stir).
+      drops(ctx, W, H)
     }
     // The light of the hour: blue and dim at night, warm when the Sun is low, grey under cloud.
     if (grey > 0.01) {
@@ -2616,6 +2666,8 @@ export function world(
       ctx.fillStyle = `rgba(255,176,96,${haze.toFixed(3)})`
       ctx.fillRect(0, 0, W, H)
     }
+    // The light itself lifts a very little each time the chord changes (src/stir).
+    breath(ctx, W, H, light)
     ctx.save()
     ctx.translate(-cam.x, -cam.y)
     const house = where.get(cottageId)
@@ -2652,13 +2704,30 @@ export function world(
         [98, 79, 20],
         [58, 83, 16],
       ].entries())
-        if (!hides(panes[i][0], panes[i][1], panes[i][2], panes[i][3]))
+        if (!hides(panes[i][0], panes[i][1], panes[i][2], panes[i][3])) {
+          // Firelight behind each pane: a little brighter on a note it answers (src/stir).
+          ctx.globalAlpha = dark * (0.84 + 0.16 * stir.glow('flame', 700 + i, 0.45))
           ctx.drawImage(glow, left + x - r, top + y - r, r * 2, r * 2)
-      ctx.globalAlpha = dark * 0.45
+        }
+      ctx.globalAlpha = dark * (0.41 + 0.06 * stir.level('pad'))
       ctx.drawImage(glow, home.x - 34, home.y - 6, 116, 30)
       ctx.globalCompositeOperation = 'source-over'
       ctx.globalAlpha = 1
     }
+    // The air glitters on the tune when there is light worth catching: a low gold Sun, a wet or dewy morning, a
+    // clear moonlit night, a wonder in view. It gathers round whatever the companion is sitting by (src/stir).
+    glimmer(
+      ctx,
+      { x: cam.x, y: cam.y, w: W, h: H },
+      placeAt(hero) === 'echo-cave'
+        ? 0
+        : Math.min(1, haze * 9) * 0.5 +
+            sparkle * 0.45 +
+            (dark > 0.6 ? 0.5 * moonlight + 0.18 * (1 - weather.cover) : 0) +
+            (inView.size ? 0.3 : 0),
+      light,
+      notice ? { x: notice.at.x, y: notice.at.y, pull: 1 } : undefined,
+    )
     ctx.restore()
     if (weather.fog) {
       // Fog is cloud at ground level: the farther away a thing is, the more droplets hide it.
@@ -2692,8 +2761,13 @@ export function world(
     if (weather.thunder && !still) {
       // A stroke of lightning every few seconds: two quick flickers, then dark again.
       const slot = Math.floor(clock / 6),
-        at = slot * 6 + 1 + ((slot * 7919) % 400) / 100,
-        dt = clock - at
+        due = slot * 6 + 1 + ((slot * 7919) % 400) / 100
+      // The stroke waits, at most a second, for the next beat of the music to fall on (src/stir).
+      if (strike.slot !== slot && clock >= due) {
+        const beat = stir.beat()
+        if (beat.bar < 0 || beat.pulse < 0.14 || clock > due + 1) strike = { slot, at: clock }
+      }
+      const dt = strike.slot === slot ? clock - strike.at : -1
       const flash =
         dt < 0 || dt > 0.5 ? 0 : dt < 0.07 ? 1 : dt < 0.15 ? 0.15 : dt < 0.22 ? 0.75 : 1.5 - dt * 3
       if (flash > 0 && (slot * 31) % 5 < 3) {
@@ -2889,7 +2963,10 @@ export function world(
           if (q.y > halfH + 20) q.y -= span
         }
         // Cloud shadows cover two world units (one metre) a second for each metre a second of wind.
-        const push = sky.weather.windSpeed * 2 * dt
+        // They surge and ebb once a bar (src/stir). Over a whole bar it comes to nothing, so the wind's speed
+        // can still be read off them.
+        const bar = stir.beat()
+        const push = sky.weather.windSpeed * 2 * dt * (bar.bar < 0 ? 1 : 1 + 0.6 * Math.cos(2 * Math.PI * bar.phase))
         drift.x -= Math.sin(sky.weather.windFrom * RAD) * push
         drift.y += Math.cos(sky.weather.windFrom * RAD) * push
         flutter(dt)
@@ -2924,6 +3001,8 @@ export function world(
   }
   let groundDone = false,
     warmed = 0
+  /** The six-second slot whose lightning has struck, and when on the world's clock. */
+  let strike = { slot: -1, at: 0 }
   /** Rebuilds what depends on the date: sprites, the season's ground and the map picture. */
   function refresh() {
     dressed = ''

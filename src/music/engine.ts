@@ -21,6 +21,7 @@ import {
 import { gesture, type GestureId, type Harmony } from './gestures'
 import { ease, levels, type Mood, type Singer } from './mood'
 import { hz, seeded } from './theory'
+import type { Barline, Sounded } from '../stir/stream'
 
 /** How loud the whole of the music is at its bus. It sits under the game's own sounds. */
 export const MUSIC_GAIN = 0.56
@@ -398,13 +399,27 @@ export interface EngineState {
   gust: number
 }
 
+/** Where the music says what it plays, for the pictures to answer (src/stir). Times are on the page's clock. */
+export interface Heard {
+  note(s: Sounded): void
+  bar(b: Barline): void
+}
+
+const pageNow = () => performance.now() / 1000
+
 /**
  * The live music. `context` gives the game's one audio context once the player has touched something; until then
  * nothing is built. `seed` is the save's own number.
+ *
+ * The score is always being written, sounding or not. With the music off, or before the player has touched
+ * anything, it is written against the page's clock and nothing is played: `heard` is still told every note, so
+ * the world goes on moving to it.
  */
-export function createEngine(context: () => AudioContext | undefined, seed: () => number) {
+export function createEngine(context: () => AudioContext | undefined, seed: () => number, heard?: Heard) {
   let c: AudioContext | undefined, b: Band | undefined, timer: ReturnType<typeof setInterval> | undefined
   let want = false,
+    /** The score is being written and timed, and nothing sounds. */
+    silent = true,
     target: Mood | undefined,
     mood: Mood | undefined
   let bar = 0,
@@ -418,12 +433,94 @@ export function createEngine(context: () => AudioContext | undefined, seed: () =
   let ducked = 1,
     failed: string | undefined
 
+  /** Seconds to add to a time on the music's clock to get when it is heard, on the page's clock. */
+  function lag(): number {
+    if (silent || !c) return 0
+    try {
+      // The browser's own word on which moment of the music is leaving the speaker now.
+      const stamp = c.getOutputTimestamp?.()
+      if (stamp && stamp.contextTime! > 0 && stamp.performanceTime! > 0) {
+        const off = stamp.performanceTime! / 1000 - stamp.contextTime!,
+          plain = pageNow() - c.currentTime
+        if (off >= plain - 0.05 && off < plain + 0.5) return off
+      }
+    } catch {
+      /* fall through */
+    }
+    const late = (c.baseLatency || 0) + (c.outputLatency || 0)
+    return pageNow() - c.currentTime + (late > 0 && late < 0.4 ? late : 0)
+  }
+
+  /** Tells whoever is listening that a note will sound at `at` on the music's clock. */
+  function tell(n: Note, at: number, beat: number, off: number, gesture?: string, first?: boolean) {
+    if (!heard || !mood) return
+    // As loud as its part is being played: what cannot be heard moves nothing.
+    const part = gesture ? 1 : levels(mood)[n.part]
+    if (part < 0.03) return
+    heard.note({
+      part: n.part,
+      at: at + off,
+      dur: n.len * beat,
+      midi: n.midi,
+      vel: n.vel * Math.min(1, 0.3 + part),
+      singer: n.singer,
+      gesture,
+      first,
+    })
+  }
+
   function write() {
     if (!target) return
     mood = mood ? ease(mood, target, 0.5) : target
+    const before = written
     written = composeBar(mood, bar, seed(), memory, cue)
     memory = written.memory
     cue = {}
+    if (heard && barAt > 0) {
+      const beat = 60 / mood.tempo / 2
+      heard.bar({
+        at: barAt + lag(),
+        seconds: beat * STEPS_IN_BAR,
+        bar,
+        tempo: mood.tempo,
+        turn:
+          !before ||
+          before.chord.degree !== written.chord.degree ||
+          before.chord.sus !== written.chord.sus ||
+          before.key.tonic !== written.key.tonic ||
+          before.key.mode !== written.key.mode,
+      })
+    }
+  }
+
+  /** Whether the music can sound now: wanted, with an audio context that is running. */
+  function audible(): boolean {
+    if (!want) return false
+    try {
+      c ??= context()
+      if (!c || c.state !== 'running') return false
+      b ??= band(c, c.destination)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  /** Goes between sounding and keeping time silently. The bar begins again from now, on the other clock. */
+  function turn(toSilent: boolean) {
+    silent = toSilent
+    barAt = 0
+    try {
+      if (!c || !b) return
+      b.bus.gain.cancelScheduledValues(c.currentTime)
+      if (silent) b.bus.gain.setTargetAtTime(0.0001, c.currentTime, 0.15)
+      else {
+        if (target) b.shape(target, c.currentTime, 0.4)
+        b.bus.gain.setTargetAtTime(MUSIC_GAIN * ducked, c.currentTime, 0.5)
+      }
+    } catch {
+      /* ignore */
+    }
   }
 
   /**
@@ -432,6 +529,7 @@ export function createEngine(context: () => AudioContext | undefined, seed: () =
    */
   function tick() {
     try {
+      if (audible() === silent) turn(!silent)
       schedule()
     } catch (e) {
       failed = e instanceof Error ? e.message : String(e)
@@ -440,9 +538,9 @@ export function createEngine(context: () => AudioContext | undefined, seed: () =
   }
 
   function schedule() {
-    if (!c || !b || !target) return
-    if (c.state !== 'running') return
-    const now = c.currentTime
+    if (!target) return
+    if (!silent && (!c || !b)) return
+    const now = silent ? pageNow() : c!.currentTime
     // At the start, and after a long pause (a suspended context), the bar begins from now.
     if (barAt === 0 || barAt + 60 < now) {
       barAt = now + 0.06
@@ -463,19 +561,20 @@ export function createEngine(context: () => AudioContext | undefined, seed: () =
       }
       if (at > now + AHEAD) return
       const wind = windLevel(mood, live.gust),
-        drops = dropLevel(mood)
+        drops = dropLevel(mood),
+        off = lag()
       for (const n of written.notes) {
         if (Math.floor(n.step) !== step) continue
         if (n.gate !== undefined && n.gate > (n.part === 'fig' ? wind : drops)) continue
         // A gust is heard as well as seen: the figure swells with it.
         const swell = n.part === 'fig' ? 0.75 + 0.5 * live.gust : 1
-        b.play(
-          { ...n, vel: Math.min(1, n.vel * swell) },
-          Math.max(now + 0.005, barAt + stepTime(n.step, beat, mood.swing)),
-          beat,
-          mood,
-        )
-        played[n.part]++
+        const loud = { ...n, vel: Math.min(1, n.vel * swell) },
+          when = Math.max(now + 0.005, barAt + stepTime(n.step, beat, mood.swing))
+        if (!silent) {
+          b!.play(loud, when, beat, mood)
+          played[n.part]++
+        }
+        tell(loud, when, beat, off)
       }
       step++
       if (step >= STEPS_IN_BAR) {
@@ -488,21 +587,15 @@ export function createEngine(context: () => AudioContext | undefined, seed: () =
   }
 
   function begin() {
-    if (timer || !want || !target || failed) return
-    try {
-      c ??= context()
-      if (!c) return
-      b ??= band(c, c.destination)
-      barAt = 0
-      mood = undefined
-      b.shape(target, c.currentTime, 0.4)
-      b.bus.gain.cancelScheduledValues(c.currentTime)
-      b.bus.gain.setTargetAtTime(MUSIC_GAIN * ducked, c.currentTime, 0.5)
-      timer = setInterval(tick, 70)
-      tick()
-    } catch {
-      /* No audio output: the game goes on without music. */
-    }
+    if (timer || !target || failed) return
+    // Silent until the first tick finds that it can sound.
+    silent = true
+    barAt = 0
+    mood = undefined
+    timer = setInterval(tick, 70)
+    // Under node (the unit tests) a clock left running must not keep the process alive.
+    ;(timer as { unref?: () => void }).unref?.()
+    tick()
   }
 
   function end() {
@@ -525,14 +618,14 @@ export function createEngine(context: () => AudioContext | undefined, seed: () =
     /** Music wanted or not. It only sounds once a mood has been given and the player has touched something. */
     setOn(on: boolean) {
       want = on
-      if (on) begin()
-      else end()
+      if (!timer) begin()
+      else tick()
     },
     /** What the music should be like. Loudness follows at once; the notes follow at the next bar. */
     setMood(next: Mood) {
       target = next
       if (!timer) begin()
-      else if (c && b) {
+      else if (c && b && !silent) {
         try {
           b.shape(next, c.currentTime, 0.9)
         } catch {
@@ -545,20 +638,24 @@ export function createEngine(context: () => AudioContext | undefined, seed: () =
     cue(next: Cue) {
       cue = { ...cue, ...next }
     },
-    /** Plays a gesture now, in the tempo the music is in. */
-    play(notes: readonly Note[], singers?: readonly Singer[]) {
-      if (!timer || !c || !b || !mood) return
+    /** Plays a gesture now, in the tempo the music is in. `tag` names it for whoever is listening. */
+    play(notes: readonly Note[], singers?: readonly Singer[], tag = 'gesture') {
+      if (!timer || !mood) return
       try {
         const beat = 60 / mood.tempo / 2,
-          now = c.currentTime + 0.02
-        for (const n of notes) b.play(n, now + n.step * beat, beat, mood, singers ?? mood.voices)
+          now = (silent ? pageNow() : c!.currentTime) + 0.02,
+          off = lag()
+        notes.forEach((n, i) => {
+          if (!silent) b!.play(n, now + n.step * beat, beat, mood, singers ?? mood!.voices)
+          tell(n, now + n.step * beat, beat, off, tag, i === 0)
+        })
       } catch {
         /* ignore */
       }
     },
     /** Plays plain tones now (the airship's horn and fanfares): pitch, seconds from now, length, loudness, wave. */
     tones(list: readonly { midi: number; at: number; dur: number; vol: number; wave: OscillatorType }[]) {
-      if (!timer || !c || !b) return
+      if (!timer || silent || !c || !b) return
       try {
         const now = c.currentTime + 0.03
         for (const n of list) {
@@ -581,15 +678,19 @@ export function createEngine(context: () => AudioContext | undefined, seed: () =
     /** Holds the music down to `k` of its loudness (1 lets it back up), for a moment that needs the quiet. */
     duck(k: number) {
       ducked = Math.max(0, Math.min(1, k))
-      if (timer && c && b) b.bus.gain.setTargetAtTime(MUSIC_GAIN * ducked, c.currentTime, 0.4)
+      if (timer && !silent && c && b) b.bus.gain.setTargetAtTime(MUSIC_GAIN * ducked, c.currentTime, 0.4)
     },
     /** The key and chord sounding now, for tuning the player's own sounds. Nothing while the music is not playing. */
     harmony(): Harmony | undefined {
+      return timer && !silent && written ? { key: written.key, chord: written.chord } : undefined
+    },
+    /** The key and chord of the bar being written, heard or not. */
+    written(): Harmony | undefined {
       return timer && written ? { key: written.key, chord: written.chord } : undefined
     },
     state(): EngineState {
       return {
-        running: !!timer && c?.state === 'running',
+        running: !!timer && !silent && c?.state === 'running',
         bar,
         step,
         key: written?.key,
