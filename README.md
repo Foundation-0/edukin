@@ -60,6 +60,8 @@ Sound follows the valley too. Each companion has its own motif, and the dawn cho
 
 So does the music. It is written as you play and never loops: the season and the day set its key, the light sets its scale, the wind, the rain and the stars each play a part of it, and the tune is made from the calls of the companions with you. Your own sounds are moved into its key. Settings has Sound and Music as separate switches. The design is in [docs/music.md](docs/music.md).
 
+And the world moves to it. Each note the music plays is answered by a scattered few things in view: some leaves shift, a few blades of grass bend, a glint on the river flares, a raindrop lands, a boulder's crystals wink at your footsteps. No two notes move the same things, so nothing pulses and the valley only seems to breathe. It goes on with the music off, and stops when less motion is asked for. Add `?stir=0` or `?stir=3` to the page address to still it or strengthen it. The design is in [docs/stir.md](docs/stir.md).
+
 A save from before this change keeps its team. Every companion on it counts as already out, and the others come out by the same rules.
 
 ## Above the valley
@@ -110,7 +112,7 @@ npm run build
 
 Battles in the valley are tested with `npm run overworld` (and `MOBILE=1 npm run overworld`) against a dev server.
 
-The music is tested with `npm run music` (and `MOBILE=1 npm run music`) against a dev server. `npm run music:preview -- <folder>` writes WAV files of named moods and prints how loud each is, so the music can be heard and measured without playing.
+The music is tested with `npm run music` (and `MOBILE=1 npm run music`) against a dev server. The stir is tested the same way with `npm run stir`. `npm run music:preview -- <folder>` writes WAV files of named moods and prints how loud each is, so the music can be heard and measured without playing.
 
 In a dev build only, open the game with `#t=<minute>&seed=<n>` to hold the clock at a moment, and use `window.edumonDev` in the console to trigger a reveal or a wonder.
 

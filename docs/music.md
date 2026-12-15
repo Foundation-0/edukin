@@ -136,6 +136,12 @@ Chromium on a four-core machine).
 `MUSIC_GAIN` in `src/music/engine.ts` is the one number for the whole of the music, and the `PEAK` table under it
 sets each instrument.
 
+## The world answers it
+
+Every note the music plays is also told to the picture, with the moment it will be heard, and a scattered few things
+in view answer each one. That is its own record: [stir.md](stir.md). One thing here changed for it: with Music off,
+Sound off, or before the first touch, the score is still written, silently, so the valley goes on moving to it.
+
 ## What this does not do yet
 
 - **It has been measured, not listened to.** The notes, the levels and the timing were checked by tests, by meters
