@@ -429,7 +429,10 @@ async function begin() {
   const stick = { id: -1, x0: 0, y0: 0, across: 0, along: 0 },
     look = { id: -1, x: 0, y: 0 }
   canvas.addEventListener('pointerdown', (e) => {
-    canvas.setPointerCapture(e.pointerId)
+    // Keep the finger or the mouse even if it slides off the picture. (A made-up pointer cannot be kept.)
+    try {
+      canvas.setPointerCapture(e.pointerId)
+    } catch {}
     if (e.pointerType === 'touch' && e.clientX < innerWidth * 0.45 && stick.id < 0)
       Object.assign(stick, { id: e.pointerId, x0: e.clientX, y0: e.clientY, across: 0, along: 0 })
     else if (look.id < 0) Object.assign(look, { id: e.pointerId, x: e.clientX, y: e.clientY })
@@ -575,6 +578,11 @@ async function begin() {
     hugging = false
   const drift: [number, number] = [0, 0]
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+  /**
+   * How wide the camera sees, top to bottom. On a screen held upright the same angle would show only a narrow
+   * strip of the valley, so it opens up until about as much is seen from side to side as on a wide screen.
+   */
+  const fovNow = () => clamp(2 * Math.atan(Math.tan(0.475) / (canvas.width / canvas.height)), 0.9, 1.5)
   function frame(now: number) {
     const dt = Math.min(0.05, (now - last) / 1000)
     last = now
@@ -1050,7 +1058,7 @@ async function begin() {
     renderer!.draw({
       eye,
       target,
-      fov: 0.9,
+      fov: fovNow(),
       heavens: hv,
       clock,
       wind: clamp(w.windSpeed / 7, 0.08, 1.5),
@@ -1224,10 +1232,13 @@ async function begin() {
     })
   step(0)
   veil.classList.add('gone')
+  veil.addEventListener('transitionend', () => veil.remove())
   if (!old)
     hud.say(
       'Afield',
-      'Walk with the arrow keys or WASD, or drag on the left of the screen. Drag elsewhere to look around.',
+      matchMedia('(pointer: coarse)').matches
+        ? 'Drag on the left of the screen to walk, and anywhere else to look around.'
+        : 'Walk with the arrow keys or WASD. Drag with the mouse to look around.',
       8,
     )
   requestAnimationFrame(frame)

@@ -152,8 +152,8 @@ void main() {
     float side = abs(rel.x * dir.y - rel.y * dir.x);
     float wide = abs(aOff.x);
     float sight = uEye.y + (uSee.z - uEye.y) * clamp(along / len, 0.0, 1.0);
-    if (along < len - 8.0 && along > -wide - 8.0 && aBase.y + aTall > sight - 10.0)
-      see = smoothstep(wide * 0.75 + 3.0, wide * 0.75 + 24.0, side);
+    if (along < len - 8.0 && along > -wide - 8.0 && aBase.y + aTall > sight - 4.0)
+      see = smoothstep(wide * 0.7 + 2.0, wide * 0.7 + 12.0, side);
   }
   vSee = see;
   gl_Position = uView * vec4(p, 1.0);

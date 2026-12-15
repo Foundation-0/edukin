@@ -47,6 +47,13 @@ main {
 #ui > * {
   pointer-events: auto;
 }
+/* Words on the screen are only read: a thumb or the mouse goes straight through them to the valley. */
+#ui > .veil.gone,
+#ui > .say,
+#ui > .prompt,
+#ui > .lens {
+  pointer-events: none;
+}
 .veil {
   position: absolute;
   inset: 0;

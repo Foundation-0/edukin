@@ -30,7 +30,9 @@
     "stir": "node --import tsx tests/stir.mjs",
     "engine": "node tests/engine.mjs",
     "music:preview": "node tools/music-preview.mjs",
-    "evolution": "node tests/evolution.mjs"
+    "evolution": "node tests/evolution.mjs",
+    "afield": "node tests/afield.mjs",
+    "site": "node tests/site.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",

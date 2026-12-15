@@ -57,7 +57,9 @@ export function createHud(root: HTMLElement, portraits: Record<KinId, HTMLCanvas
   }
   const hold = (b: HTMLButtonElement, fn: (down: boolean) => void) => {
     b.addEventListener('pointerdown', (e) => {
-      b.setPointerCapture(e.pointerId)
+      try {
+        b.setPointerCapture(e.pointerId)
+      } catch {}
       fn(true)
     })
     for (const type of ['pointerup', 'pointercancel'] as const) b.addEventListener(type, () => fn(false))
@@ -122,7 +124,8 @@ export function createHud(root: HTMLElement, portraits: Record<KinId, HTMLCanvas
             words.append(el('b', '', c.name), el('i'), el('span'))
             b.append(face, words)
             if (c.asks) b.append(el('em', '', '?'))
-            b.addEventListener('click', () => (c.asks ? hands.talk() : hands.swap(c.id)))
+            // A tap makes this kin the one that acts. A tap on the one already acting, if it has a question, hears it.
+            b.addEventListener('click', () => (c.asks && c.lead ? hands.talk() : hands.swap(c.id)))
             return b
           }),
         )
