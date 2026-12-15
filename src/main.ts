@@ -830,7 +830,7 @@ function board() {
     scene: (wind) => sceneOf(skyAt(Math.floor(g.living.t), g.living.seed), 'sky', wind),
     leave: () => {
       inFlight = false
-      music.rise(0)
+      music.rise(0, true)
       conduct()
       resume()
     },

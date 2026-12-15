@@ -113,3 +113,58 @@ test('no sound path creates the AudioContext before the first gesture', async ()
     resetAudioForTests()
   }
 })
+
+test('while a tuner is set, chimes and calls take its notes; a knock and a silent tuner leave them alone', async () => {
+  const { noteGesture, setTuner } = await import('../src/audio')
+  const g = globalThis as unknown as { AudioContext?: unknown }
+  let heard: number[] = []
+  class Fake {
+    state = 'running'
+    currentTime = 0
+    sampleRate = 8000
+    destination = {}
+    resume() {
+      return Promise.resolve()
+    }
+    createBuffer(_c: number, len: number) {
+      return { sampleRate: 8000, getChannelData: () => new Float32Array(len) }
+    }
+    createOscillator() {
+      const o = { type: '', frequency: { value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {}, start: () => void heard.push(o.frequency.value), stop() {} }
+      return o
+    }
+    createGain() {
+      return { gain: { value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {}, cancelScheduledValues() {} }, connect() {} }
+    }
+    createBufferSource() {
+      return { connect() {}, start() {}, stop() {}, buffer: null, loop: false }
+    }
+    createBiquadFilter() {
+      return { type: '', frequency: { value: 0 }, Q: { value: 0 }, connect() {} }
+    }
+  }
+  g.AudioContext = Fake
+  const sounds = (play: () => void) => {
+    heard = []
+    play()
+    return heard
+  }
+  try {
+    resetAudioForTests()
+    noteGesture()
+    assert.deepEqual(sounds(() => chime('learn')), [440, 660, 880, 1320])
+    // A tuner that moves everything up a tenth: enough to see where it was asked.
+    setTuner(() => ({ one: (f) => f * 1.1, many: (fs) => fs.map((f) => f * 1.1) }))
+    assert.deepEqual(sounds(() => chime('learn')), [440, 660, 880, 1320].map((f) => f * 1.1))
+    assert.deepEqual(sounds(() => playMotif({ notes: [300, 400], wave: 'sine', gap: 0.1, decay: 0.2 })), [300 * 1.1, 400 * 1.1])
+    assert.deepEqual(sounds(() => chime('hit')), [256, 128, 96], 'a hit is a knock, not a note')
+    // The music is not playing: the tuner has nothing to say and every sound is as it always was.
+    setTuner(() => undefined)
+    assert.deepEqual(sounds(() => chime('learn')), [440, 660, 880, 1320])
+    setTuner(undefined)
+    assert.deepEqual(sounds(() => chime('tap')), [520, 660])
+  } finally {
+    delete g.AudioContext
+    resetAudioForTests()
+  }
+})

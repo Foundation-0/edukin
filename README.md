@@ -58,6 +58,8 @@ The valley is four times the size of the first one. It has 14 named places, from
 
 Sound follows the valley too. Each companion has its own motif, and the dawn chorus, rain, river and wind come and go with the weather.
 
+So does the music. It is written as you play and never loops: the season and the day set its key, the light sets its scale, the wind, the rain and the stars each play a part of it, and the tune is made from the calls of the companions with you. Your own sounds are moved into its key. Settings has Sound and Music as separate switches. The design is in [docs/music.md](docs/music.md).
+
 A save from before this change keeps its team. Every companion on it counts as already out, and the others come out by the same rules.
 
 ## Above the valley
@@ -107,6 +109,8 @@ npm run build
 ```
 
 Battles in the valley are tested with `npm run overworld` (and `MOBILE=1 npm run overworld`) against a dev server.
+
+The music is tested with `npm run music` (and `MOBILE=1 npm run music`) against a dev server. `npm run music:preview -- <folder>` writes WAV files of named moods and prints how loud each is, so the music can be heard and measured without playing.
 
 In a dev build only, open the game with `#t=<minute>&seed=<n>` to hold the clock at a moment, and use `window.edumonDev` in the console to trigger a reveal or a wonder.
 

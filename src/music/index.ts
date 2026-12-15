@@ -102,9 +102,10 @@ export function createMusic(o: MusicOptions) {
       doing.urgency = k
       push()
     },
-    /** The airship in rising (+) or sinking (-) air. */
-    rise(k: number) {
-      doing.rise = Math.max(-1, Math.min(1, k))
+    /** The airship in rising (+) or sinking (-) air. `atOnce` when the flight is over and there is no air to lean on. */
+    rise(k: number, atOnce = false) {
+      // Said every frame, and lift comes and goes in gusts: the tune leans with the air of the last second or so.
+      doing.rise += (Math.max(-1, Math.min(1, k)) - doing.rise) * (atOnce ? 1 : 0.04)
     },
     /** Something is waiting to be looked at (the companion sits by what it noticed). Say so about once a second. */
     waiting() {

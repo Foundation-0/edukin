@@ -168,4 +168,5 @@ This is one slice, built to prove the rules. The rest of the game still has the 
   stack or skim for Shardle, a stream to dam for Rillip, shadows for Horolune.
 - **Wonder chips** ("Tap to read") still open a card of facts once the first kin has joined, and specimen name
   labels still sit over the play. A wonder should be something the kin notices and runs toward.
-- **Sound** is short synthesised notes. The wind has no voice yet.
+- **Sound.** The play layer's own sounds are short synthesised notes. The music that now runs under them, and how
+  the wind, the seeds and the shy kin are heard in it, is in [music.md](music.md).

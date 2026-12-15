@@ -26,6 +26,8 @@
     "moments": "node tests/moments.mjs",
     "first-moment": "node tests/first-moment.mjs",
     "play": "node --import tsx tests/play.mjs",
+    "music": "node --import tsx tests/music.mjs",
+    "music:preview": "node tools/music-preview.mjs",
     "evolution": "node tests/evolution.mjs"
   },
   "devDependencies": {
