@@ -181,17 +181,38 @@ let notified = false,
   timer = 0,
   closeAction: () => void = resume
 const effects = (sound: Parameters<typeof chime>[0]) => {
+  // The music follows how it is going (docs/music.md): a right answer lifts it, and a miss only makes it wait.
+  if (sound === 'learn') music.went(true)
+  else if (sound === 'miss') music.went(false)
   // With the music playing, something learned is answered by the music itself: three notes down onto the tonic.
   if (sound === 'learn' && music.playing()) return music.event('answer')
   if (g.audio) chime(sound)
   if (sound === 'catch' || sound === 'heal') music.event('home')
 }
+/** The buttons that are one of several answers or options (a question on a card, an egg prediction, a move). */
+const CHOICES = 'button[data-choice], button[data-hatch], button[data-opt], button[data-condition]'
 /** Tells the music who is on the team and whether anything urgent is going on. Cheap: it only acts on a change. */
 function conduct() {
   const lead = g.team.find((m) => m.id === g.lead)
   music.team(lead ? [lead.id, ...g.team.filter((m) => m !== lead).map((m) => m.id)] : g.team.map((m) => m.id))
   music.urgency(g.battle ? 1 : moments.active ? 0.6 : 0)
+  // In a battle the music leans the way it is going: the lead's health against the other's.
+  if (g.battle && hasCompanion(g)) {
+    const mine = active(g)
+    music.fortune(mine.hp / maxHp(mine) - g.battle.foe.hp / maxHp(g.battle.foe))
+  }
 }
+// Whatever the player picks among several things has a note of its own, and turns the tune its own way.
+document.addEventListener(
+  'click',
+  (e) => {
+    const picked = (e.target as Element | null)?.closest?.<HTMLElement>(CHOICES)
+    if (!picked || (picked as HTMLButtonElement).disabled) return
+    const all = [...(picked.parentElement?.querySelectorAll<HTMLElement>(CHOICES) ?? [])]
+    if (all.length > 1) music.choice(all.indexOf(picked), all.length)
+  },
+  true,
+)
 function toast(message: string, ms = 2700) {
   // The battle panel owns the bottom of the screen: no toasts over it while a ring is up.
   if (inField() || moments.active) return
@@ -334,6 +355,7 @@ const field = world(canvas, g, {
     if (now.noticing) music.waiting()
     music.scene(sceneOf(now.sky, settingOf(now.place, now.water)))
   },
+  light: (k) => music.light(k),
   frame: (walking, seconds, walk, hopping) => {
     music.walking(walking, seconds, walk)
     music.hopping(hopping)
@@ -1258,6 +1280,8 @@ function runProject(site: Site, first?: number) {
   if (projectState(g, p) !== 'ready' || distance(site, g.position) >= 36) return project(site)
   const index = first === undefined ? 0 : 1
   const task = p.steps[index]
+  // A project has parts: the music fills in as they go by, and marks each new one.
+  music.activity(index, p.steps.length)
   const frame = panel(p.title, 'guide', taskStep(g, p, index), 'work-panel', 'project:' + p.id)
   const choices = frame.querySelectorAll<HTMLButtonElement>('[data-choice]')
   for (const button of choices) {

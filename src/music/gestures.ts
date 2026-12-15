@@ -6,7 +6,7 @@
  * rises and stops short of home. An answer comes down onto the tonic. Each is given as `Note`s whose `step` counts
  * eighth notes from the moment it starts.
  */
-import type { Chord, Note } from './compose'
+import { rung, type Chord, type Note } from './compose'
 import type { Singer } from './mood'
 import { PENT, hz, midiOf, pentPlace, pitch, scalePitches, snap, type Key } from './theory'
 
@@ -51,6 +51,18 @@ export type GestureId =
   | 'first'
   /** Something is unanswered: the line rises and stops on the second note of the scale, short of home. */
   | 'question'
+  /** The Sun clears the horizon: four notes climb an octave. The kin's dawn chorus follows it (index.ts). */
+  | 'dawn'
+  /** The Sun is as high as it gets today: the tune touches its highest note, once. */
+  | 'noon'
+  /** The Sun goes down: the same four notes as dawn, coming back down slowly onto the tonic. */
+  | 'dusk'
+  /** The first stars of a clear night: two high notes, far apart. */
+  | 'stars'
+  /** The player steps out of shade into the light: one bright note and its shimmer. */
+  | 'sunlit'
+  /** The player steps into shade: one soft low note. */
+  | 'shaded'
   /** It was answered, or something was understood: three notes down onto the tonic, and the chord under it. */
   | 'answer'
   /** A clock of seeds was blown: a quick soft run upward. */
@@ -111,6 +123,32 @@ export function gesture(id: GestureId, h: Harmony, who?: Singer): Note[] {
       const mid = major(key) ? 5 : 6
       return [bell(0, at(4, 4), 0.5), bell(1, at(mid, 4), 0.55), bell(2, at(8, 4), 0.65, 5)]
     }
+    case 'dawn':
+      return [
+        bell(0, safe(0), 0.34),
+        bell(1, safe(2), 0.4),
+        bell(2, safe(3), 0.46),
+        bell(3, safe(5), 0.56, 6),
+        { part: 'pad', step: 3, len: 10, midi: at(0, 3), vel: 0.4 },
+        { part: 'pad', step: 3, len: 10, midi: at(4, 3), vel: 0.34 },
+      ]
+    case 'noon':
+      return [bell(0, safe(10), 0.4, 6), bell(0, safe(7), 0.26, 6)]
+    case 'dusk':
+      return [
+        bell(0, safe(5), 0.44, 3),
+        bell(2, safe(3), 0.4, 3),
+        bell(4, safe(2), 0.36, 3),
+        bell(6, safe(0), 0.42, 8),
+        { part: 'pad', step: 6, len: 12, midi: at(0, 3), vel: 0.4 },
+        { part: 'pad', step: 6, len: 12, midi: at(2, 3), vel: 0.3 },
+      ]
+    case 'stars':
+      return [bell(0, safe(9, 5), 0.26, 3), bell(3, safe(12, 5), 0.22, 6)]
+    case 'sunlit':
+      return [bell(0, safe(7), 0.34, 3), bell(0.5, safe(9), 0.18, 4)]
+    case 'shaded':
+      return [{ part: 'pad', step: 0, len: 6, midi: at(0, 3), vel: 0.3 }]
     case 'answer':
       return [
         bell(0, at(9, 4), 0.55),
@@ -170,4 +208,64 @@ export function gesture(id: GestureId, h: Harmony, who?: Singer): Note[] {
       ]
     }
   }
+}
+
+/** The chords a choice can turn the music toward, by which of the choices it was: IV, vi, ii, V. None is home. */
+const TURNINGS = [3, 5, 1, 4]
+
+/** The degree the next bar's chord is built on after choice number `which` (from 0). */
+export const turning = (which: number) =>
+  TURNINGS[
+    ((Math.floor(Number.isFinite(which) ? which : 0) % TURNINGS.length) + TURNINGS.length) % TURNINGS.length
+  ]
+
+/**
+ * The player chose one of `of` things. Each choice has a note of its own, a rung of the chord that is sounding (the
+ * first choice the lowest), and then the root of the chord the music turns to because of it: the same choice always
+ * sounds the same in the same place, and a different one takes the tune somewhere else.
+ */
+export function chosen(h: Harmony, which: number, of: number): Note[] {
+  const n = Math.max(1, Math.min(8, Math.floor(of) || 1)),
+    i = Math.max(0, Math.min(n - 1, Math.floor(which) || 0))
+  return [
+    { part: 'spark', step: 0, len: 2, midi: pitch(h.key, rung(h.chord, i), 5), vel: 0.5 },
+    { part: 'spark', step: 1, len: 4, midi: pitch(h.key, turning(i), 4), vel: 0.38 },
+  ]
+}
+
+/**
+ * The player has reached part `phase` (from 0) of something with `phases` parts. Two notes step up, and they start
+ * one safe note higher for each part, so the parts of one piece of work climb like a stair and the ear knows how
+ * far up it is. The last part reaches the top: it adds the note an octave over where the first part began.
+ */
+export function turned(h: Harmony, phase: number, phases: number): Note[] {
+  const n = Math.max(1, Math.min(12, Math.floor(phases) || 1)),
+    i = Math.max(0, Math.min(n - 1, Math.floor(phase) || 0)),
+    // A long piece of work climbs no further than a short one: the stair is at most five safe notes high.
+    up = n > 5 ? Math.round((i * 5) / (n - 1)) : i,
+    safe = (q: number) => pitch(h.key, pentPlace(h.key.mode, q), 5)
+  const notes: Note[] = [
+    { part: 'spark', step: 0, len: 1, midi: safe(up), vel: 0.42 },
+    { part: 'spark', step: 1, len: 3, midi: safe(up + 1), vel: 0.5 },
+  ]
+  if (i === n - 1 && n > 1) notes.push({ part: 'spark', step: 2, len: 5, midi: safe(5), vel: 0.55 })
+  return notes
+}
+
+/**
+ * Things are coming out right one after another: after the answer has come home, a few light notes run on upward,
+ * one more for each in the row (`run` 2 gives one, and no more than four). Nothing for a first right answer.
+ */
+export function flourish(h: Harmony, run: number): Note[] {
+  const n = Math.max(0, Math.min(4, Math.floor(run) - 1)),
+    out: Note[] = []
+  for (let i = 0; i < n; i++)
+    out.push({
+      part: 'spark',
+      step: 3.5 + i * 0.5,
+      len: i === n - 1 ? 4 : 1,
+      midi: pitch(h.key, pentPlace(h.key.mode, 6 + i), 5),
+      vel: 0.3 + 0.05 * i,
+    })
+  return out
 }

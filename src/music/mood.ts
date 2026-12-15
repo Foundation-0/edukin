@@ -6,7 +6,7 @@
  * `Doing` (walking or still, something unanswered nearby, a battle). `moodOf` turns the two into a `Mood`, which is
  * everything the composer reads.
  */
-import { contourOf, midiOf, mix, modeFor, type Key } from './theory'
+import { brightnessOf, contourOf, midiOf, mix, modeFor, type Key } from './theory'
 
 export type Season = 'spring' | 'summer' | 'autumn' | 'winter'
 /** The kind of place, as far as sound goes. */
@@ -47,6 +47,12 @@ export interface Doing {
   urgency: number
   /** The airship in rising (+) or sinking (-) air, -1 to 1. */
   rise?: number
+  /** How far through a piece of work the player is: 0 (not in one, or only beginning) to 1 (nearly done). */
+  fill?: number
+  /** How it has been going lately: -1 (try after try has missed) to 1 (everything is coming out right). */
+  going?: number
+  /** How much direct light the player stands in: 0 (deep shade) to 1 (full Sun, or the Moon at night). Left out when there is none to stand in or out of. */
+  light?: number
 }
 
 /** One who sings: a kin's call turned into a shape that can be sung in any key. */
@@ -97,7 +103,12 @@ export interface Mood {
   swing: number
   /** Who sings, the lead first. Empty until a kin trusts the player. */
   voices: Singer[]
+  /** How much direct light the player stands in, 0 (deep shade) to 1. Shade closes the sound in a little. */
+  light: number
 }
+
+/** The scale one step brighter: one note of it is raised. The brightest stays as it is. */
+export const brighter = (k: Key): Key => ({ tonic: k.tonic, mode: modeFor(brightnessOf(k.mode) + 1) })
 
 /** Keeps a number in a range. Something that is not a number at all counts as the least. */
 const clamp = (x: number, lo = 0, hi = 1) =>
@@ -211,32 +222,50 @@ export function moodOf(told: Scene, doing: Doing, voices: Singer[] = []): Mood {
   const place = PLACE[scene.setting]
   const night = nightOf(scene)
   const urgency = clamp(doing.urgency)
-  const hush = clamp(Math.max(doing.hush, scene.fog ? 0.3 : 0))
+  const hushed = clamp(Math.max(doing.hush, scene.fog ? 0.3 : 0))
   const calm = (1 - 0.25 * night) * (scene.fog ? 0.7 : 1)
-  const energy = clamp((0.12 + 0.6 * clamp(doing.moving)) * calm + 0.4 * urgency - 0.1 * hush)
+  // A piece of work fills the music in as it goes on. Going well lifts it; a run of misses holds it open and
+  // waits, and is never punished: the scale does not darken and nothing sounds wrong.
+  const fill = clamp(doing.fill ?? 0),
+    going = clamp(Number.isFinite(doing.going) ? (doing.going ?? 0) : 0, -1, 1),
+    well = Math.max(0, going),
+    stuck = Math.max(0, -going)
+  const hush = clamp(Math.max(hushed, 0.2 * stuck))
+  const energy = clamp(
+    (0.12 + 0.6 * clamp(doing.moving)) * calm + 0.4 * urgency - 0.1 * hush + 0.24 * fill + 0.06 * well,
+  )
   const height = clamp(scene.height ?? 0)
   const tempo = clamp(
-    72 + 14 * energy + 22 * urgency - 8 * night - (scene.rain > 0.2 ? 4 : 0) - (scene.fog ? 6 : 0),
+    72 +
+      14 * energy +
+      22 * urgency -
+      8 * night -
+      (scene.rain > 0.2 ? 4 : 0) -
+      (scene.fog ? 6 : 0) +
+      5 * well -
+      5 * stuck,
     58,
     112,
   )
   return {
-    key: keyOf(scene),
+    // With everything coming out right the scale is one step brighter: one note of it is raised.
+    key: well >= 0.6 ? brighter(keyOf(scene)) : keyOf(scene),
     tempo: Math.round(tempo),
     energy,
     wind: clamp((scene.wind * place.shelter) / WIND_FULL),
     rain: scene.setting === 'cave' ? 0 : clamp(scene.rain / RAIN_FULL),
     night,
     stars: scene.setting === 'cave' || scene.fog ? 0 : night * (1 - clamp(scene.cover)),
-    tension: clamp(Math.max(doing.tension, scene.thunder ? 0.7 : 0)),
+    tension: clamp(Math.max(doing.tension, scene.thunder ? 0.7 : 0, 0.7 * stuck)),
     hush,
     urgency,
     space: clamp(place.space + (scene.fog ? 0.15 : 0)),
     lift: scene.setting === 'sky' ? (height > 0.66 ? 1 : 0) : place.lift,
-    rise: Number.isFinite(doing.rise) ? clamp(doing.rise ?? 0, -1, 1) : 0,
+    rise: clamp((Number.isFinite(doing.rise) ? (doing.rise ?? 0) : 0) + 0.6 * well - 0.2 * stuck, -1, 1),
     flow: place.flow,
     swing: urgency > 0.4 ? 0.5 : 0.5 + 0.09 * energy * (1 - night),
     voices,
+    light: doing.light === undefined ? 1 : clamp(doing.light),
   }
 }
 
@@ -251,10 +280,12 @@ export interface Levels {
   step: number
 }
 export function levels(m: Mood): Levels {
+  const lit = clamp(m.light ?? 1)
   return {
-    pad: clamp((0.62 - 0.1 * m.night - 0.25 * m.energy) * (1 - 0.3 * m.hush)),
+    // In shade the held chord comes forward a little and the running figure steps back.
+    pad: clamp((0.62 - 0.1 * m.night - 0.25 * m.energy + 0.06 * (1 - lit)) * (1 - 0.3 * m.hush)),
     bass: smooth(Math.max(m.energy, m.urgency * 0.9), 0.34, 0.54) * (1 - m.hush),
-    fig: clamp((0.85 - 0.35 * m.night) * (1 - 0.7 * m.hush)),
+    fig: clamp((0.85 - 0.35 * m.night) * (1 - 0.7 * m.hush) * (0.8 + 0.2 * lit)),
     mel: m.voices.length ? clamp((1 - 0.3 * m.night) * (1 - 0.85 * m.hush)) : 0,
     spark: clamp(0.8 * (1 - 0.5 * m.hush)),
     tick: smooth(m.urgency, 0.4, 0.7),
@@ -284,6 +315,7 @@ export function ease(from: Mood, to: Mood, k: number): Mood {
     space: e(from.space, to.space),
     rise: e(from.rise, to.rise),
     swing: e(from.swing, to.swing),
+    light: e(from.light ?? 1, to.light ?? 1),
   }
 }
 

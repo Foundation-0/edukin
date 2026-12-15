@@ -4,6 +4,7 @@
 //   1. nothing sounds and no audio is made before the player touches anything;
 //   2. after a first touch it starts, in the key the season and the day give, and something really comes out;
 //   3. standing still there is no bass and no footfall; walking brings both in, and the footfalls stop with the feet;
+//   3b. it follows how things are going: right answers in a row are heard and build it up, misses make it wait;
 //   4. the player's own sounds are moved into the key the music is in, and keep their shape;
 //   5. an open card makes the music step back;
 //   6. Music off in the settings stops it and leaves the other sounds as they were; the choice is still there
@@ -180,6 +181,53 @@ try {
   const stopped = (await music()).played.step
   await page.waitForTimeout(2500)
   assert.equal((await music()).played.step, stopped, 'no footfall once the player has stopped')
+
+  // 3b. The music follows what the player does: right answers build it up and are heard, a choice has its notes,
+  //     misses only make it wait, and the light the player stands in is known on a sunny day and not at all else.
+  const follow = () =>
+    page.evaluate(() => {
+      const s = window.edumonDev.music.state()
+      return {
+        going: s.doing.going,
+        fill: s.doing.fill,
+        light: s.doing.light,
+        run: s.run,
+      }
+    })
+  let f = await follow()
+  assert.ok(
+    f.light === undefined || (f.light >= 0 && f.light <= 1),
+    `the light is a share or nothing: ${f.light}`,
+  )
+  const heard = await page.evaluate(() => {
+    const m = window.edumonDev.music,
+      stream = window.edumonDev.stir.stream,
+      note = stream.note.bind(stream),
+      got = {}
+    stream.note = (n) => {
+      if (n.gesture) got[n.gesture] = (got[n.gesture] ?? 0) + 1
+      note(n)
+    }
+    m.went(true)
+    m.went(true)
+    m.went(true)
+    m.choice(1, 3)
+    stream.note = note
+    return got
+  })
+  f = await follow()
+  assert.equal(f.run, 3, 'three right answers in a row')
+  assert.ok(f.going > 0.9 && f.fill > 0.7, `the music is told it is going well: ${JSON.stringify(f)}`)
+  assert.equal(heard.flourish, 3, 'a run of notes after the second and third: one, then two')
+  assert.equal(heard.choice, 2, 'and the choice has its two notes')
+  await page.evaluate(() => {
+    const m = window.edumonDev.music
+    for (let i = 0; i < 4; i++) m.went(false)
+  })
+  f = await follow()
+  assert.ok(f.going < -0.5 && f.run === 0, `misses make it wait: ${JSON.stringify(f)}`)
+  await page.evaluate(() => window.edumonDev.music.went(true))
+  assert.ok((await follow()).going > 0, 'and one right answer brings it back')
 
   // 4. The player's own sounds are in the key, and still rise as they did.
   const plain = [440, 660, 880, 1320].map((f) => Math.round(midiOf(f)))

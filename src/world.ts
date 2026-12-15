@@ -428,6 +428,12 @@ export function world(
      */
     sounds?: (now: { sky: Sky; place: PlaceId; water: number; noticing: boolean }) => void
     /**
+     * A few times a second while the world runs, for the music: how much direct light falls on the hero, 1 in the
+     * open Sun down to 0 in the shadow of a tree or the cottage, or nothing when there is no direct light to stand
+     * in or out of.
+     */
+    light?: (k: number | undefined) => void
+    /**
      * Every frame the world runs: whether the hero is walking, and the real seconds since the last frame. While
      * they walk, also what is under their feet, and the companion if it is hopping along beside them: the music
      * plays each footfall and each landing (src/music/feet.ts).
@@ -691,6 +697,67 @@ export function world(
       puddleSpots().some((p) => ((x - p.x) / (p.rx * k + 1)) ** 2 + ((y - p.y) / (p.ry * k + 2)) ** 2 < 1)
     return underfoot(x, y, { snow, puddle })
   }
+  /**
+   * How much direct light falls on the hero, for the music (src/music): 1 in the open under a clear Sun, less
+   * under a passing cloud's shadow, 0 in the shadow of a tree, a rock or the cottage. Nothing when there is no
+   * direct light to stand in or out of (night, an overcast sky, the cave). It is worked out the way the drawn
+   * shadows are laid: the point of a picture whose shadow would fall on the hero's feet is looked up in the
+   * picture itself.
+   */
+  function sunlit(): number | undefined {
+    if (!sky.sunny || shadow <= 0.004 || placeAt(hero) === 'echo-cave') return undefined
+    const stretch = Math.min(4, 1 / Math.tan(Math.max(sky.sun.elevation, 1) * RAD)),
+      away = (sky.sun.azimuth + 180) * RAD,
+      vx = Math.sin(away) * stretch,
+      vy = -Math.cos(away) * stretch,
+      ux = Math.cos(away),
+      uy = Math.sin(away),
+      det = ux * vy - uy * vx,
+      px = hero.x,
+      py = hero.y - 2
+    for (const p of placed) {
+      if (p.cast === 'flat') continue
+      const rx = px - p.x,
+        ry = py - p.y,
+        tall = p.art.height * p.scale,
+        wide = p.art.width * p.scale,
+        reach = tall * stretch + wide
+      if (Math.abs(rx) > reach || Math.abs(ry) > reach) continue
+      if (p.cast === 'box') {
+        // The cottage: its footprint swept along the Sun's line (see `cast`).
+        for (let t = 0; t <= 1; t += 0.125) {
+          const qx = rx - t * 62 * vx,
+            qy = ry - t * 62 * vy
+          if (Math.abs(qx) <= 47 && qy >= -46 && qy <= -2) return 0
+        }
+        continue
+      }
+      let a: number, b: number
+      if (p.cast === 'wall') {
+        if (Math.abs(vy) < 0.05) continue
+        b = ry / vy
+        a = rx - b * vx
+      } else {
+        a = (rx * vy - ry * vx) / det
+        b = (ux * ry - uy * rx) / det
+      }
+      if (b < 2 || b > tall || Math.abs(a) > wide / 2) continue
+      if (drawnAt(p.art, p.x, p.y, p.scale, { x: p.x + (p.flip ? -a : a), y: p.y - b })) return 0
+    }
+    // A cloud's shadow is thin: the light under it is dimmed, not gone.
+    if (sky.daylight && sky.weather.cloud === 'cumulus') {
+      const n = Math.round(clamp(sky.weather.cover / 0.5, 0, 1) * clouds.length)
+      for (const c of clouds.slice(0, n)) {
+        const w = c.art.width * c.size,
+          h = c.art.height * c.size,
+          x = ((((c.x + drift.x - cam.x) % 1300) + 1300) % 1300) - w,
+          y = ((((c.y + drift.y - cam.y) % 1000) + 1000) % 1000) - h
+        if (inked(c.art, (hero.x - cam.x - x) / c.size, (hero.y - cam.y - y) / c.size, 0)) return 0.4
+      }
+    }
+    return 1
+  }
+  let lightSaid = 0
   /** The companion, while it hops along beside a walking hero: each landing is a note. Fliers do not land. */
   function hopper(): Id | undefined {
     if (!walking || !companionHere() || fighting() || ceremony || events.play?.partner()) return undefined
@@ -3062,6 +3129,11 @@ export function world(
       events.frame?.(walking, Math.min(real, 0.25), walking ? treading(real) : undefined, hopper())
       trod.x = hero.x
       trod.y = hero.y
+      // Light and shade, for the music, a few times a second.
+      if (events.light && (lightSaid += real) > 0.25) {
+        lightSaid = 0
+        events.light(sunlit())
+      }
       draw()
       // The rest of the ground is painted a little at a time, nearest the hero first, then the pictures of
       // specimens out of view.

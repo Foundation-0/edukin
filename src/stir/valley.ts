@@ -77,6 +77,13 @@ const RINGS: Record<string, [reach: number, speed: number]> = {
   question: [120, 150],
   call: [110, 170],
   puff: [90, 200],
+  // The first light of the day crosses the whole valley, slowly.
+  dawn: [640, 150],
+  // Stepping out into the Sun: the light lands on what is right round the player.
+  sunlit: [56, 150],
+  // A new part of a piece of work, and a run of things going right.
+  turn: [110, 210],
+  flourish: [170, 230],
 }
 
 /**

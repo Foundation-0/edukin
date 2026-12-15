@@ -8,8 +8,8 @@
 import { setTuner, sharedAudio } from '../audio'
 import { createEngine } from './engine'
 import type { Walk } from './feet'
-import { gesture, tuned, tunedOne, type GestureId } from './gestures'
-import { knownByTrust, moodOf, singer, type Doing, type Scene, type Singer } from './mood'
+import { chosen, flourish, gesture, tuned, tunedOne, turned, turning, type GestureId } from './gestures'
+import { knownByTrust, moodOf, nightOf, singer, type Doing, type Scene, type Singer } from './mood'
 import { hz, midiOf, snap } from './theory'
 import { stir } from '../stir'
 
@@ -42,7 +42,23 @@ export function createMusic(o: MusicOptions) {
   // Every note played is told to the stir stream, so the world can move to it (src/stir).
   const engine = createEngine(sharedAudio, o.seed, stir.stream)
   let scene: Scene | undefined
-  const doing: Required<Doing> = { moving: 0, tension: 0, hush: 0, urgency: 0, rise: 0 }
+  const doing: Doing & { rise: number; fill: number; going: number } = {
+    moving: 0,
+    tension: 0,
+    hush: 0,
+    urgency: 0,
+    rise: 0,
+    fill: 0,
+    going: 0,
+  }
+  // A piece of work with a known number of parts, and where the player is in it.
+  let part: { phase: number; phases: number } | undefined
+  // Right answers in a row in one sitting, and the seconds the world has run since anything was tried.
+  let run = 0,
+    idle = 0
+  // Whether the player was last in the light or the shade, and when the music last said so.
+  let lit: boolean | undefined,
+    litSaid = -Infinity
   let team: Singer[] = [],
     shy: Singer | undefined
   let reading = false,
@@ -78,6 +94,34 @@ export function createMusic(o: MusicOptions) {
     engine.play(gesture(id, h, s), s ? [s] : undefined, id)
   }
 
+  /**
+   * The day's own moments, as the clock goes over them: sunrise, the Sun at its highest, sunset, and the first
+   * stars of a clear night. Nothing when the clock has jumped (a rest, a wait at the sky view) or underground.
+   */
+  function daily(before: Scene, now: Scene) {
+    if (before.day !== now.day || now.setting === 'cave') return
+    const moved = now.hour - before.hour
+    if (!(moved > 0) || moved > 1.5) return
+    const over = (mark: number) => before.hour < mark && now.hour >= mark
+    const clear = !now.fog && now.rain < 0.2 && now.cover < 0.7
+    if (over(now.sunrise)) {
+      play('dawn')
+      // The dawn chorus: when the first light has climbed, everyone on the team sings in turn.
+      const h = engine.harmony() ?? engine.written()
+      if (h && !reading)
+        team.slice(0, 4).forEach((s, i) =>
+          engine.play(
+            gesture('call', h, s).map((n) => ({ ...n, step: n.step + 7 + i * 5, vel: n.vel * 0.8 })),
+            [s],
+            'chorus',
+          ),
+        )
+    } else if (over((now.sunrise + now.sunset) / 2)) {
+      if (clear) play('noon')
+    } else if (over(now.sunset)) play('dusk')
+    else if (clear && nightOf(before) < 0.9 && nightOf(now) >= 0.9) play('stars')
+  }
+
   return {
     /** Sound as a whole, and music as its own setting. Music plays only when both are on. */
     enable(soundOn: boolean, musicOn: boolean) {
@@ -87,8 +131,16 @@ export function createMusic(o: MusicOptions) {
     },
     /** What the world is doing. Called about once a second; also moves what is unanswered slowly toward rest. */
     scene(next: Scene) {
+      if (scene) daily(scene, next)
       scene = next
       doing.tension = Math.max(0, doing.tension - 0.02)
+      // How it was going fades, and a sitting is over when nothing has been tried for a while.
+      doing.going = Math.abs(doing.going) < 0.03 ? 0 : doing.going * 0.97
+      if (++idle > 25 && (run || part || doing.fill)) {
+        run = 0
+        part = undefined
+        doing.fill = 0
+      }
       push()
     },
     /** Called every frame: is the player moving. Smoothed, so a pause in a walk does not empty the music. */
@@ -108,6 +160,97 @@ export function createMusic(o: MusicOptions) {
     /** How fast the airship is going (0 to 1) stands in for walking, in the sky. */
     cruising(speed: number) {
       doing.moving = unit(speed)
+    },
+    /**
+     * The player is at part `phase` (from 0) of a piece of work that has `phases` parts; with nothing passed, it
+     * is over. The music fills in as the work goes on, and each new part is marked by two notes that begin a step
+     * higher than the last part's did.
+     */
+    activity(phase?: number, phases?: number) {
+      if (phase === undefined || !(phases! >= 1) || !(phase >= 0)) {
+        if (!part && !doing.fill) return
+        part = undefined
+        run = 0
+        doing.fill = 0
+        return push()
+      }
+      const next = {
+        phase: Math.min(Math.floor(phase), Math.floor(phases!) - 1),
+        phases: Math.floor(phases!),
+      }
+      const forward = !!part && part.phases === next.phases && next.phase > part.phase
+      if (part && part.phases === next.phases && part.phase === next.phase) return
+      part = next
+      idle = 0
+      doing.fill = unit((next.phase + 0.5) / next.phases)
+      const h = engine.harmony() ?? engine.written()
+      if (forward && h) engine.play(turned(h, next.phase, next.phases), undefined, 'turn')
+      push()
+    },
+    /**
+     * A try at something came out right, or did not. Going well lifts the music; a miss is never punished: after
+     * a few the harmony is held open and the music waits. Right answers one after another each add a note to a
+     * little run upward after the answer.
+     */
+    went(well: boolean) {
+      idle = 0
+      if (well) {
+        doing.going = Math.min(1, (doing.going < 0 ? doing.going * 0.3 : doing.going) + 0.45)
+        run++
+        // With no parts to count, each right answer of a sitting fills the music in a little more.
+        if (!part) doing.fill = unit(1 - 0.62 ** run)
+        const h = engine.harmony() ?? engine.written()
+        if (h && run > 1) engine.play(flourish(h, run), undefined, 'flourish')
+      } else {
+        doing.going = Math.max(-1, doing.going - (doing.going > 0 ? 0.5 : 0.4))
+        run = 0
+      }
+      push()
+    },
+    /**
+     * How a struggle is going, -1 to 1 (a battle: the lead's health against the other's). With nothing passed it
+     * is over, and how it was going fades on its own.
+     */
+    fortune(k?: number) {
+      if (k === undefined || !(k === k)) return
+      doing.going += (Math.max(-1, Math.min(1, k)) - doing.going) * 0.3
+      idle = 0
+    },
+    /**
+     * The player picked number `which` (from 0) of `of` things. Each choice has its own note, and the next bar
+     * turns to a chord of its own, so a different choice takes the tune a different way.
+     */
+    choice(which: number, of: number) {
+      const h = engine.harmony() ?? engine.written()
+      if (!h || !(which >= 0)) return
+      engine.play(chosen(h, which, of), undefined, 'choice')
+      engine.cue({ to: turning(which) })
+    },
+    /**
+     * How much direct light the player stands in, 0 (the shade of a tree or a cloud) to 1 (open Sun); nothing
+     * when there is no direct light to be in or out of. Shade closes the sound in. Stepping out into the light, or
+     * in under the leaves, is said with one note, but not over and over along a dappled path.
+     */
+    light(k?: number) {
+      if (k === undefined || !(k === k)) {
+        if (doing.light === undefined) return
+        doing.light = undefined
+        lit = undefined
+        return push()
+      }
+      const before = doing.light,
+        v = unit(k)
+      doing.light = before === undefined ? v : before + (v - before) * 0.5
+      const now = performance.now() / 1000,
+        next = doing.light > 0.7 ? true : doing.light < 0.3 ? false : lit
+      if (next !== lit) {
+        if (lit !== undefined && now - litSaid > 5 && !reading) {
+          play(next ? 'sunlit' : 'shaded')
+          litSaid = now
+        }
+        lit = next
+      }
+      if (before === undefined || Math.abs(doing.light - before) > 0.01) push()
     },
     /** The gust at the player now, 0 to 1. The running figure fills in and swells with it. */
     gust(g: number) {
@@ -192,6 +335,8 @@ export function createMusic(o: MusicOptions) {
       ...engine.state(),
       scene,
       doing: { ...doing },
+      part: part ? { ...part } : undefined,
+      run,
       team: team.map((s) => s.id),
       shy: shy ? { id: shy.id, known: shy.known } : undefined,
       on: sound && wanted,

@@ -369,7 +369,9 @@ export function band(c: Ctx, out: AudioNode) {
     const want = levels(mood)
     for (const p of PARTS) parts[p].gain.setTargetAtTime(want[p], at, seconds / 3)
     send.gain.setTargetAtTime(0.12 + 0.75 * mood.space, at, seconds)
-    veil.frequency.setTargetAtTime(1000 + 1100 * mood.energy + 500 * (1 - mood.night), at, seconds)
+    // Shade closes the sound in by about a quarter; stepping into the light opens it again.
+    const lit = 0.74 + 0.26 * Math.max(0, Math.min(1, mood.light ?? 1))
+    veil.frequency.setTargetAtTime((1000 + 1100 * mood.energy + 500 * (1 - mood.night)) * lit, at, seconds)
   }
 
   return { bus, play, shape, voices: () => live }

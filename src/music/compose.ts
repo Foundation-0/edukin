@@ -459,6 +459,8 @@ export interface Cue {
   home?: boolean
   /** The lead sings its call plainly, now, whatever it was in the middle of. */
   say?: boolean
+  /** Take this turning: this bar's chord is built on this degree of the scale (the player chose something). */
+  to?: number
 }
 
 export interface Bar {
@@ -505,7 +507,9 @@ export function composeBar(mood: Mood, bar: number, seed: number, memory?: Memor
   const slot = Math.floor(inSection / 2)
   const chord: Chord = cue.home
     ? { degree: 0, sus: false }
-    : { degree: mem.cycle[slot], sus: mood.tension > 0.5 }
+    : cue.to !== undefined && Number.isFinite(cue.to)
+      ? { degree: ((Math.round(cue.to) % 7) + 7) % 7, sus: false }
+      : { degree: mem.cycle[slot], sus: mood.tension > 0.5 }
   const nextDegree = mem.cycle[(slot + (inSection % 2)) % 4]
   const notes: Note[] = []
   const firstOfChord = inSection % 2 === 0
