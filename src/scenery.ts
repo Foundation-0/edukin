@@ -33,10 +33,14 @@ export function stamp(ctx: Ctx, { x, y, art, scale, flip, alpha }: Sprite) {
  *
  * A plant leaning a given number of pixels is the same picture every time, so it is painted once by `lean`
  * below and stamped whole from the table after that (src/engine/table.ts): one image call, not a dozen.
+ *
+ * A plant drawn see-through (the player is standing behind it) is still drawn the long way. The browser blends a
+ * whole picture and a strip cut from one by slightly different arithmetic, a colour level apart, and the two ways
+ * of drawing are kept the same to the pixel (tests/engine.mjs). There are never more than a few such plants.
  */
 export function stampSway(ctx: Ctx, sprite: Sprite, sway: number, rooted = 0) {
   const { x, y, art, scale, flip, alpha } = sprite
-  if (!tabled()) return lean(ctx, sprite, sway, rooted)
+  if (alpha || !tabled()) return lean(ctx, sprite, sway, rooted)
   const w = Math.round(art.width * scale),
     h = Math.round(art.height * scale),
     // No band moves further than the top does.
@@ -46,11 +50,7 @@ export function stampSway(ctx: Ctx, sprite: Sprite, sway: number, rooted = 0) {
     lean(pen, { x: reach + half, y: h, art, scale, flip }, sway, rooted),
   )
   if (!done) return lean(ctx, sprite, sway, rooted)
-  if (!alpha) return ctx.drawImage(done.canvas, Math.round(x) - half - reach, Math.round(y) - h)
-  const was = ctx.globalAlpha
-  ctx.globalAlpha = alpha
   ctx.drawImage(done.canvas, Math.round(x) - half - reach, Math.round(y) - h)
-  ctx.globalAlpha = was
 }
 /** Where the level bands of a picture `h` tall begin: band `i` runs from `cut(i)` to `cut(i + 1)`. */
 const bandsOf = (h: number) => Math.min(12, Math.max(2, Math.floor(h / 3)))

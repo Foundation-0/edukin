@@ -92,10 +92,16 @@ So the choice is now made once. `sized` in `src/scenery.ts` works out the tree a
 place and keeps that; the bands are then cut from it a whole number of rows each, with nothing left to choose. The
 long way became a function of the plant, its size and its lean alone, and the table matches it exactly.
 
-Against the old drawing the new one differs in 10 frames of 32 tried, by a row of pixels in a tree here and there,
-and by one or two levels of colour across a tree that has gone see-through because the player is standing behind
-it. Magnified side by side they cannot be told apart. This is the one place the change is not pixel-identical with
+Against the old drawing the new one differs in 10 frames of 32 tried, by a row of pixels in a tree here and there.
+Magnified side by side they cannot be told apart. This is the one place the change is not pixel-identical with
 what shipped before, and the reason is that what shipped before was not one picture.
+
+The check then failed a second time, once, only when it ran beside two other suites: about four hundred pixels,
+each one colour level out. With the machine busy the wind was at a different moment, and a tree the player stood
+behind happened to be leaning. Such a tree is drawn see-through, and the browser blends a whole picture and a strip
+cut from one by slightly different arithmetic. So a see-through plant is not taken from the table: it is drawn the
+long way, as before. There are never more than a few, and the check now stands the player behind a leaning tree on
+purpose.
 
 ## What it bought
 
@@ -120,11 +126,12 @@ In a thunderstorm, standing still, the table settles at 195 pictures in 0.72 mil
   the room is never exceeded, the longest unused goes first, painting one picture may look up another. Three
   faults put into the table each failed these tests.
 - `tests/engine.mjs` (`npm run engine`, and with `MOBILE=1`), against a dev server. In a breeze, a storm and at
-  night, standing in three places each, the frame is drawn the long way, from the table twice, and the long way
-  again, with the game's clock held and the stir stilled. All four must be the same picture, byte for byte. Then
-  the most visible looked-up picture is stamped one pixel to the side and the frame must differ, which shows the
-  check can fail. A frame from the table must stay under a stated number of image calls and under half the long
-  way's.
+  night, standing in three places each, and once more behind a leaning tree, the frame is drawn the long way,
+  from the table twice, and the long way again, with the game's clock held and the stir stilled. All four must be
+  the same picture, byte for byte. Then the most visible looked-up picture is stamped one pixel to the side and
+  the frame must differ, which shows the check can fail. So does taking the see-through tree from the table: that
+  fault was put in and caught. A frame from the table must stay under a stated number of image calls and under
+  half the long way's.
 - `window.edumonDev.engine.useTable(false)` in a dev build draws everything the long way, and
   `engine.kept().tally()` says what the table holds.
 
@@ -159,5 +166,5 @@ and the gates are the nearest relation of its tests.
   needs timing on real phones.
 - The first frame somewhere new paints its pictures (about ninety in a breeze). What that one frame costs was not
   timed.
-- The check covers nine frames. It does not cover a plant seen through (the player standing behind a tree) in the
-  places it stands, though that case goes through the same code.
+- The check covers ten frames. Its second failure showed that which plants lean, and so what is compared, depends
+  on the moment the wind is at. More frames, at more moments, would say more.

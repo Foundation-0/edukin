@@ -8,7 +8,8 @@
 //   3. The check can fail: with one looked-up picture stamped one pixel to the side, the frame differs.
 //   4. The table spends far fewer image calls: a frame from the table stays under a stated number of them, and
 //      under half of what the long way takes in the same frame.
-//   5. The table stays inside its room.
+//   5. A plant the player is standing behind is drawn see-through, and the frame is still the same both ways.
+//   6. The table stays inside its room.
 //
 // Math.random is pinned so the weather is the same each run. While a frame is compared the game's clock is held
 // and the stir (which follows the page's clock) is stilled, so every drawing is of the same instant. Counts are of calls, not of time: they do not depend on the
@@ -67,9 +68,12 @@ try {
         calls = 0,
         leaning = 0,
         nudge = -1,
+        seeThrough = 0,
         largest = { at: -1, area: 0 }
       P.drawImage = function (...a) {
         if (this === ctx) calls++
+        // A strip of a picture drawn part see-through: a plant the player is standing behind, leaning.
+        if (this === ctx && a.length === 9 && this.globalAlpha < 1) seeThrough++
         // A looked-up picture is a sheet stamped whole on the world that the long way never stamps.
         if (this === ctx && a.length === 3 && !table) long.add(a[0])
         else if (this === ctx && a.length === 3 && !long.has(a[0])) {
@@ -81,7 +85,9 @@ try {
           const area =
             Math.max(0, Math.min(canvas.width, x + a[0].width) - Math.max(0, x)) *
             Math.max(0, Math.min(canvas.height, y + a[0].height) - Math.max(0, y))
-          if (area > largest.area) largest = { at: leaning, area }
+          // Its foot, in the valley's own measure: the middle of its lower edge.
+          if (area > largest.area)
+            largest = { at: leaning, area, foot: { x: a[1] + a[0].width / 2, y: a[2] + a[0].height } }
           if (leaning === nudge) return real.call(this, a[0], a[1] + 1, a[2])
         }
         return real.apply(this, a)
@@ -89,13 +95,13 @@ try {
       // The picture as one number (FNV-1a over every byte).
       const drawn = () => {
         d.g.living.t = t
-        calls = leaning = 0
+        calls = leaning = seeThrough = 0
         largest = { at: -1, area: 0 }
         world.draw()
         const px = ctx.getImageData(0, 0, canvas.width, canvas.height).data
         let h = 0x811c9dc5
         for (let i = 0; i < px.length; i++) h = Math.imul(h ^ px[i], 0x01000193)
-        return { hash: h >>> 0, calls, leaning }
+        return { hash: h >>> 0, calls, leaning, seeThrough, foot: largest.foot }
       }
       try {
         // What moves on the music's notes moves with the page's own clock, which cannot be held. It is stilled
@@ -175,6 +181,47 @@ try {
       frames++
       stamped += r.second.leaning
     }
+  // A plant the player stands behind is drawn see-through, and that is the one case kept out of the table (the
+  // browser blends a whole picture and a strip of one a colour level apart). Stand behind the most visible
+  // leaning plant, and the frame must still be the same both ways.
+  const stand = (t, x, y) =>
+    page.evaluate(
+      ({ t, x, y }) => {
+        const g = window.edumonDev.g
+        g.living.t = t
+        g.position.x = x
+        g.position.y = y
+      },
+      { t, x, y },
+    )
+  let behind
+  for (let tries = 0; tries < 8 && !behind?.second.seeThrough; tries++) {
+    await stand(HOURS.breeze, home.x + PLACES[tries % 3][0], home.y + PLACES[tries % 3][1])
+    await page.waitForTimeout(900)
+    const { second } = await compare(HOURS.breeze)
+    if (!second.foot) continue
+    await stand(HOURS.breeze, second.foot.x, second.foot.y - 6)
+    await page.waitForTimeout(700)
+    behind = await compare(HOURS.breeze)
+    assert.equal(
+      behind.long.hash,
+      behind.again.hash,
+      'behind a plant: the long way, before and after, is one picture',
+    )
+    assert.equal(
+      behind.first.hash,
+      behind.long.hash,
+      'behind a plant: painted into the table, the same picture',
+    )
+    assert.equal(
+      behind.second.hash,
+      behind.long.hash,
+      'behind a plant: looked up from the table, the same picture',
+    )
+    frames++
+  }
+  assert.ok(behind?.second.seeThrough > 0, 'a leaning plant was drawn see-through, with the player behind it')
+
   const tally = await page.evaluate(() => window.edumonDev.engine.kept().tally())
   const room = 1_500_000
   assert.ok(tally.pixels <= room, `the table holds ${tally.pixels} pixels, within its ${room}`)
