@@ -3,7 +3,8 @@ import { test } from 'node:test'
 import type { Part } from '../src/music/compose'
 import { createEngine } from '../src/music/engine'
 import { moodOf, type Scene } from '../src/music/mood'
-import { EARS, answer, chance, near, picks, scatter, sway, swell } from '../src/stir/answer'
+import { EARS, among, answer, chance, heardBy, near, picks, scatter, sway, swell } from '../src/stir/answer'
+import { keeper } from '../src/stir/kept'
 import { STRUCK, createStream, heightOf, ring, type Hit, type Sounded } from '../src/stir/stream'
 
 const note = (part: Part, at: number, more: Partial<Sounded> = {}): Sounded => ({
@@ -321,4 +322,69 @@ test('with no sound at all the engine still writes the score and tells the world
   )
   assert.ok(told[1].at > told[0].at)
   engine.setOn(false)
+})
+
+test('what a note picked is worked out once, made again only when it no longer serves, and forgotten with the note', () => {
+  const s = createStream()
+  s.advance(0)
+  for (let i = 0; i < 3; i++) s.note(note('fig', 0.1 + i * 0.1))
+  s.advance(0.35)
+  let made = 0
+  const keep = keeper<{ n: number; wide: number }, number>(
+    (hit, wide) => (made++, { n: hit.n, wide }),
+    (kept, wide) => kept.wide >= wide,
+  )
+  const hits = heardBy(s, EARS.blade)
+  assert.equal(hits.length, 3)
+  const first = keep(hits, 1).map((k) => k.n)
+  assert.deepEqual(
+    first,
+    hits.map((h) => h.n),
+    'one for each note, in the order asked',
+  )
+  assert.equal(made, 3)
+  keep(hits, 1)
+  keep(hits, 1)
+  assert.equal(made, 3, 'asked again, nothing is worked out again')
+  keep(hits, 2)
+  assert.equal(made, 6, 'it no longer serves, so each is made again')
+  // The oldest note dies away and a new one sounds: one is forgotten, one made.
+  s.note(note('fig', 0.6))
+  s.advance(0.1 + EARS.blade.life + EARS.blade.late + 0.02)
+  const later = heardBy(s, EARS.blade)
+  assert.equal(later.length, 3)
+  assert.notDeepEqual(
+    later.map((h) => h.n),
+    hits.map((h) => h.n),
+  )
+  keep(later, 2)
+  assert.equal(made, 7)
+  keep([], 2)
+  keep(later, 2)
+  assert.equal(made, 10, 'with no note asked about, everything is forgotten')
+})
+
+test('choosing once for a note picks exactly the things that asking every frame would', () => {
+  const s = createStream()
+  s.advance(0)
+  s.note(note('fig', 0.1, { vel: 0.9, midi: 76 }))
+  s.note(note('fig', 0.3, { vel: 0.5, midi: 64 }))
+  s.advance(0.42)
+  const ear = EARS.blade,
+    hits = heardBy(s, ear),
+    now = s.now()
+  for (let seed = 1; seed < 4000; seed++) {
+    const pitch = (seed % 17) / 16,
+      asked = among(hits, now, ear, seed, pitch, sway, 1.5)
+    // The same thing by the stored route: is it picked, how late is it, how far through.
+    let stored = 0
+    for (const hit of hits) {
+      if (!picks(hit, seed, ear.share * 1.5, pitch)) continue
+      const u = (now - hit.at - ear.late * chance(hit.n + 7919, seed)) / ear.life
+      if (u <= 0 || u >= 1) continue
+      const k = sway(u) * (0.55 + 0.45 * hit.vel)
+      if (Math.abs(k) > Math.abs(stored)) stored = k
+    }
+    assert.equal(stored, asked)
+  }
 })

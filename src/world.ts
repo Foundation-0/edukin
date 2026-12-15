@@ -172,6 +172,9 @@ export const movementKeys = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowl
 
 const RAD = Math.PI / 180
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
+// Open grass, for the blades that bend to the music (src/stir): not water, not the trodden path, not the cave floor.
+const openGrass = (x: number, y: number) =>
+  !water(x, y) && trailDistance(x, y, 22) > 20 && placeAt({ x, y }) !== 'echo-cave'
 const smooth = (t: number) => t * t * (3 - 2 * t)
 const isSpecimen = (t: Target | Specimen): t is Specimen => 'taxon' in t
 
@@ -1989,7 +1992,7 @@ export function world(
       blades(
         ctx,
         { x: cam.x, y: cam.y, w: W, h: H },
-        (x, y) => !water(x, y) && trailDistance(x, y, 22) > 20 && placeAt({ x, y }) !== 'echo-cave',
+        openGrass,
         weather,
         wall,
         light,

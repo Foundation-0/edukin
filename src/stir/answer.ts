@@ -90,10 +90,51 @@ export function sway(u: number): number {
   return Math.sin(u * Math.PI * 2.4) * (1 - u) ** 1.3 * 1.25
 }
 
+/** The notes an ear can still be answering: those of its parts struck within its life, newest first. */
+export function heardBy(stream: Stream, ear: Ear): Hit[] {
+  const now = stream.now(),
+    out: Hit[] = []
+  for (const part of ear.parts) {
+    const list = stream.struck(part)
+    for (let i = list.length - 1; i >= 0; i--) {
+      if (now - list[i].at > ear.life + ear.late) break
+      out.push(list[i])
+    }
+  }
+  return out
+}
+
 /**
- * How strongly the thing numbered `seed` is answering now, 0 to 1 (`shape` `swell`) or -1 to 1 (`sway`): the
- * strongest of the notes it was picked by. `more` multiplies its share (a gust passing, a wave of light going by).
+ * How strongly the thing numbered `seed` is answering, among the notes its ear can still be answering: 0 to 1
+ * (`shape` `swell`) or -1 to 1 (`sway`), the strongest of the notes it was picked by. `more` multiplies its share
+ * (a gust passing, a wave of light going by).
  */
+export function among(
+  hits: readonly Hit[],
+  now: number,
+  ear: Ear,
+  seed: number,
+  pitch?: number,
+  shape: (u: number) => number = swell,
+  more = 1,
+): number {
+  let best = 0
+  const most = ear.share * more
+  for (let i = 0; i < hits.length; i++) {
+    const hit = hits[i],
+      c = chance(hit.n, seed)
+    // The same test as `picks`, with the commonest answer (not picked at all) found first.
+    if (c >= most) continue
+    if (c >= most * (0.45 + 0.55 * hit.vel) * (pitch === undefined ? 1 : near(pitch, hit.height))) continue
+    const u = (now - hit.at - ear.late * chance(hit.n + 7919, seed)) / ear.life
+    if (u <= 0 || u >= 1) continue
+    const k = shape(u) * (0.55 + 0.45 * hit.vel)
+    if (Math.abs(k) > Math.abs(best)) best = k
+  }
+  return best
+}
+
+/** How strongly the thing numbered `seed` is answering now. See `among`. */
 export function answer(
   stream: Stream,
   ear: Ear,
@@ -102,22 +143,7 @@ export function answer(
   shape: (u: number) => number = swell,
   more = 1,
 ): number {
-  const now = stream.now()
-  let best = 0
-  for (const part of ear.parts) {
-    const list = stream.struck(part)
-    for (let i = list.length - 1; i >= 0; i--) {
-      const hit = list[i],
-        age = now - hit.at
-      if (age > ear.life + ear.late) break
-      if (!picks(hit, seed, ear.share * more, pitch)) continue
-      const u = (age - ear.late * chance(hit.n + 7919, seed)) / ear.life
-      if (u <= 0 || u >= 1) continue
-      const k = shape(u) * (0.55 + 0.45 * hit.vel)
-      if (Math.abs(k) > Math.abs(best)) best = k
-    }
-  }
-  return best
+  return among(heardBy(stream, ear), stream.now(), ear, seed, pitch, shape, more)
 }
 
 /**
@@ -125,21 +151,25 @@ export function answer(
  * is answering nothing. For what a note sets going and that then runs its own course (a ring spreading on water).
  */
 export function progress(stream: Stream, ear: Ear, seed: number, pitch?: number, more = 1): number {
-  const now = stream.now()
+  return progressAmong(heardBy(stream, ear), stream.now(), ear, seed, pitch, more)
+}
+export function progressAmong(
+  hits: readonly Hit[],
+  now: number,
+  ear: Ear,
+  seed: number,
+  pitch?: number,
+  more = 1,
+): number {
   let best = -1,
     newest = -Infinity
-  for (const part of ear.parts) {
-    const list = stream.struck(part)
-    for (let i = list.length - 1; i >= 0; i--) {
-      const hit = list[i],
-        age = now - hit.at
-      if (age > ear.life + ear.late) break
-      if (hit.at <= newest || !picks(hit, seed, ear.share * more, pitch)) continue
-      const u = (age - ear.late * chance(hit.n + 7919, seed)) / ear.life
-      if (u <= 0 || u >= 1) continue
-      best = u
-      newest = hit.at
-    }
+  for (let i = 0; i < hits.length; i++) {
+    const hit = hits[i]
+    if (hit.at <= newest || !picks(hit, seed, ear.share * more, pitch)) continue
+    const u = (now - hit.at - ear.late * chance(hit.n + 7919, seed)) / ear.life
+    if (u <= 0 || u >= 1) continue
+    best = u
+    newest = hit.at
   }
   return best
 }

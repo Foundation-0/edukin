@@ -7,7 +7,10 @@
  * breathe and nobody can say why.
  */
 import { gustAt, type Breeze } from '../play/wind'
-import { chance, scatter, stir } from './index'
+import { near, picks } from './answer'
+import { EARS, among, chance, scatter, stir, sway, swell } from './index'
+import { keeper } from './kept'
+import type { Hit } from './stream'
 
 type Ctx = CanvasRenderingContext2D
 
@@ -42,7 +45,7 @@ interface Wave {
 }
 const waves: Wave[] = []
 /** World units either side of the front that feel it. */
-const FRONT = 26
+const FRONT = 30
 
 /** Sets a ring running outward from a spot. Things it passes stir as it goes by. */
 export function wave(x: number, y: number, reach = 300, speed = 250) {
@@ -165,14 +168,14 @@ const LEAFY: Record<Leafy, { top: number; want: number; ear: 'leaf' | 'bloom' }>
 
 /**
  * Over a plant that has just been drawn: the few clusters of its leaves that the last notes picked out move a
- * pixel with the wind and back, and one in a few catches the light. `sway` and `rooted` are what it was drawn with
+ * pixel with the wind and back, and one in a few catches the light. `bend` and `rooted` are what it was drawn with
  * (see `stampSway`), so a leaf stays on its branch. `seed` is the plant's own number. `blow` is which way along
  * the screen the wind goes (-1, 0 or 1).
  */
 export function rustle(
   ctx: Ctx,
   m: { x: number; y: number; art: HTMLCanvasElement; scale: number; flip?: boolean; alpha?: number },
-  sway: number,
+  bend: number,
   rooted: number,
   seed: number,
   kind: Leafy,
@@ -180,12 +183,70 @@ export function rustle(
   blow: number,
 ) {
   if (stir.still()) return
-  const { top, want, ear } = LEAFY[kind]
-  if (!stir.struck('fig').length && !stir.struck('mel').length && !waves.length) return
-  const list = leavesOf(m.art, top, want)
-  if (!list.length) return
-  const w = Math.round(m.art.width * m.scale),
+  const { top, want, ear: name } = LEAFY[kind]
+  const hits = stir.heard(name)
+  if (!hits.length) return
+  const ear = EARS[name],
     h = Math.round(m.art.height * m.scale),
+    ring = waves.length ? waveAt(m.x, m.y - h * 0.5) : 0,
+    loud = stir.loud(),
+    now = stir.now()
+  let list: Leaf[] | undefined
+  touched.length = 0
+  if (ring > 0.2) {
+    // A ring is going by: every note reaches this plant, and many more of its leaves.
+    list = leavesOf(m.art, top, want)
+    const more = ((1 + 5 * ring) / PLANTS) * loud
+    for (let i = 0; i < list.length; i++) {
+      const k = among(hits, now, ear, seed * 53 + i, 0.3 + 0.6 * list[i].up, sway, more) * loud
+      if (k > -0.3 && k < 0.3) continue
+      best[i] = k
+      touched.push(i)
+    }
+  } else {
+    // A note picks some of the plants, and then a few leaves on each of those: a tree here and a bush there are
+    // touched, never the whole wood. Which, is worked out once when the note sounds and kept by the plant, so a
+    // plant no note has picked costs one look a frame.
+    const newest = stir.newest(name)
+    let plant = plants.get(seed)
+    if (!plant) plants.set(seed, (plant = { newest: -1, loud, picked: [] }))
+    if (plant.newest !== newest || plant.loud !== loud) {
+      const was = plant.loud === loud ? plant.picked : []
+      plant.picked = []
+      for (const hit of hits) {
+        let chosen = was.find((p) => p.hit === hit)
+        if (!chosen && chance(hit.n, seed ^ 0x5bd1e995) < PLANTS) {
+          list ??= leavesOf(m.art, top, want)
+          const mine: Stirred[] = []
+          for (let i = 0; i < list.length; i++)
+            if (picks(hit, seed * 53 + i, (ear.share / PLANTS) * loud, 0.3 + 0.6 * list[i].up))
+              mine.push({ i, late: ear.late * chance(hit.n + 7919, seed * 53 + i) })
+          if (mine.length) chosen = { hit, list: mine }
+        }
+        if (chosen) plant.picked.push(chosen)
+      }
+      plant.newest = newest
+      plant.loud = loud
+    }
+    if (!plant.picked.length) return
+    for (const { hit, list: chosen } of plant.picked) {
+      const age = now - hit.at,
+        strength = (0.55 + 0.45 * hit.vel) * loud
+      for (let c = 0; c < chosen.length; c++) {
+        const u = (age - chosen[c].late) / ear.life
+        if (u <= 0 || u >= 1) continue
+        const k = sway(u) * strength,
+          i = chosen[c].i
+        if (k > -0.3 && k < 0.3) continue
+        // Picked by two notes at once, a leaf goes with the stronger.
+        if (best[i] === 0) touched.push(i)
+        if (Math.abs(k) > Math.abs(best[i])) best[i] = k
+      }
+    }
+  }
+  if (!touched.length) return
+  list ??= leavesOf(m.art, top, want)
+  const w = Math.round(m.art.width * m.scale),
     fx = w / m.art.width,
     fy = h / m.art.height,
     tw = Math.max(2, Math.round(TUFT_W * fx)),
@@ -193,63 +254,155 @@ export function rustle(
     left = Math.round(m.x) - Math.floor(w / 2),
     topY = Math.round(m.y) - h,
     // `stamp` and `stampSway` mirror about slightly different lines when the width is odd.
-    right = sway ? left + w : Math.round(m.x) + Math.floor(w / 2),
+    right = bend ? left + w : Math.round(m.x) + Math.floor(w / 2),
     bands = Math.min(12, Math.max(2, Math.floor(h / 3))),
-    more = 1 + 5 * waveAt(m.x, m.y - h * 0.5)
-  let saved = false
-  for (let i = 0; i < list.length; i++) {
-    const leaf = list[i],
-      k = stir.move(ear, seed * 53 + i, 0.3 + 0.6 * leaf.up, more)
-    if (k > -0.3 && k < 0.3) continue
+    marked = stir.ink('') !== '',
+    before = ctx.globalAlpha
+  if (m.alpha) ctx.globalAlpha = m.alpha
+  for (let t = 0; t < touched.length; t++) {
+    const i = touched[t],
+      leaf = list[i],
+      k = best[i]
+    best[i] = 0
     const ly = Math.floor(leaf.v * fy)
     let dx = 0
-    if (sway) {
+    if (bend) {
       const band = Math.min(bands - 1, Math.floor((ly * bands) / h)),
         y0 = Math.floor((band * h) / bands),
         y1 = Math.floor(((band + 1) * h) / bands),
         up = 1 - (y0 + y1) / 2 / h,
         lean = rooted >= 1 ? 0 : Math.max(0, (up - rooted) / (1 - rooted))
-      dx = Math.round(sway * lean * lean)
+      dx = Math.round(bend * lean * lean)
     }
     // With the wind on the way out, against it on the way back; in a calm, each its own way.
     const dir = (blow || (chance(seed, i) < 0.5 ? -1 : 1)) * (k > 0 ? 1 : -1),
       lx = Math.floor(leaf.u * fx),
       x = (m.flip ? right - lx - tw : left + lx) + dx + dir,
       y = topY + ly - (k > 0.8 && chance(seed + 3, i) < 0.35 ? 1 : 0)
-    if (!saved) {
-      ctx.save()
-      if (m.alpha) ctx.globalAlpha = m.alpha
-      saved = true
-    }
-    if (stir.ink('') !== '') {
+    if (marked) {
       ctx.fillStyle = ink('')
       ctx.fillRect(x, y, tw, th)
       continue
     }
-    if (m.flip) {
-      ctx.save()
-      ctx.translate(x + tw, y)
-      ctx.scale(-1, 1)
-      ctx.drawImage(m.art, leaf.u, leaf.v, TUFT_W, TUFT_H, 0, 0, tw, th)
-      ctx.restore()
-    } else ctx.drawImage(m.art, leaf.u, leaf.v, TUFT_W, TUFT_H, x, y, tw, th)
+    // A plant drawn facing the other way takes its leaves from a picture of it facing that way.
+    if (m.flip)
+      ctx.drawImage(turned(m.art), m.art.width - leaf.u - TUFT_W, leaf.v, TUFT_W, TUFT_H, x, y, tw, th)
+    else ctx.drawImage(m.art, leaf.u, leaf.v, TUFT_W, TUFT_H, x, y, tw, th)
     if (k > 0.5 && chance(seed + 5, i) < 0.4 && (light.sunny || light.moon > 0.4)) {
       ctx.fillStyle = light.sunny ? leaf.lit : leaf.moonlit
       ctx.fillRect(x + Math.floor(tw / 2), y, 1, 1)
     }
   }
-  if (saved) ctx.restore()
+  if (m.alpha) ctx.globalAlpha = before
 }
+/** The share of plants a note picks out. */
+const PLANTS = 0.45
+/** A leaf a note picked: which of its plant's leaves, and how late it starts. */
+interface Stirred {
+  i: number
+  late: number
+}
+/** What the notes still sounding picked on one plant, as of the newest of them. */
+interface Plant {
+  newest: number
+  loud: number
+  picked: { hit: Hit; list: readonly Stirred[] }[]
+}
+const plants = new Map<number, Plant>()
+// Each plant picture facing the other way, made the first time a plant facing that way has a leaf moved.
+const mirrored = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>()
+function turned(art: HTMLCanvasElement): HTMLCanvasElement {
+  let other = mirrored.get(art)
+  if (!other) {
+    other = document.createElement('canvas')
+    other.width = art.width
+    other.height = art.height
+    const c = other.getContext('2d')!
+    c.translate(art.width, 0)
+    c.scale(-1, 1)
+    c.drawImage(art, 0, 0)
+    mirrored.set(art, other)
+  }
+  return other
+}
+// How far each leaf of the plant in hand is moved, and which of them are: emptied again before the next plant.
+const best = new Float32Array(64),
+  touched: number[] = []
 
 // ---------- grass ----------
 
 const CELL_X = 13,
   CELL_Y = 11
 
+// Whether each blade stands on open grass, kept for each ground it has been asked of: the land does not change.
+const ground = new WeakMap<object, Map<number, boolean>>()
+
+/** A blade a note picked: where it stands and how late it starts. */
+interface Blade {
+  x: number
+  y: number
+  seed: number
+  late: number
+}
+/** The blades one note picked, in a block of cells a little wider than the view was when it was worked out. */
+interface Sward {
+  hit: Hit
+  loud: number
+  x0: number
+  x1: number
+  y0: number
+  y1: number
+  list: Blade[]
+}
+/** What choosing blades needs to know of the moment: the cells in view, the wind and the ground. */
+interface Meadow {
+  x0: number
+  x1: number
+  y0: number
+  y1: number
+  wind: Breeze
+  seconds: number
+  air: number
+  loud: number
+  open: (cx: number, cy: number, x: number, y: number) => boolean
+}
+/** Cells beyond the view that are chosen too, so a walk of a few steps needs no choosing again. */
+const BEYOND = 4
+const bladeSeed = (cx: number, cy: number) => (cx * 73856093) ^ (cy * 19349663)
+
+const swards = keeper<Sward, Meadow>(
+  (hit, c) => {
+    const ear = EARS.blade,
+      x0 = c.x0 - BEYOND,
+      x1 = c.x1 + BEYOND,
+      y0 = c.y0 - BEYOND,
+      y1 = c.y1 + BEYOND,
+      list: Blade[] = [],
+      // How many it picks: more for a loud note, more in a breeze, and most where a gust is passing.
+      share = ear.share * (0.45 + 0.55 * hit.vel) * c.air * c.loud
+    for (let cy = y0; cy <= y1; cy++)
+      for (let cx = x0; cx <= x1; cx++) {
+        const seed = bladeSeed(cx, cy),
+          lot = chance(hit.n, seed)
+        // The most it could be picked by, first; where it stands and the real gust only for the few that pass.
+        if (lot >= share * 2.4) continue
+        const x = cx * CELL_X + Math.floor(chance(seed, 1) * CELL_X),
+          y = cy * CELL_Y + Math.floor(chance(seed, 2) * CELL_Y),
+          gust = Math.max(0, gustAt(c.wind, x, y, c.seconds) - 0.55) / 0.9,
+          pitch = 0.45 + ((seed >>> 9) & 255) / 510
+        if (lot >= share * (0.4 + 2 * gust) * near(pitch, hit.height)) continue
+        if (c.open(cx, cy, x, y)) list.push({ x, y, seed, late: ear.late * chance(hit.n + 7919, seed) })
+      }
+    return { hit, loud: c.loud, x0, x1, y0, y1, list }
+  },
+  (s, c) => s.loud === c.loud && c.x0 >= s.x0 && c.x1 <= s.x1 && c.y0 >= s.y0 && c.y1 <= s.y1,
+)
+
 /**
  * Over the bare ground, before anything stands on it: a scattering of blades bend and catch the light, the ones
  * the wind's last notes picked out. More of them where a gust is passing, so the eye sees the wind cross the grass
- * in time with what it hears. `grass` says whether a spot is open grass (asked only for the few that answer).
+ * in time with what it hears. `grass` says whether a spot is open grass: it is asked once for each blade and the
+ * answer kept, so it must be the same function each time and give a spot the same answer.
  */
 export function blades(
   ctx: Ctx,
@@ -259,38 +412,80 @@ export function blades(
   seconds: number,
   light: Light,
 ) {
-  if (stir.still() || (!stir.struck('fig').length && !waves.length)) return
+  if (stir.still()) return
+  const hits = stir.heard('blade'),
+    rings = waves.length > 0
+  if (!hits.length && !rings) return
+  let known = ground.get(grass)
+  if (!known) ground.set(grass, (known = new Map()))
+  const land = known
+  const open = (cx: number, cy: number, x: number, y: number) => {
+    const cell = (cx + 8192) * 16384 + cy + 8192
+    let is = land.get(cell)
+    if (is === undefined) land.set(cell, (is = grass(x, y)))
+    return is
+  }
   const blow = -Math.sin((wind.windFrom * Math.PI) / 180),
     lean = blow > 0.25 ? 1 : blow < -0.25 ? -1 : 0,
-    // In a flat calm almost nothing moves; in a breeze the grass is busy.
-    air = Math.min(1.6, 0.25 + wind.windSpeed / 5)
-  const x0 = Math.floor(view.x / CELL_X),
+    loud = stir.loud(),
+    now = stir.now(),
+    ear = EARS.blade,
+    x0 = Math.floor(view.x / CELL_X),
     x1 = Math.floor((view.x + view.w) / CELL_X),
     y0 = Math.floor(view.y / CELL_Y),
-    y1 = Math.floor((view.y + view.h) / CELL_Y)
-  const tint = light.dark > 0.6 ? (light.moon > 0.3 ? '214,228,255' : '190,200,220') : '246,255,205'
+    y1 = Math.floor((view.y + view.h) / CELL_Y),
+    tint = light.dark > 0.6 ? (light.moon > 0.3 ? '214,228,255' : '190,200,220') : '246,255,205',
+    before = ctx.globalAlpha
+  if (hits.length) {
+    const meadow: Meadow = {
+      x0,
+      x1,
+      y0,
+      y1,
+      wind,
+      seconds,
+      // In a flat calm almost nothing moves; in a breeze the grass is busy.
+      air: Math.min(1.6, 0.25 + wind.windSpeed / 5),
+      loud,
+      open,
+    }
+    const kept = swards(hits, meadow)
+    ctx.fillStyle = ink(`rgb(${tint})`)
+    for (let j = 0; j < kept.length; j++) {
+      const { hit, list } = kept[j],
+        age = now - hit.at,
+        strength = (0.55 + 0.45 * hit.vel) * loud
+      for (let i = 0; i < list.length; i++) {
+        const b = list[i],
+          u = (age - b.late) / ear.life
+        if (u <= 0 || u >= 1) continue
+        const k = sway(u) * strength
+        if (k > -0.3 && k < 0.3) continue
+        if (b.x < view.x - 1 || b.x > view.x + view.w || b.y < view.y || b.y > view.y + view.h + 1) continue
+        // Where a ring is passing, the ring lights it instead (below).
+        if (rings && waveAt(b.x, b.y) >= 0.35) continue
+        ctx.globalAlpha = before * Math.min(1, 0.35 + 0.5 * Math.abs(k)) * 0.62
+        ctx.fillRect(b.x, b.y, 1, 1)
+        ctx.fillRect(b.x + (k > 0 ? lean || (chance(b.seed, 4) < 0.5 ? -1 : 1) : 0), b.y - 1, 1, 1)
+      }
+    }
+  }
+  ctx.globalAlpha = before
+  if (!rings) return
+  // A ring running outward lights most of the blades it passes, whatever the notes picked.
   for (let cy = y0; cy <= y1; cy++)
     for (let cx = x0; cx <= x1; cx++) {
-      const seed = (cx * 73856093) ^ (cy * 19349663)
+      const seed = bladeSeed(cx, cy)
+      if (chance(seed, 77) > 0.7) continue
       const x = cx * CELL_X + Math.floor(chance(seed, 1) * CELL_X),
-        y = cy * CELL_Y + Math.floor(chance(seed, 2) * CELL_Y)
-      const ring = waves.length ? waveAt(x, y) : 0
-      // The most it could be picked by, first; the real gust only for the few that pass.
-      let k = stir.move('blade', seed, 0.45 + 0.5 * chance(seed, 3), 2.4 * air + 9 * ring)
-      if (k > -0.3 && k < 0.3 && ring < 0.35) continue
-      if (ring < 0.35) {
-        const gust = Math.max(0, gustAt(wind, x, y, seconds) - 0.55) / 0.9
-        k = stir.move('blade', seed, 0.45 + 0.5 * chance(seed, 3), (0.4 + 2 * gust) * air)
-        if (k > -0.3 && k < 0.3) continue
-      } else if (chance(seed, 77) > 0.5) continue
-      if (!grass(x, y)) continue
-      const a = Math.min(1, 0.35 + 0.5 * Math.abs(k) + ring * 0.6)
-      ctx.fillStyle = ink(`rgba(${tint},${(a * 0.62).toFixed(2)})`)
-      const tip = k > 0 ? lean || (chance(seed, 4) < 0.5 ? -1 : 1) : 0
+        y = cy * CELL_Y + Math.floor(chance(seed, 2) * CELL_Y),
+        ring = waveAt(x, y)
+      if (ring < 0.35 || !open(cx, cy, x, y)) continue
+      ctx.fillStyle = ink(`rgba(${tint},${(Math.min(1, 0.35 + ring * 0.6) * 0.62).toFixed(2)})`)
       ctx.fillRect(x, y, 1, 1)
-      ctx.fillRect(x + tip, y - 1, 1, 1)
+      ctx.fillRect(x + (chance(seed, 5) < 0.5 ? lean || (chance(seed, 4) < 0.5 ? -1 : 1) : 0), y - 1, 1, 1)
       if (ring > 0.6 && chance(seed, 78) < 0.5) {
-        // The ring going by lights a drop or two outright.
+        // And a drop or two outright.
         ctx.fillStyle = ink(`rgba(255,255,240,${Math.min(0.9, ring).toFixed(2)})`)
         ctx.fillRect(x - 1, y - 1, 3, 1)
         ctx.fillRect(x, y - 2, 1, 3)
@@ -367,25 +562,38 @@ export function glimmer(
   focus?: { x: number; y: number; pull: number },
 ) {
   if (stir.still() || (amount < 0.02 && !focus && !waves.length)) return
+  const hits = stir.heard('star')
+  if (!hits.length) return
   const x0 = Math.floor(view.x / SPECK_X),
     x1 = Math.floor((view.x + view.w) / SPECK_X),
     y0 = Math.floor(view.y / SPECK_Y),
     y1 = Math.floor((view.y + view.h) / SPECK_Y)
-  const tint = light.dark > 0.5 ? '206,224,255' : '255,250,214'
+  const tint = light.dark > 0.5 ? '206,224,255' : '255,250,214',
+    plain = !focus && !waves.length,
+    loud = stir.loud(),
+    now = stir.now(),
+    ear = EARS.star
   for (let cy = y0; cy <= y1; cy++)
     for (let cx = x0; cx <= x1; cx++) {
-      const seed = (cx * 83492791) ^ (cy * 2971215073)
+      const seed = (cx * 83492791) ^ (cy * 2971215073),
+        pitch = 0.55 + 0.45 * chance(seed, 3)
+      // With nothing to gather round, every speck has the same chance: ask first, and place only the few lit.
+      let k = plain ? among(hits, now, ear, seed, pitch, swell, amount * loud) * loud : 0
+      if (plain && k < 0.12) continue
       const x = cx * SPECK_X + Math.floor(chance(seed, 1) * SPECK_X),
         y = cy * SPECK_Y + Math.floor(chance(seed, 2) * SPECK_Y)
-      let more = amount
-      if (focus) {
-        const d = Math.hypot(x - focus.x, y - focus.y + 10)
-        if (d < 80) more += focus.pull * 3.2 * (1 - d / 80)
+      if (!plain) {
+        let more = amount
+        if (focus) {
+          const d = Math.hypot(x - focus.x, y - focus.y + 10)
+          if (d < 80) more += focus.pull * 3.2 * (1 - d / 80)
+        }
+        if (waves.length) more += 2.5 * waveAt(x, y)
+        if (more < 0.02) continue
+        k = among(hits, now, ear, seed, pitch, swell, more * loud) * loud
+        if (k < 0.12) continue
       }
-      if (waves.length) more += 2.5 * waveAt(x, y)
-      if (more < 0.02) continue
-      const k = stir.glow('star', seed, 0.55 + 0.45 * chance(seed, 3), more)
-      if (k < 0.12) continue
+      if (k > 1) k = 1
       ctx.fillStyle = ink(`rgba(${tint},${Math.min(0.95, k * 1.1).toFixed(2)})`)
       ctx.fillRect(x, y, 1, 1)
       if (k > 0.86) {
