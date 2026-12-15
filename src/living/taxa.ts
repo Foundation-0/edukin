@@ -278,6 +278,7 @@ export const taxa: Record<TaxonId, Taxon> = {
       fruitName: 'blackberry',
       edible: true,
       thorny: true,
+      pollination: 'insect',
     },
   },
   hazel: {
@@ -288,7 +289,7 @@ export const taxa: Record<TaxonId, Taxon> = {
     unknown: 'Unidentified shrub',
     summary: 'A bendy, many-stemmed shrub with round hairy leaves and nuts in autumn.',
     facts: [
-      'Hazel catkins hang in clusters from mid-February, before the leaves open.',
+      'Hazel catkins hang in clusters from mid-February, before the leaves open. The wind carries its pollen, so its catkins make no nectar for insects.',
       'Most ripe hazelnuts are found in September and October.',
       'Dormice eat the nuts to fatten up for hibernation.',
       'Hazel can be coppiced, cut to the ground so that it regrows. Coppiced hazel can live for several hundred years.',
@@ -306,6 +307,7 @@ export const taxa: Record<TaxonId, Taxon> = {
       fruitName: 'hazelnut',
       edible: true,
       thorny: false,
+      pollination: 'wind', // catkins are wind-pollinated and offer no nectar (WT hazel page)
     },
   },
   bilberry: {
@@ -331,6 +333,7 @@ export const taxa: Record<TaxonId, Taxon> = {
       fruitName: 'bilberry',
       edible: true,
       thorny: false,
+      pollination: 'insect',
     },
   },
   dogrose: {
@@ -353,6 +356,7 @@ export const taxa: Record<TaxonId, Taxon> = {
       fruitName: 'rose hip',
       edible: true,
       thorny: true,
+      pollination: 'insect',
     },
   },
 

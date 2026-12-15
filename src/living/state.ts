@@ -96,10 +96,15 @@ const MAX_READINGS = 240
 /** Saved clocks beyond this (about 1,900 game years) are treated as damage. */
 const MAX_CLOCK = 1e9
 const DEFAULT_SEED = 7
+/** Saved-state version stamped by restore. Old saves have no marker and are read as version 1. */
+const LIVING_VERSION = 2
+/** A reading value beyond this is damage, not a measurement. */
+const MAX_VALUE = 1e6
 
 export const freshLiving = (seed: number): Living => ({
   t: START,
   seed,
+  v: LIVING_VERSION,
   kit: ['stick', 'lens'],
   readings: [],
   next: 1,
@@ -116,29 +121,56 @@ const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFi
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
 const unique = <T>(items: T[]) => [...new Set(items)]
 
+/**
+ * Which extra keys each investigation may carry, and the type each must hold. Restore rebuilds a reading
+ * from untrusted data: a key or value outside this table is dropped, so a corrupt save cannot smuggle an
+ * empty string into a field the field book renders through its capital helper.
+ */
+const EXTRA_SPEC: Partial<Record<InvestigationId, Record<string, 'number' | 'string'>>> = {
+  'tree-height': { stickShadow: 'number', treeShadow: 'number' },
+  'tree-girth': { estimatedAge: 'number' },
+  'tree-rings': { thin: 'string' },
+  'tree-leaf': { waterDistance: 'number' },
+  'flower-visitors': { temperature: 'number', sunny: 'number', dry: 'number' },
+  'rock-look': { family: 'string', texture: 'string' },
+  'rock-scratch': { low: 'number', high: 'number' },
+  'water-speed': { bank: 'string', pair: 'string', rain48: 'number', recent: 'number' },
+  'air-temp': { inSun: 'number', altitude: 'number' },
+  'shadow-bearing': { length: 'number', hour: 'number', dayOfYear: 'number' },
+  'stone-sight': { dayOfYear: 'number', event: 'string' },
+}
+
 function cleanReading(raw: unknown): Reading | null {
   if (!isObject(raw)) return null
-  const { n, investigation, specimen: id, taxon, region, t, value, unit, grade, extra } = raw
+  const { n, investigation, specimen: id, t, value, unit, grade, extra } = raw
   if (!Number.isSafeInteger(n) || (n as number) < 1) return null
-  if (!has(INVESTIGATIONS, investigation) || !has(TAXA, taxon) || !has(REGIONS, region)) return null
-  if (typeof id !== 'string' || !specimen(id)) return null
-  if (!finite(t) || t < 0 || !finite(value) || typeof unit !== 'string' || unit.length > 24) return null
+  if (!has(INVESTIGATIONS, investigation)) return null
+  if (typeof id !== 'string') return null
+  const spec = specimen(id)
+  if (!spec) return null
+  if (!finite(t) || t < 0 || t > MAX_CLOCK || !finite(value) || Math.abs(value) > MAX_VALUE) return null
+  if (typeof unit !== 'string' || unit.length === 0 || unit.length > 24) return null
   if (grade !== 'exact' && grade !== 'close') return null
   const reading: Reading = {
     n: n as number,
     investigation,
     specimen: id,
-    taxon,
-    region,
+    taxon: spec.taxon,
+    region: spec.region,
     t,
     value,
     unit,
     grade,
   }
   if (isObject(extra)) {
+    const spec2 = EXTRA_SPEC[investigation]
     const kept: Record<string, number | string> = {}
-    for (const [k, v] of Object.entries(extra).slice(0, 12))
-      if (k.length <= 24 && (finite(v) || (typeof v === 'string' && v.length <= 120))) kept[k] = v
+    for (const [k, v] of Object.entries(extra)) {
+      const want = spec2?.[k]
+      if (!want) continue
+      if (want === 'number' && finite(v) && Math.abs(v as number) <= MAX_VALUE) kept[k] = v as number
+      else if (want === 'string' && typeof v === 'string' && v.length > 0 && v.length <= 120) kept[k] = v
+    }
     if (Object.keys(kept).length) reading.extra = kept
   }
   return reading
@@ -163,7 +195,9 @@ export function restoreLiving(raw: unknown): Living {
         seen.add(x.n)
         return true
       })
+      .sort((a, b) => a.n - b.n)
       .slice(-MAX_READINGS)
+    living.v = LIVING_VERSION
     const top = living.readings.reduce((m, x) => Math.max(m, x.n), 0)
     living.next = Number.isSafeInteger(r.next) && (r.next as number) > top ? (r.next as number) : top + 1
     living.known = unique(list(r.known).filter((id): id is TaxonId => has(TAXA, id)))
@@ -178,9 +212,9 @@ export function restoreLiving(raw: unknown): Living {
   }
 }
 
-/** Moves the game clock on. Negative or broken amounts do nothing. */
+/** Moves the game clock on. Negative or broken amounts do nothing, and the clock never passes the cap. */
 export function advance(living: Living, minutes: number): void {
-  if (finite(minutes) && minutes > 0) living.t += minutes
+  if (finite(minutes) && minutes > 0) living.t = Math.min(MAX_CLOCK, living.t + minutes)
 }
 
 /** Drops the oldest readings past the cap, but never one in `keep` (the readings a pattern leans on). */

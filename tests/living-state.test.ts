@@ -65,3 +65,63 @@ test('recording past the cap keeps readings a pattern relies on', () => {
   for (const n of held) assert.ok(living.readings.some((r) => r.n === n))
   void first
 })
+
+test('a corrupt saved reading cannot crash the field book', () => {
+  const rock = specimensOf('valley').find((s) => s.taxon === 'granite')!
+  const water = specimensOf('valley').find((s) => s.kind === 'water')!
+  const base = {
+    investigation: 'rock-look',
+    specimen: rock.id,
+    taxon: rock.taxon,
+    region: rock.region,
+    t: START,
+    value: 1,
+    unit: 'identified',
+    grade: 'exact',
+  }
+  const emptyFamily = restoreLiving({ readings: [{ ...base, n: 1, extra: { family: '' } }] })
+  const r = emptyFamily.readings[0]
+  assert.ok(!(r.extra?.family === ''), 'empty family must be dropped by restore')
+  const emptyBank = restoreLiving({
+    readings: [
+      {
+        investigation: 'water-speed',
+        specimen: water.id,
+        taxon: water.taxon,
+        region: water.region,
+        t: START,
+        value: 1,
+        unit: 'm/s',
+        grade: 'exact',
+        n: 2,
+        extra: { bank: '' },
+      },
+    ],
+  })
+  assert.ok(!(emptyBank.readings[0].extra?.bank === ''), 'empty bank must be dropped by restore')
+  // Taxon and region come from the specimen, not the save.
+  const mismatched = restoreLiving({ readings: [{ ...base, n: 3, taxon: 'oak', region: 'shore' }] })
+  assert.equal(mismatched.readings[0].taxon, rock.taxon)
+  assert.equal(mismatched.readings[0].region, rock.region)
+  // Huge times and values are damage.
+  const huge = restoreLiving({
+    readings: [
+      { ...base, n: 4, t: 1e300 },
+      { ...base, n: 5, t: START, value: 1e300 },
+    ],
+  })
+  assert.equal(huge.readings.length, 0)
+  // Readings come back newest last, and the version marker is stamped.
+  const unsorted = restoreLiving({
+    readings: [
+      { ...base, n: 9 },
+      { ...base, n: 4 },
+    ],
+  })
+  assert.deepEqual(unsorted.readings.map((x) => x.n), [4, 9])
+  assert.equal(unsorted.v, 2)
+  // An unknown extra key is dropped, not kept.
+  const extraKey = restoreLiving({ readings: [{ ...base, n: 6, extra: { family: 'igneous', payload: 'x' } }] })
+  assert.equal(extraKey.readings[0].extra?.family, 'igneous')
+  assert.equal(extraKey.readings[0].extra?.payload, undefined)
+})

@@ -138,6 +138,8 @@ export interface ShrubTraits {
   fruitName: string
   edible: boolean
   thorny: boolean
+  /** How its pollen travels. Wind-pollinated shrubs (hazel catkins) offer insects no nectar. */
+  pollination: 'insect' | 'wind'
 }
 export interface FlowerTraits {
   flowers: [number, number]
@@ -469,6 +471,8 @@ export interface Living {
   t: Minutes
   /** Fixes this save's weather history. */
   seed: number
+  /** Saved-state version. Missing in old saves; restore stamps the current one. */
+  v?: number
   kit: InstrumentId[]
   /** Newest last, at most 240 kept. */
   readings: Reading[]

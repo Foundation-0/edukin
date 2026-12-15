@@ -78,10 +78,13 @@ try {
   assert.ok(tree, 'the tree exists in the valley data')
   const commonName = new RegExp(taxonOf(tree.taxon).common)
   // The leaf key needs a tree in leaf, and a new game starts in March, before this tree's leaves open. Move the
-  // saved clock to the first morning of that year when the tree is in leaf, then reload, as a player would.
+  // saved clock to the first morning of that year when the tree is in leaf and the Sun is out (tree height needs
+  // direct light too), then reload, as a player would.
   const START_T = start.living.t
   let leafDay = Math.floor(START_T / 1440)
-  while (!inLeaf(tree.taxon, leafDay % 365, tree.seed)) leafDay++
+  const sunnyMorning = (d) =>
+    inLeaf(tree.taxon, d % 365, tree.seed) && skyAt(d * 1440 + (START_T % 1440), start.living.seed).sunny
+  while (!sunnyMorning(leafDay)) leafDay++
   const first = await save()
   await page.context().close()
   // A phone shows a window only 270 world pixels wide, so the tree is off screen from the start. The saved

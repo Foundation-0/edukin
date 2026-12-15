@@ -27,7 +27,7 @@ import {
   soilMoisture,
   waterTemperature,
 } from './almanac'
-import { fruitState, inFlower, visitorsIn30s } from './specimens'
+import { fruitState, inFlower, visitorsIn30s, windPollinated } from './specimens'
 import { taxon } from './taxa'
 import { LATITUDE } from './types'
 import type { Living, Sky, Specimen, SpecimenKind } from './types'
@@ -103,6 +103,9 @@ const pipSpecific: Line[] = [
     // In flower: a statement about visitors only when some really come.
     if (!(c.s.kind === 'flower' || c.s.kind === 'shrub') || !inFlower(c.s, c.sky.dayOfYear)) return null
     if (!c.sky.daylight) return null
+    // Hazel catkins are wind-pollinated: the wind carries the pollen and there is no nectar to call insects.
+    if (windPollinated(c.s))
+      return `These catkins make no nectar. The wind carries their pollen to other hazels. What carries the pollen of an insect-pollinated flower?`
     const v = c.s.patch ? visitorsIn30s(c.s, c.sky, c.air) : 0
     if (v > 0)
       return `This ${c.name} is in flower, and insects are visiting it right now. Flowers spend some of the plant's sugar on nectar to call them. Who comes, and how often?`
@@ -114,12 +117,17 @@ const pipSpecific: Line[] = [
     const sh = taxon(c.s.taxon).shrub
     if (c.s.kind !== 'shrub' || !sh?.fruit) return null
     const state = fruitState(c.s, c.sky.dayOfYear, c.living.picked[c.s.id], c.sky.day)
+    // The fruit's name would name the shrub, so it is spoken only once the taxon is known.
+    const pickedLine = c.known
+      ? `Somebody picked the ${sh.fruitName} on this ${c.name} this season. The seeds still need a way to travel. Who else might have eaten them?`
+      : `Somebody picked the ripe fruit on this bush this season. The seeds still need a way to travel. Who else might have eaten them?`
     if (state === 'ripe')
-      return `A fruit is how a plant sends its seeds travelling. Ripe ${sh.fruitName} hang on this ${c.name} today. Who would carry the seeds away?`
+      return c.known
+        ? `A fruit is how a plant sends its seeds travelling. Ripe ${sh.fruitName} hang on this ${c.name} today. Who would carry the seeds away?`
+        : `A fruit is how a plant sends its seeds travelling. Ripe fruit hangs on this bush today. Who would carry the seeds away?`
     if (state === 'unripe')
       return `Fruit is growing on this ${c.name}, but it is not ripe yet. Why would a plant wait before its seeds are ready to travel?`
-    if (state === 'picked')
-      return `Somebody picked the ${sh.fruitName} on this ${c.name} this season. The seeds still need a way to travel. Who else might have eaten them?`
+    if (state === 'picked') return pickedLine
     return null
   },
   (c) => {
@@ -321,8 +329,8 @@ const stone: Line[] = [
     const w = c.s.water
     if (c.s.kind !== 'water' || !w || w.bank === 'straight') return null
     return w.bank === 'outer'
-      ? `This is the outside of a bend. Fast water carries sand and grit off the bank. Is the water here quicker than on the other bank?`
-      : `This is the inside of a bend. Slow water drops its sand and grit, which builds a bar. Can you see where it piled up?`
+      ? `This is the outside of a bend. Fast water carries sand and grit off the bank. Does the water look quicker here than on the other bank?`
+      : `This is the inside of a bend. Slow water drops its sand and grit, which builds a bar. What does the bank here look like where the water runs slow?`
   },
   (c) => {
     if (c.air > 0 || c.s.kind !== 'rock') return null

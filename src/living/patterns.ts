@@ -409,8 +409,6 @@ const order = Object.keys(patterns) as PatternId[]
 
 // ---------- Rules: which reading fits a slot, and whether a full set is fair ----------
 
-/** Three-slot patterns search 60 readings per slot at most; two-slot patterns search the whole log. */
-const MAX_CANDIDATES_3 = 60
 /** The wind (m/s) above which the game halves insect visits. */
 const STRONG_WIND = 8
 /** Patterns whose reading does not change with the moment: one reading per specimen is enough. */
@@ -481,14 +479,14 @@ const rules: Record<PatternId, Rule> = {
       // shortest stick shadow the game makes, so 5 percent leaves plenty of room for that rounding while
       // still catching a Sun that climbed or sank between the readings.
       const [s1, s2] = [num(a, 'stickShadow'), num(b, 'stickShadow')]
-      if (
-        Number.isFinite(s1) &&
-        Number.isFinite(s2) &&
-        Math.abs(s1 - s2) > STICK_TOLERANCE * Math.max(s1, s2)
-      )
+      if (!Number.isFinite(s1) || !Number.isFinite(s2))
+        return 'Measure each tree with its stick shadow, so the two readings share the same Sun.'
+      if (Math.abs(s1 - s2) > STICK_TOLERANCE * Math.max(s1, s2))
         return "The Sun moved between your two trees, so the stick's shadow was not the same length both times. Measure the two trees one after the other."
       // Even with the Sun steady, the taller tree must have logged the longer shadow.
       const [tall, short] = a.value > b.value ? [a, b] : [b, a]
+      if (!Number.isFinite(num(tall, 'treeShadow')) || !Number.isFinite(num(short, 'treeShadow')))
+        return 'Measure each tree with its stick shadow, so the two readings share the same Sun.'
       return num(tall, 'treeShadow') <= num(short, 'treeShadow')
         ? 'The Sun moved between your two trees. Measure them one after the other.'
         : null
@@ -575,12 +573,14 @@ const rules: Record<PatternId, Rule> = {
           : null,
   },
   'warm-wings': {
-    // Readings saved before `dry` existed counted for the cooler slot whatever the rain (the old rule).
-    fits: (i, r) => (i === 0 ? num(r, 'sunny') === 1 : !Number.isFinite(num(r, 'dry')) || num(r, 'dry') === 1),
+    // The cooler count must be dry: rain keeps insects down at any temperature, so a wet count tests nothing.
+    fits: (i, r) => (i === 0 ? num(r, 'sunny') === 1 : num(r, 'dry') === 1),
     fair: ([warm, cool], { seed }) =>
       !sameSpecimen(warm, cool)
         ? 'Count at the same flower patch both times.'
-        : num(warm, 'temperature') - num(cool, 'temperature') < 5
+        : !Number.isFinite(num(warm, 'temperature')) || !Number.isFinite(num(cool, 'temperature'))
+          ? 'Count again, and note the temperature each time.'
+          : num(warm, 'temperature') - num(cool, 'temperature') < 5
           ? 'The sunny count must be at least 5 °C warmer than the other.'
           : windOf(warm, seed) > STRONG_WIND || windOf(cool, seed) > STRONG_WIND
             ? 'A strong wind keeps insects down, and it blew during one of your counts. Count again on a calmer day.'
@@ -592,9 +592,15 @@ const rules: Record<PatternId, Rule> = {
     fits: (i, r) =>
       between(num(r, 'hour'), 11.5, 12.5) && (i === 0 || num(r, 'dayOfYear') >= 334 || num(r, 'dayOfYear') < 59),
     fair: ([a, winter]) =>
-      circular(num(a, 'dayOfYear'), num(winter, 'dayOfYear')) < 60
-        ? 'Take the two midday shadows at least 60 days apart.'
-        : num(winter, 'length') - num(a, 'length') < 0.1
+      !Number.isFinite(num(a, 'length')) ||
+      !Number.isFinite(num(winter, 'length')) ||
+      !Number.isFinite(num(winter, 'dayOfYear'))
+        ? 'Measure the midday shadow again, and note the day.'
+        : !(num(winter, 'dayOfYear') >= 334 || num(winter, 'dayOfYear') < 59)
+          ? 'One of the two midday shadows must be taken on a winter day, between 1 December and 28 February.'
+          : circular(num(a, 'dayOfYear'), num(winter, 'dayOfYear')) < 60
+            ? 'Take the two midday shadows at least 60 days apart.'
+            : num(winter, 'length') - num(a, 'length') < 0.1
           ? 'The winter shadow is not clearly longer than the other. Take the other one in a different season.'
           : null,
   },
@@ -606,24 +612,25 @@ const rules: Record<PatternId, Rule> = {
 }
 
 /**
- * The readings that fit slot i, newest first. Nothing is dropped from an uncapped pool except the same reading
- * twice, because a repeat taken a few minutes later can carry a different Sun (one-sun's stick shadow) and the
- * older one may be the fair partner. Capped pools (three slots) drop repeats of a specimen in the same half hour,
- * so the cap is not spent on near copies.
+ * The readings that fit slot i, newest first. Nothing is dropped except the same reading twice, because a
+ * repeat taken a few minutes later can carry a different Sun (one-sun's stick shadow) and the older one may
+ * be the fair partner. Capped pools (three slots) drop repeats of a specimen in the same half hour, so near
+ * copies do not crowd the search, but the cap only trims copies: every distinct reading stays in the pool.
+ * The log holds at most 240 readings, so an uncapped search stays small.
  */
 function candidates(living: Living, p: Pattern, i: number): Reading[] {
   const rule = rules[p.id],
     out: Reading[] = [],
     seen = new Set<string>(),
-    cap = p.slots.length > 2 ? MAX_CANDIDATES_3 : Infinity
-  for (let k = living.readings.length - 1; k >= 0 && out.length < cap; k--) {
+    capped = p.slots.length > 2
+  for (let k = living.readings.length - 1; k >= 0; k--) {
     const r = living.readings[k]
     if (r.investigation !== p.slots[i].investigation || !rule.fits(i, r)) continue
     const key = timeless.has(p.id)
       ? r.specimen
-      : cap === Infinity
-        ? `${r.specimen}|${r.t}|${r.value}`
-        : `${r.specimen}|${Math.floor(r.t / 30)}|${r.value}`
+      : capped
+        ? `${r.specimen}|${Math.floor(r.t / 30)}|${r.value}`
+        : `${r.specimen}|${r.t}|${r.value}`
     if (seen.has(key)) continue
     seen.add(key)
     out.push(r)

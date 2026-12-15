@@ -44,7 +44,7 @@ import {
   visitorsIn30s,
 } from './living/specimens'
 import { taxon } from './living/taxa'
-import { BEANS_AT, walkingGrid, gapFrom, inspectable, reachOf, standNear } from './living/reach'
+import { BEANS_AT, walkingGrid, gapFrom, inspectable, nearestOpenCell, reachOf, standNear } from './living/reach'
 import { MINUTES_PER_SECOND, type Living, type Sky, type Specimen } from './living/types'
 
 const mooring = { x: -55, y: -43, id: 'airship' as const }
@@ -279,7 +279,7 @@ export function world(
         }
       | undefined
   const hero = g.position
-  if (!paths.walkable(hero.x, hero.y)) Object.assign(hero, { x: 0, y: 0 })
+  if (!paths.walkable(hero.x, hero.y)) Object.assign(hero, nearestOpenCell(hero))
   const start = { ...hero }
   const partner = { x: hero.x - 32, y: hero.y + 7 }
   const keys = new Set<string>()

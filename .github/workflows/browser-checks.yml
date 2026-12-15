@@ -2,13 +2,20 @@ name: Browser checks
 
 on:
   pull_request:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions: {}
 
+concurrency:
+  group: browser-checks-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   living:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:
@@ -25,3 +32,11 @@ jobs:
       # The living test reads the built game in dist/ and loads the TypeScript sources through tsx.
       - run: npm run living
       - run: MOBILE=1 npm run living
+      - if: failure()
+        uses: actions/upload-artifact@330a01cba74d2395878542b83b7c8bc722a1d2f1 # v7.0.0
+        with:
+          name: living-browser-failure
+          path: |
+            ${{ runner.temp }}/playwright-artifacts/
+            test-results/
+          if-no-files-found: ignore

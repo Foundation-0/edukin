@@ -10,8 +10,12 @@
 // - Day 80 is the March equinox. Counting from 1 January as day 0 that is 22 March; the real
 //   equinox falls on the 20th or 21st. The solstices (day 171, 21 June and day 354, 21 December) match.
 // - Weather comes from a smooth pressure curve; one location, no fronts, one-hour rain buckets.
-// - Rain rate wobbles from hour to hour by a hash of the seed. Thunderstorms are single bursts of 20 to 60
-//   minutes inside a low-pressure spell, more often in the warm afternoon.
+//   Each bucket samples the rain rate at four points in its hour, so a 48 or 72 hour total can differ
+//   from minute-by-minute addition of the displayed rate by a few millimetres. Every consumer (soil,
+//   river, dew point, fog, patterns) reads the same buckets, so comparisons stay fair.
+// - Rain rate wobbles from hour to hour by a hash of the seed. Thunderstorms are single bursts inside a
+//   low-pressure spell, latched on gate-held minutes toward 20 to 60 minutes, more often in the warm
+//   afternoon. A spell shorter than the burst can still cut it short.
 // - Precipitation is snow when the air where you stand is at or below 1 C. Rain and snow share one rate,
 //   in millimetres of water an hour (melted snow).
 // - The day's coldest moment is sunrise and its warmest is 15:00: two half cosines joined at those times.
@@ -221,16 +225,64 @@ interface Raw {
   windFrom: number
 }
 
-/** Is minute `t` inside this hour's thunderstorm burst? Bursts last 20 to 60 minutes and favour the afternoon. */
-function inBurst(t: Minutes, seed: number): boolean {
-  const hour = Math.floor(t / 60)
+/**
+ * The raw burst window hashed into one hour: it starts inside that hour and runs 20 to 60 minutes,
+ * crossing the hour line if it must. Bursts favour the afternoon. Most windows fall outside any low
+ * spell and do nothing; `stormGate` decides which ones count.
+ */
+function burstWindow(hour: number, seed: number): { start: number; length: number } | null {
   const clock = mod(hour, 24)
   const chance = 0.05 + 0.25 * Math.exp(-(((clock - 16) / 3) ** 2))
-  if (unit(seed, hour * 4 + 12) >= chance) return false
+  if (unit(seed, hour * 4 + 12) >= chance) return null
   const length = 20 + 40 * unit(seed, hour * 4 + 13)
-  const start = (60 - length) * unit(seed, hour * 4 + 14)
-  const minute = t - hour * 60
-  return minute >= start && minute < start + length
+  const start = hour * 60 + (60 - length) * unit(seed, hour * 4 + 14)
+  return { start, length }
+}
+
+/**
+ * The storm gate at minute `t` before bursts: rain pressure, warm air. `raw` uses it to latch a burst,
+ * and the burst walk below uses it to count gate-held minutes without recursing through `raw`.
+ */
+function stormGate(t: Minutes, seed: number): boolean {
+  return pressureAt(t, seed) < 1001 && airSea(t, 1) > 12
+}
+
+/**
+ * Is minute `t` inside a thunderstorm burst spell? One spell per low stretch: walk back over
+ * gate-held minutes from `t` to the stretch's first held minute, then find the earliest burst
+ * window that opened at or before that minute. That window heads the spell, which then runs for
+ * its full 20 to 60 gate-held minutes. Later windows inside the same stretch are part of the same
+ * spell, so a gate blink cannot mint a second short spell, and the spell still ends when its
+ * held minutes run out or the low stretch ends.
+ */
+function inStormSpell(t: Minutes, seed: number): boolean {
+  if (!stormGate(t, seed)) return false
+  // First held minute of the stretch reaching `t` (held minutes joined across short closed gaps
+  // of up to two minutes, which are gate blinks, not spell ends).
+  let start = t
+  let gap = 0
+  for (let m = t - 1; m >= t - 4000; m--) {
+    if (stormGate(m, seed)) {
+      start = m
+      gap = 0
+    } else if (++gap > 2) break
+  }
+  // The heading window: the earliest window that opened at or before `start`. Its held minutes are
+  // counted from `start`, the first minute of this stretch, so a window that opened during an
+  // earlier stretch cannot spend out early here. A window opening after `start` heads nothing new
+  // in this stretch.
+  for (let hour = Math.floor(start / 60); hour >= Math.floor(start / 60) - 6; hour--) {
+    const win = burstWindow(hour, seed)
+    if (!win) continue
+    const open = Math.ceil(win.start)
+    if (open > start) continue
+    let spent = 0
+    for (let m = start; m <= t; m++) if (stormGate(m, seed)) spent++
+    if (spent >= 1 && spent <= win.length) return true
+    // The heading window already spent this stretch: no later window heads a spell here.
+    if (spent > win.length) return false
+  }
+  return false
 }
 
 function raw(t: Minutes, seed: number): Raw {
@@ -257,12 +309,13 @@ function raw(t: Minutes, seed: number): Raw {
     cover = 1
   }
   // A storm needs warm air to feed it. The air is judged before the cooling effect of the rain.
-  if (state === 'rain' && p < 1001 && airSea(t, 1) > 12) {
+  if (state === 'rain' && stormGate(t, seed)) {
     state = 'storm'
     cloud = 'cumulonimbus'
   }
-  // A thunderstorm is a short burst inside the low-pressure spell, not the whole spell.
-  if (state === 'storm' && !inBurst(t, seed)) {
+  // A thunderstorm is a short burst inside the low-pressure spell, not the whole spell. The spell is
+  // latched on gate-held minutes, so a blink of the pressure gate cannot end it under 20 minutes.
+  if (state === 'storm' && !inStormSpell(t, seed)) {
     state = 'rain'
     cloud = 'nimbostratus'
   }
@@ -371,20 +424,22 @@ function dewRaw(t: Minutes, seed: number): number {
  * minute) of cover, and of the share of them with rain, so two readings a minute apart differ by a
  * small step rather than the whole 1.9 C of a sudden change.
  */
-const easedCache = new Map<string, { cover: number; wet: number }>()
-function easedWeather(t: Minutes, seed: number): { cover: number; wet: number } {
+const easedCache = new Map<string, { cover: number; wet: number; storm: number }>()
+function easedWeather(t: Minutes, seed: number): { cover: number; wet: number; storm: number } {
   const key = `${seed}|${t}`
   let v = easedCache.get(key)
   if (!v) {
     let c = 0,
-      w = 0
+      w = 0,
+      st = 0
     const N = 15
     for (let k = 0; k < N; k++) {
       const r = raw(t - 2 * k, seed)
       c += r.cover
       if (r.state === 'rain' || r.state === 'storm') w++
+      if (r.state === 'storm') st++
     }
-    v = { cover: c / N, wet: w / N }
+    v = { cover: c / N, wet: w / N, storm: st / N }
     if (easedCache.size > 4000) easedCache.clear()
     easedCache.set(key, v)
   }
@@ -458,8 +513,16 @@ function buildSky(t: Minutes, seed: number): Sky {
   const sunny = sun.elevation >= 4 && (weather.state === 'clear' || weather.state === 'fair') && !weather.fog
   const lit = (1 - Math.cos(TAU * phase)) / 2
   const night = 0.18 + 0.12 * lit * clamp(mb.elevation / 15, 0, 1)
-  const mult =
-    weather.state === 'overcast' ? 0.8 : weather.state === 'rain' ? 0.7 : weather.state === 'storm' ? 0.55 : 1
+  // The light multiplier follows the eased cover (the half hour mean), not the instant state, so the
+  // picture does not step by a fifth when the sky crosses from fair to overcast in one minute.
+  const eased = easedWeather(t, seed)
+  // The light follows the eased storm and wet shares, not the instant state, so a burst starting or
+  // ending does not step the light in one minute. Storm share is part of wet, so the blend is:
+  // storm minutes at 0.55, other wet minutes at the rain level, dry minutes at the cover level.
+  const stormShare = eased.storm
+  const rainShare = Math.max(0, eased.wet - eased.storm)
+  const dryShare = Math.max(0, 1 - eased.wet)
+  const mult = stormShare * 0.55 + rainShare * 0.7 + dryShare * (1 - 0.45 * eased.cover)
   const light = night + (mult - night) * smooth(clamp((sun.elevation + 6) / 12, 0, 1))
   return {
     t,
@@ -522,7 +585,7 @@ export function snowing(t: Minutes, seed: number, altitude = 0): boolean {
 export function waterTemperature(t: Minutes, seed: number): number {
   const day = mod(Math.floor(t / DAY), YEAR_DAYS)
   const hour = mod(t, DAY) / 60
-  const cover = raw(t, seed).cover
+  const cover = easedWeather(t, seed).cover
   const v =
     10 +
     7 * Math.sin((TAU * (day - 125)) / YEAR_DAYS) +
@@ -590,6 +653,17 @@ function fullMoonEvening(full: number): Minutes {
   }
   let m = rise
   while (m < rise + 480 && (sunUp(m) > -4 || moonUp(m) < 2)) m++
+  if (m >= rise + 480) {
+    // No dark, up minute near this moonrise (about once in 1,200 lunations). Fall back to the next
+    // moonrise and look again there, instead of returning a bright-sky minute.
+    for (let q = rise + 1; q < rise + 2000; q++) {
+      if (moonUp(q - 1) < 0 && moonUp(q) >= 0) {
+        m = q
+        while (m < q + 480 && (sunUp(m) > -4 || moonUp(m) < 2)) m++
+        break
+      }
+    }
+  }
   return m
 }
 
@@ -699,20 +773,29 @@ export interface LeafState {
 
 /**
  * How leafy a tree or shrub is on a day of the year. Each species has its own dates, and `key` (any number
- * that stays the same for one tree, such as its seed) moves them by up to a week either way, so the valley
+ * that stays the same for one tree, such as its seed) moves them by about four days either way, so the valley
  * greens up and turns over several weeks. Evergreens and plants without leaves of their own are always 1, 0.
  */
 export function leafState(taxon: string, dayOfYear: number, key = 0): LeafState {
   const days = LEAF_DAYS[taxon]
   if (!days) return { leaf: 1, colour: 0 }
   const d = mod(dayOfYear, YEAR_DAYS)
-  const shift = (unit(key | 0, 701) - 0.5) * 14
+  // The per-tree shift is at most 4.2 days either way (the colour shift scales with it).
+  const shift = (unit(key | 0, 701) - 0.5) * 8.4
   const bud = days.bud + shift
-  const colour = days.colour + shift * 0.6
+  const colourDays = days.colour + shift
   const least = days.least ?? 0
   const opening = smooth(clamp((d - bud) / UNFOLD_DAYS, 0, 1))
-  const falling = smooth(clamp((d - colour - FALL_AFTER) / FALL_DAYS, 0, 1))
-  const tint = smooth(clamp((d - colour) / TURN_DAYS, 0, 1))
+  const falling = smooth(clamp((d - colourDays - FALL_AFTER) / FALL_DAYS, 0, 1))
+  // Tint runs on a year circle: it rises after the colour day, holds at 1 through winter while the
+  // leaves that remain are turned, drops back to green as the next buds open, and stays 0 through the
+  // growing season. Without the circle a bramble's colour snapped from 1 on day 364 to 0 on day 0.
+  const sinceColour = mod(d - colourDays, YEAR_DAYS)
+  const sinceBud = mod(d - bud, YEAR_DAYS)
+  const tint =
+    sinceColour < sinceBud
+      ? smooth(clamp(sinceColour / TURN_DAYS, 0, 1))
+      : 1 - smooth(clamp(sinceBud / TURN_DAYS, 0, 1))
   const leaf = least + (1 - least) * opening * (1 - falling)
   return { leaf: Math.round(leaf * 100) / 100, colour: Math.round(tint * 100) / 100 }
 }

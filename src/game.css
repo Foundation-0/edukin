@@ -856,8 +856,9 @@ kbd {
     width: 16px;
     height: 16px;
   }
-  /* A finger needs at least 44 px to find the field book. */
-  #hud .book-link {
+  /* A finger needs at least 44 px to find the field book or the skill tree. */
+  #hud .book-link,
+  #hud .skill-link {
     min-height: 44px;
     min-width: 44px;
     justify-content: center;

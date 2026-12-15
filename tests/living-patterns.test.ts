@@ -137,7 +137,9 @@ const scenarios: Record<PatternId, Scenario> = {
   'rock-families': (l) => {
     const set = ['granite', 'sandstone', 'marble'].map((x) => first((s) => s.taxon === x))
     const t = when((t) => set.every((s) => can('rock-look', s)(t)))
-    set.forEach((s, i) => take(l, 'rock-look', s, t + i))
+    // Marble looks like quartz through the lens, so its family is earned only after an acid test on it.
+    take(l, 'rock-acid', set[2], t)
+    set.forEach((s, i) => take(l, 'rock-look', s, t + 1 + i))
   },
   'fizzing-stone': (l) => {
     const set = ['limestone', 'marble', 'granite'].map((x) => first((s) => s.taxon === x))
@@ -965,12 +967,88 @@ test('readings saved before `recent` and `dry` existed still fill the river and 
   const mid = freshLiving(SEED)
   mid.readings.push(old(START + 100, 0.5, 5), old(START + DAY * 20, 0.9, 5))
   assert.match(progressOf(mid, 'after-rain').blocked ?? '', /Still needed/)
-  // Warm wings: a saved cooler count with no `dry` still counts as the cooler count, as the old rule did.
+  // Warm wings: a saved cooler count with no `dry` does not fill the slot. Without that extra there is
+  // no evidence the count was dry, and rain alone could explain a low count.
   const patch = first((s) => s.taxon === 'foxglove' && !!s.patch)
-  const count = (t: number, temperature: number, visits: number, sunny: number) =>
-    reading({ investigation: 'flower-visitors', specimen: patch.id, taxon: 'foxglove', t, value: visits, unit: 'visits in 30 s', extra: { temperature, sunny } })
+  const count = (t: number, temperature: number, visits: number, sunny: number, dry?: number) =>
+    reading({
+      investigation: 'flower-visitors',
+      specimen: patch.id,
+      taxon: 'foxglove',
+      t,
+      value: visits,
+      unit: 'visits in 30 s',
+      extra: dry === undefined ? { temperature, sunny } : { temperature, sunny, dry },
+    })
   const calm = when((t) => skyAt(t, SEED).weather.windSpeed < 3 && skyAt(t, SEED).daylight, 100 * DAY)
   const w = freshLiving(SEED)
   w.readings.push(count(calm, 10, 1, 0), count(calm + 60, 22, 4, 1))
-  assert.equal(progressOf(w, 'warm-wings').blocked, null)
+  assert.notEqual(progressOf(w, 'warm-wings').blocked, null)
+  const withDry = freshLiving(SEED)
+  withDry.readings.push(count(calm, 10, 1, 0, 1), count(calm + 60, 22, 4, 1, 1))
+  assert.equal(progressOf(withDry, 'warm-wings').blocked, null)
+})
+
+test('readings without their measurement extras cannot open a pattern', () => {
+  let fakeN = 0
+  const mk = (over: Partial<Reading> & Pick<Reading, 'specimen'>): Reading => ({
+    n: ++fakeN,
+    investigation: 'tree-height',
+    taxon: 'oak',
+    region: 'valley',
+    t: START,
+    value: 10,
+    unit: 'm',
+    grade: 'exact',
+    ...over,
+    specimen: over.specimen,
+  })
+  const oaks = all.filter((s) => s.taxon === 'oak').slice(0, 2)
+  const bare = freshLiving(SEED)
+  bare.readings.push(
+    mk({ n: 1, specimen: oaks[0].id, t: START, value: 10 }),
+    mk({ n: 2, specimen: oaks[1].id, t: START + 5, value: 20 }),
+  )
+  assert.notEqual(progressOf(bare, 'one-sun').blocked, null)
+  const post = first((s) => s.taxon === 'signpost')
+  const shadow = (n: number, t: number, extra: Record<string, number | string>) =>
+    reading({ investigation: 'shadow-bearing', specimen: post.id, taxon: post.taxon, t, value: 0, unit: '°', extra })
+  const noLength = freshLiving(SEED)
+  noLength.readings.push(
+    shadow(1, 171 * DAY + 720, { hour: 12, dayOfYear: 171 }),
+    shadow(2, 354 * DAY + 720, { hour: 12, dayOfYear: 354 }),
+  )
+  assert.notEqual(progressOf(noLength, 'long-winter-shadow').blocked, null)
+  const patch = first((s) => s.taxon === 'foxglove' && !!s.patch)
+  const visits = (n: number, t: number, temperature: number) =>
+    reading({
+      investigation: 'flower-visitors',
+      specimen: patch.id,
+      taxon: 'foxglove',
+      t,
+      value: temperature > 15 ? 4 : 1,
+      unit: 'visits in 30 s',
+      extra: { temperature, sunny: temperature > 15 ? 1 : 0 },
+    })
+  const noTemp = freshLiving(SEED)
+  noTemp.readings.push(visits(1, START, 22), visits(2, START + 60, 10))
+  assert.notEqual(progressOf(noTemp, 'warm-wings').blocked, null)
+})
+
+test('the shrub stage hint is the same whichever stage is right', () => {
+  for (const id of ['bramble', 'bilberry', 'dogrose', 'hazel']) {
+    const s = first((x) => x.taxon === id)
+    const hints = new Set<string>()
+    for (let d = 0; d < 365; d += 7) {
+      const l = freshLiving(SEED)
+      l.t = d * DAY + 720
+      l.kit = [...FULL]
+      const a = availability('shrub-fruit', s, l)
+      if (!a.ok) continue
+      const proc = plan('shrub-fruit', s, l)
+      const stage = proc.steps.find((x) => x.label === 'Stage')
+      if (stage?.type === 'choice') hints.add(stage.hint)
+    }
+    assert.equal(hints.size <= 1, true, `${id}: ${[...hints].join(' | ')}`)
+  }
 })

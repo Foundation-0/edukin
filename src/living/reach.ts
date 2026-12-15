@@ -74,6 +74,8 @@ export function standNear(s: Specimen, from: Point, start: Point, slack = 0): Po
 }
 
 const standing = new Map<string, boolean>()
+/** Bound the reach cache: a long session must not grow it without limit. */
+const STANDING_MAX = 4000
 /**
  * Whether anyone can stand within reach of the specimen, so that it can be looked at closely. A specimen nobody
  * can get within reach of (the outer rows of the border forest, whose trunks stand past the walkable edge) is
@@ -85,6 +87,7 @@ export function inspectable(s: Specimen, start: Point = { x: 0, y: 0 }) {
   let ok = standing.get(key)
   if (ok === undefined) {
     ok = s.taxon === 'bridge' || !!standNear(s, s, start)
+    if (standing.size > STANDING_MAX) standing.clear()
     standing.set(key, ok)
   }
   return ok
@@ -103,4 +106,31 @@ export function nearestInspectable(taxonId: TaxonId, from: Point): { s: Specimen
     if (d < least) [best, least] = [s, d]
   }
   return best ? { s: best, distance: least } : null
+}
+
+/**
+ * The walkable cell nearest `at`, searching outward ring by ring. An old save can leave the hero standing
+ * on ground a later valley has blocked; loading puts the hero on the nearest open cell instead of the
+ * origin. Falls back to the origin only when no open cell is found nearby.
+ */
+export function nearestOpenCell(at: Point): Point {
+  const paths = walkingGrid(),
+    step = Trails.step
+  if (paths.walkable(at.x, at.y)) return { x: at.x, y: at.y }
+  for (let r = step; r <= step * 60; r += step) {
+    let best: Point | undefined,
+      score = Infinity
+    for (let y = at.y - r; y <= at.y + r; y += step)
+      for (let x = at.x - r; x <= at.x + r; x += step) {
+        if (Math.abs(x - at.x) !== r && Math.abs(y - at.y) !== r) continue
+        if (!paths.walkable(x, y)) continue
+        const d = (x - at.x) ** 2 + (y - at.y) ** 2
+        if (d < score) {
+          best = { x, y }
+          score = d
+        }
+      }
+    if (best) return best
+  }
+  return { x: 0, y: 0 }
 }

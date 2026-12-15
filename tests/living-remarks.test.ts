@@ -271,3 +271,15 @@ test('Pip does not say a leafless tree is making sugar on a sunny day', () => {
   }
   assert.ok(checked > 0)
 })
+
+test('hazel catkins get no insect visitors and no nectar remark, all year', () => {
+  const hazel = all.find((s) => s.taxon === 'hazel')!
+  for (let d = 0; d < 365; d++) {
+    const t = d * DAY + 720
+    assert.equal(visitorsIn30s(hazel, skyAt(t, 7), 26), 0, `hazel day ${d}`)
+  }
+  const { g } = setup('pip', 89 * DAY + 720, 7, true)
+  const text = remark(g, hazel, skyAt(89 * DAY + 720, 7))?.text ?? ''
+  assert.match(text, /catkins make no nectar/)
+  assert.doesNotMatch(text, /insects are visiting/)
+})

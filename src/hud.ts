@@ -24,7 +24,7 @@ import { targetName, type Target } from './world'
 import { skyAt } from './living/almanac'
 import { pending } from './living/kit'
 import { progress } from './living/patterns'
-import { paintDial } from './living/skyview'
+import { paintDial, spokenSky } from './living/skyview'
 import { specimenName } from './living/specimens'
 import type { Specimen } from './living/types'
 
@@ -56,7 +56,13 @@ const bookNews = (g: Game) =>
 /** Paints the HUD's sky dial for the minute on the game clock. */
 export function dial(g: Game) {
   const canvas = document.querySelector<HTMLCanvasElement>('#hud .dial canvas')
-  if (canvas && g.living) paintDial(canvas, skyAt(Math.floor(g.living.t), g.living.seed))
+  if (!canvas || !g.living) return
+  const sky = skyAt(Math.floor(g.living.t), g.living.seed)
+  paintDial(canvas, sky)
+  // The button carries the spoken time and weather in its own accessible name, so assistive tech
+  // announces them when the dial is reached. The canvas label alone is not announced.
+  const button = canvas.closest<HTMLButtonElement>('button.dial')
+  if (button) button.setAttribute('aria-label', `Open sky view. ${spokenSky(sky)}`)
 }
 export function hud(g: Game, root: HTMLElement, near?: Target, spec?: Specimen) {
   const lead = active(g),
@@ -67,7 +73,7 @@ export function hud(g: Game, root: HTMLElement, near?: Target, spec?: Specimen) 
         <button class="frame place" data-do="map" aria-label="Open valley map">
           ${svg(MapPin, 30)}<span id="region">${region(g.position)}</span>
         </button>
-        <button class="frame dial" data-do="skyview" aria-label="Open sky view" title="Sky (Y)"><canvas></canvas></button>
+        <button class="frame dial" data-do="skyview" aria-label="Open sky view" title="Sky (Y)"><canvas aria-hidden="true"></canvas></button>
       </div>
       <button class="goal" data-do="quest"><i></i>${goal(g)}</button>
       <div class="chips">
