@@ -1,15 +1,50 @@
 // Run against Vite or set BASE_URL to a preview. MOBILE=1 uses touch.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
+import { winBattle } from './lib/battle.mjs'
 
 const browser = await chromium.launch()
 const mobile = process.env.MOBILE === '1'
 const viewport = mobile ? { width: 390, height: 844 } : { width: 1280, height: 800 }
-const base = new URL(process.env.BASE_URL || 'http://127.0.0.1:5173/')
+const base = new URL(process.env.BASE_URL || 'http://127.0.0.1:5173/valley/')
 const skills = new URL(base)
 skills.hash = 'skills'
 const saveKey = 'edumon.save.v1'
 const errors = []
+const WONDERS = ['rainbow', 'river-mist', 'dew-webs', 'hoar-frost', 'meteor-shower', 'moon-halo', 'fairy-ring', 'frogspawn', 'dawn-chorus', 'glow-worms', 'swallows', 'bluebells', 'mayfly-swarm']
+
+// Careers, skills and contracts are things an old save keeps, so every case here starts from one: Spriglet on
+// the team, no curiosity data, a Curious Valley game that is loaded as an old save. A new game starts with no
+// companion and is covered by journey.mjs and the unit tests. The save is made once in the dev build
+// (window.edumonDev) and then planted before each page loads. Wonders are marked seen so no card interrupts
+// a walk, and the clock is a dry afternoon so Cindrift, which hides from rain, is out.
+async function makeOldSave() {
+  const page = await browser.newPage({ viewport })
+  try {
+    await page.goto(base.href)
+    await page.waitForFunction(() => window.edumonDev)
+    await page.evaluate(() => {
+      const { g, persist } = window.edumonDev
+      delete g.curiosity
+      delete g.findKit
+      g.team = [{ id: 'pip', level: 5, mastery: 0, xp: 0, hp: 33, battles: 0 }]
+      g.lead = 'pip'
+      persist()
+    })
+    await page.reload() // loading restores curiosity with the team emerged
+    await page.waitForFunction(() => window.edumonDev)
+    await page.evaluate((wonders) => {
+      const { g, persist } = window.edumonDev
+      for (const id of wonders) g.curiosity.wonders[id] = [0]
+      g.living.t = 283080
+      g.living.seed = 7 // the dry week of seed 7
+      persist()
+    }, WONDERS)
+    return await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), saveKey)
+  } finally {
+    await page.close()
+  }
+}
 
 async function play(seed) {
   const page = await browser.newPage({ viewport, isMobile: mobile, hasTouch: mobile })
@@ -56,15 +91,16 @@ async function play(seed) {
 const companion = (id, level, mastery) => ({ id, level, mastery, xp: 0, hp: 18 + level * 3, battles: 0 })
 
 try {
-  const { page, saved, click, see, slider } = await play()
-  const fresh = await saved()
+  const fresh = await makeOldSave()
+  assert.equal(fresh.curiosity.emerged.pip, 0, 'an old save counts its team as emerged')
+  const { page, saved, click, see, slider } = await play(fresh)
   await see('Explorer Lv. 1')
   await click('Grower, locked')
   await click('Next · Study with Spriglet')
   await page.getByRole('dialog', { name: 'Leaf Kitchen' }).waitFor()
   await click(/Check for sugar/)
   await see('The sunny plant makes more sugar.')
-  await click('On my sunny windowsill')
+  await click('The leaf in the sunshine')
   await see('Sun Sip learned!')
   await click('Continue')
   await click('Leaf Kitchen, earned')
@@ -110,13 +146,13 @@ try {
   await click('Visit cottage to restock')
   await see('3 / 4 berries', 20000)
   await click('Rest and restock')
-  await see('Team healed! Berries and orbs refilled.')
+  await see('Team healed! Berries refilled.')
   await page.reload()
   await click('Bag')
   await see('Sunberries ×4')
   assert.deepEqual((await saved()).contracts, ['grower'])
   await page.close()
-  console.log('Passed fresh Spriglet, notebook, bean beds, Grower and cottage rest.')
+  console.log('Passed old-save Spriglet, notebook, bean beds, Grower and cottage rest.')
 
   // Each seeded save has only the prerequisites needed to reach its own contract.
   const cases = [
@@ -140,6 +176,7 @@ try {
       title: 'Millwright',
       sky: { solved: [0] },
       team: [companion('volt', 6, 1)],
+      emerged: ['ember'], // the effect below meets a wild Cindrift
       clue: 'Close the switch to complete the lamp circuit.',
       reading: '5 × 3 = 15 drops',
       solve: async ({ click, slider }) => {
@@ -147,14 +184,13 @@ try {
         await slider('Turns', 3)
         await click('Close switch')
       },
-      effect: async ({ click, press, button, see }) => {
+      effect: async ({ click, press, button, see, page }) => {
         await click('Open valley map')
         await press(button('Walk to Cindrift').first())
-        await see('Wild Cindrift appeared!', 20000)
-        await click(/^Twin Leaves.*Blocks 10$/)
-        await see('Big hit · 11 damage')
-        await click(/^Twin Leaves.*Blocks 10$/)
-        await see('Took 1 damage.')
+        // The Wind brace block itself is checked in tests/clash.test.ts; here the Millwright's reward is that the
+        // wild one can be met and calmed with the Millwright's companion. The kin moment goes through the shared helper.
+        await winBattle(page)
+        assert.equal(await page.evaluate(() => window.edumonDev.g.battle), null, 'the battle is over')
       },
     },
     {
@@ -169,8 +205,10 @@ try {
         for (const lamp of [1, 2, 3, 4, 5]) await click('Lamp ' + lamp)
       },
       effect: async ({ click, see }) => {
-        await click('Bag')
-        await see('At 50% HP or less, a new species is sure to join you.')
+        // The Beacon keeper job lets the child spot a tell two more tiles away (6 tiles base, +1 per Observation rank).
+        await click('Journal')
+        await click(/^Fieldwork/)
+        await see('You spot tells 8 tiles away')
       },
     },
   ]
@@ -180,6 +218,10 @@ try {
     const player = await play({
       ...fresh,
       team: [companion('pip', 5, trial.id === 'mill' ? 2 : 1), ...trial.team],
+      curiosity: {
+        ...fresh.curiosity,
+        emerged: { ...fresh.curiosity.emerged, ...Object.fromEntries((trial.emerged ?? []).map((id) => [id, 0])) },
+      },
       sky: trial.sky,
       ...(trial.id === 'beacon'
         ? {

@@ -14,10 +14,11 @@ import {
   saveGame,
   species,
 } from '../src/game'
+import { oldStart, reloaded } from './old-start'
 import { lessons } from '../src/lessons'
 
 function trainedTeam() {
-  const g = newGame()
+  const g = oldStart()
   for (const id of ids) {
     if (id !== 'pip') {
       encounter(g, id)
@@ -65,7 +66,7 @@ test('every child inherits both parents’ elements and unlocks once in either o
 })
 
 test('a catch and a first lesson for each parent are required, with no breeding in battle', () => {
-  const g = newGame()
+  const g = oldStart()
   const choice = recipeFor('pip', 'ember')!.answer
   const tryPair = () => hatch(g, 'pip', 'ember', choice).status
   assert.equal(hatch(g, 'pip', 'pip', 0).status, 'invalid')
@@ -107,6 +108,7 @@ test('second generation needs both hatchlings, and only the first attack gains t
 
 test('old and damaged saves keep eligible offspring only, and impossible lineages cannot be saved', () => {
   const g = trainedTeam()
+  reloaded(g)
   let raw = JSON.stringify({ ...g, garden: undefined })
   const store = {
     getItem: () => raw,

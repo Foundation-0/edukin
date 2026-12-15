@@ -2572,10 +2572,12 @@ function updateEdumonSummary(
   prev: EdumonHydratedSummary | undefined,
   updater: (base: EdumonHydratedSummary) => EdumonHydratedSummary,
 ): EdumonHydratedSummary {
+  // New games start with no companion: the first one joins when it emerges (or with its first lesson event).
+  // The lead id is a placeholder until then, as in `newGame()`.
   const base: EdumonHydratedSummary = prev ?? {
     leadCompanionId: 'pip',
-    teamCompanionIds: ['pip'],
-    companionMasteryById: { pip: 0 },
+    teamCompanionIds: [],
+    companionMasteryById: {},
     wins: 0,
     completedProjectIds: [],
     discoveredOriginIds: [],

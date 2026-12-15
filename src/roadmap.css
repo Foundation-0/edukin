@@ -290,13 +290,17 @@ h1::after {
   background: #d7d9fe;
   color: #403980;
 }
-.phase-0 {
+.phase-now {
   color: #185741;
   background: #cceacb;
 }
-.phase-1 {
+.phase-wip {
   color: #854012;
   background: #ffdf9d;
+}
+.phase-later {
+  color: #3b3a82;
+  background: #d9d3fb;
 }
 #stop h2 {
   margin: 6px 0 7px;

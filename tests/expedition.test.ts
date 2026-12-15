@@ -16,7 +16,8 @@ import {
   rest,
   saveGame,
 } from '../src/game'
-import { guard, berryHealing, catchThreshold } from '../src/fieldwork'
+import { oldStart } from './old-start'
+import { guard, berryHealing, tellRange } from '../src/fieldwork'
 import { restoreNotes } from '../src/notes-save'
 import { deliver, loadStation } from '../src/contracts'
 import { freshBeds } from '../src/bean-model'
@@ -75,7 +76,7 @@ test('every island order reaches the beacon, with rematches for the final evolut
   }
 })
 test('a defeat keeps the repair and the player can retry. Malformed sky data cannot erase a valley save', () => {
-  const g = newGame()
+  const g = oldStart()
   const sky = (g.sky = freshSky())
   sky.aboard = true
   sky.port = 3
@@ -106,8 +107,8 @@ test('a defeat keeps the repair and the player can retry. Malformed sky data can
   assert.equal(restored.sky?.duel, null)
   assert.equal(restored.sky?.lead, null)
 })
-test('the trail rewards stars and evasion, catches spare the target and sky crew help once', () => {
-  const g = newGame()
+test('the trail rewards stars and evasion and sky crew help once', () => {
+  const g = oldStart()
   g.sky = { ...freshSky(), solved: [0, 1], crew: [0, 1] }
   encounter(g, 'ember')
   const full = active(g).hp
@@ -117,12 +118,11 @@ test('the trail rewards stars and evasion, catches spare the target and sky crew
   fight(g, 0, { stars: 0, dodged: true })
   assert.equal(active(g).hp, full - 11)
   fight(g, 0, { stars: 3, dodged: true })
-  assert.equal(g.battle?.foe.hp, 1)
-  capture(g, () => 0)
-  assert.equal(active(g).hp, full - 7)
+  assert.equal(g.battle, null)
+  assert.equal(active(g).hp, full - 7) // the sky crew heals 4 once the encounter ends
 })
 test('contracts require practice, then the correct work, and grant each perk once', () => {
-  const g = newGame()
+  const g = oldStart()
   const s = loadStation()
   s.light = 3
   s.extra[1] = true
@@ -149,7 +149,7 @@ test('contracts require practice, then the correct work, and grant each perk onc
   assert.ok(deliver(g, 'mill', s))
   assert.equal(guard(g), 10)
   assert.ok(deliver(g, 'beacon', s))
-  assert.equal(catchThreshold(g), 50)
+  assert.equal(tellRange(g), 128)
 })
 test('notebook keeps plain text, removes broken or duplicate entries and never grants a level', () => {
   const entry = { id: 'pip1', topic: 'Botany', idea: 'Light and growth', plan: '<test>', finding: '3' }
@@ -159,23 +159,22 @@ test('notebook keeps plain text, removes broken or duplicate entries and never g
   )
 })
 
-test('precision trails spare recruits but finish a rematch or an encounter with no orbs', () => {
+test('a precision trail can always finish the wild one', () => {
   for (const mode of ['new', 'rematch', 'empty']) {
-    const g = newGame()
+    const g = oldStart()
     active(g).mastery = 1
     encounter(g, 'ember')
     if (mode === 'rematch') g.team.push({ ...g.battle!.foe })
     if (mode === 'empty') g.bag.orbs = 0
     g.battle!.foe.hp = 1
     fight(g, trailMove(g), { stars: 2, dodged: true })
-    if (mode === 'new') assert.equal(g.battle?.foe.hp, 1)
-    else assert.equal(g.battle, null)
+    assert.equal(g.battle, null)
   }
 })
 
 test('both paths reach the foe and only the applied insight boosts the strike', () => {
   const hits = [false, true].map((insight) => {
-    const g = newGame()
+    const g = oldStart()
     active(g).mastery = 1
     encounter(g, 'ember')
     fight(g, trailMove(g), { stars: 3, dodged: true, insight })

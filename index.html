@@ -2,26 +2,67 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta
-      name="viewport"
-      content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no"
-    />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#23384a" />
-    <title>Edumon · Sunleaf Valley</title>
+    <title>Edukin</title>
+    <meta name="description" content="Sunleaf Valley, two ways in: from above, or from the ground." />
     <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/src/landing/landing.css" />
   </head>
   <body>
-    <main aria-label="Edumon">
-      <canvas
-        id="world"
-        aria-label="Explore Sunleaf Valley. Move with the arrow keys or WASD, or tap to walk. Press E near a creature or landmark."
-        tabindex="0"
-      ></canvas>
-      <div id="hud"></div>
-      <div id="stage" hidden></div>
-      <div id="overlay" hidden></div>
-      <div id="notice" role="status"></div>
+    <main>
+      <header>
+        <h1>Edukin</h1>
+        <p>Sunleaf Valley, two ways in.</p>
+      </header>
+      <!-- The links name index.html and are relative, so they work under any path and from a folder on disk. -->
+      <div class="choices">
+        <a class="card" href="./valley/index.html" data-version="valley">
+          <span class="preview">
+            <img
+              src="/src/landing/valley.png"
+              width="416"
+              height="260"
+              alt="The valley map seen from above: the explorer on the path by the cottage, a kin among the flowers."
+            />
+          </span>
+          <div class="words">
+            <h2>From above</h2>
+            <p>The field journal: walk the valley map, meet kin, keep a garden, fly the airship.</p>
+          </div>
+          <span class="last" hidden>Last played</span>
+        </a>
+        <a class="card" href="./afield/index.html" data-version="afield">
+          <span class="preview">
+            <img
+              src="/src/landing/afield-ground.png"
+              width="416"
+              height="260"
+              alt="The same cottage seen from behind the explorer's shoulder, a fox-like kin beside them and hills beyond."
+            />
+            <img
+              class="then"
+              src="/src/landing/afield-kite.png"
+              width="416"
+              height="260"
+              alt="The explorer high over the valley under a kite, the river and the cottage far below."
+            />
+          </span>
+          <div class="words">
+            <h2>From the ground</h2>
+            <span class="label">New, experimental</span>
+            <p>
+              Afield: the same valley from behind your shoulder. Carry warmth and water with your kin and find
+              out why things happen.
+            </p>
+          </div>
+          <span class="last" hidden>Last played</span>
+        </a>
+      </div>
     </main>
-    <script type="module" src="/src/main.ts"></script>
+    <footer>
+      <a href="./roadmap/index.html">Roadmap</a>
+    </footer>
+    <script type="module" src="/src/landing/main.ts"></script>
   </body>
 </html>

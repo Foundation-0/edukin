@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright'
+import { battleOn, winBattle } from './lib/battle.mjs'
 
 const game = process.env.BASE_URL || pathToFileURL(resolve('dist/Edumon.html')).href
 const saveKey = 'edumon.save.v1'
@@ -58,11 +59,34 @@ try {
     return { page, button, press, click, see, parent, choice, save, garden, pair, fits }
   }
 
-  const fresh = await openGame()
+
+  // New games begin with no companion, so these flows start from a save as it was before the Curious Valley:
+  // Spriglet on the team. Loading such a save is itself a supported path (tests/living.mjs and tests/curiosity.mjs
+  // load one with no curiosity data at all).
+  async function legacySave() {
+    const page = await browser.newPage({ viewport })
+    if (game.startsWith('file:')) await page.context().setOffline(true)
+    await page.goto(game)
+    await page.locator('#hud').waitFor()
+    const fresh = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), saveKey)
+    await page.close()
+    // The same save after one session on this build: curiosity data exists and the spring swallows card has been
+    // seen (so it cannot open over a walk), and Spriglet is the only emerged companion.
+    fresh.curiosity = { ...fresh.curiosity, emerged: { pip: 0 }, wonders: { swallows: [fresh.living.t] } }
+    delete fresh.findKit
+    // A dry afternoon (day 196, 14:00, seed 7): Cindrift hides from rain, and a new game's weather seed is random,
+    // so without this the walk to Cindrift fails whenever the dice bring rain.
+    fresh.living.t = 283080
+    fresh.living.seed = 7
+    fresh.team = [{ id: 'pip', level: 5, mastery: 0, hp: 33, xp: 0, battles: 0 }]
+    fresh.lead = 'pip'
+    return fresh
+  }
+  const fresh = await openGame(await legacySave())
   assert.deepEqual((await fresh.save()).team.map(({ id, mastery }) => [id, mastery]), [['pip', 0]])
   await fresh.garden()
   await fresh.press(fresh.parent('pip'))
-  await fresh.click('On my sunny windowsill')
+  await fresh.click('The leaf in the sunshine')
   await fresh.see('Sun Sip learned!')
   await fresh.click('Continue')
   await fresh.parent('pip').waitFor()
@@ -138,12 +162,17 @@ try {
 
   await trained.click('Open valley map')
   await trained.press(trained.button(/^Walk to Cindrift/).first())
-  await trained.page.getByText('Wild Cindrift appeared!', { exact: true }).waitFor({ timeout: 22000 })
-  const firstMove = trained.page.locator('[data-command="fight:0"]')
-  assert.match(await firstMove.innerText(), /14 damage/)
-  assert.match(await firstMove.innerText(), /Garden \+5/)
-  await trained.press(firstMove)
-  await trained.see(/Tail Sweep dealt 14/)
+  await battleOn(trained.page, 22000, { wild: 'ember' })
+  // The garden's hatchlings add power to the first move (5 hatched, Spriglet at level 5): checked on the move data,
+  // since the battle screen is being redesigned. The fight is then played through the shared helper.
+  const first = await trained.page.evaluate(async () => {
+    const game = await import('/src/game.ts')
+    const d = window.edumonDev
+    return game.baseMoves(d.g.team[0], d.g.battle, d.g)[0].hint
+  })
+  assert.equal(first, 'Garden +5', 'the garden adds +5 to the first move')
+  await winBattle(trained.page)
+  assert.equal(await trained.page.evaluate(() => window.edumonDev.g.battle), null, 'the fight is won')
   assert.deepEqual(errors, [])
   console.log('Passed: Garden study, all five hatchlings, retry, reload, review and battle bonus.')
 } finally {

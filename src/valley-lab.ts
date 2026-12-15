@@ -2,7 +2,7 @@ import './valley-lab.css'
 import { portrait } from './art/icons'
 import { paintTrial } from './art/valley-lab'
 import { comparison, freshBeds, growWeek, observe, sunlight, type BeanBeds } from './bean-model'
-import { nameOf, type Game } from './game'
+import { shownName, type Game } from './game'
 import { closeIcon } from './hud'
 import { lessons } from './lessons'
 
@@ -41,7 +41,18 @@ function guidance(beds: BeanBeds, mastery: number) {
 }
 
 export function openBeanBeds(panel: HTMLElement, g: Game) {
-  const pip = g.team.find((m) => m.id === 'pip')!
+  const found = g.team.find((m) => m.id === 'pip')
+  if (!found) {
+    // Spriglet has not come out yet: the beds are there, but nobody to read them with.
+    panel.setAttribute('aria-label', 'Twin bean beds')
+    panel.innerHTML = `<header class="panel-title"><h1>Twin bean beds</h1>
+      <button data-do="close" aria-label="Close">${closeIcon}</button></header>
+      <div class="panel-body"><p>Two little beds with bean seedlings in them. They look like a fair race.</p>
+      <p>Someone who loves growing things could read them with you. Look closely at the plants in the valley and see who comes out.</p>
+      <button class="action" data-do="close">Keep exploring</button></div>`
+    return
+  }
+  const pip = found
   const mastery = pip.mastery
   let beds = g.beds ?? freshBeds()
   let timer = 0
@@ -93,7 +104,7 @@ export function openBeanBeds(panel: HTMLElement, g: Game) {
       const badge =
         mastery >= 2 && beds.grown && ['light', 'carbon dioxide'].includes(comparison(beds))
           ? 'Fair test of ' + comparison(beds)
-          : nameOf(pip)
+          : shownName(pip)
       result.innerHTML = `<b>${badge}</b> · ${guidance(beds, mastery)}`
     }
   }

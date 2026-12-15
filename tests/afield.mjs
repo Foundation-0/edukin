@@ -1,0 +1,327 @@
+// Run against the Vite dev server (the default) or set BASE_URL to its afield/ page. MOBILE=1 plays with touch.
+//
+// Afield (docs/afield.md), the way a player meets it:
+//   1. the landing page offers both versions, and its second card opens this one;
+//   2. the valley is drawn, and the hero walks when asked (keys, or a thumb on the left of the screen);
+//   3. a hug at the fire's stones warms Cindrift and cools the stones, and Cindrift asks why;
+//   4. the talk: a wrong answer is tried and set aside, not marked wrong; the right ones lead to the kin telling
+//      it back and gaining a knack;
+//   5. the cold kin by the river joins once it has been hugged warm; it fills at the river and pours on the hot
+//      stones, which steam and then dry themselves cooler;
+//   6. over the fire the kite is carried up;
+//   7. the close look opens and says what the bits are doing;
+//   8. nothing sounds before the first touch, the music plays after it, and Sound off stops it;
+//   9. what has been found is still there after the page is loaded again.
+//
+// The page is driven two ways. Real key presses and touches prove the hands work. Everything that has to take a
+// known time is stepped through the page's own clock (the dev build's `afieldDev`), so a slow machine cannot
+// change the result.
+import assert from 'node:assert/strict'
+import { chromium } from 'playwright'
+
+const base = (process.env.BASE_URL || 'http://127.0.0.1:5173/afield/').replace(/[?#].*$/, '')
+const mobile = process.env.MOBILE === '1'
+const size = mobile ? { width: 390, height: 844 } : { width: 1280, height: 800 }
+
+const browser = await chromium.launch()
+try {
+  const context = await browser.newContext({ viewport: size, isMobile: mobile, hasTouch: mobile })
+  const errors = []
+  const page = await context.newPage()
+  page.setDefaultTimeout(20000)
+  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message))
+  page.on(
+    'console',
+    (m) =>
+      m.type() === 'error' && !/403|favicon|GPU stall/.test(m.text()) && errors.push('console: ' + m.text()),
+  )
+  // What the page plays is counted, not assumed: every audio context made and every note started.
+  await page.addInitScript(() => {
+    const heard = (window.__heard = { made: 0, started: 0 })
+    const Real = window.AudioContext
+    window.AudioContext = class extends Real {
+      constructor(...a) {
+        super(...a)
+        heard.made++
+      }
+    }
+    const start = OscillatorNode.prototype.start
+    OscillatorNode.prototype.start = function (...a) {
+      heard.started++
+      return start.apply(this, a)
+    }
+  })
+  const heard = () => page.evaluate(() => ({ ...window.__heard }))
+  const cdp = await context.newCDPSession(page)
+  const touch = (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points })
+  const ready = async () => {
+    await page.waitForFunction(() => window.afieldDev, null, { timeout: 90000 })
+    // The veil over the first frame fades and is taken away.
+    await page.waitForFunction(() => !document.querySelector('.veil:not(.gone)'))
+  }
+  const ev = (fn, arg) => page.evaluate(fn, arg)
+  /** Runs the game's own clock for `seconds` with these keys held. */
+  const run = (seconds, keys = []) =>
+    ev(
+      ([seconds, keys]) => {
+        const d = window.afieldDev
+        for (const k of keys) d.keys.add(k)
+        for (let t = 0; t < seconds - 1e-9; t += 1 / 30) d.step(1 / 30)
+        for (const k of keys) d.keys.delete(k)
+      },
+      [seconds, keys],
+    )
+  /** Stands the hero at (x, z) facing (toX, toZ), the camera behind, the kin that walk with them at their heels. */
+  const face = (x, z, toX, toZ) =>
+    ev(
+      ([x, z, toX, toZ]) => {
+        const d = window.afieldDev,
+          a = Math.atan2(toX - x, -(toZ - z))
+        Object.assign(d.hero, { x, z, heading: a })
+        d.cam.yaw = a
+        for (const k of d.game.kin)
+          if (k.joined) Object.assign(k, { x: x - Math.sin(a) * 20, z: z + Math.cos(a) * 20 })
+      },
+      [x, z, toX, toZ],
+    )
+  const state = () =>
+    ev(() => {
+      const d = window.afieldDev,
+        [ember, dew] = d.game.kin,
+        hearth = d.game.rocks.at(-1)
+      return {
+        hero: { x: d.hero.x, y: d.hero.y, z: d.hero.z, gliding: d.hero.gliding },
+        ember: { temp: ember.body.temp, joined: ember.joined },
+        dew: { temp: dew.body.temp, joined: dew.joined, cups: dew.cups, x: dew.x, z: dew.z },
+        hearth: { x: hearth.x, z: hearth.z, temp: hearth.body.temp, wet: hearth.body.wet },
+        lead: d.game.kin[d.game.lead].id,
+        wonders: { ...d.game.wonders },
+        knacks: [...d.game.knacks],
+        air: d.air().air,
+      }
+    })
+
+  // ---- 1. The landing page ----
+  await page.goto(new URL('../', base).href)
+  const cards = page.locator('a.card')
+  assert.equal(await cards.count(), 2, 'the landing page should offer two versions')
+  assert.match(await cards.nth(0).getAttribute('href'), /valley\/index\.html$/)
+  assert.match(await cards.nth(1).getAttribute('href'), /afield\/index\.html$/)
+  for (const img of await page.locator('a.card img').all())
+    assert.ok(await img.evaluate((i) => i.complete && i.naturalWidth > 0), 'a preview picture did not load')
+  await cards.nth(1).click()
+  await page.waitForURL(/afield\/index\.html/)
+  await ready()
+
+  // ---- 2. A new day: the valley is drawn and the hero walks ----
+  await page.goto(base + '?fresh')
+  await ready()
+  const drawn = await ev(() => {
+    const d = window.afieldDev,
+      c = document.querySelector('#view'),
+      gl = c.getContext('webgl2') || c.getContext('webgl')
+    d.step(1 / 60)
+    const px = new Uint8Array(c.width * c.height * 4)
+    gl.readPixels(0, 0, c.width, c.height, gl.RGBA, gl.UNSIGNED_BYTE, px)
+    const seen = new Set()
+    for (let i = 0; i < px.length; i += 4 * 7) seen.add((px[i] << 16) | (px[i + 1] << 8) | px[i + 2])
+    return { colours: seen.size, w: c.width, h: c.height }
+  })
+  assert.ok(drawn.colours > 200, `the valley was not drawn (${drawn.colours} colours)`)
+  // Pixel art: the picture is a whole number of screen pixels to each of its own.
+  assert.ok(drawn.w <= size.width && drawn.h <= size.height && drawn.w >= size.width / 4)
+  const start = await state()
+  assert.equal((await heard()).made, 0, 'sound was made before the player touched anything')
+  assert.ok(start.ember.joined && !start.dew.joined, 'the day should begin with Cindrift only')
+  assert.equal(await page.locator('.chip').count(), 1)
+  if (mobile) {
+    // A thumb on the left of the screen, pushed up.
+    await touch('touchStart', [{ x: 80, y: 600 }])
+    await touch('touchMove', [{ x: 80, y: 540 }])
+    await page.waitForTimeout(1500)
+    await touch('touchEnd', [])
+  } else {
+    await page.keyboard.down('w')
+    await page.waitForTimeout(1500)
+    await page.keyboard.up('w')
+  }
+  const walked = await state()
+  assert.ok(
+    Math.hypot(walked.hero.x - start.hero.x, walked.hero.z - start.hero.z) > 8,
+    'the hero did not walk when asked',
+  )
+  // That first touch is what lets the music begin, and it does.
+  await page.waitForFunction(() => window.__heard.made >= 1 && window.__heard.started > 0)
+  await ev(() => window.afieldDev.pause(true))
+
+  // ---- 3. A hug at the fire's stones ----
+  const H = start.hearth
+  await face(H.x + 28, H.z + 14, H.x, H.z)
+  await run(0.3)
+  assert.equal(await page.locator('.prompt').textContent(), 'Hearth stones')
+  const cold = await state()
+  if (mobile) {
+    // The big button, held with a thumb.
+    const b = await page.locator('.pad .big').boundingBox()
+    await touch('touchStart', [{ x: b.x + b.width / 2, y: b.y + b.height / 2 }])
+    await ev(() => {
+      for (let t = 0; t < 6; t += 1 / 30) window.afieldDev.step(1 / 30)
+    })
+    await touch('touchEnd', [])
+  } else await run(6, ['KeyE'])
+  const warm = await state()
+  assert.ok(
+    warm.ember.temp > cold.ember.temp + 10,
+    `Cindrift only went from ${cold.ember.temp} to ${warm.ember.temp}`,
+  )
+  assert.ok(warm.hearth.temp < cold.hearth.temp - 1, 'the stones gave warmth and did not cool')
+  assert.equal(warm.wonders['warmth-moves'], 'open')
+  assert.match(await page.locator('.say').textContent(), /Why\?/)
+  assert.equal(await page.locator('.chip em').count(), 1, 'the kin with a question is not marked')
+
+  // ---- 4. The talk ----
+  const tell = page.locator('.tell')
+  if (mobile) await page.locator('.pad .talk').tap()
+  else await page.keyboard.press('t')
+  await tell.waitFor()
+  const choices = tell.locator('.choices button')
+  assert.equal(await choices.count(), 3)
+  // Find an answer that does not fit, by what the kin says back: it is offered another go, and the answer is
+  // struck through but stays.
+  let wrongs = 0
+  for (let guard = 0; guard < 40 && (await tell.isVisible()); guard++) {
+    const next = tell.locator('button.next')
+    if (await next.count()) {
+      const label = await next.textContent()
+      if (label === 'Think again') wrongs++
+      await next.click()
+      if (label === 'Think again') assert.ok((await tell.locator('.choices button.tried').count()) >= 1)
+      continue
+    }
+    // Take the last untried answer first, so that some wrong ones are met on the way.
+    await tell.locator('.choices button:not(.tried)').last().click()
+  }
+  assert.ok(await tell.isHidden(), 'the talk never ended')
+  assert.ok(wrongs >= 1, 'no wrong answer was met, so the gentle path was not checked')
+  const told = await state()
+  assert.equal(told.wonders['warmth-moves'], 'told')
+  assert.deepEqual(told.knacks, ['belly-hug'])
+  await run(0.3)
+  assert.equal(await page.locator('.chip em').count(), 0)
+  // The notebook keeps the kin's own telling, and the knack that came of it.
+  const notes = page.locator('.notes')
+  assert.ok(await notes.isHidden())
+  await page.locator('.book').click()
+  assert.equal(await notes.locator('section').count(), 1)
+  assert.match(await notes.locator('section').textContent(), /jiggling/)
+  assert.match(await notes.locator('.knack').textContent(), /Belly hug/)
+  await notes.locator('.leave').click()
+  assert.ok(await notes.isHidden(), 'the notebook would not shut')
+
+  // ---- 5. The cold kin by the river ----
+  await face(H.x + 28, H.z + 14, H.x, H.z)
+  await run(6, ['KeyE'])
+  await face(start.dew.x - 26, start.dew.z + 8, start.dew.x, start.dew.z)
+  await run(0.3)
+  assert.equal(await page.locator('.prompt').textContent(), 'Someone small and cold')
+  await run(8, ['KeyE'])
+  const joined = await state()
+  assert.ok(joined.dew.joined, `Rillip did not join (it is at ${joined.dew.temp})`)
+  assert.equal(joined.wonders['cold-slow'], 'open')
+  assert.equal(await page.locator('.chip').count(), 2)
+  // Pass the lead to Rillip with a real press.
+  await ev(() => window.afieldDev.pause(false))
+  if (mobile) await page.locator('.chip').nth(1).tap()
+  else await page.keyboard.press('q')
+  await page.waitForFunction(() => window.afieldDev.game.kin[window.afieldDev.game.lead].id === 'dew')
+  await ev(() => window.afieldDev.pause(true))
+  await face(start.dew.x - 4, start.dew.z + 20, start.dew.x + 30, start.dew.z + 20)
+  await run(0.3)
+  assert.equal(await page.locator('.pad .big span').textContent(), 'Fill')
+  await run(5, ['KeyE'])
+  assert.ok((await state()).dew.cups > 5.9, 'Rillip did not fill at the river')
+  await face(H.x + 28, H.z + 14, H.x, H.z)
+  await run(0.3)
+  assert.equal(await page.locator('.pad .big span').textContent(), 'Pour')
+  const dry = await state()
+  await run(4, ['KeyE'])
+  const wet = await state()
+  assert.ok(wet.hearth.wet > 0 && wet.hearth.temp < dry.hearth.temp - 3 && wet.dew.cups < dry.dew.cups - 3)
+  await run(20)
+  assert.equal((await state()).wonders['wet-cools'], 'open', 'the wet stones drying cold went unnoticed')
+
+  // ---- 6. The kite over the fire ----
+  await ev(() => window.afieldDev.swap('ember'))
+  await ev(() => {
+    const d = window.afieldDev,
+      h = d.game.rocks.at(-1)
+    Object.assign(d.hero, { x: h.x + 12, z: h.z + 8 })
+  })
+  await run(0.2)
+  // A real press to jump, held on to open the kite: the key, or a thumb on the round button.
+  const jump = await page.locator('.pad .round:not(.big)').boundingBox()
+  if (mobile) await touch('touchStart', [{ x: jump.x + jump.width / 2, y: jump.y + jump.height / 2 }])
+  else await page.keyboard.down('Space')
+  await run(1.5)
+  const up1 = await state()
+  assert.ok(up1.hero.gliding, 'the kite is not open')
+  assert.equal(await page.locator('.pad .round:not(.big) span').textContent(), 'Kite')
+  await run(8)
+  const up2 = await state()
+  assert.ok(up2.hero.gliding, 'the kite closed while the air was carrying it up')
+  assert.ok(
+    up2.hero.y > up1.hero.y + 30,
+    `the warm air did not lift the kite (${up1.hero.y} to ${up2.hero.y})`,
+  )
+  assert.equal(up2.wonders['warm-air-rises'], 'open')
+  if (mobile) await touch('touchEnd', [])
+  else await page.keyboard.up('Space')
+  await run(6)
+  assert.ok(!(await state()).hero.gliding, 'the hero never came down')
+
+  // ---- 7. The close look ----
+  await ev(() => window.afieldDev.pause(false))
+  const lens = page.locator('.lens')
+  assert.ok(await lens.isHidden())
+  if (mobile) await page.locator('.pad button', { hasText: 'Look close' }).tap()
+  else await page.keyboard.press('l')
+  await lens.waitFor()
+  await page.waitForFunction(() => document.querySelector('.lens p').textContent.length > 20)
+  assert.match(await lens.locator('p').textContent(), /bits/)
+  if (mobile) await page.locator('.pad button', { hasText: 'Look close' }).tap()
+  else await page.keyboard.press('l')
+  await lens.waitFor({ state: 'hidden' })
+
+  // ---- 8. Sound off and on, and the save ----
+  const sound = page.locator('.sound')
+  assert.equal(await sound.textContent(), 'Sound on')
+  assert.ok((await heard()).started > 20, 'a whole visit played hardly a note')
+  await sound.click()
+  assert.equal(await sound.textContent(), 'Sound off')
+  // Off means off: once what was already on its way has sounded, nothing more starts.
+  await page.waitForTimeout(1200)
+  const quiet = (await heard()).started
+  await page.waitForTimeout(2500)
+  assert.equal((await heard()).started, quiet, 'notes went on starting with the sound off')
+  const before = await state()
+  await ev(() => window.afieldDev.save())
+  await page.goto(base)
+  await ready()
+  const after = await state()
+  assert.deepEqual(after.knacks, before.knacks)
+  assert.deepEqual(after.wonders, before.wonders)
+  assert.ok(after.dew.joined)
+  assert.ok(
+    Math.hypot(after.hero.x - before.hero.x, after.hero.z - before.hero.z) < 30,
+    'the hero was not where they were left',
+  )
+  assert.equal(await page.locator('.sound').textContent(), 'Sound off')
+  assert.equal(await page.locator('.chip').count(), 2)
+  // The clock is the way back to the two versions.
+  assert.match(await page.locator('a.clock').getAttribute('href'), /\.\.\/index\.html$/)
+
+  assert.deepEqual(errors, [])
+  console.log(`afield: ok (${mobile ? 'touch' : 'keys'})`)
+} finally {
+  await browser.close()
+}

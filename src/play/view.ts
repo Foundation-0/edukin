@@ -1,0 +1,1144 @@
+/**
+ * Play, drawn and run in the valley. The world calls this view the way it calls the moment and beacon views: once a
+ * frame to move things on, and at each layer of its drawing. Nothing here opens a card or a panel.
+ *
+ * What it runs: the wind made visible (streaks, leaning flowers), dandelion clocks that puff when brushed, picked
+ * and blown, seeds that ride the real wind and take root where they land, the shy meadow Spriglet, and the lead
+ * kin's own play once it has joined.
+ */
+import { distance, onBridge, water, type Point } from '../land'
+import type { Game, Id } from '../game'
+import type { Living, Sky, Specimen } from '../living/types'
+import { specimensOf, trailDistance } from '../living/specimens'
+import { creature } from '../art/creatures'
+import { creatureScale } from '../art/curiosity'
+import { drawGlint, drawSeed, emoteArt, heldArt, plantArt, PLANT_H, PLANT_W, tuftArt } from '../art/play'
+import type { Ctx } from '../art/pixel'
+import type { PlaySound } from '../audio'
+import { BRUSH, GROWS, hash, headOf, sownClock, takesRoot, tidyBlown, wildClocks, type Air } from './clocks'
+import { FIRSTS, type FirstId } from './firsts'
+import { FALL, HAND, STALK, landingGuess, release, stepSeeds, type SeedAir } from './seeds'
+import { BOLD, freshShy, pet, stepShy, type Emote, type Shy } from './shy'
+import type { Clock, Ground, Head, Play, Seed } from './types'
+import { DRIFT, downwind, gustAt, windAt } from './wind'
+import { scatter, stir } from '../stir'
+
+export interface PlayHooks {
+  game: Game & { living: Living; play: Play }
+  persist: () => void
+  sound: (s: PlaySound, step?: number) => void
+  /** The shy kin has come over to the player for good. The caller makes it emerge and join the team. */
+  befriended: (id: Id, at: Point) => void
+  /** A first time: the caller keeps it and lets its sketch drift into the field book. */
+  first: (id: FirstId, at: Point) => void
+  /**
+   * Every frame, for the music: the gust at the hero (0 to 1 across its range), and the shy kin if one is about
+   * (its trust, and whether the player is near it and keeping still).
+   */
+  heard?: (now: { gust: number; shy?: { trust: number; close: boolean } }) => void
+}
+
+/** What the world tells play each frame. */
+export interface PlayEnv {
+  hero: Point
+  moving: boolean
+  facing: 'down' | 'up' | 'left' | 'right'
+  sky: Sky
+  /** Real seconds the world has run, unpaused. */
+  wall: number
+  cam: Point
+  w: number
+  h: number
+  /** How wet the ground is from recent rain, and from dew, each 0 to 1. */
+  wet: number
+  dewy: number
+  reduced: boolean
+  /** Free dry ground. Quick to ask. */
+  open: (x: number, y: number) => boolean
+  /** Free dry ground that no tree or roof hides from view: where a small animal can stand and be seen. Slower. */
+  clear: (x: number, y: number) => boolean
+  /** The lead companion, when it is walking beside the hero. */
+  lead?: Id
+  partner: Point
+  /** A moment, a battle or a ceremony has the valley: play waits. */
+  hold: boolean
+}
+
+/** Something play stands in the world, sorted in with everything else by how far down the screen its foot is. */
+export interface PlayThing extends Point {
+  paint: (ctx: Ctx) => void
+  /** The picture and its lift off the ground, for a Sun shadow. */
+  art?: HTMLCanvasElement
+  scale?: number
+  flip?: boolean
+  lift?: number
+}
+
+type MoteKind = 'leaf' | 'dust' | 'glint' | 'ring' | 'fluff' | 'zed' | 'bug' | 'drip'
+interface Mote extends Point {
+  kind: MoteKind
+  h: number
+  vx: number
+  vy: number
+  vh: number
+  age: number
+  life: number
+  c: string
+  n: number
+}
+interface Streak extends Point {
+  age: number
+  life: number
+  trail: Point[]
+}
+
+const RAD = Math.PI / 180
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
+/** How near the hero must stand to pick a clock by hand, and how near a tap must land on one. */
+const PICK = 26
+const TAP = 11
+/** Seeds in one head (a real one has a hundred or more; a dozen is what the eye can follow). */
+const HEAD_SEEDS = 11
+
+export function createPlayView(hooks: PlayHooks) {
+  const g = hooks.game
+  const play = g.play
+  let seedRand = 0x9e3779b9 ^ (g.living.seed | 0)
+  /** Not the save's dice: play may fall differently each time. */
+  const rand = () => {
+    seedRand ^= seedRand << 13
+    seedRand ^= seedRand >>> 17
+    seedRand ^= seedRand << 5
+    return (seedRand >>> 0) / 4294967296
+  }
+
+  // ---------- what stands and flies ----------
+
+  let wild: Clock[] | undefined
+  let sown: Clock[] = [],
+    sownCount = -1
+  const seeds: Seed[] = []
+  const motes: Mote[] = []
+  const streaks: Streak[] = []
+  /** Specimens shaken or brushed, by id, and the second it happened: they wobble for a moment. */
+  const shaken = new Map<string, number>()
+  /** Sown seeds already seen to have come up. */
+  const risen = new Set<string>()
+  const rocks = specimensOf('valley').filter((s) => s.kind === 'rock')
+  const plants = specimensOf('valley')
+  let shy: Shy | undefined,
+    shyChecked = false,
+    /** The lead kin when it has run off after seeds. */
+    pal: Shy | undefined,
+    /** The lead kin gone ahead downwind, waiting for the hero to blow. */
+    scout:
+      | (Point & {
+          hop: number
+          face: 1 | -1
+          t: number
+          look: number
+          emote?: { kind: Emote; left: number }
+        })
+      | undefined,
+    /** A clock in the hero's hand. */
+    held = false,
+    gustWait = 4.2,
+    saveWait = 0,
+    dirty = false,
+    catchRun = 0,
+    catchAge = 9,
+    plopAge = 9,
+    sproutAge = 9,
+    stillAge = 0,
+    heldAge = 0,
+    farAge = 0,
+    sproutsLeft = 3,
+    sproutWait = 0,
+    env0: PlayEnv | undefined
+  /** Where the hero should walk before doing something, set by a tap; the world walks there. */
+  const air = (env: PlayEnv): Air => ({
+    dayOfYear: env.sky.dayOfYear,
+    bright: env.sky.daylight && (env.sky.weather.state === 'clear' || env.sky.weather.state === 'fair'),
+    damp: env.sky.weather.rain > 0 || env.sky.weather.fog || env.wet > 0.35 || env.dewy > 0.45,
+  })
+  const clocks = (env: PlayEnv) => {
+    wild ??= wildClocks(specimensOf('valley'), env.open)
+    if (sownCount !== play.sown.length) {
+      sownCount = play.sown.length
+      sown = play.sown.map(sownClock)
+    }
+    return wild
+  }
+  const each = (env: PlayEnv, fn: (c: Clock) => void) => {
+    for (const c of clocks(env)) fn(c)
+    for (const c of sown) fn(c)
+  }
+  const minute = () => Math.floor(g.living.t)
+  const inView = (env: PlayEnv, p: Point, pad = 30) =>
+    p.x > env.cam.x - pad &&
+    p.x < env.cam.x + env.w + pad &&
+    p.y > env.cam.y - pad &&
+    p.y < env.cam.y + env.h + pad + 20
+  const groundAt = (env: PlayEnv, x: number, y: number): Ground =>
+    water(x, y) && !onBridge(x, y)
+      ? 'water'
+      : trailDistance(x, y, 30) < 26
+        ? 'path'
+        : env.open(x, y)
+          ? 'grass'
+          : 'hard'
+  /**
+   * Rising air: bare ground and rock in sunshine heat the air above them, and warm air rises. Nothing rises under
+   * cloud or at night, and the lift is strongest with the Sun high.
+   */
+  const liftAt = (env: PlayEnv, x: number, y: number) => {
+    if (!env.sky.sunny) return 0
+    const sun = clamp(Math.sin(env.sky.sun.elevation * RAD), 0, 1)
+    let up = trailDistance(x, y, 30) < 24 ? FALL * 0.55 : 0
+    for (const r of rocks) {
+      const d = Math.hypot(r.x - x, (r.y - y) * 1.6)
+      if (d < 34) up = Math.max(up, FALL * 1.5 * (1 - d / 34))
+    }
+    return up * sun
+  }
+  const seedAir = (env: PlayEnv): SeedAir => ({
+    wind: (x, y) => windAt(env.sky.weather, x, y, env.wall),
+    lift: (x, y) => liftAt(env, x, y),
+    ground: (x, y) => groundAt(env, x, y),
+  })
+  const first = (id: FirstId, at: Point) => {
+    if (play.firsts[id] !== undefined) return
+    play.firsts[id] = minute()
+    dirty = true
+    hooks.first(id, at)
+  }
+  const mote = (kind: MoteKind, x: number, y: number, o: Partial<Mote> = {}) => {
+    if (motes.length > 220) motes.shift()
+    motes.push({
+      kind,
+      x,
+      y,
+      h: 0,
+      vx: 0,
+      vy: 0,
+      vh: 0,
+      age: 0,
+      life: 0.6,
+      c: '#ffffff',
+      n: motes.length,
+      ...o,
+    })
+  }
+  const dust = (x: number, y: number, n = 4) => {
+    for (let i = 0; i < n; i++)
+      mote('dust', x + (rand() - 0.5) * 8, y + (rand() - 0.5) * 3, {
+        vx: (rand() - 0.5) * 26,
+        vh: 6 + rand() * 8,
+        life: 0.4 + rand() * 0.25,
+        c: '#e9dfb8',
+      })
+  }
+
+  /** A clock lets its seeds go. */
+  function puff(c: Clock, by: Seed['by'], env: PlayEnv, count = HEAD_SEEDS) {
+    if (by !== 'gust') {
+      play.blown[c.key] = minute()
+      dirty = true
+    }
+    seeds.push(...release({ x: c.x, y: c.y }, STALK, count, by, rand))
+    for (let i = 0; i < 9; i++)
+      mote('fluff', c.x + (rand() - 0.5) * 8, c.y, {
+        vx: (rand() - 0.5) * 34,
+        vy: (rand() - 0.5) * 12,
+        vh: 2 + rand() * 9,
+        life: 0.3 + rand() * 0.35,
+        h: STALK + rand() * 4,
+      })
+    if (inView(env, c)) hooks.sound('puff')
+    if (c.patch) shaken.set(c.patch, env.wall)
+    if (by === 'hero') {
+      sproutsLeft = 3
+      first('first-puff', c)
+    }
+  }
+  /** A clock that is shut for the wet only nods and drips. */
+  function soggy(c: Clock, env: PlayEnv) {
+    for (let i = 0; i < 3; i++)
+      mote('drip', c.x + (rand() - 0.5) * 5, c.y, {
+        h: STALK,
+        vh: -18 - rand() * 10,
+        life: 0.5,
+        c: '#bfe6ff',
+      })
+    hooks.sound('tok')
+    if (c.patch) shaken.set(c.patch, env.wall)
+    first('first-damp', c)
+  }
+  const ripeNear = (env: PlayEnv, p: Point, within: number) => {
+    let best: Clock | undefined,
+      near = within
+    const a = air(env),
+      t = minute()
+    each(env, (c) => {
+      const d = Math.hypot(c.x - p.x, c.y - p.y)
+      if (d < near && headOf(c, play, t, a) === 'clock') {
+        near = d
+        best = c
+      }
+    })
+    return best
+  }
+  const hand = (env: PlayEnv): Point => ({
+    x: env.hero.x + (env.facing === 'left' ? -9 : env.facing === 'right' ? 9 : 7),
+    y: env.hero.y,
+  })
+
+  function pick(c: Clock, env: PlayEnv) {
+    if (held || headOf(c, play, minute(), air(env)) !== 'clock') return
+    play.blown[c.key] = minute()
+    dirty = true
+    held = true
+    heldAge = 0
+    hooks.sound('pick')
+  }
+  function blow(env: PlayEnv) {
+    if (!held) return
+    held = false
+    const f = env.facing,
+      push = { x: f === 'left' ? -16 : f === 'right' ? 16 : 0, y: f === 'up' ? -12 : f === 'down' ? 12 : 0 }
+    const from = hand(env)
+    seeds.push(...release(from, HAND, HEAD_SEEDS + 2, 'hero', rand, push))
+    for (let i = 0; i < 12; i++)
+      mote('fluff', from.x, from.y, {
+        vx: push.x * 1.6 + (rand() - 0.5) * 40,
+        vy: push.y + (rand() - 0.5) * 14,
+        vh: 2 + rand() * 8,
+        life: 0.3 + rand() * 0.4,
+        h: HAND + rand() * 4,
+      })
+    hooks.sound('puff')
+    sproutsLeft = 3
+    first('first-puff', from)
+    farFrom = { x: from.x, y: from.y }
+  }
+  /** Where the last hand-blown puff started, to notice when its seeds have gone a long way. */
+  let farFrom: Point | undefined
+
+  // ---------- the shy Spriglet ----------
+
+  /** A den for a new game: downwind of the hero, so the first seeds the player sets flying go its way. */
+  function firstDen(env: PlayEnv): Point {
+    const d = downwind(env.sky.weather.windFrom),
+      side = { x: -d.y, y: d.x }
+    // Plain grass with nothing growing close by, so the tuft and the ears in it can be seen for what they are.
+    const fits = (p: Point) =>
+      env.clear(p.x, p.y) &&
+      env.clear(p.x - 12, p.y) &&
+      env.clear(p.x + 12, p.y) &&
+      !plants.some((s) => Math.abs(s.x - p.x) < 30 && Math.abs(s.y - p.y) < 24) &&
+      trailDistance(p.x, p.y, 44) > 38 &&
+      // Room to run under seeds as they pass over: no river just downwind.
+      env.open(p.x + d.x * 45, p.y + d.y * 45) &&
+      env.open(p.x + d.x * 90, p.y + d.y * 90) &&
+      Math.abs(p.x - env.hero.x) < env.w / 2 - 46 &&
+      Math.abs(p.y - env.hero.y) < env.h / 2 - 52
+    for (const far of [118, 100, 136, 84, 150, 70])
+      for (const off of [0, 34, -34, 68, -68, 100, -100]) {
+        const p = { x: env.hero.x + d.x * far + side.x * off, y: env.hero.y + d.y * far + side.y * off }
+        if (fits(p)) return p
+      }
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2,
+        p = { x: env.hero.x + Math.cos(a) * 110, y: env.hero.y + Math.sin(a) * 80 }
+      if (fits(p)) return p
+    }
+    return { x: env.hero.x + 80, y: env.hero.y + 40 }
+  }
+  const wantsShy = () => !g.team.some((m) => m.id === 'pip') && g.curiosity?.emerged.pip === undefined
+  /** Spriglets fold up in the dark and keep out of the rain: then it only sleeps in its den. */
+  const awake = (env: PlayEnv) => env.sky.daylight && env.sky.weather.rain <= 0
+  function tendShy(dt: number, env: PlayEnv) {
+    if (!wantsShy()) {
+      if (shy) {
+        shy = undefined
+        delete play.trust
+        delete play.den
+        dirty = true
+      }
+      return
+    }
+    if (!shy) {
+      if (shyChecked && !play.den) return
+      shyChecked = true
+      const den = play.den && env.clear(play.den.x, play.den.y) ? play.den : firstDen(env)
+      shy = freshShy(den, play.trust ?? 0)
+      play.den = { x: Math.round(den.x), y: Math.round(den.y) }
+      dirty = true
+    }
+    if (!awake(env)) {
+      shy.state = 'hide'
+      shy.hop = 0
+      shy.emote = undefined
+      if (inView(env, shy) && rand() < dt * 0.5)
+        mote('zed', shy.x + 5, shy.y, { h: 12, vh: 7, vx: 3, life: 1.6, c: '#dfe8ff' })
+      return
+    }
+    const before = shy.state
+    const events = stepShy(shy, dt, {
+      hero: env.hero,
+      moving: env.moving,
+      seeds,
+      open: env.clear,
+      free: env.open,
+      seen: (p) => inView(env, p, -34),
+      rand,
+    })
+    for (const e of events) {
+      if (e.kind === 'caught') caught(shy, e.seed, env)
+      else if (e.kind === 'leapt') hooks.sound('chirp')
+      else if (e.kind === 'fled') {
+        hooks.sound('squeak')
+        dust(shy.x, shy.y, 5)
+      } else if (e.kind === 'asked') hooks.sound('chirp')
+      else if (e.kind === 'befriended') {
+        const at = { x: shy.x, y: shy.y }
+        for (let i = 0; i < 12; i++)
+          mote('glint', at.x + (rand() - 0.5) * 34, at.y - rand() * 26, {
+            life: 0.5 + rand() * 0.6,
+            vh: 8,
+            h: 4,
+            c: i % 2 ? '#fffbe0' : '#c9f7a8',
+          })
+        shy = undefined
+        delete play.trust
+        delete play.den
+        dirty = true
+        hooks.sound('friend')
+        first('first-friend', at)
+        hooks.befriended('pip', at)
+        return
+      }
+    }
+    brushBy(shy, env)
+    // It has seen what is in the hero's hand.
+    if (held && !shy.emote && (shy.state === 'sit' || shy.state === 'peek'))
+      shy.emote = { kind: 'seed', left: 1.4 }
+    // It is curious about the player. Left far behind, it turns up again at the edge of sight and ducks into
+    // the grass there: it has been following.
+    if (shy.state === 'hide' && distance(shy, env.hero) > 330 && !inView(env, shy, 60)) {
+      if ((farAge += dt) > 7) {
+        farAge = 0
+        tagAlong(shy, env)
+      }
+    } else farAge = 0
+    if (shy.state === 'come' && before === 'hide' && shy.trust < BOLD) first('first-still', shy)
+    if (shy.state !== before && (shy.state === 'hide' || shy.state === 'sit')) {
+      play.trust = Math.round(shy.trust * 1000) / 1000
+      play.den = { x: Math.round(shy.x), y: Math.round(shy.y) }
+      dirty = true
+    }
+  }
+  /** Brings a kin left behind to a new tuft near the hero, running in from beyond the edge of the view. */
+  function tagAlong(k: Shy, env: PlayEnv) {
+    const den = firstDen(env)
+    if (!env.clear(den.x, den.y)) return
+    const a0 = Math.atan2(den.y - env.hero.y, den.x - env.hero.x)
+    for (const turn of [0, 0.4, -0.4, 0.9, -0.9, 1.5, -1.5]) {
+      const ux = Math.cos(a0 + turn),
+        uy = Math.sin(a0 + turn)
+      let p = { x: den.x, y: den.y },
+        ok = true
+      for (let d = 8; d < 440; d += 8) {
+        p = { x: den.x + ux * d, y: den.y + uy * d }
+        if (!env.open(p.x, p.y)) ok = false
+        if (!ok || !inView(env, p, 26)) break
+      }
+      if (!ok || inView(env, p, 26)) continue
+      Object.assign(k, { x: p.x, y: p.y, home: den, to: { ...den }, state: 'home', t: 0 })
+      return
+    }
+    // No clear run in: it is simply in the grass there when the player next looks.
+    Object.assign(k, { x: den.x, y: den.y, home: den })
+  }
+  function caught(k: Shy, seed: Seed, env: PlayEnv) {
+    catchRun = catchAge < 2.5 ? catchRun + 1 : 0
+    catchAge = 0
+    hooks.sound('catch', catchRun)
+    mote('glint', seed.x, seed.y - seed.h, { life: 0.45, c: '#fffbe0' })
+    play.tally.caught = (play.tally.caught ?? 0) + 1
+    if (inView(env, k)) first('first-catch', k)
+  }
+  /** A kin running through the clocks sets them off too. */
+  function brushBy(k: Shy, env: PlayEnv) {
+    if (k.state !== 'chase' && k.state !== 'flee' && k.state !== 'home') return
+    const c = ripeNear(env, k, BRUSH)
+    if (c) puff(c, 'kin', env, 6)
+  }
+  /**
+   * The Spriglet knows the game. The moment the hero has a clock in hand it bounds off downwind, to where the
+   * seeds will come over, and waits there looking back. It is showing which way the wind blows, without a word.
+   */
+  function tendScout(dt: number, env: PlayEnv) {
+    const from = hand(env),
+      w = windAt(env.sky.weather, env.hero.x, env.hero.y, env.wall),
+      speed = Math.hypot(w.x, w.y) || 1,
+      reach = clamp(distance(from, landingGuess(from, HAND, w)) * 0.5, 46, 118)
+    // As far downwind as open ground goes, up to where the first seeds would dip low enough to catch.
+    let to: Point | undefined
+    for (let r = 30; r <= reach; r += 8) {
+      const p = { x: env.hero.x + (w.x / speed) * r, y: env.hero.y + (w.y / speed) * r }
+      if (!env.open(p.x, p.y)) break
+      to = p
+    }
+    scout ??= { x: env.partner.x, y: env.partner.y, hop: 0, face: 1, t: 0, look: 0 }
+    scout.t += dt
+    if (!to || distance(scout, to) < 5) {
+      // Waiting: it faces the hero and bounces on the spot now and then.
+      scout.face = env.hero.x >= scout.x ? 1 : -1
+      scout.hop = (scout.t % 2.4 < 0.5 ? Math.abs(Math.sin((scout.t % 2.4) * Math.PI * 4)) : 0) * 4
+      if ((scout.look -= dt) <= 0) {
+        scout.look = 3.6
+        scout.emote = { kind: 'seed', left: 1.5 }
+      }
+    } else {
+      const d = distance(scout, to),
+        stride = Math.min(d, 142 * dt)
+      scout.face = to.x >= scout.x ? 1 : -1
+      scout.x += ((to.x - scout.x) / d) * stride
+      scout.y += ((to.y - scout.y) / d) * stride
+      scout.hop = Math.abs(Math.sin(scout.t * 9)) * 4
+    }
+    if (scout.emote && (scout.emote.left -= dt) <= 0) scout.emote = undefined
+  }
+  /** Once it has joined, the Spriglet still cannot let a seed go by. */
+  function tendPal(dt: number, env: PlayEnv) {
+    if (env.lead !== 'pip' || env.hold) {
+      pal = scout = undefined
+      return
+    }
+    if (!pal) {
+      const at = scout ?? env.partner
+      if (seeds.some((s) => s.age >= 0 && distance(s, at) < 150)) {
+        pal = { ...freshShy(at, 0.99), state: 'sit', home: { x: env.hero.x, y: env.hero.y } }
+        scout = undefined
+      } else if (held) tendScout(dt, env)
+      else scout = undefined
+      if (!pal) return
+    }
+    pal.home = { x: env.hero.x, y: env.hero.y }
+    pal.trust = Math.min(pal.trust, 0.99)
+    const events = stepShy(pal, dt, {
+      hero: env.hero,
+      moving: env.moving,
+      seeds,
+      open: env.clear,
+      free: env.open,
+      rand,
+    })
+    for (const e of events) {
+      if (e.kind === 'caught') caught(pal, e.seed, env)
+      else if (e.kind === 'leapt') hooks.sound('chirp')
+    }
+    brushBy(pal, env)
+    // When the seeds are gone it trots back to the hero's side.
+    if (
+      pal.state === 'sit' ||
+      pal.state === 'come' ||
+      pal.state === 'hide' ||
+      pal.state === 'peek' ||
+      pal.state === 'flee' ||
+      pal.state === 'home'
+    )
+      pal = undefined
+  }
+
+  // ---------- one frame ----------
+
+  function update(dt: number, env: PlayEnv) {
+    env0 = env
+    const a = air(env),
+      t = minute()
+    catchAge += dt
+    plopAge += dt
+    sproutAge += dt
+    if (held) heldAge += dt
+    stillAge = env.moving ? 0 : stillAge + dt
+    hooks.heard?.({
+      gust: Math.max(
+        0,
+        Math.min(1, (gustAt(env.sky.weather, env.hero.x, env.hero.y, env.wall) - 0.55) / 0.9),
+      ),
+      shy: shy
+        ? {
+            trust: shy.trust,
+            close: stillAge > 1.2 && Math.hypot(shy.x - env.hero.x, shy.y - env.hero.y) < 230,
+          }
+        : undefined,
+    })
+    if (!env.hold) {
+      // Brushing through a ripe clock sets its seeds off; a clock shut for the wet only drips.
+      if (env.moving && !held) {
+        each(env, (c) => {
+          if (Math.abs(c.x - env.hero.x) > BRUSH || Math.abs(c.y - env.hero.y) > BRUSH) return
+          const head = headOf(c, play, t, a)
+          if (head === 'clock') puff(c, 'hero', env)
+          else if (head === 'damp' && (shaken.get('damp:' + c.key) ?? -9) < env.wall - 3) {
+            shaken.set('damp:' + c.key, env.wall)
+            soggy(c, env)
+          }
+        })
+      }
+      // Now and then a gust shakes a few seeds loose by itself. The first one of a new game passes the den.
+      if ((gustWait -= dt) <= 0) {
+        gustWait = 16 + rand() * 22
+        strayGust(env, a)
+      }
+      tendShy(dt, env)
+      tendPal(dt, env)
+    } else pal = scout = undefined
+
+    // Seeds fly on, and come down.
+    for (const s of seeds)
+      if (s.age >= 0 && s.h > STALK + 6 && liftAt(env, s.x, s.y) > FALL && s.by === 'hero' && inView(env, s))
+        first('first-lift', s)
+    const down = stepSeeds(seeds, dt, seedAir(env))
+    for (const d of down) {
+      if (d.on === 'water') {
+        mote('ring', d.x, d.y, { life: 0.7, c: '#e9fbff' })
+        if (plopAge > 0.25 && inView(env, d)) {
+          plopAge = 0
+          hooks.sound('plop')
+        }
+        if (d.seed.by === 'hero' && inView(env, d)) first('first-water', d)
+        continue
+      }
+      // A seed that comes down beside the hero, standing still, is caught in the hand.
+      if (d.seed.by !== 'hero' ? false : distance(d, env.hero) < 12 && !env.moving && d.seed.age > 1.2) {
+        catchRun = catchAge < 2.5 ? catchRun + 1 : 0
+        catchAge = 0
+        hooks.sound('catch', catchRun)
+        mote('glint', d.x, d.y - 4, { life: 0.5, c: '#fffbe0' })
+        play.tally.landed = (play.tally.landed ?? 0) + 1
+        dirty = true
+        first('first-landing', d)
+        continue
+      }
+      if (farFrom && d.seed.by === 'hero' && distance(d, farFrom) > 150) {
+        first('first-far', d)
+        farFrom = undefined
+      }
+      if (
+        d.on === 'grass' &&
+        d.seed.by !== 'gust' &&
+        sproutsLeft > 0 &&
+        rand() < 0.5 &&
+        takesRoot(d, play, wild ?? [])
+      ) {
+        sproutsLeft--
+        // It lies where it fell. The two seed leaves come up a little later, for whoever is still about.
+        play.sown.push({ x: Math.round(d.x), y: Math.round(d.y), t })
+        dirty = true
+      }
+      mote('fluff', d.x, d.y, { life: 0.8, vh: 0 })
+    }
+    // Seeds that have lain long enough come up, with a glint for anyone watching.
+    if ((sproutWait -= dt) <= 0) {
+      sproutWait = 0.5
+      for (const c of sown) {
+        if (risen.has(c.key)) continue
+        const age = t - c.sown!
+        if (age < GROWS.sprout) continue
+        risen.add(c.key)
+        if (age > GROWS.sprout + 20 || !inView(env, c)) continue
+        mote('glint', c.x, c.y - 3, { life: 0.7, c: '#c9f7a8' })
+        if (sproutAge > 0.3) {
+          sproutAge = 0
+          hooks.sound('sprout')
+        }
+        first('first-sprout', c)
+      }
+    }
+
+    // Small things that fall, puff and fade.
+    for (let i = motes.length - 1; i >= 0; i--) {
+      const m = motes[i]
+      m.age += dt
+      if (m.age >= m.life) {
+        motes.splice(i, 1)
+        continue
+      }
+      if (m.kind === 'leaf') {
+        const w = windAt(env.sky.weather, m.x, m.y, env.wall)
+        m.vx += (w.x * DRIFT * 0.6 + Math.sin(m.age * 6 + m.n) * 14 - m.vx) * Math.min(1, dt * 3)
+        m.vy += (w.y * DRIFT * 0.6 - m.vy) * Math.min(1, dt * 3)
+        if (m.h <= 0) m.vx = m.vy = 0
+      }
+      m.x += m.vx * dt
+      m.y += m.vy * dt
+      m.h = Math.max(0, m.h + m.vh * dt)
+      if (m.kind === 'dust' || m.kind === 'fluff') {
+        m.vx *= 1 - Math.min(1, dt * 3)
+        m.vy *= 1 - Math.min(1, dt * 3)
+      }
+    }
+    // Streaks in the air show the wind: more of them, and faster, the harder it blows.
+    if (!env.reduced) {
+      const want = clamp(Math.round(env.sky.weather.windSpeed * 1.15), 1, 12)
+      if (streaks.length < want && rand() < dt * want * 0.9)
+        streaks.push({
+          x: env.cam.x + rand() * env.w,
+          y: env.cam.y + rand() * env.h,
+          age: 0,
+          life: 1 + rand() * 0.9,
+          trail: [],
+        })
+      // The wind's own notes in the music are seen as well as heard: one more streak sets off on each (src/stir).
+      for (const hit of stir.fresh())
+        if (hit.part === 'fig' && streaks.length < want + 3)
+          streaks.push({
+            x: env.cam.x + scatter(hit, 0) * env.w,
+            y: env.cam.y + scatter(hit, 1) * env.h,
+            age: 0,
+            life: 0.7 + 0.8 * hit.vel,
+            trail: [],
+          })
+      for (let i = streaks.length - 1; i >= 0; i--) {
+        const s = streaks[i]
+        s.age += dt
+        if (s.age >= s.life) {
+          streaks.splice(i, 1)
+          continue
+        }
+        const w = windAt(env.sky.weather, s.x, s.y, env.wall)
+        s.trail.push({ x: s.x, y: s.y })
+        if (s.trail.length > 9) s.trail.shift()
+        s.x += w.x * DRIFT * 2.6 * dt
+        s.y += w.y * DRIFT * 2.6 * dt + Math.sin(s.age * 5 + i) * 6 * dt
+      }
+    } else streaks.length = 0
+
+    if (t % 60 === 0) tidyBlown(play, t)
+    if (dirty && (saveWait -= dt) <= 0) {
+      dirty = false
+      saveWait = 4
+      hooks.persist()
+    }
+  }
+
+  /** A gust lifts a few seeds off a ripe clock, upwind of whoever would enjoy them if it can. */
+  function strayGust(env: PlayEnv, a: Air) {
+    const audience = shy && awake(env) ? shy : env.lead === 'pip' ? env.partner : undefined
+    const d = downwind(env.sky.weather.windFrom),
+      t = minute()
+    if (a.damp || env.sky.weather.windSpeed < 1) return
+    let best: Clock | undefined,
+      score = -Infinity
+    each(env, (c) => {
+      if (!inView(env, c, 80) || headOf(c, play, t, a) !== 'clock' || distance(c, env.hero) < 40) return
+      let v = rand() * 30
+      if (audience) {
+        // How far upwind of the audience it stands, and how nearly in line.
+        const along = (audience.x - c.x) * d.x + (audience.y - c.y) * d.y,
+          across = Math.abs(-(audience.x - c.x) * d.y + (audience.y - c.y) * d.x)
+        v += (along > 40 && along < 170 ? 80 : 0) - across
+      }
+      if (v > score) {
+        score = v
+        best = c
+      }
+    })
+    // The opening of a new game: the wind brings a few seeds past the den from farther off, whatever grows there.
+    if (shy && audience === shy && play.firsts['first-catch'] === undefined && (!best || score < 40)) {
+      const from = { x: shy.x - d.x * 92 + (rand() - 0.5) * 12, y: shy.y - d.y * 92 + (rand() - 0.5) * 12 }
+      seeds.push(...release(from, HAND - 2, 6, 'gust', rand))
+      return
+    }
+    if (best) puff(best, 'gust', env, 4)
+  }
+
+  // ---------- what the hands do ----------
+
+  /** The hero reached a specimen and touched it: it answers, before any closer look. */
+  /** The hero puts a hand to a specimen. False when it is not a thing to shake, knock, brush or dip into. */
+  function touch(s: Specimen, env: PlayEnv): boolean {
+    if (s.kind === 'structure' || s.kind === 'fungus' || env.hold) return false
+    shaken.set(s.id, env.wall)
+    const leaves = (n: number, colours: string[], top: number, spread: number) => {
+      for (let i = 0; i < n; i++)
+        mote('leaf', s.x + (rand() - 0.5) * spread, s.y, {
+          h: top * (0.45 + rand() * 0.55),
+          vh: -(5 + rand() * 5),
+          life: 4 + rand() * 2,
+          c: colours[Math.floor(rand() * colours.length)],
+        })
+    }
+    if (s.kind === 'tree') {
+      const tall = 24 + 2.7 * (s.tree?.height ?? 12)
+      const d = env.sky.dayOfYear
+      // Apple blossom in spring; turned leaves in autumn; a few green ones any other time a tree is in leaf.
+      const colours =
+        s.taxon === 'apple' && d > 105 && d < 140
+          ? ['#ffd9ea', '#fff4f8', '#ffb7d2']
+          : d > 258 && d < 320
+            ? ['#e8a23a', '#d8642c', '#f2cc50']
+            : d > 100 && d < 300
+              ? ['#6fbf5a', '#4fa24a', '#9bd66c']
+              : []
+      if (s.taxon === 'pine' || s.taxon === 'spruce') leaves(5, ['#3f7a4a', '#8a6a3c'], tall, 26)
+      else leaves(colours.length ? 9 : 0, colours, tall, 34)
+      hooks.sound('rustle')
+      if (colours.length) first('first-shake', s)
+    } else if (s.kind === 'shrub') {
+      leaves(4, ['#5fae52', '#8cc86a'], 18, 20)
+      hooks.sound('rustle')
+    } else if (s.kind === 'flower' || s.kind === 'moss') {
+      const a = air(env),
+        t = minute()
+      let any = false
+      each(env, (c) => {
+        if (c.patch !== s.id) return
+        const head = headOf(c, play, t, a)
+        if (head === 'clock') {
+          puff(c, 'hero', env)
+          any = true
+        } else if (head === 'damp') soggy(c, env)
+      })
+      if (!any) {
+        for (let i = 0; i < 5; i++)
+          mote('fluff', s.x + (rand() - 0.5) * 30, s.y - 4 - rand() * 8, {
+            vh: 5 + rand() * 4,
+            vx: (rand() - 0.5) * 10,
+            life: 0.9,
+            c: '#fff3a8',
+            h: 4,
+          })
+        hooks.sound('rustle')
+      }
+    } else if (s.kind === 'rock') {
+      hooks.sound('tok')
+      // Something that lives in the damp under a stone hurries off.
+      if (rand() < 0.6)
+        mote('bug', s.x + (rand() - 0.5) * 10, s.y + 2, {
+          vx: (rand() < 0.5 ? -1 : 1) * (16 + rand() * 10),
+          vy: 5,
+          life: 1.6,
+          c: '#3a2a2c',
+        })
+    } else if (s.kind === 'water') {
+      for (let i = 0; i < 3; i++)
+        mote(
+          'ring',
+          env.hero.x + (rand() - 0.5) * 14,
+          env.hero.y + (s.y > env.hero.y ? 10 : -10) + rand() * 4,
+          { life: 0.6 + i * 0.15, c: '#e9fbff' },
+        )
+      hooks.sound('plop')
+    } else hooks.sound('tok')
+    return true
+  }
+
+  /** E. True when play used it. */
+  function interact(env: PlayEnv): boolean {
+    if (env.hold) return false
+    if (held) {
+      blow(env)
+      return true
+    }
+    const c = ripeNear(env, env.hero, PICK)
+    if (c) {
+      pick(c, env)
+      return true
+    }
+    return false
+  }
+  /**
+   * A tap at a world point. True when play used it; a place to walk to and what to do there when the hero must
+   * go somewhere first; false to let the world do what a tap always does.
+   */
+  function tap(p: Point, env: PlayEnv): boolean | { walk: Point; reach: number; then: () => void } {
+    if (env.hold) return false
+    if (held && distance(p, { x: env.hero.x, y: env.hero.y - 18 }) < 26) {
+      blow(env)
+      return true
+    }
+    if (shy && distance(p, { x: shy.x, y: shy.y - 10 }) < 18) {
+      if (pet(shy) === 'purr') {
+        hooks.sound('purr')
+        return true
+      }
+      return false
+    }
+    if (!held) {
+      const c = ripeNear(env, { x: p.x, y: p.y + 6 }, TAP)
+      if (c) {
+        if (distance(c, env.hero) < PICK) {
+          pick(c, env)
+          return true
+        }
+        // Stop a step short, so the hero picks it and does not walk through it.
+        const d = distance(c, env.hero),
+          k = (d - 13) / d
+        return {
+          walk: { x: env.hero.x + (c.x - env.hero.x) * k, y: env.hero.y + (c.y - env.hero.y) * k },
+          reach: 6,
+          then: () => env0 && pick(c, env0),
+        }
+      }
+    }
+    return false
+  }
+
+  // ---------- drawing ----------
+
+  /**
+   * How far the top of a plant or a crown leans now, in pixels, for the world to shear its picture by. It follows
+   * the gust passing over that spot, with a quick wobble on top if something has just shaken it.
+   */
+  function lean(env: PlayEnv, x: number, y: number, id: string | undefined, limber: number): number {
+    if (env.reduced) return 0
+    const w = env.sky.weather,
+      g1 = gustAt(w, x, y, env.wall),
+      d = downwind(w.windFrom)
+    // A wind along the screen leans things over; one toward or away from the viewer only makes them nod.
+    let bend =
+      (d.x * (g1 - 0.55) * w.windSpeed * 0.42 + Math.sin(env.wall * 2.1 + x * 0.05) * (g1 - 0.6) * 0.7) *
+      limber
+    const at = id ? shaken.get(id) : undefined
+    if (at !== undefined) {
+      const age = env.wall - at
+      if (age < 1.4) bend += Math.sin(age * 16) * 2.6 * Math.exp(-age * 3)
+      else shaken.delete(id!)
+    }
+    return clamp(bend, -3, 3)
+  }
+
+  function kinThing(k: Shy, env: PlayEnv): PlayThing {
+    const art = creature('pip'),
+      scale = creatureScale('pip'),
+      w = Math.round(art.width * scale),
+      h = Math.round(art.height * scale)
+    const hidden = k.state === 'hide',
+      peeking = k.state === 'peek'
+    // In the long grass only its ears show; when it peeks it rises to its eyes.
+    const sunk = hidden
+      ? 0.56
+      : peeking
+        ? 0.3 * (1 - Math.sin(Math.min(1, k.t / 1.7) * Math.PI) * 0.9) + 0.06
+        : 0
+    return {
+      x: k.x,
+      y: k.y,
+      art: sunk ? undefined : art,
+      scale,
+      flip: k.face < 0,
+      lift: k.hop,
+      paint: (ctx) => {
+        const x = Math.round(k.x),
+          y = Math.round(k.y)
+        // Each note it sings is seen: its ears twitch in the grass, or it lifts a little (src/stir).
+        const sung = stir.voice('pip')
+        const tw = env.reduced ? 0 : hidden ? Math.sin(env.wall * 5 + k.x) * 0.6 + sung * 1.6 : 0
+        ctx.save()
+        ctx.translate(x, y - Math.round(k.hop) - (sunk ? 0 : Math.round(2.4 * sung)))
+        if (k.face < 0) ctx.scale(-1, 1)
+        // Squash on landing, stretch in the air.
+        const air = clamp(k.hop / 15, 0, 1),
+          sx = 1 - air * 0.08,
+          sy = 1 + air * 0.1
+        const dw = Math.round(w * sx),
+          dh = Math.round(h * sy)
+        if (sunk) {
+          const show = Math.round(h * (1 - sunk))
+          ctx.drawImage(
+            art,
+            0,
+            0,
+            art.width,
+            Math.round(art.height * (1 - sunk)),
+            -Math.floor(w / 2) + Math.round(tw),
+            -show,
+            w,
+            show,
+          )
+        } else ctx.drawImage(art, -Math.floor(dw / 2), -dh, dw, dh)
+        ctx.restore()
+        if (sunk) {
+          const tuft = tuftArt()
+          ctx.drawImage(tuft, x - 12, y - 11)
+        }
+      },
+    }
+  }
+
+  /** Everything play stands in the world this frame. */
+  function things(env: PlayEnv): PlayThing[] {
+    const out: PlayThing[] = []
+    const a = air(env),
+      t = minute(),
+      winter = env.sky.season === 'winter'
+    each(env, (c) => {
+      if (!inView(env, c)) return
+      const head: Head = headOf(c, play, t, a)
+      // In a patch the leaves are already drawn; out of season a patch clock adds nothing.
+      if (head === 'none' && c.patch) return
+      const tall = 6 + Math.floor(hash(c.x, c.y, 5) * 3),
+        bend =
+          head === 'seed' || head === 'seedling' || head === 'none' ? 0 : lean(env, c.x, c.y, c.patch, 1.3)
+      const art = plantArt(head, bend, tall, winter)
+      out.push({
+        x: c.x,
+        y: c.y + 0.5,
+        paint: (ctx) =>
+          ctx.drawImage(art, Math.round(c.x) - Math.floor(PLANT_W / 2), Math.round(c.y) - PLANT_H + 1),
+      })
+    })
+    if (shy && inView(env, shy, 40)) out.push(kinThing(shy, env))
+    return out
+  }
+
+  /** In the air, lit by the hour like everything else: wind streaks, falling leaves, seeds. */
+  function airLayer(ctx: Ctx, env: PlayEnv) {
+    for (const s of streaks) {
+      const k = Math.sin((s.age / s.life) * Math.PI)
+      for (let i = 0; i < s.trail.length; i++) {
+        ctx.globalAlpha = 0.34 * k * ((i + 1) / s.trail.length)
+        ctx.fillStyle = '#ffffff'
+        ctx.fillRect(Math.round(s.trail[i].x), Math.round(s.trail[i].y), 2, 1)
+      }
+    }
+    ctx.globalAlpha = 1
+    for (const m of motes) {
+      const k = 1 - m.age / m.life,
+        x = Math.round(m.x),
+        y = Math.round(m.y - m.h)
+      if (m.kind === 'ring') {
+        const r = 2 + (1 - k) * 7
+        ctx.globalAlpha = 0.7 * k
+        ctx.fillStyle = m.c
+        ctx.fillRect(Math.round(m.x - r), y, 2, 1)
+        ctx.fillRect(Math.round(m.x + r - 1), y, 2, 1)
+        ctx.fillRect(Math.round(m.x - r * 0.6), Math.round(y - r * 0.35), Math.round(r * 1.2), 1)
+        ctx.fillRect(Math.round(m.x - r * 0.6), Math.round(y + r * 0.35), Math.round(r * 1.2), 1)
+      } else if (m.kind === 'glint') drawGlint(ctx, m.x, m.y - m.h, 1 + 3 * Math.sin(k * Math.PI), m.c)
+      else if (m.kind === 'leaf') {
+        ctx.globalAlpha = Math.min(1, k * 4)
+        ctx.fillStyle = m.c
+        const flip = Math.sin(m.age * 7 + m.n) > 0
+        ctx.fillRect(x, y, flip ? 2 : 1, flip ? 1 : 2)
+      } else if (m.kind === 'bug') {
+        ctx.fillStyle = m.c
+        ctx.globalAlpha = Math.min(1, k * 3)
+        ctx.fillRect(x, y, 2, 1)
+        if (Math.sin(m.age * 40) > 0) ctx.fillRect(x - 1, y - 1, 1, 1)
+        else ctx.fillRect(x + 2, y - 1, 1, 1)
+      } else if (m.kind === 'zed') {
+        ctx.globalAlpha = k
+        ctx.fillStyle = m.c
+        ctx.fillRect(x, y, 3, 1)
+        ctx.fillRect(x + 1, y + 1, 1, 1)
+        ctx.fillRect(x, y + 2, 3, 1)
+      } else {
+        ctx.globalAlpha = (m.kind === 'dust' ? 0.6 : 0.85) * k
+        ctx.fillStyle = m.c
+        const r = m.kind === 'dust' ? 1 + Math.round((1 - k) * 2) : 1
+        ctx.fillRect(x, y, r, r)
+      }
+    }
+    ctx.globalAlpha = 1
+    for (const s of seeds) {
+      if (s.age < 0) continue
+      const show = Math.min(1, s.age * 5 + 0.3)
+      // A faint streak behind each one, so the eye reads which way they are all going.
+      ctx.fillStyle = '#ffffff'
+      for (let k = 1; k <= 3; k++) {
+        ctx.globalAlpha = show * (0.34 - k * 0.09)
+        ctx.fillRect(Math.round(s.x - s.vx * 0.045 * k), Math.round(s.y - s.h - 3 - s.vy * 0.045 * k), 1, 1)
+      }
+      drawSeed(ctx, s.x, s.y, s.h, s.vx / 40, show)
+      // A seed turning in the air catches the light on a note (src/stir).
+      const lit = stir.glow('dew', Math.round(s.n * 7919) + 17, 0.8)
+      if (lit > 0.3) {
+        ctx.globalAlpha = Math.min(1, lit * 1.2)
+        ctx.fillStyle = '#ffffff'
+        ctx.fillRect(Math.round(s.x) - 1, Math.round(s.y - s.h) - 4, 2, 2)
+      }
+    }
+  }
+
+  /** Over the scene: what the hero holds, and the kin's moods. */
+  function top(ctx: Ctx, env: PlayEnv) {
+    if (held) {
+      const d = downwind(env.sky.weather.windFrom),
+        blowing = env.sky.weather.windSpeed > 1.2,
+        stream = !blowing || Math.abs(d.x) < 0.3 ? 0 : d.x > 0 ? 1 : -1
+      const at = hand(env),
+        art = heldArt(stream as -1 | 0 | 1),
+        bob = env.moving ? Math.round(Math.sin(env.wall * 12)) : 0
+      ctx.drawImage(art, Math.round(at.x) - 6, Math.round(at.y) - 38 + bob)
+    }
+    const bubble = (kind: Emote, x: number, y: number) => {
+      const art = emoteArt(kind),
+        bob = env.reduced ? 0 : Math.round(Math.sin(env.wall * 4))
+      ctx.drawImage(art, Math.round(x) - 7, Math.round(y) - art.height + bob)
+    }
+    const high = Math.round(creature('pip').height * creatureScale('pip'))
+    if (shy?.emote && inView(env, shy))
+      bubble(shy.emote.kind, shy.x, shy.y - shy.hop - (shy.state === 'hide' ? 14 : high + 2))
+    const led = pal ?? scout
+    if (led?.emote) bubble(led.emote.kind, led.x, led.y - led.hop - high - 2)
+  }
+
+  /** What E or a tap on the chip would do now, for the world to label. */
+  function prompt(env: PlayEnv): { x: number; y: number; text: string; act: () => void } | undefined {
+    if (env.hold) return undefined
+    if (held)
+      return heldAge > 0.4
+        ? { x: env.hero.x, y: env.hero.y - 52, text: 'Blow', act: () => blow(env) }
+        : undefined
+    if (env.moving) return undefined
+    const c = ripeNear(env, env.hero, PICK)
+    return c ? { x: c.x, y: c.y - 24, text: 'Pick', act: () => pick(c, env) } : undefined
+  }
+
+  return {
+    update,
+    things,
+    air: airLayer,
+    top,
+    tap,
+    interact,
+    touch,
+    lean,
+    prompt,
+    /** Where the lead kin is while it plays, for the world to draw it there. */
+    partner: () => {
+      const k = pal ?? scout
+      return k ? { x: k.x, y: k.y, hop: k.hop, face: k.face } : undefined
+    },
+    get holding() {
+      return held
+    },
+    /** For the browser checks and playtest links. */
+    debug: {
+      state: () => ({
+        seeds: seeds.length,
+        held,
+        shy: shy ? { x: shy.x, y: shy.y, state: shy.state, trust: shy.trust, caught: shy.caught } : undefined,
+        pal: pal ? { state: pal.state } : undefined,
+        sown: play.sown.length,
+        firsts: Object.keys(play.firsts),
+      }),
+      clocks: () => {
+        if (!env0) return []
+        const a = air(env0),
+          t = minute(),
+          out: (Clock & { head: Head })[] = []
+        each(env0, (c) => out.push({ ...c, head: headOf(c, play, t, a) }))
+        return out
+      },
+      seeds: () => seeds.map((s) => ({ n: s.n, x: s.x, y: s.y, h: s.h, by: s.by })),
+      titles: () => Object.keys(play.firsts).map((id) => FIRSTS[id as FirstId]?.title),
+    },
+  }
+}
+export type PlayView = ReturnType<typeof createPlayView>

@@ -1,7 +1,7 @@
 import { painter, sheet } from './pixel'
 import { creature } from './creatures'
 import type { Mon } from '../game'
-import { evolved } from '../game'
+import { shownEvolved } from '../game'
 export type Icon =
   | 'team'
   | 'bag'
@@ -14,6 +14,7 @@ export type Icon =
   | 'leaf'
   | 'home'
   | 'star'
+  | 'lens'
 const cache = new Map<string, string>()
 const dark = '#27223a'
 function makeIcon(id: Icon) {
@@ -135,6 +136,15 @@ function makeIcon(id: Icon) {
     shape(dark, 1, 13, 11, 2, 14, 3, 23, 13)
     shape('#ec7441', 3, 12, 12, 3, 21, 12)
     box(10, 14, 4, 7, '#914a2f')
+  } else if (id === 'lens') {
+    // A hand lens: a brass rim, pale glass with a glint, and a wooden handle.
+    line(14, 14, 21, 21, '#5a3520', 4)
+    line(15, 15, 21, 21, '#c08a4c', 2)
+    oval(10, 10, 8, 8, dark)
+    oval(10, 10, 7, 7, '#e0b04c')
+    oval(10, 10, 5, 5, '#bfe8f6')
+    box(7, 6, 3, 2, '#ffffff')
+    box(6, 8, 2, 2, '#ffffff')
   } else if (id === 'leaf') {
     shape('#28865d', 2, 19, 5, 9, 20, 3, 18, 15, 10, 20)
     shape('#94cf4b', 4, 17, 6, 10, 19, 4, 13, 15)
@@ -150,10 +160,16 @@ export function icon(id: Icon, cls = '') {
   return '<img class="pixel ' + cls + '" src="' + cache.get(id) + '" alt="">'
 }
 export function portraitSrc(m: Mon | Pick<Mon, 'id'>) {
-  const form = 'mastery' in m && evolved(m),
+  const form = shownEvolved(m),
     key = m.id + Number(form)
   if (!cache.has(key)) cache.set(key, creature(m.id, form).toDataURL())
   return cache.get(key)!
+}
+/** A creature's picture in a chosen form (the evolution card shows both side by side). */
+export function formPicture(id: Mon['id'], evolvedForm: boolean, cls = '') {
+  const key = id + Number(evolvedForm)
+  if (!cache.has(key)) cache.set(key, creature(id, evolvedForm).toDataURL())
+  return '<img class="pixel ' + cls + '" src="' + cache.get(key) + '" alt="">'
 }
 export function portrait(m: Mon | Pick<Mon, 'id'>, cls = '') {
   return '<img class="pixel ' + cls + '" src="' + portraitSrc(m) + '" alt="">'

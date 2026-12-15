@@ -1,15 +1,134 @@
 import { beanSprite } from './art/valley-lab'
 import { freshBeds } from './bean-model'
-import { skyship } from './art/sky-world'
-import { active, canEncounter, evolved, species, type Game, type Id } from './game'
-import { stamp, scenery, type Sprite } from './scenery'
+import { skyship, skyshipDusk } from './art/sky-world'
+import { active, awaitingEvolution, canEncounter, evolved, shownEvolved, species, type Game, type Id } from './game'
+import { dress, lookOf, stamp, stampSway, scenery, STAKE_GAP, type Motion, type Placed, type Sprite } from './scenery'
+import type { PlayEnv, PlayView } from './play/view'
+import { stir } from './stir'
+import {
+  blades,
+  breath,
+  cave,
+  drops,
+  glimmer,
+  glisten,
+  listen,
+  rustle,
+  struck,
+  trodden,
+  type Leafy,
+  type Light,
+} from './stir/valley'
+import { underfoot } from './music/valley'
+import type { Walk } from './music/feet'
 import { sites, type Site } from './sites'
 import { flag } from './art/flags'
 import { projectState } from './fieldwork'
 import { creature } from './art/creatures'
+import type { BattleView } from './clash/view'
+import type { MomentView, ViewEnv } from './field/view'
+import type { BeaconView } from './field/beacon'
+import type { FxEnv } from './clash/fx'
+import { drawOverlay, drawRing, drawUnit } from './clash/stage'
 import { explorer } from './art/village'
 import { painter, rng, sheet } from './art/pixel'
+import { silhouette, specimenSprite } from './art/specimens'
 import {
+  creatureScale,
+  drawBluebells,
+  drawDawnChorus,
+  drawDewWeb,
+  drawFairyRing,
+  drawFrogLife,
+  drawGlowWorms,
+  drawHoarFrost,
+  drawIdle,
+  drawInstrument,
+  drawMayflies,
+  drawMeteors,
+  drawMist,
+  drawMoonHalo,
+  drawNotice,
+  drawRainbow,
+  drawReveal,
+  drawRim,
+  drawSign,
+  drawSwallows,
+  drawTell,
+  noticeIconFor,
+  tellKindFor,
+  tellPhase,
+  type NoticeIcon,
+} from './art/curiosity'
+import { GROUND_TILE } from './art/terrain'
+import { audioUnlocked, evolveChord, evolveRise, playMotif, setAmbient } from './audio'
+import { surroundingsAt } from './clash/surroundings'
+import {
+  FLIPS,
+  drawBang,
+  drawCeremony,
+  drawReady,
+  formDuringChange,
+  gatherPoints,
+  glowAt,
+  hurried,
+  TINT,
+  ownStatic,
+  dryAir,
+  zoomAt,
+  landing,
+  makeMotes,
+  phaseAt,
+  plan,
+  shake,
+  washed,
+  type Mote,
+  type Phase,
+} from './ceremony'
+import { LANDMARKS, PLACES, RIVER_HEAD, placeAt } from './curiosity/geography'
+import { markExplored, revealAll } from './curiosity/explore'
+import { revealLine, signAnchor, signLabel, stageOf, type Spot } from './curiosity/emergence'
+import { tellRange } from './fieldwork'
+import { LORE } from './curiosity/lore'
+import { WONDERS, frogStage, wondersAt } from './curiosity/wonders'
+import { wildShown } from './curiosity/wild'
+import {
+  NOTICE_LIFE,
+  NOTICE_LISTEN,
+  NOTICE_RANGE,
+  NOTICE_LEASH,
+  PICK_RANGE,
+  DRY_HOURS,
+  REVEAL_SECONDS,
+  TROT_SPEED,
+  WONDER_ANCHORS,
+  WonderWatch,
+  ambientLevels,
+  anchorPlace,
+  chooseNotice,
+  freshInvestigations,
+  glintLight,
+  lensHelps,
+  nearestPlants,
+  noticeGap,
+  questionFor,
+  revealDue,
+  carveLedges,
+  insideGate,
+  openSpotNear,
+  settleOnLoad,
+  sitSpot,
+  stonesOpen,
+  stampBoxes,
+  tells,
+  waterDistance,
+} from './curiosity/worldlayer'
+import type { PlaceId, Place, WonderId } from './curiosity/types'
+import { INSTRUMENT_SPOTS, almanacReady, instruments } from './living/kit'
+import type { InstrumentId, InvestigationId, PatternId } from './living/types'
+import {
+  type Block,
+  type OpenKey,
   type Point,
   distance,
   region,
@@ -17,15 +136,39 @@ import {
   halfW,
   halfH,
   river,
+  riverWidth,
   water,
   bridges,
   wild,
   home,
   sign,
+  WILD_WANDER,
+  steppingStones,
 } from './land'
+import {
+  airTemperature,
+  dewPoint,
+  rainSince,
+  riverFactor,
+  skyAt,
+  snowing,
+  soilMoisture,
+} from './living/almanac'
+import {
+  altitudeAt,
+  fruiting,
+  specimenName,
+  specimensOf,
+  trailDistance,
+  visitorsIn30s,
+} from './living/specimens'
+import { taxon } from './living/taxa'
+import { wheelRpm } from './living/investigations'
+import { BEANS_AT, Reach, gapFrom, reachOf, useReach } from './living/reach'
+import { MINUTES_PER_SECOND, type Living, type Sky, type Specimen } from './living/types'
 
 const mooring = { x: -55, y: -43, id: 'airship' as const }
-const beans = { x: 49, y: 69, id: 'beans' as const }
+const beans = { ...BEANS_AT, id: 'beans' as const }
 export type Target = (Point & { id: Id | 'home' | 'sign' | 'airship' | 'beans'; fromProject?: string }) | Site
 export const targets: Target[] = [
   ...wild,
@@ -42,9 +185,195 @@ export function targetName(t: Target) {
   return t.id === 'home' ? 'Rest at cottage' : t.id === 'sign' ? 'Read sign' : species[t.id].name
 }
 export const movementKeys = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright']
+
+const RAD = Math.PI / 180
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
+// Rocks whose crystals are big or glassy enough to flash in the light (src/stir): mica and quartz in granite, the
+// sugar of marble, a quartz face, the metal sheen of magnetite.
+const stoneRow = steppingStones()
+const CRYSTALLINE = new Set(['granite', 'standingstone', 'marble', 'quartz', 'magnetite'])
+// Open grass, for the blades that bend to the music (src/stir): not water, not the trodden path, not the cave floor.
+const openGrass = (x: number, y: number) =>
+  !water(x, y) && trailDistance(x, y, 22) > 20 && placeAt({ x, y }) !== 'echo-cave'
+const smooth = (t: number) => t * t * (3 - 2 * t)
+const isSpecimen = (t: Target | Specimen): t is Specimen => 'taxon' in t
+
+/** Signed curvature of the river's centre line. Positive means the bend curls toward the east bank. */
+function bend(y: number) {
+  const d1 = (river(y + 2) - river(y - 2)) / 4,
+    d2 = (river(y + 6) - 2 * river(y) + river(y - 6)) / 36
+  return d2 / (1 + d1 * d1) ** 1.5
+}
+/**
+ * Surface speed in m/s across the channel, `side` from -1 (west bank) to 1 (east bank): 0.6 on a straight,
+ * rising to 0.8 round the outside of a bend and falling to 0.4 on the inside, as the bank specimens record.
+ * Simplification: the speed changes evenly from bank to bank.
+ */
+function flowAt(y: number, side: number) {
+  const c = bend(y),
+    k = Math.sign(c) * clamp((Math.abs(c) - 0.002) / 0.006, 0, 1)
+  return 0.6 - 0.2 * side * k
+}
+
+// A cloud's shadow, in three steps of darkness so its edge stays soft at pixel size.
+function cloudArt(seed: number) {
+  const w = 150,
+    h = 92,
+    ctx = sheet(w, h),
+    R = rng(seed),
+    img = ctx.createImageData(w, h)
+  const lumps = Array.from({ length: 9 }, () => ({
+    x: 30 + R(90),
+    y: 28 + R(36),
+    r: 17 + R(15),
+  }))
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      let f = 0
+      for (const l of lumps)
+        f = Math.max(f, 1 - ((x - l.x) ** 2 + ((y - l.y) * 1.45) ** 2) / (l.r * l.r * 2.4))
+      const i = (y * w + x) * 4
+      img.data[i] = 20
+      img.data[i + 1] = 44
+      img.data[i + 2] = 66
+      img.data[i + 3] = f > 0.5 ? 255 : f > 0.3 ? 170 : f > 0.12 ? 80 : 0
+    }
+  ctx.putImageData(img, 0, 0)
+  return ctx.canvas
+}
+// Warm light spilling from a window.
+function glowArt() {
+  const ctx = sheet(64, 64),
+    g = ctx.createRadialGradient(32, 32, 2, 32, 32, 32)
+  g.addColorStop(0, '#ffcf7acc')
+  g.addColorStop(0.4, '#ff9f4a55')
+  g.addColorStop(1, '#ff8a3a00')
+  ctx.fillStyle = g
+  ctx.fillRect(0, 0, 64, 64)
+  return ctx.canvas
+}
+function hull(points: Point[]) {
+  const p = [...points].sort((a, b) => a.x - b.x || a.y - b.y),
+    cross = (o: Point, a: Point, b: Point) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x),
+    out: Point[] = []
+  for (const pass of [p, [...p].reverse()]) {
+    const start = out.length
+    for (const q of pass) {
+      while (out.length >= start + 2 && cross(out[out.length - 2], out[out.length - 1], q) <= 0) out.pop()
+      out.push(q)
+    }
+    out.pop()
+  }
+  return out
+}
+
+/** Something drawn over the world that is not a sprite: it paints itself (a wild companion, a reveal). */
+type Mob = Sprite & {
+  cast?: Placed['cast']
+  ground?: number
+  paint?: () => void
+  /** Pixels its top leans in the wind, and how much of its height (from the foot) stays put. */
+  sway?: number
+  rooted?: number
+  /** A plant whose leaves stir with the music (src/stir): its own number and what kind it is. */
+  leafy?: { seed: number; kind: Leafy }
+  /** A stone with crystal faces that wink with the music (src/stir): its own number. */
+  stony?: number
+  /** The stepping stones: the one just stepped on lights (src/stir). */
+  stepping?: boolean
+}
+const runs = new WeakMap<HTMLCanvasElement, Int16Array>()
+const solids = new WeakMap<HTMLCanvasElement, { level: number; pad: number; art: HTMLCanvasElement }>()
+/**
+ * The outline a round thing lays on the ground, drawn so that the same stretch along the Sun's line that
+ * turns a flat picture into its shadow turns this into the shadow of the solid.
+ *
+ * A tree is not a flat card: its crown is as deep as it is wide. Each level slice of a thing is taken as a
+ * disc as wide as the picture is there, and a level disc casts a disc of its own size. In the picture's
+ * own frame that disc is an oval `tan` times as tall as it is wide, where `tan` is the tangent of the
+ * Sun's height. Only the part of a slice that overhangs the foot counts, because the ground under the foot
+ * is hidden by the thing itself. So a crown leaves shade round its trunk at midday, when a flat card would
+ * hide its own shadow, while a boulder does not darken the grass in front of it. Twigs are thin, so a bare
+ * tree still casts its branches.
+ */
+function solid(art: HTMLCanvasElement, tan: number) {
+  const flat = silhouette(art),
+    w = flat.width,
+    h = flat.height,
+    level = Math.round(clamp(tan, 0, 2.6) * 16),
+    made = solids.get(art)
+  if (made?.level === level) return made
+  let spans = runs.get(art)
+  if (!spans) {
+    const a = flat.getContext('2d')!.getImageData(0, 0, w, h).data,
+      found: number[] = []
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        if (a[(y * w + x) * 4 + 3] < 128) continue
+        const from = x
+        while (x + 1 < w && a[(y * w + x + 1) * 4 + 3] >= 128) x++
+        found.push(y, from, x)
+      }
+    runs.set(art, (spans = Int16Array.from(found)))
+  }
+  const k = level / 16
+  // Half the width of the foot: the widest the picture is in its two lowest rows that hold anything.
+  let left = w,
+    right = -1,
+    over = 0
+  const low = spans.length ? spans[spans.length - 3] - 1 : 0
+  for (let i = 0; i < spans.length; i += 3)
+    if (spans[i] >= low) {
+      left = Math.min(left, spans[i + 1])
+      right = Math.max(right, spans[i + 2])
+    }
+  const foot = Math.max(0, right - left + 1) / 2,
+    hang = (i: number) => Math.max(0, (spans[i + 2] - spans[i + 1] + 1) / 2 - foot)
+  for (let i = 0; i < spans.length; i += 3) over = Math.max(over, hang(i))
+  const pad = Math.ceil(over * k)
+  let next = { level, pad: 0, art: flat }
+  if (pad > 0) {
+    // Each column counts the ovals that start and stop at each row; a running total then fills them in.
+    const rows = h + pad * 2,
+      edge = new Int16Array((rows + 1) * w)
+    for (let i = 0; i < spans.length; i += 3) {
+      const y = spans[i] + pad,
+        r = (spans[i + 2] - spans[i + 1] + 1) / 2,
+        c = (spans[i + 1] + spans[i + 2]) / 2,
+        deep = hang(i) * k
+      for (let x = spans[i + 1]; x <= spans[i + 2]; x++) {
+        const reach = Math.round(deep * Math.sqrt(Math.max(0, 1 - ((x - c) / r) ** 2)))
+        edge[(y - reach) * w + x]++
+        edge[(y + reach + 1) * w + x]--
+      }
+    }
+    const ctx = sheet(w, rows),
+      img = ctx.createImageData(w, rows),
+      d = img.data
+    for (let x = 0; x < w; x++)
+      for (let y = 0, n = 0; y < rows; y++)
+        if ((n += edge[y * w + x]) > 0) {
+          const i = (y * w + x) * 4
+          d[i] = 20
+          d[i + 1] = 50
+          d[i + 2] = 60
+          d[i + 3] = 255
+        }
+    ctx.putImageData(img, 0, 0)
+    next = { level, pad, art: ctx.canvas }
+  }
+  solids.set(art, next)
+  return next
+}
+
+/** A thing in the world that is not a specimen but can be examined: a stirring sign or a lost instrument. */
+type Thing = Point & ({ kind: 'sign'; id: Id } | { kind: 'instrument'; id: InstrumentId })
+
+type Flier = { bee: boolean; c: string; at?: Placed; to?: Placed; p: number; wait: number; k: number }
+
 export function world(
   canvas: HTMLCanvasElement,
-  g: Game,
+  g: Game & { living: Living },
   events: {
     interact: (t: Target) => void
     paused: () => boolean
@@ -54,15 +383,120 @@ export function world(
     message: (s: string) => void
     pet: () => void
     reduced: () => boolean
+    /** The player asks for a closer look at a specimen. */
+    inspect: (s: Specimen) => void
+    /** About once a second while the world runs: game minutes for the caller to add to `g.living.t`. */
+    tick: (minutes: number) => void
+    /** The specimen E would inspect now, or none. The world draws its own label beside it as well. */
+    nearby: (s?: Specimen, touched?: boolean) => void
+    /** The player examined a stirring sign of a species (first time or again). */
+    sign?: (id: Id) => void
+    /**
+     * A species' reveal animation has finished in the world. Main makes it emerge, joins it to the team, shows
+     * the card. `line`, when given, is the card's first line in words true to where it came out (otherwise the
+     * lore's emergeLine fits).
+     */
+    revealed?: (id: Id, line?: string) => void
+    /** A wonder became visible to the player (fired once each time it starts; strength 0..1). */
+    wonder?: (id: WonderId, strength: number) => void
+    /** The player examined an instrument lying in the world. */
+    instrument?: (id: InstrumentId) => void
+    /**
+     * The lead companion asked a question (player pressed E by its notice bubble or tapped it). `about` names
+     * the companion that asked and the specimen it was sitting by.
+     */
+    wondering?: (key: InvestigationId | PatternId, about?: { companion: Id; specimen: string }) => void
+    /**
+     * The hero entered a named place for the first time. For the Ridge Summit this fires on reaching the top
+     * itself (within 70 units of the summit), and the world then pans slowly over the valley.
+     */
+    place?: (id: PlaceId) => void
+    /** Battles in the valley: the view that holds the ring, the creatures in it and the animation queue. */
+    battle?: BattleView
+    /** Kin moments in the valley (a calm, a fire, a flood, a frost night): drawn and run by the field view. */
+    moment?: MomentView
+    /** The valley's events seen from afar (signs, the arrow), what they protect, and marks over wild kin in trouble. */
+    beacons?: BeaconView
+    /**
+     * Play in the valley (src/play): wind, seeds, clocks, the shy kin. With it, reaching a specimen touches it
+     * first (it rustles, drops leaves, puffs its seeds), and a closer look is a second step.
+     */
+    play?: PlayView
+    /**
+     * About once a second while the world runs, for the music: the sky, the place the hero is in, how far the
+     * nearest water is (world units), and whether the companion is sitting by something it has noticed.
+     */
+    sounds?: (now: { sky: Sky; place: PlaceId; water: number; noticing: boolean }) => void
+    /**
+     * A few times a second while the world runs, for the music: how much direct light falls on the hero, 1 in the
+     * open Sun down to 0 in the shadow of a tree or the cottage, or nothing when there is no direct light to stand
+     * in or out of.
+     */
+    light?: (k: number | undefined) => void
+    /**
+     * Every frame the world runs: whether the hero is walking, and the real seconds since the last frame. While
+     * they walk, also what is under their feet, and the companion if it is hopping along beside them: the music
+     * plays each footfall and each landing (src/music/feet.ts).
+     */
+    frame?: (walking: boolean, seconds: number, walk?: Walk, hopping?: Id) => void
+    /** An evolution ceremony has entered a phase (focus, gather, change, burst, reveal, card). */
+    evolvePhase?: (id: Id, phase: Phase, replay: boolean) => void
+    /** The ceremony reached its card: the caller shows it and calls `endCeremony` when it is closed. */
+    evolveCard?: (id: Id, replay: boolean) => void
   },
 ) {
-  const { ground, sprites, blocks } = scenery(),
-    paths = new Trails([...blocks, { x: beans.x, y: beans.y - 7, rx: 27, ry: 6 }])
+  performance.mark('world:start')
+  const living = g.living
+  const fighting = () => !!events.battle?.scene.active
+  let sky = skyAt(Math.floor(living.t), living.seed)
+  const { ground, blocks: specimenBoxes } = scenery()
+  const blocks = [...specimenBoxes, { x: beans.x, y: beans.y - 7, rx: 27, ry: 6 }]
+  // Trails checks every box against every grid cell, which takes most of a second with 1,100 boxes. Built
+  // with no boxes and the boxes then stamped onto its grid, the walls come out the same (the boxes only ever
+  // add walls) in a few milliseconds. `setOpen` rebuilds a small area from the boxes it was given (none), so
+  // `open` stamps them again there.
+  const paths = new Trails([])
+  {
+    // A save made on the stepping stones or in the cave must find them open again.
+    const m = Math.floor(living.t)
+    if (stonesOpen(riverFactor(m, living.seed), rainSince(m, living.seed, DRY_HOURS))) paths.setOpen('stepping-stones', true)
+    if (living.kit.includes('lantern')) paths.setOpen('echo-cave', true)
+  }
+  stampBoxes(paths, blocks)
+  carveLedges(paths)
   const starterBeds = freshBeds()
+  // Stands in for a picture where a mob paints itself.
+  const noArt = sheet(1, 1).canvas
   const ctx = canvas.getContext('2d', { alpha: false })!,
     { box, oval, line } = painter(ctx)
+  // Shadows are gathered on `shade` each frame. `fixed` holds those of things that never move.
+  const shade = sheet(1, 1),
+    shadePen = painter(shade),
+    spare = 64
+  let fixed = sheet(1, 1),
+    fixedPen = painter(fixed),
+    back = sheet(1, 1),
+    backPen = painter(back),
+    fixedKey = '',
+    fixedSize = '',
+    fixedAt = { x: 0, y: 0 },
+    job:
+      | {
+          list: Placed[]
+          next: number
+          key: string
+          at: Point
+          size: string
+          vx: number
+          vy: number
+          ux: number
+          uy: number
+        }
+      | undefined
   const hero = g.position
-  if (!paths.walkable(hero.x, hero.y)) Object.assign(hero, { x: 0, y: 0 })
+  // A save made on the stepping stones while they were closing, or in the cave, loads with them open so the
+  // hero can walk out; a hero standing on a wall steps to the nearest open ground.
+  Object.assign(hero, settleOnLoad(paths, hero, () => stampBoxes(paths, blocks)))
   const partner = { x: hero.x - 32, y: hero.y + 7 }
   const keys = new Set<string>()
   let facing: 'down' | 'up' | 'right' | 'left' = 'down',
@@ -72,29 +506,344 @@ export function world(
     hover: Target | undefined,
     route: Point[] = [],
     dest: Target | undefined
+  let nearSpec: Specimen | undefined,
+    hoverSpec: Specimen | undefined,
+    destSpec: Specimen | undefined,
+    nearThing: Thing | undefined,
+    hoverThing: Thing | undefined,
+    destThing: Thing | undefined,
+    // Play: somewhere the hero is walking to do something with their hands, and the specimen last touched.
+    destPlay: { walk: Point; reach: number; then: () => void } | undefined,
+    attended: { id: string; at: number } | undefined,
+    /** A specimen the hero is walking to in order to look through the lens (sent by the field book). */
+    lookFor: string | undefined,
+    toldTouched = false,
+    prompt: (Point & { w: number; h: number; act: () => void }) | undefined
   let cam = { x: 0, y: 0 },
     previous = '',
     mouse: Point | undefined,
     last = 0,
-    clock = 0
+    clock = 0,
+    owed = 0
   const rand = rng(32842)
-  const sparks = Array.from({ length: 245 }, () => ({
-    x: rand(halfW * 2) - halfW,
-    y: rand(halfH * 2) - halfH,
-    d: rand(10),
-  }))
-  function camera() {
-    const x = Math.min(halfW - canvas.width, Math.max(-halfW, hero.x - canvas.width / 2))
-    const y = Math.min(halfH - canvas.height, Math.max(-halfH, hero.y - canvas.height / 2 - 13))
+  // Places on open grass where a wet blade can catch the Sun: the old valley's density over the whole map.
+  // Found the first time the grass is wet, not while the world starts.
+  let sparks: { x: number; y: number; d: number }[] | undefined
+  const sparkSpots = () => {
+    if (sparks) return sparks
+    const r = rng(52817)
+    return (sparks = Array.from({ length: 245 * 4 }, () => ({
+      x: r(halfW * 2) - halfW,
+      y: r(halfH * 2) - halfH,
+      d: r(10),
+    })).filter(({ x, y }) => !water(x, y) && trailDistance(x, y, 21) > 20))
+  }
+
+  // ---------- the sky, and everything that follows from it ----------
+
+  let placed: Placed[] = [],
+    where = new Map<string, Placed>(),
+    inReach: Specimen[] = [],
+    dressed = '',
+    minute = -1,
+    season = sky.season,
+    field = ground.canvas(season)
+  // Per game minute: how hard the river runs, how wet the ground is, and which flowers have visitors.
+  let flow = 1,
+    wet = 0,
+    dewy = 0,
+    blooms: { bee: Placed[]; fly: Placed[] } = { bee: [], fly: [] },
+    tint = [1, 1, 1],
+    grey = 0,
+    shadow = 0,
+    haze = 0
+  const fungi = specimensOf('valley').filter((s) => s.kind === 'fungus')
+  const sample = (['flyagaric', 'bracket'] as const).map((id) => fungi.find((s) => s.taxon === id))
+  const bridgeSpecs = specimensOf('valley').filter((s) => s.taxon === 'bridge')
+  const cottageId = specimensOf('valley').find((s) => s.taxon === 'cottage')?.id ?? ''
+  // Specimens whose picture moves every frame: running water and the waterwheel.
+  const moving = new Set(['waterfall', 'millrace', 'waterwheel'])
+  // The map picture: the whole valley at half size (it fits the map panel's 1240 by 936 canvas). Made when
+  // the map is first opened after the day changes, not while the world starts.
+  const overview = sheet(halfW, halfH)
+  let overviewKey = ''
+  function mapPicture() {
+    if (overviewKey === dressed) return overview.canvas
+    overviewKey = dressed
+    overview.setTransform(1, 0, 0, 1, 0, 0)
+    overview.imageSmoothingEnabled = true
+    overview.drawImage(ground.finish(season), 0, 0, halfW, halfH)
+    overview.setTransform(0.5, 0, 0, 0.5, halfW / 2, halfH / 2)
+    placed.forEach((s) => stamp(overview, s))
+    overview.setTransform(1, 0, 0, 1, 0, 0)
+    return overview.canvas
+  }
+
+  /** A multiply colour and a pull toward grey for the whole scene, from the light and the time of day. */
+  function lightOf(s: Sky) {
+    const el = s.sun.elevation,
+      w = s.weather,
+      day = smooth(clamp((el + 6) / 12, 0, 1))
+    // Night is dim and blue but stays readable; `light` already includes the Moon and the cloud.
+    const bright = 0.36 + 0.64 * ((s.light - 0.18) / 0.82) ** 0.85
+    const dull = w.state === 'clear' || w.state === 'fair' ? 0 : w.state === 'overcast' ? 0.6 : 1
+    const hue = [0.72 + (0.28 - 0.05 * dull) * day, 0.94 + 0.06 * day, 1.62 - (0.62 - 0.08 * dull) * day]
+    // A low Sun in open sky shines through more air, which scatters the blue away and leaves it warm.
+    const low = Math.exp(-(((el - 2) / 9) ** 2)) * (dull ? 0.2 : w.fog ? 0.35 : 1)
+    const warm = [1, 1 - 0.13 * low, 1 - 0.32 * low]
+    return {
+      tint: hue.map((h, i) => Math.min(1, bright * h * warm[i])),
+      haze: 0.16 * low * day,
+      grey: 0.34 * (1 - day) + 0.3 * dull * day + (w.fog ? 0.25 : 0),
+      // Crisp in a clear sky, softer and fainter under broken cloud, fading in as the Sun clears the horizon.
+      // A low Sun's beam is weak beside the light of the whole sky, so long shadows are also pale ones.
+      shadow: s.sunny
+        ? (1 - 0.8 * w.cover) *
+          smooth(clamp((el - 4) / 4, 0, 1)) *
+          clamp(0.4 + 1.2 * Math.sin(el * RAD), 0.4, 1)
+        : 0,
+    }
+  }
+
+  /** Reads the clock. Called every frame; real work happens once a game minute. */
+  function look(force = false) {
+    const m = Math.floor(living.t),
+      seed = living.seed
+    if (m === minute && !force) return
+    minute = m
+    sky = skyAt(m, seed)
+    flow = riverFactor(m, seed)
+    wet = clamp(rainSince(m, seed, 3) / 3, 0, 1)
+    // Dew forms when the night air cools to its dew point. It lingers a couple of hours after sunrise.
+    const rise = sky.day * 1440 + Math.round(sky.sunrise * 60),
+      since = sky.hour - sky.sunrise
+    dewy =
+      since > 0 && since < 2.5 && airTemperature(rise, seed, { altitude: 0 }) - dewPoint(rise, seed) < 1.5
+        ? 1 - since / 2.5
+        : 0
+    // The stepping stones open on a dry week at low water; Echo Cave once the lantern is in the kit.
+    gate('stepping-stones', stonesOpen(flow, rainSince(m, seed, DRY_HOURS)))
+    gate('echo-cave', living.kit.includes('lantern'))
+    const moisture = soilMoisture(m, seed),
+      picked = Object.values(living.picked)
+    const key = [
+      sky.day,
+      seed,
+      ...sample.map((s) => !!s && fruiting(s, moisture, sky.dayOfYear)),
+      picked.length,
+      picked.reduce((a, b) => a + b, 0),
+      paths.isOpen('stepping-stones'),
+      sky.sun.elevation < 0,
+    ].join(':')
+    if (key !== dressed) {
+      dressed = key
+      placed = dress(living, sky, motion())
+      warmed = 0
+      where = new Map()
+      for (const p of placed) if (!where.has(p.specimen.id)) where.set(p.specimen.id, p)
+      // Whether each can be reached is worked out when the hero first comes near it (see closestSpecimen).
+      inReach = [...bridgeSpecs, ...[...where.values()].map((p) => p.specimen)]
+      season = sky.season
+      field = ground.canvas(season)
+    }
+    blooms = { bee: [], fly: [] }
+    for (const p of placed) {
+      // Insects only settle within 420 units of the hero, so only flowers near the hero are counted.
+      if (Math.abs(p.x - hero.x) > 600 || Math.abs(p.y - hero.y) > 600) continue
+      const s = p.specimen,
+        who = s.kind === 'flower' ? (taxon(s.taxon).flower?.pollinators.join(' ') ?? '') : ''
+      if (!who) continue
+      const warmth = airTemperature(m, seed, { altitude: s.altitude, inSun: false })
+      if (visitorsIn30s(s, sky, warmth) <= 0) continue
+      if (/bee|insect/.test(who)) blooms.bee.push(p)
+      if (/butterfl|insect/.test(who)) blooms.fly.push(p)
+    }
+    const next = lightOf(sky)
+    if (force || !last) ({ tint, grey, shadow, haze } = next)
+    target = next
+    seat()
+    curious(m)
+  }
+  let target = lightOf(sky)
+  // Whether snow, not rain, is falling where the hero stands (the air is colder higher up the valley).
+  let snowKey = '',
+    snowFlag = false
+  function snowNow() {
+    const alt = Math.round(altitudeAt('valley', hero.x, hero.y) / 5) * 5,
+      key = minute + ':' + alt + ':' + living.seed
+    if (key !== snowKey) {
+      snowKey = key
+      snowFlag = sky.weather.rain > 0 && snowing(minute, living.seed, alt)
+    }
+    return snowFlag
+  }
+
+  /**
+   * What is under the hero's feet, for the footfalls the music plays (src/music/feet.ts). A footfall is decided a
+   * tenth of a second before it is heard, so this is the ground where the foot will be by then: the first plank
+   * of a bridge sounds as the foot reaches it.
+   */
+  const trod = { x: hero.x, y: hero.y }
+  function treading(seconds: number): Walk {
+    const lead = Math.min(8, 0.11 / Math.max(seconds, 1 / 240)),
+      reach = (v: number) => Math.max(-14, Math.min(14, v * lead)),
+      x = hero.x + reach(hero.x - trod.x),
+      y = hero.y + reach(hero.y - trod.y)
+    const snow = snowNow()
+    const k = 0.45 + 0.55 * wet
+    const puddle =
+      wet > 0.1 &&
+      !snow &&
+      puddleSpots().some((p) => ((x - p.x) / (p.rx * k + 1)) ** 2 + ((y - p.y) / (p.ry * k + 2)) ** 2 < 1)
+    return underfoot(x, y, { snow, puddle })
+  }
+  /**
+   * How much direct light falls on the hero, for the music (src/music): 1 in the open under a clear Sun, less
+   * under a passing cloud's shadow, 0 in the shadow of a tree, a rock or the cottage. Nothing when there is no
+   * direct light to stand in or out of (night, an overcast sky, the cave). It is worked out the way the drawn
+   * shadows are laid: the point of a picture whose shadow would fall on the hero's feet is looked up in the
+   * picture itself.
+   */
+  function sunlit(): number | undefined {
+    if (!sky.sunny || shadow <= 0.004 || placeAt(hero) === 'echo-cave') return undefined
+    const stretch = Math.min(4, 1 / Math.tan(Math.max(sky.sun.elevation, 1) * RAD)),
+      away = (sky.sun.azimuth + 180) * RAD,
+      vx = Math.sin(away) * stretch,
+      vy = -Math.cos(away) * stretch,
+      ux = Math.cos(away),
+      uy = Math.sin(away),
+      det = ux * vy - uy * vx,
+      px = hero.x,
+      py = hero.y - 2
+    for (const p of placed) {
+      if (p.cast === 'flat') continue
+      const rx = px - p.x,
+        ry = py - p.y,
+        tall = p.art.height * p.scale,
+        wide = p.art.width * p.scale,
+        reach = tall * stretch + wide
+      if (Math.abs(rx) > reach || Math.abs(ry) > reach) continue
+      if (p.cast === 'box') {
+        // The cottage: its footprint swept along the Sun's line (see `cast`).
+        for (let t = 0; t <= 1; t += 0.125) {
+          const qx = rx - t * 62 * vx,
+            qy = ry - t * 62 * vy
+          if (Math.abs(qx) <= 47 && qy >= -46 && qy <= -2) return 0
+        }
+        continue
+      }
+      let a: number, b: number
+      if (p.cast === 'wall') {
+        if (Math.abs(vy) < 0.05) continue
+        b = ry / vy
+        a = rx - b * vx
+      } else {
+        a = (rx * vy - ry * vx) / det
+        b = (ux * ry - uy * rx) / det
+      }
+      if (b < 2 || b > tall || Math.abs(a) > wide / 2) continue
+      if (drawnAt(p.art, p.x, p.y, p.scale, { x: p.x + (p.flip ? -a : a), y: p.y - b })) return 0
+    }
+    // A cloud's shadow is thin: the light under it is dimmed, not gone.
+    if (sky.daylight && sky.weather.cloud === 'cumulus') {
+      const n = Math.round(clamp(sky.weather.cover / 0.5, 0, 1) * clouds.length)
+      for (const c of clouds.slice(0, n)) {
+        const w = c.art.width * c.size,
+          h = c.art.height * c.size,
+          x = ((((c.x + drift.x - cam.x) % 1300) + 1300) % 1300) - w,
+          y = ((((c.y + drift.y - cam.y) % 1000) + 1000) % 1000) - h
+        if (inked(c.art, (hero.x - cam.x - x) / c.size, (hero.y - cam.y - y) / c.size, 0)) return 0.4
+      }
+    }
+    return 1
+  }
+  let lightSaid = 0
+  /** The companion, while it hops along beside a walking hero: each landing is a note. Fliers do not land. */
+  function hopper(): Id | undefined {
+    if (!walking || !companionHere() || fighting() || ceremony || events.play?.partner()) return undefined
+    if (g.lead === 'volt' || g.lead === 'luna') return undefined
+    if (notice && distance(partner, notice.at) < 2) return undefined
+    return g.lead
+  }
+
+  // On a phone the goal pill, chips and sky dial cover the top of the screen. The camera may travel past
+  // the map's top edge by that much (the strip is painted as ridge forest), so the north stones and anyone
+  // standing at them are not under the HUD.
+  let inset = 0
+  /** The view centred on a point, kept inside the map. */
+  function camAt(p: Point) {
+    const x = Math.min(halfW - canvas.width, Math.max(-halfW, p.x - canvas.width / 2))
+    const y = Math.min(halfH - canvas.height, Math.max(-halfH - inset, p.y - canvas.height / 2 - 13 + (events.moment?.bias() ?? 0)))
     return { x: Math.floor(x), y: Math.floor(y) }
+  }
+  // A camera move the world plays by itself (a companion showing itself, the view from the summit). While
+  // one plays the player's keys and taps wait, so nothing is missed; the game clock keeps running.
+  type Key = { at: Point | 'hero'; t: number }
+  let shot: { keys: Key[]; age: number; done?: () => void } | undefined
+  function shotFocus(): Point {
+    const k = shot!.keys,
+      a = shot!.age,
+      pos = (q: Key) => (q.at === 'hero' ? hero : q.at)
+    for (let i = 1; i < k.length; i++)
+      if (a <= k[i].t) {
+        const u = smooth(clamp((a - k[i - 1].t) / Math.max(1e-6, k[i].t - k[i - 1].t), 0, 1)),
+          p0 = pos(k[i - 1]),
+          p1 = pos(k[i])
+        return { x: p0.x + (p1.x - p0.x) * u, y: p0.y + (p1.y - p0.y) * u }
+      }
+    return pos(k[k.length - 1])
+  }
+  function film(keys: Key[], done?: () => void) {
+    stop()
+    shot = { keys, age: 0, done }
+  }
+  let fitInset = 0,
+    steerFrom: Point | undefined,
+    camDt = 0.016,
+    wasFighting = false
+  /** The camera while a battle is on: the ring, centred in the part of the world the panel leaves free. */
+  function battleCam(): Point {
+    const sc = events.battle!.scene,
+      css = canvas.clientHeight / canvas.height || 1,
+      free = canvas.height - events.battle!.inset() / css
+    const x = Math.min(halfW - canvas.width, Math.max(-halfW, sc.centre.x - canvas.width / 2))
+    // The view may run past the map's bottom edge by as much as the panel covers, so a ring at the coast is framed too.
+    const y = Math.min(halfH - free, Math.max(-halfH - inset, sc.centre.y - 26 - free / 2))
+    return { x: Math.floor(x), y: Math.floor(y) }
+  }
+  function camera() {
+    return fighting() ? battleCam() : camAt(shot ? shotFocus() : hero)
+  }
+  /** Eases the camera toward the ring and, when the battle is over, back to the hero. */
+  function steer(want: Point): Point {
+    const on = fighting()
+    if (on && !steerFrom) steerFrom = { ...cam }
+    if (!steerFrom) return want
+    const k = events.reduced() ? 1 : 1 - Math.exp(-camDt * 4.5)
+    steerFrom = { x: steerFrom.x + (want.x - steerFrom.x) * k, y: steerFrom.y + (want.y - steerFrom.y) * k }
+    if (!on && Math.hypot(want.x - steerFrom.x, want.y - steerFrom.y) < 0.6) steerFrom = undefined
+    return steerFrom ? { x: Math.floor(steerFrom.x), y: Math.floor(steerFrom.y) } : want
   }
   function resize() {
     const w = canvas.offsetWidth,
       h = canvas.offsetHeight
-    const scale = Math.max(w / 810, h / 590, Math.min(Math.max(w / 575, h / 394, 1.55), w / 270, h / 253))
-    canvas.width = Math.floor(w / scale)
-    canvas.height = Math.floor(h / scale)
+    // A page laid out with no width or height (a hidden frame) keeps the last good size.
+    if (w < 1 || h < 1) return
+    let scale = Math.max(w / 810, h / 590, Math.min(Math.max(w / 575, h / 394, 1.55), w / 270, h / 253))
+    if (fighting()) {
+      // Frame the ring above the battle panel: on a phone it zooms in until the ring fills the width.
+      const r = events.battle!.scene.radius,
+        room = h - events.battle!.inset()
+      fitInset = events.battle!.inset()
+      scale = clamp(Math.min(w / (2 * r + 56), room / (2 * r + 92)), scale * 0.8, scale * 1.7)
+    }
+    canvas.width = Math.max(1, Math.floor(w / scale))
+    canvas.height = Math.max(1, Math.floor(h / scale))
+    inset = w <= 610 ? Math.ceil(150 / scale) : 0
     ctx.imageSmoothingEnabled = false
+    shade.canvas.width = canvas.width
+    shade.canvas.height = canvas.height
+    shade.imageSmoothingEnabled = false
     cam = camera()
   }
   resize()
@@ -102,34 +851,224 @@ export function world(
     resize()
     draw()
   })
+  // Boxes for the things that are not specimens: the cottage door, the bean beds, a creature, a flag.
   const targetAt = (p: Point) =>
     targets.find((t) =>
-      t.id === 'home'
+      !present(t)
+        ? false
+        : t.id === 'home'
         ? Math.abs(p.x - t.x) < 55 && p.y > t.y - 96 && p.y < t.y + 7
         : t.id === 'beans'
           ? Math.abs(p.x - t.x) <= 31 && p.y > t.y - 36 && p.y < t.y + 5
           : t.id === 'airship'
-            ? Math.abs(p.x - t.x) <= 36 && p.y > t.y - 68 && p.y < t.y + 4
+            ? // The hull, not the balloon's whole box, so a rock or bush behind the ship stays tappable.
+              Math.abs(p.x - t.x) <= 22 && p.y > t.y - 38 && p.y < t.y + 2
             : Math.abs(p.x - t.x) < 21 && p.y > t.y - 41 && p.y < t.y + 5,
     )
-  const toWorld = (e: PointerEvent) => ({
+  const landmark = (t: Target) => t.id === 'home' || t.id === 'sign' || t.id === 'beans' || t.id === 'airship'
+  const alphas = new WeakMap<HTMLCanvasElement, Uint8ClampedArray>()
+  /** Whether a picture has something drawn within `r` pixels of (u, v), counted in the picture's own pixels. */
+  function inked(art: HTMLCanvasElement, u: number, v: number, r: number) {
+    let a = alphas.get(art)
+    if (!a) {
+      a = art.getContext('2d')!.getImageData(0, 0, art.width, art.height).data
+      alphas.set(art, a)
+    }
+    for (let dy = -r; dy <= r; dy++)
+      for (let dx = -r; dx <= r; dx++) {
+        const x = Math.floor(u) + dx,
+          y = Math.floor(v) + dy
+        if (x >= 0 && y >= 0 && x < art.width && y < art.height && a[(y * art.width + x) * 4 + 3] > 40)
+          return true
+      }
+    return false
+  }
+  /** Is a drawn pixel of this picture, stood at (x, y) with its feet there, under the world point `p`? */
+  function drawnAt(art: HTMLCanvasElement, x: number, y: number, scale: number, p: Point) {
+    const w = Math.round(art.width * scale),
+      h = Math.round(art.height * scale),
+      left = Math.round(x) - Math.floor(w / 2),
+      top = Math.round(y) - h
+    // Slim and small things get a little give, so a finger can find them.
+    const give = w < 24 || h < 24 ? 3 : 1
+    if (p.x < left - give || p.x > left + w + give || p.y < top - give || p.y > top + h + give) return false
+    return inked(art, ((p.x - left) * art.width) / w, ((p.y - top) * art.height) / h, give)
+  }
+  /** The front-most specimen whose drawn picture is under the pointer. */
+  function specimenAt(p: Point) {
+    // A tap high in a tree's crown passes through to a boulder drawn right under it: a child tapping the edge
+    // of a boulder under a canopy means the boulder. Small flowers hidden behind a crown do not steal the tap,
+    // so the crown is the tree.
+    let crown: Placed | undefined
+    for (let i = placed.length - 1; i >= 0; i--) {
+      const s = placed[i]
+      // Nothing is drawn wider than 240 or taller than 260 units: skip the far ones before their pictures.
+      if (Math.abs(p.x - s.x) > 120 || p.y > s.y + 20 || p.y < s.y - 260) continue
+      const it = s.specimen
+      if (crown && it.kind !== 'rock') continue
+      if (!standable(it)) continue
+      if (!drawnAt(s.art, s.x, s.y, s.scale, p)) continue
+      if (!crown && it.kind === 'tree' && p.y < s.y - s.art.height * s.scale * 0.3) {
+        crown = s
+        continue
+      }
+      return s
+    }
+    if (crown) return crown
+    const b = bridgeSpecs.find((b) => Math.abs(p.x - b.x) < 56 && Math.abs(p.y - b.y) < 20)
+    return b && { specimen: b, y: b.y }
+  }
+  const named = (id: 'home' | 'sign') => targets.find((t) => t.id === id)
+  /**
+   * What is under the pointer, by what is drawn: a creature or flag first, then whichever of the specimens,
+   * the airship and the bean beds is nearest the viewer where a picture is inked, then the old boxes of the
+   * cottage, sign and bean beds. The cottage and the signpost are specimens that also act as landmarks.
+   */
+  function pick(p: Point): { t?: Target; s?: Specimen; th?: Thing } {
+    const th = thingAt(p)
+    if (th) return { th }
+    const box = targetAt(p)
+    if (box && !landmark(box)) return { t: box }
+    const hit = specimenAt(p)
+    let ship: Target | undefined
+    for (const t of [mooring, beans])
+      if (
+        !ship &&
+        (t.id === 'beans'
+          ? drawnAt(beanSprite(g.beds ?? starterBeds), t.x, t.y, 0.69, p)
+          : drawnAt(skyship(clock * 10), t.x, t.y - 7, 1, p))
+      )
+        ship = t
+    if (ship && (!hit || hit.y <= ship.y)) return { t: ship }
+    if (hit) {
+      const sp = hit.specimen
+      if (sp.taxon === 'cottage') return { t: named('home') }
+      if (sp.taxon === 'signpost') return { t: named('sign') }
+      return { s: sp }
+    }
+    return box ? { t: box } : {}
+  }
+  const toWorld = (e: MouseEvent) => ({
     x: cam.x + ((e.clientX - canvas.offsetLeft) * canvas.width) / canvas.clientWidth,
     y: cam.y + ((e.clientY - canvas.offsetTop) * canvas.height) / canvas.clientHeight,
   })
   const distanceTo = (t: Target) =>
     t.id === 'home' ? Math.hypot(Math.max(0, Math.abs(t.x - hero.x) - 46), t.y - hero.y) : distance(t, hero)
   const closest = () =>
-    targets.filter((t) => distanceTo(t) < 35).sort((a, b) => distanceTo(a) - distanceTo(b))[0]
+    targets.filter((t) => present(t) && distanceTo(t) < 35).sort((a, b) => distanceTo(a) - distanceTo(b))[0]
+  const gap = (s: Specimen) => gapFrom(hero, s)
+  const reach = reachOf
+  // The ground the hero can get to at all, flooded from where the hero stands. The field guide reads the same
+  // Reach, so it never points at something the world will not let the hero look at.
+  const reachable = new Reach(paths, hero)
+  useReach(reachable)
+  /**
+   * Opens or closes the stepping stones or the cave. Closing waits while the hero is still on the stones
+   * or in the cave, so nobody is shut in: they walk out first.
+   */
+  function gate(key: OpenKey, on: boolean) {
+    if (paths.isOpen(key) === on) return
+    if (!on && insideGate(key, hero)) return
+    paths.setOpen(key, on)
+    stampBoxes(paths, blocks)
+    carveLedges(paths)
+    reachable.flood(hero)
+  }
+  const stand = (s: Specimen, from: Point, slack = 0) => reachable.standNear(s, from, slack)
+  // A specimen nobody can get within reach of (the outer rows of the border forest, whose trunks stand past
+  // the walkable edge) is scenery: it gives no tell or name, and a tap on it is a tap on the ground.
+  const standable = (s: Specimen) => reachable.inspectable(s)
+  // Small things are easy to miss beside a tree, so they win a near tie.
+  const small = (s: Specimen) => (s.kind === 'flower' || s.kind === 'fungus' ? 7 : 0)
+  function closestSpecimen() {
+    let best: Specimen | undefined,
+      score = Infinity
+    for (const s of inReach) {
+      if (Math.abs(s.x - hero.x) > 110 || Math.abs(s.y - hero.y) > 110) continue
+      if (!standable(s)) continue
+      const d = gap(s)
+      if (d < reach(s) && d - small(s) < score) {
+        best = s
+        score = d - small(s)
+      }
+    }
+    return best
+  }
+  /**
+   * What E would act on. Creatures, flags and landmarks come first, with one exception: a stone you are
+   * standing on (the centre of the ring, where Horolune also waits) is what you mean.
+   */
+  function sense(): { t?: Target; s?: Specimen; th?: Thing } {
+    const th = closestThing(),
+      found = senseTarget()
+    // A sign or an instrument in the grass wins when it is at least as near as what else is in reach.
+    if (th) {
+      const d = distance(th, hero)
+      if ((!found.t || d <= distanceTo(found.t)) && (!found.s || d <= gap(found.s) + 4)) return { th }
+    }
+    return found
+  }
+  function senseTarget(): { t?: Target; s?: Specimen } {
+    const s = closestSpecimen(),
+      onIt = !!s && !s.block && s.kind === 'structure' && s.taxon !== 'bridge' && distance(s, hero) < 9
+    let t = onIt ? undefined : closest()
+    // A rock or bush right beside the airship, bean beds or sign is what you mean, not the landmark.
+    if (
+      t &&
+      s &&
+      landmark(t) &&
+      s.taxon !== 'cottage' &&
+      s.taxon !== 'signpost' &&
+      gap(s) < distanceTo(t) - 12
+    )
+      t = undefined
+    return { t, s: t ? undefined : s }
+  }
   const stop = () => {
     keys.clear()
     route = []
-    dest = undefined
-    mouse = hover = undefined
+    dest = destSpec = undefined
+    destThing = undefined
+    destPlay = undefined
+    mouse = hover = hoverSpec = undefined
     canvas.style.cursor = 'crosshair'
   }
-  function walkTo(p: Point, t?: Target) {
+  /**
+   * The hero is at a specimen and reaches for it. With play, the first reach touches it and the valley answers;
+   * a second reach soon after (E again, or another tap on it) is the closer look through the lens.
+   */
+  function reachFor(s: Specimen) {
+    const look = lookFor === s.id
+    lookFor = undefined
+    if (!events.play || look) return events.inspect(s)
+    if (attended?.id === s.id && wall - attended.at < 12) return events.inspect(s)
+    // Things with nothing to shake, knock or brush go straight to the closer look.
+    if (!events.play.touch(s, playEnv())) return events.inspect(s)
+    attended = { id: s.id, at: wall }
+  }
+  /** Whether the specimen in reach has just been touched, so that the next reach is the lens. */
+  const touchedNow = () => !events.play || (!!attended && attended.id === nearSpec?.id && wall - attended.at < 12)
+  // Where to stand for a close look: the nearest reachable spot within reach of a thing you cannot walk
+  // through (on any side of it), or on its spot.
+  const beside = (s: Specimen) =>
+    s.block ? (stand(s, hero, 2) ?? { x: s.x, y: s.y + s.block.dy + s.block.ry + 5 }) : s
+  function walkTo(p: Point, t?: Target | Specimen | Thing) {
+    if (shot) return
     stop()
-    const target = t?.id === 'home' ? { x: t.x - 16, y: t.y + 6 } : p
+    if (t && isThing(t)) {
+      if (distance(t, hero) < PICK_RANGE) return examine(t)
+      route = paths.route(hero, t)
+      destThing = t
+      return
+    }
+    if (t && isSpecimen(t)) {
+      if (gap(t) < reach(t)) return reachFor(t)
+      route = paths.route(hero, beside(t))
+      destSpec = t
+      return
+    }
+    // A tap on a target's picture can land where nobody can stand. Then head for the target itself.
+    const target = t?.id === 'home' ? { x: t.x - 16, y: t.y + 6 } : t && !paths.walkable(p.x, p.y) ? t : p
     route = paths.route(hero, target)
     dest = t
     if (t && distanceTo(t) < 34) {
@@ -138,40 +1077,659 @@ export function world(
     }
   }
   canvas.addEventListener('pointermove', (e) => {
-    if (e.pointerType === 'touch') return
+    if (e.pointerType === 'touch' || fighting()) return
     mouse = toWorld(e)
-    hover = targetAt(mouse)
-    canvas.style.cursor = hover || distance(mouse, partner) < 21 ? 'pointer' : 'crosshair'
+    const under = pick(mouse)
+    ;({ t: hover, s: hoverSpec } = under)
+    hoverThing = under.th
+    canvas.style.cursor =
+      hover || hoverSpec || hoverThing || (companionHere() && distance(mouse, partner) < 21) ? 'pointer' : 'crosshair'
   })
   canvas.addEventListener('pointerleave', () => {
-    mouse = hover = undefined
+    mouse = hover = hoverSpec = hoverThing = undefined
   })
-  canvas.addEventListener('pointerdown', (e) => {
-    if (events.paused() || e.button !== 0) return
-    const p = toWorld(e),
-      t = targetAt(p)
-    if (!t && distance(p, { x: partner.x, y: partner.y - 13 }) < 18) {
-      stop()
-      events.pet()
+  // Taps act on click, after the finger lifts, so the click of the same touch cannot land on a panel that
+  // the tap itself opened.
+  canvas.addEventListener('click', (e) => {
+    // A tap while a companion changes hurries it along (after the first couple of seconds).
+    if (ceremony && !events.paused() && e.button === 0) return hurryCeremony()
+    if (events.paused() || e.button !== 0 || shot) return
+    const p = toWorld(e)
+    if (fighting()) return events.battle!.tap(p)
+    if (events.moment?.active) {
+      // In a moment a tap does what it lands on: the moment's own prompt, else it walks there. It never opens a card
+      // for a tree, a sign or the cottage, so a child tapping the ground sees nothing surprising happen.
+      if (!events.moment.tap(p)) walkTo(p)
       return
     }
-    walkTo(p, t)
+    // The prompt beside a specimen is a button too, for players without a keyboard.
+    if (prompt && Math.abs(p.x - prompt.x) <= prompt.w / 2 && Math.abs(p.y - prompt.y) <= prompt.h / 2) {
+      const act = prompt.act
+      stop()
+      act()
+      return
+    }
+    if (events.play) {
+      // Play first: a clock to pick, a breath to blow, the shy kin to stroke.
+      const used = events.play.tap(p, playEnv())
+      if (used === true) return stop()
+      if (used) {
+        stop()
+        route = paths.route(hero, used.walk)
+        destPlay = used
+        return
+      }
+    }
+    const { t, s, th } = pick(p)
+    if (th) return walkTo(th, th)
+    if (!t && companionHere() && distance(p, { x: partner.x, y: partner.y - 13 }) < 18) {
+      stop()
+      // While the companion is wondering about something, a tap on it asks what.
+      if (listening()) ask()
+      else events.pet()
+      return
+    }
+    if (s) walkTo(s, s)
+    else walkTo(p, t)
   })
   function keyboard(key: string, isDown: boolean) {
+    if (isDown && ceremony && (key === ' ' || key === 'enter')) hurryCeremony()
+    if (isDown && (shot || fighting())) return
     if (isDown) {
       route = []
-      dest = undefined
+      dest = destSpec = undefined
       keys.add(key)
     } else keys.delete(key)
   }
   function interact() {
-    const t = closest()
-    if (t) {
+    if (shot) return
+    if (events.play?.interact(playEnv())) return stop()
+    const { t, s, th } = sense()
+    // While the companion sits wondering by something, E asks it what, when the hero is beside it or nothing
+    // else is in reach. Otherwise E does what it always does.
+    if (listening() && companionHere() && (distance(hero, partner) < 56 || (!t && !s && !th))) return ask()
+    if (th) {
+      stop()
+      examine(th)
+    } else if (t) {
       stop()
       events.interact(t)
-    } else events.message('Walk up to a creature, bean bed, flag, sign, airship or cottage.')
+    } else if (s) {
+      stop()
+      reachFor(s)
+    } else events.message('Walk up to a creature, plant, rock or landmark to take a closer look.')
   }
+  /** Looks at a sign or picks up an instrument. */
+  function examine(th: Thing) {
+    if (th.kind === 'sign') {
+      const c = g.curiosity
+      if (c && c.signs[th.id] === undefined) {
+        c.signs[th.id] = Math.floor(living.t)
+        // Where the sign stood when it was seen (it follows the last thing studied), for the companion book.
+        ;(c.signPlaces ??= {})[th.id] = placeAt(th)
+      }
+      events.sign?.(th.id)
+    } else events.instrument?.(th.id)
+    refreshThings()
+  }
+
+  // ---------- things that move ----------
+
+  // Glints ride the surface downstream (south, away from the ridge), each at its own place across the
+  // channel.
+  // The river runs from the foot of the falls to the south edge: the old density of glints over that length.
+  const top = RIVER_HEAD.y - 20,
+    span = halfH + 20 - top
+  const glints = Array.from({ length: Math.round((200 * span) / (halfH * 2 + 40)) }, () => ({
+    y: rand(span) + top,
+    side: rand(1.7) - 0.85,
+    d: rand(7),
+  }))
+  // Puddles gather in the dips of the bare soil paths: found the first time it rains, at the old density.
+  let puddles: (Point & { rx: number; ry: number; d: number })[] | undefined
+  function puddleSpots() {
+    if (puddles) return puddles
+    const r = rng(7027),
+      found: (Point & { rx: number; ry: number; d: number })[] = []
+    for (let i = 0; i < 2600 * 4 && found.length < 70 * 4; i++) {
+      const x = r(halfW * 2 - 120) - halfW + 60,
+        y = r(halfH * 2 - 110) - halfH + 55
+      if (
+        trailDistance(x, y, 14) < 13 &&
+        !water(x, y) &&
+        // Rain runs off between a bridge's planks.
+        !bridges.some((b) => Math.abs(y - b) < 30 && Math.abs(x - river(b)) < 62) &&
+        found.every((p) => distance(p, { x, y }) > 34)
+      )
+        found.push({ x, y, rx: 5 + r(7), ry: 2 + r(2), d: r(6) })
+    }
+    return (puddles = found)
+  }
+  const clouds = Array.from({ length: 9 }, (_, i) => ({
+    x: rand(1300),
+    y: rand(1000),
+    art: cloudArt(511 + i * 77),
+    size: 2.2 + rand(1.2),
+  }))
+  const drift = { x: 0, y: 0 }
+  const glow = glowArt()
+  const fliers: Flier[] = [
+    ...['#f6864f', '#f9e594', '#fff4bb', '#fc87cc', '#fcd57b', '#ffa57c'].map((c) => ({ bee: false, c })),
+    ...Array.from({ length: 6 }, () => ({ bee: true, c: '#ffcf3e' })),
+  ].map((f) => ({ ...f, p: 0, wait: rand(4), k: rand(40) }))
+  // Each insect rests on a flower patch that has visitors now, then flies to another one nearby.
+  // Runs once a game minute, motion or no motion: insects leave patches with no visitors and settle on
+  // patches that have some.
+  function seat() {
+    for (const f of fliers) {
+      const open = f.bee ? blooms.bee : blooms.fly
+      if (f.at && !open.includes(f.at)) f.at = f.to = undefined
+      if (f.at && events.reduced()) f.to = undefined
+      if (!f.at && open.length) {
+        const local = open.filter((p) => distance(p, hero) < 420)
+        f.at = local[Math.floor(rand(local.length))]
+        f.to = undefined
+        f.wait = 1 + rand(5)
+      }
+    }
+  }
+  function flutter(dt: number) {
+    seat()
+    for (const f of fliers) {
+      const open = f.bee ? blooms.bee : blooms.fly
+      if (!f.at) continue
+      if (f.to) {
+        f.p += (dt * 46) / Math.max(30, distance(f.at, f.to))
+        if (f.p >= 1) {
+          f.at = f.to
+          f.to = undefined
+          f.wait = 2 + rand(5)
+        }
+      } else if ((f.wait -= dt) <= 0) {
+        const at = f.at,
+          choices = open.filter((p) => p !== at && distance(p, at) < 300)
+        f.to = choices[Math.floor(rand(choices.length))]
+        f.p = 0
+        f.wait = 2
+      }
+    }
+  }
+
+  // ---------- curiosity: tells, notices, signs, reveals, wonders and instruments ----------
+
+  // Real seconds since the world started, unpaused, whatever the reduced-motion setting: tells and bubbles
+  // follow it so they still come and go when the scenery is held still.
+  let wall = 0,
+    playSeconds = 0,
+    tock = 1,
+    wheel = 0,
+    moisture = soilMoisture(Math.floor(living.t), living.seed)
+  const seenNow = () => new Set(living.seen)
+  let seen = seenNow(),
+    fresh = new Set<string>()
+  // The thought bubble of the lead companion and how many it has had (each picks its own question). `at` is
+  // where it sits to look, beside what it noticed.
+  let notice: { s: Specimen; icon: NoticeIcon; age: number; n: number; at: Point } | undefined,
+    noticeCount = 0,
+    noticeWait = noticeGap(living.seed, 0)
+  // The companion showing itself now, if any. Never two at once.
+  let reveal: { id: Id; spot: Place; age: number } | undefined
+  const revealed = new Set<Id>()
+  // The evolution ceremony in the world, if one is playing (see ceremony.ts for its timeline and look).
+  type Ceremony = {
+    id: Id
+    replay: boolean
+    age: number
+    spot: Point
+    motes: Mote[]
+    phase: Phase
+    stopRise?: () => void
+    /** The card has been closed: the light winds down over `leaving` 0 to 1. */
+    ending: boolean
+    leaving: number
+  }
+  let ceremony: Ceremony | undefined
+  let things: Thing[] = [],
+    signs: (Thing & { kind: 'sign' })[] = [],
+    lensPlants: Specimen[] = [],
+    shownWild = new Set<Target>()
+  let summitSeen = false
+  // Where each wild companion is heading as it wanders round its spot, and how long it waits first.
+  const roam = new Map(wild.map((w) => [w, { home: { x: w.x, y: w.y }, to: { x: w.x, y: w.y }, wait: rand(4) }]))
+  /** Wild companions amble a little round their spots on open ground, and stand still when the hero comes up. */
+  function wander(dt: number) {
+    for (const w of wild) {
+      if (!shownWild.has(w) || distance(hero, w) < 52 || (fighting() && events.battle!.scene.foe === w.id) || events.moment?.hides(w.id)) continue
+      const r = roam.get(w)!,
+        d = distance(w, r.to)
+      if (d > 0.5) {
+        const k = Math.min(1, (18 * dt) / d)
+        w.x += (r.to.x - w.x) * k
+        w.y += (r.to.y - w.y) * k
+      } else if ((r.wait -= dt) <= 0) {
+        r.wait = 2 + rand(5)
+        for (let tries = 0; tries < 6; tries++) {
+          const a = rand(Math.PI * 2),
+            m = rand(WILD_WANDER),
+            x = Math.round(r.home.x + Math.cos(a) * m),
+            y = Math.round(r.home.y + Math.sin(a) * m * 0.7)
+          if (paths.walkable(x, y) && !water(x, y)) {
+            r.to = { x, y }
+            break
+          }
+        }
+      }
+    }
+  }
+  // Open spots found for signs, by anchor, until the scenery or the gates change.
+  let openFound = new Map<string, Point>(),
+    openKey = ''
+  /** Whether a point is open ground in plain view: walkable, reachable, dry, and no crown or roof in front. */
+  function openHere(x: number, y: number) {
+    if (!paths.walkable(x, y) || !reachable.open[paths.index(x, y)] || water(x, y)) return false
+    for (const p of placed) {
+      if (p.y <= y + 2 || p.y - y > 260 || Math.abs(p.x - x) > 120 || p.cast === 'flat') continue
+      if (drawnAt(p.art, p.x, p.y, p.scale, { x, y: y - 6 })) return false
+    }
+    return true
+  }
+  /** Open ground where a small animal can be seen whole: nothing drawn in front hides its body or its ears. */
+  function seenHere(x: number, y: number) {
+    if (!openHere(x, y)) return false
+    for (const p of placed) {
+      if (p.y <= y + 2 || p.y - y > 260 || Math.abs(p.x - x) > 120 || p.cast === 'flat') continue
+      for (const [dx, dy] of [
+        [0, -14],
+        [-8, -9],
+        [8, -9],
+        [0, -23],
+      ])
+        if (drawnAt(p.art, p.x, p.y, p.scale, { x: x + dx, y: y + dy })) return false
+    }
+    return true
+  }
+  function openNear(a: Point) {
+    const key = dressed + paths.isOpen('stepping-stones') + paths.isOpen('echo-cave')
+    if (key !== openKey) {
+      openKey = key
+      openFound = new Map()
+    }
+    const k = a.x + ',' + a.y
+    let p = openFound.get(k)
+    if (!p) openFound.set(k, (p = openSpotNear(a, openHere)))
+    return p
+  }
+  // Sound may only start after the player has touched or pressed something (the browser's rule).
+  const heard = () => audioUnlocked()
+
+  /** Wild ones are only there to be met when they show themselves. Everything else is always there. */
+  // A wild one that has bowed and hopped away after a battle stays out of sight a while.
+  const gone = new Map<Target, number>()
+  const present = (t: Target) =>
+    (!((t.id as string) in species) || shownWild.has(t)) && !((gone.get(t) ?? 0) > playSeconds)
+  const companionHere = () => g.team.some((m) => m.id === g.lead)
+  const listening = () => !!notice && notice.age < NOTICE_LISTEN
+  const isThing = (t: Target | Specimen | Thing): t is Thing => 'kind' in t && (t.kind === 'sign' || t.kind === 'instrument') && !('taxon' in t)
+  function motion(): Motion {
+    return { clock: wall, wheel, stonesDry: paths.isOpen('stepping-stones') }
+  }
+  function heroPlace(): Place {
+    return { x: hero.x, y: hero.y, altitude: Math.max(0, altitudeAt('valley', hero.x, hero.y)) }
+  }
+  function thingAt(p: Point) {
+    // Signs are drawn twice as big as instruments, so their tap box is bigger too.
+    return things.find((th) => {
+      const k = th.kind === 'sign' ? 2 : 1
+      return Math.abs(p.x - th.x) <= 11 * k && p.y > th.y - 18 * k && p.y < th.y + 5
+    })
+  }
+  function closestThing() {
+    let best: Thing | undefined,
+      score = PICK_RANGE
+    for (const th of things) {
+      const d = distance(th, hero)
+      if (d < score) {
+        best = th
+        score = d
+      }
+    }
+    return best
+  }
+  /** Signs of stirring species and instruments still lying where they were left. */
+  function refreshThings() {
+    const c = g.curiosity
+    signs = []
+    if (c)
+      for (const id of Object.keys(species) as Id[]) {
+        if (stageOf(g, id) !== 'stirring') continue
+        // Horolune's sign is a star out of place, so it only shows in a dark sky.
+        if (id === 'luna' && sky.sun.elevation > -6) continue
+        // Beside the plant or rock it points to, on open ground in plain view. Rillip's ripple is in the water.
+        const a = signAnchor(g, id),
+          at = id === 'dew' ? { x: a.x, y: a.y } : openNear(a)
+        signs.push({ kind: 'sign', id, ...at })
+      }
+    const lying: Thing[] = []
+    for (const [id, at] of Object.entries(INSTRUMENT_SPOTS) as [InstrumentId, { x: number; y: number }][]) {
+      if (living.kit.includes(id) || (id === 'almanac' && !almanacReady(living))) continue
+      lying.push({ kind: 'instrument', id, x: at.x, y: at.y })
+    }
+    things = [...signs, ...lying]
+  }
+  /** Marks the map as the hero walks, names places on first entry, and opens the whole map at the summit. */
+  function explore() {
+    const c = g.curiosity
+    if (!c) return
+    markExplored(c, hero.x, hero.y)
+    const id = placeAt(hero),
+      top = id === 'ridge-summit',
+      atTop = top && distance(hero, LANDMARKS.summit) < 70
+    // The summit counts once the hero stands on the top itself: then the whole map opens and the view sweeps.
+    if (!c.places.includes(id) && (!top || atTop)) {
+      c.places.push(id)
+      events.place?.(id)
+      if (top) {
+        summitSeen = true
+        revealAll(c)
+        vista()
+      }
+    }
+    if (!summitSeen && atTop) {
+      summitSeen = true
+      revealAll(c)
+    }
+  }
+
+  // Wonders: what is happening now (strength), where each is drawn, and which have been reported.
+  let happening = new Map<WonderId, number>()
+  const anchored = (Object.keys(WONDER_ANCHORS) as WonderId[]).map((id) => ({ id, at: anchorPlace(id)! }))
+  const watch = new WonderWatch()
+  let inView = new Set<WonderId>()
+  // Bluebell patches on the Old Wood floor and glow-worm patches along the heath's edge, clear of water and paths.
+  const patchesIn = (id: WonderId, count: number, w: number, h: number) => {
+    const a = WONDER_ANCHORS[id]!,
+      r = rng(id.length * 977 + 5),
+      out: { x: number; y: number; w: number; h: number; seed: number }[] = []
+    for (let i = 0; i < count * 8 && out.length < count; i++) {
+      const x = a.x + (r(2) - 1) * (a.w / 2),
+        y = a.y + (r(2) - 1) * (a.h / 2)
+      if (placeAt({ x, y }) !== (id === 'bluebells' ? 'old-wood' : 'heath')) continue
+      if (water(x, y) || trailDistance(x, y, 30) < 26) continue
+      out.push({ x: Math.round(x - w / 2), y: Math.round(y - h / 2), w, h, seed: i + 1 })
+    }
+    return out
+  }
+  const bluebellPatches = patchesIn('bluebells', 26, 64, 34),
+    glowPatches = patchesIn('glow-worms', 10, 70, 40)
+  const frostTiles = new Map<number, HTMLCanvasElement>()
+  function frostTile(strength: number) {
+    const k = Math.round(strength * 4)
+    let t = frostTiles.get(k)
+    if (!t) {
+      const c = sheet(48, 30)
+      drawHoarFrost(c, { x: 0, y: 0, w: 48, h: 30, seed: 41 + k, strength: k / 4 }, 0)
+      frostTiles.set(k, (t = c.canvas))
+    }
+    return t
+  }
+
+  /** From the summit the view sweeps slowly down over the ridge and the stone ring to the falls, then back. */
+  function vista() {
+    const ring = { x: -150, y: -540 },
+      falls = { x: 110, y: -730 }
+    film([
+      { at: 'hero', t: 0 },
+      { at: ring, t: 3.4 },
+      { at: ring, t: 4.4 },
+      { at: falls, t: 6.8 },
+      { at: falls, t: 7.8 },
+      { at: 'hero', t: 9.8 },
+    ])
+  }
+
+  /** Once a game minute: what is newly possible on examined specimens nearby, and the wonders. */
+  function curious(m: number) {
+    moisture = soilMoisture(m, living.seed)
+    fresh = new Set()
+    const range = tellRange(g)
+    for (const s of inReach) {
+      if (Math.abs(s.x - hero.x) > range + 60 || Math.abs(s.y - hero.y) > range + 60) continue
+      if (seen.has(s.id) && freshInvestigations(s, living).length) fresh.add(s.id)
+    }
+    happening = new Map()
+    for (const w of wondersAt(m, living.seed, heroPlace())) happening.set(w.id, w.strength)
+    for (const { id, at } of anchored) {
+      const v = WONDERS[id].strength(m, living.seed, at)
+      if (v > 0) happening.set(id, Math.max(v, happening.get(id) ?? 0))
+    }
+    refreshThings()
+  }
+
+  /** Once a real second while the world runs. */
+  function everySecond() {
+    seen = seenNow()
+    refreshThings()
+    shownWild = new Set(wild.filter((w) => canEncounter(g, w.id) && wildShown(g, w.id, sky)))
+    lensPlants = lensHelps(g, playSeconds) ? nearestPlants(inReach, living.seen, hero) : []
+    // A companion ready to show itself does so near its spot, when the world allows.
+    if (!reveal && !shot) {
+      const due = revealDue(g, living.t, hero, { walkable: openHere })
+      if (due && !revealed.has(due.id)) {
+        // The moment: the keys wait, the view glides over to the spot, the creature comes out, and only
+        // then does its card open. The view glides back once the card is closed.
+        reveal = { ...due, age: -PAN }
+        notice = undefined
+        const at = { x: due.spot.x, y: due.spot.y }
+        film(
+          [
+            { at: 'hero', t: 0 },
+            { at, t: PAN },
+            { at, t: PAN + REVEAL_SECONDS + 0.5 },
+          ],
+          finishReveal,
+        )
+        if (heard()) playMotif(LORE[due.id].sound)
+      }
+    }
+    // The lead companion notices something now and then.
+    if (companionHere() && !reveal && !notice && (noticeWait -= 1) <= 0) {
+      const candidates = inReach
+        .filter((s) => distance(s, partner) <= NOTICE_RANGE && !seen.has(s.id) && standable(s))
+        .filter((s) => s.taxon !== 'cottage' && s.taxon !== 'signpost' && questionFor(s.taxon, [], 0, 0))
+        .map((s) => ({ specimen: s, distance: distance(s, partner) }))
+      const s = chooseNotice(candidates, living, g.curiosity?.wonderings ?? [])
+      if (s) {
+        notice = {
+          s,
+          icon: noticeIconFor(s.kind, { night: !sky.daylight, electric: sky.weather.thunder }),
+          age: 0,
+          n: noticeCount++,
+          // It trots over and sits beside it, turned to face it.
+          at: sitSpot(s, partner, openHere),
+        }
+        noticeWait = noticeGap(living.seed, noticeCount)
+      } else noticeWait = 5
+    }
+    // Wonders that came into view since the last second.
+    for (const w of watch.update(happening, inView)) events.wonder?.(w.id, w.strength)
+    events.sounds?.({ sky, place: placeAt(hero), water: waterDistance(hero.x, hero.y), noticing: !!notice })
+    if (heard()) {
+      const snow = snowNow(),
+        id = placeAt(hero)
+      const levels = ambientLevels({
+        chorus: happening.get('dawn-chorus') ?? 0,
+        rain: sky.weather.rain,
+        snow,
+        water: waterDistance(hero.x, hero.y),
+        flow,
+        wind: sky.weather.windSpeed,
+        falls: id === 'waterfall',
+        cave: id === 'echo-cave',
+      })
+      // The world goes quiet while a companion changes.
+      const duck = ceremony && !ceremony.ending ? 0.2 : 1
+      setAmbient({
+        dawnChorus: levels.dawnChorus * duck,
+        rain: levels.rain * duck,
+        river: levels.river * duck,
+        wind: levels.wind * duck,
+      })
+    }
+  }
+  /** The companion wonders aloud about what it noticed. The question goes to the field book; no answer. */
+  function ask() {
+    const n = notice
+    notice = undefined
+    if (!n) return
+    const key = questionFor(n.s.taxon, g.curiosity?.wonderings ?? [], living.seed, n.n)
+    if (key) events.wondering?.(key, { companion: g.lead, specimen: n.s.id })
+  }
+  /** How long the view takes to glide to a reveal before the creature starts to come out. */
+  const PAN = 0.7
+  /** The reveal has played: the companion stands where it came out and its card opens. */
+  function finishReveal() {
+    if (!reveal) return
+    const { id, spot } = reveal
+    reveal = undefined
+    revealed.add(id)
+    // The new companion starts where it appeared and comes over to the hero.
+    Object.assign(partner, { x: spot.x, y: spot.y })
+    events.revealed?.(id, revealLine(g, id, spot as Spot))
+    film([
+      { at: { x: spot.x, y: spot.y }, t: 0 },
+      { at: 'hero', t: 0.9 },
+    ])
+  }
+
+  // ---------- the evolution ceremony ----------
+
+  const PHASES: Phase[] = ['focus', 'gather', 'change', 'burst', 'reveal', 'card']
+  /** The nearest few specimens of a kind round a point, for the light to stream in from. */
+  const nearest = (kind: Specimen['kind'], at: Point, within: number, n: number) =>
+    specimensOf('valley')
+      .filter((s) => s.kind === kind && Math.abs(s.x - at.x) < within && Math.abs(s.y - at.y) < within)
+      .map((s) => ({ x: s.x, y: s.y, d: distance(s, at) }))
+      .filter((s) => s.d < within)
+      .sort((a, b) => a.d - b.d)
+      .slice(0, n)
+  /**
+   * Starts the ceremony for a companion that is ready (or, with `replay`, one already seen). False when the
+   * moment is not free: a battle, another camera move, or a ceremony already playing.
+   */
+  function startCeremony(id: Id, replay = false): boolean {
+    if (ceremony || shot || fighting() || reveal || !g.team.some((m) => m.id === id)) return false
+    stop()
+    notice = undefined
+    // The lead stands where it is; another companion comes out beside the lead for the moment.
+    const spot =
+      id === g.lead ? { x: partner.x, y: partner.y } : { x: Math.round(partner.x + 36), y: Math.round(partner.y + 4) }
+    const s = surroundingsAt(spot, living.t, living.seed),
+      pick = rng(Math.floor(living.seed) + id.length * 131)
+    const sources = gatherPoints(id, spot, s, { trees: nearest('tree', spot, 170, 6), rocks: nearest('rock', spot, 150, 6) }, pick)
+    const quiet = events.reduced()
+    ceremony = {
+      id,
+      replay,
+      age: 0,
+      spot,
+      motes: quiet
+        ? []
+        : makeMotes(
+            sources,
+            spot,
+            Math.round((canvas.width < 520 ? 52 : 84) * (id === 'volt' && ownStatic(s) && dryAir(s) ? 1.3 : 1)),
+            Math.floor(living.seed) + id.length,
+            id === 'volt' && ownStatic(s),
+          ),
+      phase: 'focus',
+      ending: false,
+      leaving: 0,
+    }
+    const pan = quiet ? 0.5 : 0.9
+    film([
+      { at: 'hero', t: 0 },
+      { at: spot, t: pan },
+      { at: spot, t: 9999 },
+    ])
+    tock = 0
+    events.evolvePhase?.(id, 'focus', replay)
+    return true
+  }
+  /** The card is closed: the light winds down and the view goes back to the hero. */
+  function endCeremony() {
+    const c = ceremony
+    if (!c || c.ending) return
+    c.ending = true
+    c.stopRise?.()
+    film([
+      { at: c.spot, t: 0 },
+      { at: 'hero', t: 0.9 },
+    ])
+    tock = 0
+  }
+  function hurryCeremony() {
+    const c = ceremony
+    if (!c || c.ending) return
+    const was = c.age
+    c.age = hurried(c.age, events.reduced())
+    if (c.age !== was) c.stopRise?.()
+  }
+  function runCeremony(real: number) {
+    const c = ceremony
+    if (!c) return
+    const quiet = events.reduced()
+    if (c.ending) {
+      if ((c.leaving += real / 0.8) >= 1) {
+        ceremony = undefined
+        canvas.style.transform = ''
+        tock = 0
+      }
+      return
+    }
+    c.age += real
+    const now = phaseAt(c.age, quiet)
+    // Phases that were skipped by a hurry still do their one-off things, in order.
+    for (let i = PHASES.indexOf(c.phase) + 1; i <= PHASES.indexOf(now); i++) {
+      const ph = PHASES[i],
+        p = plan(quiet)
+      c.phase = ph
+      if (ph === 'gather' && !quiet && c.age < p.change) c.stopRise = evolveRise(p.burst - p.gather - (c.age - p.gather))
+      if (ph === (quiet ? 'reveal' : 'burst')) {
+        c.stopRise?.()
+        evolveChord()
+        const sound = LORE[c.id].sound
+        window.setTimeout(() => playMotif(sound), 380)
+      }
+      events.evolvePhase?.(c.id, ph, c.replay)
+      if (ph === 'card') events.evolveCard?.(c.id, c.replay)
+    }
+    const k = shake(c.age, quiet)
+    canvas.style.transform = k.x || k.y ? `translate(${k.x}px, ${k.y}px)` : ''
+  }
+
   function update(dt: number) {
+    camDt = dt
+    const on = fighting()
+    if (on !== wasFighting) {
+      wasFighting = on
+      stop()
+      notice = undefined
+      // The hero steps back to stand just behind the team.
+      const spot = events.battle?.scene.heroSpot
+      if (on && spot) {
+        // Somewhere dry and open, as near as can be to just behind the team.
+        for (const k of [1, 0.75, 0.5, 0.25, 0]) {
+          const c = events.battle!.scene.centre,
+            q = { x: c.x + (spot.x - c.x) * k, y: c.y + (spot.y - c.y) * k }
+          if (paths.walkable(q.x, q.y) && !water(q.x, q.y)) {
+            if (distance(hero, q) > 3) route = paths.route(hero, q)
+            break
+          }
+        }
+      }
+      resize()
+    } else if (on && Math.abs(events.battle!.inset() - fitInset) > 40) resize()
+    if (on) notice = undefined
     const held = (a: string, b: string) => Number(keys.has(a) || keys.has(b))
     let dx = held('d', 'arrowright') - held('a', 'arrowleft'),
       dy = held('s', 'arrowdown') - held('w', 'arrowup')
@@ -189,15 +1747,45 @@ export function world(
       if (Math.abs(dx) > Math.abs(dy)) facing = dx > 0 ? 'right' : 'left'
       else facing = dy > 0 ? 'down' : 'up'
       const m = keys.size ? speed / length : Math.min(1, speed / length)
-      step += dt * 9
+      // The hero's feet keep the music's time: two footfalls to each eighth of the bar, and the one that falls on
+      // the eighth is the one the music plays (src/stir, src/music/feet.ts).
+      const beat = stir.beat()
+      step = beat.bar >= 0 ? (beat.bar + beat.phase) * 32 : step + dt * 9
       if (paths.walkable(hero.x + dx * m, hero.y)) hero.x += dx * m
       if (paths.walkable(hero.x, hero.y + dy * m)) hero.y += dy * m
     } else if (wasWalking) events.moved()
-    const gap = distance(hero, partner)
-    if (gap > 32) {
-      const follow = (gap - 32) / gap
-      partner.x += (hero.x - partner.x) * follow
-      partner.y += (hero.y - partner.y) * follow
+    if (on && !walking) {
+      const foe = events.battle!.scene.units.get('foe')
+      if (foe) {
+        const fx = foe.x - hero.x,
+          fy = foe.y - hero.y
+        facing = Math.abs(fx) > Math.abs(fy) * 1.4 ? (fx > 0 ? 'right' : 'left') : fy > 0 ? 'down' : 'up'
+      }
+    }
+    // The companion gives up on what it noticed once the child has looked at it, or has walked well away.
+    if (notice && (seen.has(notice.s.id) || living.seen.includes(notice.s.id) || distance(hero, notice.at) > NOTICE_LEASH))
+      notice = undefined
+    // While the lead kin is off at play (chasing seeds), play says where it is.
+    const romp = companionHere() && !on ? events.play?.partner() : undefined
+    if (romp) {
+      partner.x = romp.x
+      partner.y = romp.y
+    } else if (notice && companionHere()) {
+      // It trots over to what it noticed and sits there.
+      const d = distance(partner, notice.at),
+        stride = TROT_SPEED * dt
+      if (d > stride) {
+        partner.x += ((notice.at.x - partner.x) / d) * stride
+        partner.y += ((notice.at.y - partner.y) / d) * stride
+      } else Object.assign(partner, notice.at)
+    } else {
+      // It keeps within 32 units of the hero, coming back at a trot after sitting somewhere.
+      const space = distance(hero, partner)
+      if (space > 32) {
+        const follow = Math.min(space - 32, 170 * dt) / space
+        partner.x += (hero.x - partner.x) * follow
+        partner.y += (hero.y - partner.y) * follow
+      }
     }
     if (dest && (distanceTo(dest) < 29 || !route.length)) {
       const t = dest
@@ -207,54 +1795,316 @@ export function world(
         events.interact(t)
       } else events.message('Try approaching from the path.')
     }
-    const now = region(hero)
-    if (previous !== now) {
-      events.changeLocation(now)
-      previous = now
+    if (destThing && (distance(destThing, hero) < PICK_RANGE - 8 || !route.length)) {
+      const th = destThing
+      stop()
+      events.moved()
+      if (distance(th, hero) < PICK_RANGE) examine(th)
+      else events.message('You cannot get close enough to that from here.')
     }
-    const close = closest()
-    if (close !== near) {
-      near = close
-      events.proximity(close)
+    if (destSpec && (gap(destSpec) < (destSpec.block ? 5 : 13) || !route.length)) {
+      const s = destSpec
+      stop()
+      events.moved()
+      if (gap(s) < reach(s)) reachFor(s)
+      else events.message('You cannot get close enough to that from here.')
     }
+    if (destPlay && (distance(destPlay.walk, hero) < destPlay.reach || !route.length)) {
+      const d = destPlay
+      stop()
+      events.moved()
+      if (distance(d.walk, hero) < d.reach + 16) d.then()
+    }
+    const place = region(hero)
+    if (previous !== place) {
+      events.changeLocation(place)
+      previous = place
+    }
+    explore()
+    const { t, s, th } = sense()
+    if (t !== near) {
+      near = t
+      events.proximity(t)
+    }
+    if (attended && attended.id !== s?.id && wall - attended.at > 1.5) attended = undefined
+    if (s !== nearSpec || touchedNow() !== toldTouched) {
+      nearSpec = s
+      toldTouched = touchedNow()
+      events.nearby(s, toldTouched)
+    }
+    nearThing = th
     if (walking) {
-      hover = mouse = undefined
+      hover = hoverSpec = hoverThing = mouse = undefined
       canvas.style.cursor = 'crosshair'
     }
-    cam = camera()
+    cam = steer(camera())
   }
   const visible = (p: Point) =>
     p.x > cam.x - 75 &&
     p.x < cam.x + canvas.width + 75 &&
     p.y > cam.y - 7 &&
-    p.y < cam.y + canvas.height + 110
-  const bubble = sheet(16, 19)
-  {
-    const { box } = painter(bubble)
-    for (const [c, o] of [
-      ['#29223d', 0],
-      ['#fff7da', 1],
-    ] as const) {
-      box(2 + o, o, 12 - o * 2, 15 - o * 2, c)
-      box(o, 2 + o, 16 - o * 2, 11 - o * 2, c)
-      for (let j = 0; j < 4; j++) box(5 + j, 14 + j - o, 7 - j * 2, 1, c)
+    p.y < cam.y + canvas.height + 160
+  // ---------- wonders, drawn where they happen ----------
+
+  const seen2 = (x: number, y: number, w: number, h: number) =>
+    x + w > cam.x && x < cam.x + canvas.width && y + h > cam.y - 20 && y < cam.y + canvas.height + 20
+  /** Wonders on the ground, under the shadows: frost, dew on webs, the fairy ring, frogspawn, bluebells. */
+  function groundWonders(W: number, H: number) {
+    const frost = happening.get('hoar-frost')
+    if (frost) {
+      // Frost lies on the grass in view, not on water or the paths.
+      const tile = frostTile(frost)
+      for (let y = Math.floor(cam.y / 30) * 30; y < cam.y + H; y += 30)
+        for (let x = Math.floor(cam.x / 48) * 48; x < cam.x + W; x += 48)
+          if (!water(x + 24, y + 15) && trailDistance(x + 24, y + 15, 22) > 20) ctx.drawImage(tile, x, y)
+      inView.add('hoar-frost')
     }
-    box(7, 3, 3, 6, '#e84936')
-    box(7, 10, 3, 2, '#cd382c')
+    const ring = happening.get('fairy-ring'),
+      ra = WONDER_ANCHORS['fairy-ring']!
+    if (ring && seen2(ra.x - 40, ra.y - 20, 80, 40)) {
+      drawFairyRing(ctx, { x: ra.x, y: ra.y, r: 26, seed: 7, strength: ring }, wall)
+      inView.add('fairy-ring')
+    }
+    const frogs = happening.get('frogspawn'),
+      fa = WONDER_ANCHORS.frogspawn!,
+      stage = frogStage(living.t)
+    if (frogs && stage && seen2(fa.x - fa.w / 2, fa.y - fa.h / 2, fa.w, fa.h)) {
+      drawFrogLife(ctx, { x: fa.x - fa.w / 2, y: fa.y - fa.h / 2, w: fa.w, h: fa.h, seed: 3, strength: frogs, stage, growth: frogs }, wall)
+      inView.add('frogspawn')
+    }
+    const bells = happening.get('bluebells')
+    if (bells) {
+      let any = false
+      for (const b of bluebellPatches)
+        if (seen2(b.x, b.y, b.w, b.h)) {
+          drawBluebells(ctx, { ...b, strength: bells }, wall)
+          any = true
+        }
+      if (any) inView.add('bluebells')
+    }
   }
+  /** Wonders in the air over the ground: river mist, mayflies, swallows and the dawn chorus. */
+  function airWonders(W: number, H: number) {
+    // Dew webs hang on shrubs and fences, so they go over the sprites.
+    const dew = happening.get('dew-webs')
+    if (dew) {
+      // Webs hang on the shrubs and fences near the hero.
+      let n = 0
+      for (const p of placed) {
+        if (n >= 8) break
+        const k = p.specimen.kind
+        if ((k !== 'shrub' && p.specimen.taxon !== 'fence') || !visible(p) || distance(p, hero) > 260) continue
+        const h = p.art.height * p.scale
+        drawDewWeb(ctx, { x: p.x + 3, y: p.y - h * 0.45, seed: p.specimen.seed, strength: dew, sunny: sky.sunny }, wall)
+        n++
+      }
+      if (n) inView.add('dew-webs')
+    }
+    const mist = happening.get('river-mist')
+    if (mist) {
+      let any = false
+      for (let y = Math.floor(cam.y / 44) * 44; y < cam.y + H + 20; y += 44) {
+        if (y < RIVER_HEAD.y) continue
+        const half = riverWidth(y) + 14,
+          x = river(y) - half
+        if (!seen2(x, y - 14, half * 2, 30)) continue
+        drawMist(ctx, { x, y: y - 14, w: half * 2, h: 30, seed: y, strength: mist }, wall)
+        any = true
+      }
+      const pd = LANDMARKS.pond
+      if (seen2(pd.x - pd.rx, pd.y - pd.ry, pd.rx * 2, pd.ry * 2)) {
+        drawMist(ctx, { x: pd.x - pd.rx, y: pd.y - pd.ry * 0.6, w: pd.rx * 2, h: pd.ry * 1.2, seed: 99, strength: mist }, wall)
+        any = true
+      }
+      if (any) inView.add('river-mist')
+    }
+    const flies = happening.get('mayfly-swarm')
+    if (flies) {
+      const y = clamp(hero.y, cam.y + 40, cam.y + H - 10),
+        x = river(y)
+      if (seen2(x - 40, y - 50, 80, 50)) {
+        drawMayflies(ctx, { x: x - 40, y: y - 50, w: 80, h: 44, seed: 5, strength: flies }, wall)
+        inView.add('mayfly-swarm')
+      }
+    }
+    const swallows = happening.get('swallows')
+    if (swallows) {
+      drawSwallows(ctx, { x: cam.x + 30, y: cam.y + H * 0.2, w: W - 60, h: H * 0.35, seed: 11, strength: swallows }, wall)
+      inView.add('swallows')
+    }
+    const chorus = happening.get('dawn-chorus')
+    if (chorus) {
+      // Songbirds on a branch of the nearest tree in view.
+      let tree: Placed | undefined,
+        best = Infinity
+      for (const p of placed)
+        if (p.specimen.kind === 'tree' && visible(p) && distance(p, hero) < best) {
+          best = distance(p, hero)
+          tree = p
+        }
+      if (tree) {
+        const h = tree.art.height * tree.scale
+        drawDawnChorus(ctx, { x: tree.x - 14, y: Math.round(tree.y - h * 0.55), w: 28, seed: tree.specimen.seed, strength: chorus }, wall)
+        inView.add('dawn-chorus')
+      }
+    }
+  }
+  /**
+   * Wonders that make their own light or belong to the sky, laid over the scene after the light of the hour:
+   * glow-worms on the ground, and in screen space the rainbow opposite the Sun, meteors and the Moon's halo.
+   * Meteors and the halo show only when the sky does: not in fog and not in the cave.
+   */
+  function skyWonders(W: number, H: number) {
+    const glow = happening.get('glow-worms')
+    if (glow) {
+      ctx.save()
+      ctx.translate(-cam.x, -cam.y)
+      let any = false
+      for (const p of glowPatches)
+        if (seen2(p.x, p.y, p.w, p.h)) {
+          drawGlowWorms(ctx, { ...p, strength: glow }, wall)
+          any = true
+        }
+      // Orchard hedges have them too, when the hero is there.
+      if (placeAt(hero) === 'amber-orchard') {
+        drawGlowWorms(ctx, { x: hero.x - 90, y: hero.y - 40, w: 180, h: 90, seed: 31, strength: glow }, wall)
+        any = true
+      }
+      ctx.restore()
+      if (any) inView.add('glow-worms')
+    }
+    const open = !sky.weather.fog && placeAt(hero) !== 'echo-cave'
+    const bow = happening.get('rainbow')
+    if (bow && open) {
+      // The bow is a circle round the point opposite the Sun, 42 degrees out. Seen from above, it stands on the
+      // side of the view away from the Sun, and the lower the Sun the taller the arch (42 degrees less the
+      // Sun's height shows above the horizon).
+      const anti = (sky.sun.azimuth + 180) * RAD,
+        k = Math.min(W, H) * 0.011,
+        cx = W / 2 + Math.sin(anti) * W * 0.3,
+        cy = H * 0.62 - Math.cos(anti) * H * 0.22,
+        horizonY = cy - sky.sun.elevation * k
+      drawRainbow(ctx, { cx, cy, pxPerDeg: k, horizonY, strength: bow }, wall)
+      inView.add('rainbow')
+    }
+    const meteors = happening.get('meteor-shower')
+    if (meteors && open) {
+      drawMeteors(ctx, { x: 0, y: 0, w: W, h: H * 0.7, seed: sky.day, strength: meteors }, wall)
+      inView.add('meteor-shower')
+    }
+    const halo = happening.get('moon-halo')
+    if (halo && open && sky.moon.elevation > 0) {
+      // The Moon itself is off the top of the view, in its direction: the ring reaches into it.
+      const az = sky.moon.azimuth * RAD
+      drawMoonHalo(ctx, { x: W / 2 + Math.sin(az) * W * 0.42, y: H / 2 - Math.cos(az) * H * 0.42, pxPerDeg: Math.min(W, H) * 0.007, strength: halo }, wall)
+      inView.add('moon-halo')
+    }
+  }
+  /** The hand lens floats at the hero's side and sends a glint along the line to the nearest plant. */
+  function lensGlint() {
+    const side = facing === 'left' ? -1 : 1,
+      bob = Math.round(Math.sin(wall * 2.4) * 1.5),
+      lx = hero.x + side * 17,
+      ly = hero.y - 4 + bob
+    drawInstrument(ctx, 'lens', { x: lx, y: ly }, wall)
+    const to = lensPlants[0]
+    if (!to) return
+    // A bright speck runs from the glass to the plant every two seconds, with a short tail.
+    const u = (wall * 0.5) % 1,
+      sx = lx - 1,
+      sy = ly - 9,
+      tx = to.x,
+      ty = to.y - 6
+    for (let i = 0; i < 5; i++) {
+      const v = u - i * 0.03
+      if (v < 0) continue
+      const x = Math.round(sx + (tx - sx) * v),
+        y = Math.round(sy + (ty - sy) * v)
+      box(x, y, i ? 1 : 2, i ? 1 : 2, i ? '#fff5a1cc' : '#ffffff')
+    }
+    if (u > 0.9) {
+      const a = Math.round((u - 0.9) * 30)
+      box(tx - a, ty, a * 2 + 1, 1, '#fffbe0')
+      box(tx, ty - a, 1, a * 2 + 1, '#fffbe0')
+    }
+  }
+
   function draw() {
+    look()
+    const W = canvas.width,
+      H = canvas.height,
+      el = sky.sun.elevation,
+      weather = sky.weather,
+      dark = 1 - smooth(clamp((el + 6) / 12, 0, 1)),
+      still = events.reduced()
+    // Blowing toward: the wind's bearing turned round. East is +x and north is -y.
+    const gust = { x: -Math.sin(weather.windFrom * RAD), y: Math.cos(weather.windFrom * RAD) }
+    // The world stirs with the music (src/stir): the notes that have just sounded, and the light there is to catch.
+    stir.frame(still)
+    const moonlight =
+      sky.moon.elevation > 0 && !weather.fog ? clamp(sky.moon.lit * (1 - weather.cover), 0, 1) : 0
+    const light: Light = { sunny: sky.sunny, dark, moon: moonlight }
+    const blow = gust.x > 0.25 ? 1 : gust.x < -0.25 ? -1 : 0
+    // Something answered sends a ring out from where it happened.
+    listen(
+      (kind) => (kind === 'question' && notice ? notice.at : kind === 'call' ? undefined : hero),
+      // And each footfall and landing the music played leaves its mark where the foot is.
+      (paw) => (paw ? partner : hero),
+    )
+    // A companion that is ready to evolve glows, but only the one in the world (the lead) can.
+    const ready = awaitingEvolution(g)
     ctx.save()
     ctx.translate(-cam.x, -cam.y)
-    ctx.drawImage(ground, -halfW, -halfH)
-    for (let y = cam.y - 10; y < cam.y + canvas.height + 10; y++) {
-      if (bridges.some((b) => Math.abs(b - y) < 28)) continue
-      if (y % 7 === 0) {
-        const x = river(y) + Math.sin(273 * y + clock * 0.71) * 24
-        box(x, y, 2 + 2 * Math.sin(clock * 2 + y), 1, '#cefcff99')
-        if (Math.sin(y * 17 + clock * 4) > 0.92) {
-          box(x - 2, y, 5, 1, '#ffffff')
-          box(x, y - 2, 1, 5, '#ffffff')
+    // Paint any ground in view that is not painted yet (the rest is painted between frames).
+    ground.ensure(season, cam.x, Math.max(cam.y, -halfH), cam.x + W, cam.y + H)
+    ctx.drawImage(field, -halfW, -halfH)
+    if (cam.y < -halfH) ctx.drawImage(field, 0, 0, field.width, 1, -halfW, cam.y, halfW * 2, -halfH - cam.y)
+    // Falling snow whitens the ground a little.
+    const snow = snowNow()
+    if (snow) {
+      ctx.globalAlpha = 0.2
+      ctx.fillStyle = '#f3f8ff'
+      ctx.fillRect(cam.x, cam.y, W, H)
+      ctx.globalAlpha = 1
+    }
+
+    if (wet > 0.1 && !snow)
+      for (const p of puddleSpots()) {
+        if (!visible(p)) continue
+        const k = 0.45 + 0.55 * wet
+        oval(p.x, p.y, p.rx * k + 1, p.ry * k + 1, '#7d6a4a88')
+        oval(p.x, p.y, p.rx * k, p.ry * k, '#9cbfd2')
+        box(p.x - p.rx * k * 0.5, p.y - 1, p.rx * k * 0.7, 1, '#dff1f7')
+        // Each drop that lands spreads a ring.
+        if (weather.rain && !still) {
+          const a = (clock * 1.7 + p.d) % 1
+          oval(p.x + Math.sin(p.d * 9) * p.rx * 0.4, p.y, 1 + a * 3, a * 1.5, '#ffffff66')
         }
+        // And a wider one, now and then, on a note: a drop the music played, or a footfall in the bass.
+        const u = stir.since('ripple', Math.round(p.d * 4099), 0.4)
+        if (u >= 0) {
+          ctx.globalAlpha = 0.7 * (1 - u)
+          oval(p.x - Math.cos(p.d * 5) * p.rx * 0.3, p.y, 1.5 + u * p.rx * 0.8, 0.8 + u * p.ry * 0.8, '#eef8ff')
+          oval(p.x - Math.cos(p.d * 5) * p.rx * 0.3, p.y, 0.5 + u * p.rx * 0.8, u * p.ry * 0.8, '#9cbfd2')
+          ctx.globalAlpha = 1
+        }
+      }
+    // Where each footfall the music played came down (src/stir).
+    trodden(ctx, light)
+    for (const q of glints) {
+      if (q.y < cam.y - 4 || q.y > cam.y + H + 4 || bridges.some((b) => Math.abs(b - q.y) < 28)) continue
+      const x = river(q.y) + q.side * (riverWidth(q.y) - 7)
+      // A few of them lengthen and flare on a note (src/stir): the Sun's glints by day, the Moon's at night.
+      const caught = stir.glow('glint', Math.round(q.d * 9973), 0.35 + 0.6 * Math.abs(q.side))
+      // The streaks show which way the water runs. Only a Sun in clear sky makes the white glints.
+      box(x, q.y, 3 + 2 * Math.sin(clock * 2 + q.d) + Math.round(3 * caught), 1, sky.sunny ? '#cefcff99' : '#9fb4c055')
+      if (sky.sunny && Math.sin(q.d * 17 + clock * 4) > 0.92) {
+        box(x - 2, q.y, 5, 1, '#ffffff')
+        box(x, q.y - 2, 1, 5, '#ffffff')
+      } else if (caught > 0.5 && (sky.sunny || moonlight > 0.25)) {
+        const c = sky.sunny ? '#ffffff' : '#dbe6ff'
+        box(x - 1, q.y, 3 + (caught > 0.8 ? 2 : 0), 1, c)
+        box(x, q.y - 1, 1, 3, c)
       }
     }
     if (route.length) {
@@ -266,41 +2116,307 @@ export function world(
       oval(p.x, p.y, 5, 3, '#fcffdb')
       oval(p.x, p.y, 3, 2, '#d59842')
     }
-    const mobs: Sprite[] = sprites
-      .filter(visible)
-      .map((s) =>
-        hero.y < s.y && s.y - hero.y < s.art.height - 3 && Math.abs(hero.x - s.x) < s.art.width * 0.4
-          ? { ...s, alpha: 0.6 }
-          : s,
+    inView = new Set()
+    groundWonders(W, H)
+    // Blades of grass bend and catch the light on the notes of the wind's figure.
+    if (!snow)
+      blades(
+        ctx,
+        { x: cam.x, y: cam.y, w: W, h: H },
+        openGrass,
+        weather,
+        wall,
+        light,
       )
+
+    // Shadows: every silhouette laid on the ground, pointing away from the Sun, as long as the thing is tall
+    // divided by the tangent of the Sun's height. They are gathered on one layer so that where two overlap
+    // the ground is no darker than under one.
+    const lit = shadow > 0.004 && sky.sunny
+    const stretch = Math.min(4, 1 / Math.tan(Math.max(el, 1) * RAD)),
+      away = (sky.sun.azimuth + 180) * RAD
+    const vx = Math.sin(away) * stretch,
+      vy = -Math.cos(away) * stretch,
+      ux = Math.cos(away),
+      uy = Math.sin(away)
+    // Lays `m`'s shadow on a layer whose top left corner is at world (ox, oy).
+    function cast(
+      on: typeof shade,
+      pen: typeof shadePen,
+      ox: number,
+      oy: number,
+      m: Mob,
+      sun = { vx, vy, ux, uy },
+    ) {
+      const { vx, vy, ux, uy } = sun
+      if (m.cast === 'flat') {
+        // A patch of flowers or a fungus lies close to the ground: its shadow is a low oval that leans away
+        // from the Sun and lengthens as the Sun sinks.
+        const w = m.art.width * m.scale,
+          h = m.art.height * m.scale
+        on.setTransform(1, 0, 0, 1, -ox, -oy)
+        pen.oval(
+          m.x + vx * h * 0.3,
+          m.y + vy * h * 0.3,
+          Math.max(3, w * 0.4 + Math.hypot(vx, vy) * h * 0.15),
+          Math.max(1.5, h * 0.12),
+          '#14323c',
+        )
+        return
+      }
+      const gy = m.ground ?? m.y,
+        lift = gy - m.y,
+        s = m.scale,
+        f = m.flip ? -s : s,
+        x = m.x - ox + lift * vx,
+        y = gy - oy + lift * vy
+      if (m.cast === 'box') {
+        // A house is a box, not a flat picture: its shadow is the footprint swept along the Sun's line.
+        const rise = 62,
+          corners = [-47, 47].flatMap((a) => [-46, -2].map((b) => ({ x: m.x + a, y: m.y + b })))
+        const edge = hull([...corners, ...corners.map((c) => ({ x: c.x + rise * vx, y: c.y + rise * vy }))])
+        on.setTransform(1, 0, 0, 1, -ox, -oy)
+        pen.shape('#14323c', ...edge.flatMap((c) => [c.x, c.y]))
+        return
+      }
+      const flat = silhouette(m.art)
+      if (m.cast !== 'round') {
+        if (m.cast === 'wall') on.setTransform(f, 0, -s * vx, -s * vy, x, y)
+        else on.setTransform(f * ux, f * uy, -s * vx, -s * vy, x, y)
+        on.drawImage(flat, -flat.width / 2, -flat.height)
+        return
+      }
+      const deep = solid(m.art, 1 / Math.hypot(vx, vy))
+      on.setTransform(f * ux, f * uy, -s * vx, -s * vy, x, y)
+      on.drawImage(deep.art, -flat.width / 2, -flat.height - deep.pad)
+    }
+    if (lit) {
+      // Things that stand still only need their shadows redrawn when the Sun has moved (once a game
+      // minute) or the view has travelled toward the edge of the spare margin kept round it. The redraw is
+      // spread over a few frames on a second layer, then the two swap, so no single frame carries it all.
+      const key = [minute, dressed, W, H].join('|'),
+        off = Math.max(Math.abs(cam.x - fixedAt.x), Math.abs(cam.y - fixedAt.y)),
+        usable = fixedKey !== '' && fixedSize === W + '|' + H && off <= spare
+      if (!job && (key !== fixedKey || off > spare / 2)) {
+        const ox = cam.x - spare,
+          oy = cam.y - spare,
+          fw = W + spare * 2,
+          fh = H + spare * 2
+        if (back.canvas.width !== fw || back.canvas.height !== fh) {
+          back.canvas.width = fw
+          back.canvas.height = fh
+          back.imageSmoothingEnabled = false
+        }
+        back.setTransform(1, 0, 0, 1, 0, 0)
+        back.clearRect(0, 0, fw, fh)
+        // A bridge deck stands about three metres over the water, so its shadow slips out from under it.
+        // The deck itself is in the ground painting, and it does not shade its own top.
+        back.setTransform(1, 0, 0, 1, -ox, -oy)
+        // Only over the channel: on the banks the deck lies on the ground and has nothing to fall onto.
+        for (const b of bridgeSpecs) {
+          const w = riverWidth(b.y) + 4,
+            x0 = Math.max(b.x - 56 + 6 * vx, river(b.y) - w),
+            x1 = Math.min(b.x + 56 + 6 * vx, river(b.y) + w)
+          if (x1 > x0) backPen.box(x0, b.y - 20 + 6 * vy, x1 - x0, 42, '#14323c')
+        }
+        for (const b of bridgeSpecs) back.clearRect(b.x - 56, b.y - 20, 112, 42)
+        // A shadow reaches at most `stretch` times the tallest picture (about 160 units) from its foot.
+        const reach = 160 * stretch + 130
+        const list = placed.filter((s) => {
+          if (s.cast === 'flat' && s.specimen.kind === 'water') return false
+          if (s.x < ox - reach || s.x > ox + fw + reach || s.y < oy - reach || s.y > oy + fh + reach) return false
+          const w = s.art.width * s.scale,
+            h = s.art.height * s.scale,
+            tx = s.x + vx * h,
+            ty = s.y + vy * h
+          return (
+            Math.max(s.x, tx) + w > ox &&
+            Math.min(s.x, tx) - w < ox + fw &&
+            Math.max(s.y, ty) + w > oy &&
+            Math.min(s.y, ty) - w < oy + fh
+          )
+        })
+        job = { list, next: 0, key, at: { ...cam }, size: W + '|' + H, vx, vy, ux, uy }
+      }
+      if (job) {
+        // About a million pixels of shadow a frame, or all of it at once when there is nothing to show yet.
+        const j = job
+        for (let room = usable ? 1e6 : Infinity; room > 0 && j.next < j.list.length; j.next++) {
+          const s = j.list[j.next]
+          cast(back, backPen, j.at.x - spare, j.at.y - spare, s, j)
+          room -= s.art.width * s.art.height * s.scale * s.scale * stretch * (s.cast === 'round' ? 2 : 1)
+        }
+        if (j.next >= j.list.length) {
+          ;[fixed, back] = [back, fixed]
+          ;[fixedPen, backPen] = [backPen, fixedPen]
+          fixedKey = j.key
+          fixedAt = j.at
+          fixedSize = j.size
+          job = undefined
+        } else shade.drawImage(back.canvas, 0, 0, 1, 1, 0, 0, 1, 1) // makes the browser paint this share now
+      }
+      shade.setTransform(1, 0, 0, 1, 0, 0)
+      shade.clearRect(0, 0, W, H)
+      shade.drawImage(fixed.canvas, fixedAt.x - spare - cam.x, fixedAt.y - spare - cam.y)
+    }
+
+    const mobs: Mob[] = []
+    const penv = playEnv()
+    const battle = fighting() ? events.battle!.scene : undefined
+    /** How much a thing that hangs over the ring (a crown, a roof) fades while a battle is on: down to 30%. */
+    const fade = (m: Placed) => {
+      if (events.moment?.active && m.cast !== 'flat') {
+        const k = m.specimen.kind
+        if (k === 'tree' || k === 'structure' || k === 'shrub') {
+          const f = events.moment.fadeFor({ x: m.x, y: m.y, w: m.art.width * m.scale, h: m.art.height * m.scale })
+          if (f < 1) return f
+        }
+      }
+      if (!battle || battle.ring <= 0 || m.cast === 'flat') return 1
+      const k = m.specimen.kind
+      if (k !== 'tree' && k !== 'structure' && k !== 'shrub') return 1
+      const w = m.art.width * m.scale,
+        h = m.art.height * m.scale,
+        r = battle.radius,
+        c = battle.centre
+      // Only what stands in front of the ring's back edge can cover anyone in it.
+      if (m.y < c.y - r * 0.6 || m.y - h > c.y + r || m.y > c.y + r + 120) return 1
+      if (m.x + w / 2 < c.x - r - 6 || m.x - w / 2 > c.x + r + 6) return 1
+      // The picture's box must reach into the ring's disc.
+      const nx = Math.max(m.x - w / 2, Math.min(c.x, m.x + w / 2)),
+        ny = Math.max(m.y - h, Math.min(c.y, m.y))
+      if (Math.hypot(nx - c.x, ny - c.y) > r + 4) return 1
+      return 1 - 0.7 * Math.min(1, battle.ring)
+    }
     const marks: Array<() => void> = []
-    const available = wild.filter((w) => canEncounter(g, w.id))
+    // Tells are drawn over the scene before the light of the hour is laid on, so they dim with it.
+    const cues: Array<() => void> = []
+    const tagged = new Set<string>()
+    const helped = new Set(lensPlants)
+    const tellReach = tellRange(g)
+    for (const p of placed) {
+      if (!visible(p)) continue
+      let s = p
+      const it = p.specimen
+      // Running water and the waterwheel change every frame.
+      if (moving.has(it.taxon)) s = { ...p, art: specimenSprite(it, lookOf(it, sky, moisture, living, motion())) }
+      const w = s.art.width * s.scale,
+        h = s.art.height * s.scale
+      const faded = fade(s)
+      let m: Mob =
+        hero.y < s.y && s.y - hero.y < h - 3 && Math.abs(hero.x - s.x) < w * 0.4
+          ? { ...s, alpha: Math.min(0.6, faded) }
+          : faded < 1
+            ? { ...s, alpha: faded }
+            : s
+      // Flowers bend from the ground in the wind, bushes a little, trees only in their crowns.
+      const limber =
+        it.kind === 'flower' ? (it.taxon === 'waterlily' ? 0 : 1) : it.kind === 'tree' ? 0.62 : it.kind === 'shrub' ? 0.45 : 0
+      if (limber && events.play) {
+        const sway = Math.round(events.play.lean(penv, s.x, s.y, it.id, limber))
+        if (sway) m = { ...m, sway, rooted: it.kind === 'tree' ? 0.4 : it.kind === 'shrub' ? 0.15 : 0 }
+      }
+      // And a few of its leaves move on each note (src/stir).
+      if (limber && !still) m = { ...m, leafy: { seed: it.seed, kind: it.kind as Leafy } }
+      // And a stone with crystals in it winks (src/stir).
+      else if (it.kind === 'rock' && !still && CRYSTALLINE.has(it.taxon)) m = { ...m, stony: it.seed }
+      else if (it.taxon === 'steppingstones' && !still) m = { ...m, stepping: true }
+      mobs.push(m)
+      if (tagged.has(it.id)) continue
+      const d = distance(it, hero)
+      if (d > tellReach) continue
+      // The sign and the cottage door already have their own prompts.
+      if (it.taxon === 'signpost' || it.taxon === 'cottage' || !standable(it)) continue
+      tagged.add(it.id)
+      // Close by: a small tell, of its own kind, on anything not examined yet or with something new to try.
+      if (tells(it, seen, fresh) || helped.has(it)) {
+        const phase = helped.has(it) ? (wall * 0.7) % 1 : tellPhase(wall, it.seed)
+        if (phase !== null) {
+          const kind = tellKindFor(it.kind),
+            ty = kind === 'leaf' ? s.y - h * (it.kind === 'tree' ? 0.6 : 0.5) : s.y
+          // The specimen's own outline catches the light. It is drawn just after the specimen, in depth order,
+          // so a companion or the hero standing in front still covers it.
+          if (it.kind !== 'water') {
+            const lit = Math.min(1, Math.sin(Math.PI * phase) * 1.4)
+            mobs.push({ ...s, y: s.y + 0.001, paint: () => drawRim(ctx, s.art, s.x, s.y, s.scale, lit, s.flip) })
+          }
+          cues.push(() => {
+            // Then its tell plays over the scene, twice the old size.
+            drawTell(
+              ctx,
+              {
+                kind,
+                x: s.x,
+                y: ty,
+                phase,
+                seed: it.seed,
+                sunAzimuth: sky.sun.azimuth,
+                light: glintLight(sky.sunny, weather.cover),
+                reach: Math.max(4, w / 2),
+                size: 2,
+              },
+              wall,
+            )
+          })
+        }
+      }
+      // Names are shown only for what E would act on now (below), so labels never crowd round the hero.
+    }
+    const bar = stir.beat()
     const animated = (x: number, y: number, s: number, id: Id, isPet = false) => {
       const phase = Math.sin(clock * 3 + x * 0.1),
-        flying = id === 'volt' || id === 'luna'
-      const hop = flying
-        ? 4 + phase * 2
-        : Math.max(0, Math.sin(clock * 3.4 + (isPet ? 0 : x))) * (isPet && walking ? 3 : 1.5)
-      const art = creature(id, isPet && evolved(active(g)))
-      oval(x, y, 12, 4, '#17384d57')
-      oval(x, y - 1, 9, 3, '#21394445')
-      mobs.push({ x, y: y - hop, art, scale: s, flip: x < hero.x, priority: y })
+        flying = id === 'volt' || id === 'luna',
+        sitting = isPet && !!notice && distance({ x, y }, notice.at) < 2
+      const romp = isPet ? events.play?.partner() : undefined
+      const hop = romp
+        ? romp.hop
+        : flying
+          ? 4 + phase * (sitting ? 0.5 : 2)
+          : sitting
+            ? 0
+            : // The companion hops in the music's time: up on beats one and three, down on two and four, where
+              // each landing is a note in its own voice (src/stir, src/music/feet.ts).
+              Math.max(0, isPet && bar.bar >= 0 ? Math.sin(bar.phase * 4 * Math.PI) : Math.sin(clock * 3.4 + (isPet ? 0 : x))) *
+              (isPet && (walking || !!notice) ? 3 : 1.5)
+      const art = creature(id, isPet && shownEvolved(active(g), g))
+      // The companion turns to look at what it has noticed, and sits still once it is there.
+      const flip = romp ? romp.face < 0 : isPet && notice ? notice.s.x < x : x < hero.x
+      if (isPet && ceremony?.id === id) {
+        // The ceremony paints this companion itself (see below).
+        return y - s * art.height
+      }
+      // The companion is the tune (docs/music.md): it lifts a little on each note it sings (src/stir).
+      const sung = isPet ? Math.round(2.4 * stir.voice(id)) : 0
+      mobs.push({ x, y: y - hop - sung, art, scale: s, flip, priority: y, cast: 'round', ground: y })
+      if (isPet && !ceremony && ready?.id === id) {
+        // Ready to grow: a soft pulsing light behind it, sparkles, and a "!" over its head.
+        const top = y - hop - s * art.height,
+          h = s * art.height
+        mobs.push({
+          x,
+          y,
+          art: noArt,
+          scale: 1,
+          priority: y - 0.01,
+          paint: () => drawReady(ctx, id, Math.round(x), Math.round(y - hop), h, wall, still),
+        })
+        cues.push(() => drawBang(ctx, x, top - 7, wall, still))
+      }
       return y - hop - s * art.height
     }
     if (visible(beans)) {
       const { x, y } = beans
-      oval(x, y - 1, 31, 5, '#18423962')
       mobs.push({
         x,
         y,
         art: beanSprite(g.beds ?? starterBeds),
         scale: 0.69,
         alpha: hero.y < y && y - hero.y < 23 && Math.abs(hero.x - x) < 30 ? 0.65 : 1,
+        cast: 'wall',
       })
     }
     if (visible(mooring)) {
       const { x, y } = mooring
-      oval(x, y - 1, 25, 5, '#16395958')
       const height = 7 + 2 * Math.sin(clock * 2)
       line(x - 11, y - height - 6, x - 16, y, '#763e36')
       line(x + 10, y - height - 6, x + 16, y, '#763e36')
@@ -309,46 +2425,526 @@ export function world(
         box(x + a - 1, y - 5, 3, 5, '#b75f3c')
         box(x + a - 2, y - 6, 5, 2, '#f4c069')
       }
-      mobs.push({ x, y: y - height, art: skyship(clock * 10), scale: 1, priority: y })
+      // The hero walking behind the hull stays in sight.
+      const behind =
+        hero.y < y && hero.y > y - height - 48 && hero.y - 38 < y - height && Math.abs(hero.x - x) < 51
+      // The airship is asleep until a companion can travel with you: dim, lamps out. Then it wakes, lights its
+      // lamps and glows until the first flight.
+      const awake = g.team.length > 0
+      if (awake) {
+        for (const a of [-16, 16]) {
+          ctx.save()
+          ctx.globalAlpha = 0.3 + 0.12 * Math.sin(clock * 3) + 0.16 * stir.glow('flame', 801 + a, 0.5)
+          oval(x + a, y - 6, 9, 9, '#ffe27a')
+          ctx.restore()
+        }
+        if (g.sky?.seen?.boarded !== true) {
+          ctx.save()
+          ctx.globalAlpha = 0.13 + 0.07 * Math.sin(clock * 2.4)
+          oval(x, y - 26, 44, 34, '#fff3b0')
+          ctx.restore()
+        }
+      }
+      mobs.push({
+        x,
+        y: y - height,
+        art: awake ? skyship(clock * 10) : skyshipDusk(clock * 10),
+        scale: 1,
+        alpha: behind ? 0.6 : undefined,
+        priority: y,
+        cast: 'round',
+        ground: y,
+      })
     }
     for (const site of sites) {
       if (!visible(site)) continue
       const state = projectState(g, site.project)
-      mobs.push({ x: site.x, y: site.y, art: flag(state), scale: 1 })
+      mobs.push({ x: site.x, y: site.y, art: flag(state), scale: 1, cast: 'card' })
       if (!hover && state === 'ready' && distance(hero, site) < 125)
         marks.push(() => label(site.x, site.y - 40, site.project.title))
     }
-    for (const p of available) {
-      if (!visible(p)) continue
-      const { x, y, id } = p
-      const top = animated(x, y, id === 'luna' ? 1 : 0.78, id)
-      if (!hover && !g.wins && id === 'ember' && x === -103 && distance(p, hero) < 159)
-        marks.push(() =>
-          stamp(ctx, { x, y: top - 3 + Math.round(Math.sin(clock * 3)), art: bubble.canvas, scale: 1 }),
-        )
+    // Wild companions show themselves only once their kind has emerged, and only when the world suits them.
+    const daylight = clamp((sky.light - 0.18) / 0.82, 0, 1),
+      stormy = weather.thunder ? 1 : clamp((1012 - weather.pressure) / 16, 0, 1)
+    for (const p of wild) {
+      if (!visible(p) || !shownWild.has(p) || (gone.get(p) ?? 0) > playSeconds) continue
+      if (fighting() && events.battle!.scene.foe === p.id) continue
+      if (events.moment?.hides(p.id)) continue
+      const { x, y, id } = p,
+        flip = x > hero.x
+      mobs.push({
+        x,
+        y,
+        art: creature(id),
+        scale: creatureScale(id),
+        flip,
+        cast: 'round',
+        paint: () => drawIdle(ctx, id, { x, y, daylight, sunny: sky.sunny, stormy, flip, seed: Math.round(x) }, wall),
+      })
     }
-    if (!canEncounter(g, 'luna')) {
-      const p = wild.find((w) => w.id === 'luna')!
-      if (visible(p)) {
-        oval(p.x, p.y, 14, 5, '#78629c99')
-        marks.push(() => label(p.x, p.y - 25, 'Sealed · ' + g.team.length + '/3'))
+    // Stirring signs and instruments lying in the grass.
+    for (const th of things) {
+      if (!visible(th)) continue
+      const { x, y } = th
+      let paint: () => void
+      if (th.kind === 'sign') {
+        const id = th.id
+        // Twice the size it used to be, over a soft ring of light that swells and fades, so a child sees it from
+        // across the screen. The river here runs south, so upstream is north.
+        paint = () => {
+          const glow = 0.5 + 0.5 * Math.sin(wall * 2.2)
+          ctx.globalAlpha = 0.25 + 0.3 * glow
+          oval(x, y, 13 + 3 * glow, 5 + glow, '#fff3b8')
+          ctx.globalAlpha = 1
+          ctx.save()
+          ctx.translate(Math.round(x), Math.round(y))
+          ctx.scale(2, 2)
+          drawSign(ctx, id, { x: 0, y: 0, windFrom: weather.windFrom, upstream: { x: 0, y: -1 } }, wall)
+          ctx.restore()
+        }
+      } else {
+        const id = th.id
+        paint = () => drawInstrument(ctx, id, { x, y }, wall)
+      }
+      mobs.push({ x, y, art: noArt, scale: 1, paint })
+    }
+    // Play: clocks, seedlings and the shy kin stand in the valley with everything else.
+    if (events.play)
+      for (const t of events.play.things(penv))
+        mobs.push({
+          x: t.x,
+          y: t.y - (t.lift ?? 0),
+          art: t.art ?? noArt,
+          scale: t.scale ?? 1,
+          flip: t.flip,
+          priority: t.y,
+          cast: t.art ? 'round' : undefined,
+          ground: t.y,
+          paint: () => t.paint(ctx),
+        })
+    let head = partner.y - 30
+    if (companionHere() && !fighting()) head = animated(partner.x, partner.y, 0.77, g.lead, true)
+    if (ceremony) {
+      const c = ceremony,
+        old = creature(c.id, false),
+        grown = creature(c.id, true),
+        quiet = still,
+        p = plan(quiet),
+        flip = c.spot.x < hero.x
+      mobs.push({
+        x: c.spot.x,
+        y: c.spot.y,
+        art: c.age >= p.burst ? grown : old,
+        scale: 0.77,
+        flip,
+        priority: c.spot.y,
+        cast: 'round',
+        ground: c.spot.y,
+        paint: () => {
+          const age = c.age,
+            light = glowAt(age, quiet)
+          // Which picture, how it is washed, and how it moves, by phase.
+          let art = old,
+            wash: string | undefined,
+            rim: string | undefined,
+            alpha = 1,
+            sx = 1,
+            sy = 1,
+            dy = 0,
+            fade: HTMLCanvasElement | undefined
+          if (quiet) {
+            // Calm: the old form fades into the new one, nothing flashes.
+            const u = clamp((age - p.change) / (p.reveal - p.change), 0, 1)
+            if (u > 0) fade = grown
+            alpha = 1 - u
+            if (age >= p.reveal) art = grown
+          } else if (age >= p.burst) {
+            art = grown
+            const L = landing(age - p.burst, false)
+            sx = L.sx
+            sy = L.sy
+            dy = L.dy
+            if (age - p.burst < 0.35) wash = '#ffffff'
+          } else if (age >= p.change) {
+            const t = age - p.change,
+              which = formDuringChange(t)
+            art = which === 'new' ? grown : old
+            // Two clear outlines: the old one dark with a light rim, the new one white with a rim in its colour.
+            wash = which === 'new' ? '#ffffff' : '#262c52'
+            rim = which === 'new' ? TINT[c.id] : '#dfeaff'
+            const speed = 1 + FLIPS.filter((f) => t >= f).length * 0.3
+            sx = sy = 1 + 0.05 * Math.sin(age * 9 * speed)
+          } else if (age >= p.gather) {
+            // The creature trembles a little in its light.
+            sx = 1 + 0.015 * Math.sin(age * 12)
+            sy = 1 - 0.015 * Math.sin(age * 12)
+          }
+          const zoom = zoomAt(age, quiet, canvas.width < 520 ? 1.6 : 2)
+          const draw = (a: HTMLCanvasElement, al: number, w?: string, edge?: string) => {
+            const key = a === grown ? 'g' + c.id : 'o' + c.id,
+              picture = w ? washed(a, key, w) : a,
+              W = Math.round(a.width * 0.77 * sx * zoom),
+              H = Math.round(a.height * 0.77 * sy * zoom),
+              x = Math.round(c.spot.x),
+              y = Math.round(c.spot.y + dy * zoom),
+              o = Math.max(1, Math.round(zoom))
+            ctx.save()
+            ctx.globalAlpha = al
+            ctx.translate(x, y)
+            if (flip) ctx.scale(-1, 1)
+            if (edge) {
+              const rimmed = washed(a, key, edge)
+              for (const [ox, oy] of [[-o, 0], [o, 0], [0, -o], [0, o], [-o, -o], [o, o], [-o, o], [o, -o]])
+                ctx.drawImage(rimmed, -Math.round(W / 2) + ox, -H + oy, W, H)
+            }
+            ctx.drawImage(picture, -Math.round(W / 2), -H, W, H)
+            ctx.restore()
+          }
+          draw(art, alpha, wash, rim)
+          if (fade) draw(fade, 1 - alpha)
+          // While the light gathers the creature takes on a pulse of white.
+          if (!quiet && age >= p.gather && age < p.change)
+            draw(art, light * (0.2 + 0.2 * Math.sin(age * 10)), '#ffffff')
+        },
+      })
+    }
+    const scene = battle
+    if (scene) {
+      // The ring lies on the ground under everything; the creatures stand in the depth order of the valley.
+      for (const u of scene.units.values())
+        mobs.push({ x: u.x, y: u.y, art: noArt, scale: 1, cast: undefined, priority: u.y, paint: () => drawUnit(ctx, scene, u, still) })
+    }
+    if (events.beacons) for (const t of events.beacons.things(momentEnv())) mobs.push({ x: t.x, y: t.y, art: noArt, scale: 1, cast: undefined, priority: t.y, paint: () => t.paint(ctx) })
+    if (events.moment?.active) {
+      const env = momentEnv()
+      for (const u of events.moment.units(env)) mobs.push({ x: u.x, y: u.y, art: noArt, scale: 1, cast: undefined, priority: u.y, paint: () => u.paint(ctx) })
+    }
+    mobs.push({
+      ...hero,
+      art: explorer(facing, walking ? [1, 0, 2, 0][Math.floor(step) % 4] : 0),
+      scale: 1,
+      cast: 'round',
+    })
+    if (lit) {
+      for (const m of mobs) if (m.cast && !('specimen' in m)) cast(shade, shadePen, cam.x, cam.y, m)
+      // Shade is not black: the blue sky still lights it. So the layer multiplies the ground by a
+      // sky-tinted grey, which keeps the grass and soil visible inside the shadow.
+      shade.setTransform(1, 0, 0, 1, 0, 0)
+      shade.globalCompositeOperation = 'source-in'
+      const cool = [0.48, 0.6, 0.84].map((c) => Math.round(255 * (1 - shadow * (1 - c))))
+      shade.fillStyle = `rgb(${cool.join(',')})`
+      shade.fillRect(0, 0, W, H)
+      shade.globalCompositeOperation = 'source-over'
+      ctx.globalCompositeOperation = 'multiply'
+      // Broken cloud scatters the light, so the edge of a shadow blurs.
+      const soft = weather.cover > 0.1
+      ctx.globalAlpha = soft ? 0.3 : 1
+      for (const [dx, dy] of soft
+        ? [
+            [-1, 0],
+            [1, 0],
+            [0, -1],
+            [0, 1],
+          ]
+        : [[0, 0]])
+        ctx.drawImage(shade.canvas, cam.x + dx, cam.y + dy)
+      ctx.globalAlpha = 1
+      ctx.globalCompositeOperation = 'source-over'
+    }
+    // The ring is painted on the ground, under every creature and everything standing in the valley.
+    if (scene) drawRing(ctx, scene, still)
+    events.beacons?.ground(ctx, momentEnv())
+    if (events.moment?.active) events.moment.ground(ctx, momentEnv())
+    mobs.sort((a, b) => (a.priority ?? a.y) - (b.priority ?? b.y))
+    for (const m of mobs) {
+      if (m.paint) m.paint()
+      else if (m.sway) stampSway(ctx, m, m.sway, m.rooted)
+      else stamp(ctx, m)
+      if (m.leafy) rustle(ctx, m, m.sway ?? 0, m.rooted ?? 0, m.leafy.seed, m.leafy.kind, light, blow)
+      else if (m.stony !== undefined) glisten(ctx, m, m.stony, light)
+      else if (m.stepping) struck(ctx, light, stoneRow)
+    }
+    for (const cue of cues) cue()
+    events.beacons?.air(ctx, momentEnv())
+    if (events.moment?.active) events.moment.air(ctx, momentEnv())
+    // A companion showing itself for the first time, over everything so it cannot be missed.
+    if (reveal) drawReveal(ctx, reveal.id, reveal.spot.x, reveal.spot.y, Math.max(0, reveal.age) / REVEAL_SECONDS)
+    // Before the first companion, the hand lens glints toward the nearest plants so nobody is lost.
+    if (lensPlants.length) lensGlint()
+    airWonders(W, H)
+
+    // Smoke rises with the warm air in the flue and leans the way the wind blows.
+    const flue = { x: home.x + 25, y: home.y - 103 }
+    if (visible({ x: flue.x, y: home.y }))
+      for (let i = 0; i < 8; i++) {
+        const a = (clock * 0.11 + i / 8) % 1,
+          lean = weather.windSpeed * 3.2 * a
+        oval(
+          flue.x + gust.x * lean + Math.sin(a * 9 + i) * 2 * a,
+          flue.y - 36 * a + gust.y * lean * 0.6,
+          1.5 + 5 * a,
+          1 + 3.5 * a,
+          `rgba(236,232,224,${(0.62 * (1 - a) ** 1.3).toFixed(2)})`,
+        )
+      }
+    // Sunlight glints off wet grass: after rain, or on a dewy morning.
+    const sparkle = lit ? Math.max(wet, dewy) : 0
+    if (sparkle > 0.1)
+      for (const { x, y, d } of sparkSpots()) {
+        if (d > sparkle * 10 || !visible({ x, y })) continue
+        const t = clock + d * 12,
+          shine = Math.sin(t * 1.2),
+          // A drop flashes outright on a note of the tune or a high one (src/stir).
+          flash = stir.glow('dew', Math.round(d * 7919 + x), 0.8)
+        if (shine > 0.6 || flash > 0.3) {
+          box(x, y, 2, 2, '#fffaaeaa')
+          if (shine > 0.96 || flash > 0.6) {
+            box(x - 1, y, 4, 1, '#ffffdf')
+            box(x, y - 2, 1, 5, '#fffad5')
+          }
+        }
+      }
+    for (const f of fliers) {
+      if (!f.at) continue
+      let x = f.at.x + Math.sin(f.k) * 9,
+        y = f.at.y - 5 - (f.k % 5),
+        // At rest its wings open and close slowly, and flick on a note of the tune (src/stir).
+        flap = clamp(Math.sin(clock * 3 + f.k) + 1.6 * stir.move('wing', Math.round(f.k * 613), 0.7), -1, 1)
+      if (f.to) {
+        const p = smooth(f.p)
+        x += (f.to.x + Math.sin(f.k) * 9 - x) * p + Math.sin(clock * 5 + f.k) * 4
+        y += (f.to.y - f.at.y) * p - Math.sin(Math.PI * p) * 16 + Math.cos(clock * 7 + f.k) * 3
+        flap = Math.sin(clock * (f.bee ? 40 : 13) + f.k)
+      }
+      if (!visible({ x, y })) continue
+      if (f.bee) {
+        box(x - 1, y, 4, 2, '#3a2a2c')
+        box(x, y, 1, 2, f.c)
+        box(x + 2, y, 1, 2, f.c)
+        if (flap > -0.3) box(x, y - 1, 2, 1, '#ffffffcc')
+      } else {
+        const w = 2 + flap
+        line(x, y, x + 1, y + 2, '#512c48')
+        box(x - w, y - 1, w, 3, f.c)
+        box(x + 1, y - 1, w, 3, f.c)
+        box(x - w, y - 1, w, 1, '#fff8e1')
       }
     }
-    animated(partner.x, partner.y, 0.77, g.lead, true)
-    oval(hero.x, hero.y, 12, 4, '#24274062')
-    mobs.push({ ...hero, art: explorer(facing, walking ? [1, 0, 2, 0][Math.floor(step) % 4] : 0), scale: 1 })
-    mobs.sort((a, b) => (a.priority ?? a.y) - (b.priority ?? b.y))
-    for (const m of mobs) stamp(ctx, m)
-    function label(x: number, y: number, text: string) {
+    // Wind streaks, falling leaves and seeds, lit by the hour with the rest of the scene.
+    events.play?.air(ctx, penv)
+    ctx.restore()
+
+    // Cloud shadows cross the ground the way the wind is blowing.
+    if (sky.daylight && weather.cloud === 'cumulus') {
+      const n = Math.round(clamp(weather.cover / 0.5, 0, 1) * clouds.length)
+      // A shade deeper while the held chord is at its fullest (src/stir).
+      ctx.globalAlpha = (0.2 + 0.035 * stir.level('pad')) * (1 - dark)
+      for (const c of clouds.slice(0, n)) {
+        const w = c.art.width * c.size,
+          h = c.art.height * c.size
+        const x = ((((c.x + drift.x - cam.x) % 1300) + 1300) % 1300) - w,
+          y = ((((c.y + drift.y - cam.y) % 1000) + 1000) % 1000) - h
+        if (x < W && y < H) ctx.drawImage(c.art, Math.round(x), Math.round(y), w, h)
+      }
+      ctx.globalAlpha = 1
+    }
+    if (snow) {
+      // Flakes drift down slowly, about a metre a second, and sway as they come.
+      const n = Math.round(clamp(40 + weather.rain * 14, 0, 220))
+      for (let i = 0; i < n; i++) {
+        const fall = 20 + (i % 5) * 7,
+          y = (i * 53.7 + clock * fall) % (H + 10),
+          x =
+            (((i * 71.3 + Math.sin(clock * 0.9 + i) * 6 + gust.x * weather.windSpeed * y * 0.15) % W) + W) % W
+        // A flake here and there turns and catches the light on a note (src/stir).
+        const turn = stir.glow('fall', i + 3001, 0.75) > 0.4
+        box(x, y, i % 4 && !turn ? 1 : 2, i % 4 && !turn ? 1 : 2, i % 3 && !turn ? '#f6faffcc' : '#ffffff')
+      }
+    } else if (weather.rain) {
+      // Drops fall at about 7 m/s, so a wind of 7 m/s tilts them 45 degrees.
+      const slant = clamp((gust.x * weather.windSpeed) / 7, -1.3, 1.3),
+        n = Math.round(clamp(40 + weather.rain * 16, 0, 340)),
+        len = 9 + weather.rain * 0.5
+      for (let i = 0; i < n; i++) {
+        const fall = 230 + (i % 7) * 22,
+          y = (i * 97.3 + clock * fall) % (H + 30),
+          x = ((((i * 61.7 + y * slant) % (W + 60)) + W + 60) % (W + 60)) - 30
+        // Three short steps make a slanted streak that stays crisp at pixel size.
+        for (let k = 0; k < 3; k++)
+          box(
+            x - (slant * len * k) / 3,
+            y - (len * (k + 1)) / 3,
+            1,
+            len / 3 + 1,
+            k ? '#e6f1fb8c' : '#f4f9ffb8',
+          )
+        if (i % 3 === 0) {
+          // Where a drop lands it throws up a tiny splash.
+          const a = Math.floor(clock * 7 + i),
+            px = (a * 73.1 + i * 31) % W,
+            py = (a * 41.7 + i * 57) % H
+          box(px - 1, py, 3, 1, '#eaf4fb99')
+          box(px, py - 1, 1, 1, '#ffffffaa')
+        }
+      }
+      // The drops the music plays are seen to land (src/stir).
+      drops(ctx, W, H)
+    }
+    // The light of the hour: blue and dim at night, warm when the Sun is low, grey under cloud.
+    if (grey > 0.01) {
+      ctx.globalCompositeOperation = 'saturation'
+      ctx.globalAlpha = Math.min(1, grey)
+      ctx.fillStyle = '#808080'
+      ctx.fillRect(0, 0, W, H)
+      ctx.globalAlpha = 1
+    }
+    if (tint.some((c) => c < 0.995)) {
+      ctx.globalCompositeOperation = 'multiply'
+      ctx.fillStyle = `rgb(${tint.map((c) => Math.round(c * 255)).join(',')})`
+      ctx.fillRect(0, 0, W, H)
+    }
+    ctx.globalCompositeOperation = 'source-over'
+    if (haze > 0.004) {
+      // The same low Sun lights the air itself, a thin gold haze over everything.
+      ctx.fillStyle = `rgba(255,176,96,${haze.toFixed(3)})`
+      ctx.fillRect(0, 0, W, H)
+    }
+    // The light itself lifts a very little each time the chord changes (src/stir).
+    breath(ctx, W, H, light)
+    ctx.save()
+    ctx.translate(-cam.x, -cam.y)
+    const house = where.get(cottageId)
+    if (dark > 0.05 && house && visible(house)) {
+      // Lamps are lit in the cottage after dusk: its windows keep their own warm colour while the valley
+      // dims.
+      const left = home.x - 60,
+        top = home.y - 104
+      // A window is not repainted where the hero or the companion stands in front of the cottage.
+      const hides = (x: number, y: number, w: number, h: number) =>
+        [hero, partner].some(
+          (m) =>
+            m.y >= house.y &&
+            m.x + 17 > left + x - 4 &&
+            m.x - 17 < left + x + w + 4 &&
+            m.y > top + y - 4 &&
+            m.y - 40 < top + y + h + 4,
+        )
+      ctx.globalAlpha = dark
+      const panes = [
+        [84, 41, 5, 5],
+        [36, 58, 5, 5],
+        [76, 75, 10, 11],
+        [96, 77, 5, 5],
+        [56, 81, 5, 5],
+      ]
+      for (const [x, y, w, h] of panes)
+        if (!hides(x, y, w, h)) ctx.drawImage(house.art, x, y, w, h, left + x, top + y, w, h)
+      ctx.globalCompositeOperation = 'lighter'
+      for (const [i, [x, y, r]] of [
+        [86, 43, 20],
+        [38, 60, 20],
+        [81, 80, 34],
+        [98, 79, 20],
+        [58, 83, 16],
+      ].entries())
+        if (!hides(panes[i][0], panes[i][1], panes[i][2], panes[i][3])) {
+          // Firelight behind each pane: a little brighter on a note it answers (src/stir).
+          ctx.globalAlpha = dark * (0.84 + 0.16 * stir.glow('flame', 700 + i, 0.45))
+          ctx.drawImage(glow, left + x - r, top + y - r, r * 2, r * 2)
+        }
+      ctx.globalAlpha = dark * (0.41 + 0.06 * stir.level('pad'))
+      ctx.drawImage(glow, home.x - 34, home.y - 6, 116, 30)
+      ctx.globalCompositeOperation = 'source-over'
+      ctx.globalAlpha = 1
+    }
+    // The air glitters on the tune when there is light worth catching: a low gold Sun, a wet or dewy morning, a
+    // clear moonlit night, a wonder in view. It gathers round whatever the companion is sitting by (src/stir).
+    glimmer(
+      ctx,
+      { x: cam.x, y: cam.y, w: W, h: H },
+      placeAt(hero) === 'echo-cave'
+        ? 0
+        : Math.min(1, haze * 9) * 0.5 +
+            sparkle * 0.45 +
+            (dark > 0.6 ? 0.5 * moonlight + 0.18 * (1 - weather.cover) : 0) +
+            (inView.size ? 0.3 : 0),
+      light,
+      notice ? { x: notice.at.x, y: notice.at.y, pull: 1 } : undefined,
+    )
+    // In the cave the lantern finds wet rock, and it glints with each note and again with its echoes (src/stir).
+    if (placeAt(hero) === 'echo-cave') cave(ctx, PLACES['echo-cave'])
+    ctx.restore()
+    if (weather.fog) {
+      // Fog is cloud at ground level: the farther away a thing is, the more droplets hide it.
+      const cx = hero.x - cam.x,
+        cy = hero.y - cam.y - 12,
+        mist = ctx.createRadialGradient(cx, cy, 30, cx, cy, Math.max(W, H) * 0.62)
+      // Fog only scatters the light there is, so it is as dim and as blue as the hour.
+      const pale = [226, 233, 236].map((c, i) => Math.round(c * (0.35 + 0.65 * tint[i]))).join(',')
+      mist.addColorStop(0, `rgba(${pale},0.1)`)
+      mist.addColorStop(0.5, `rgba(${pale},0.5)`)
+      mist.addColorStop(1, `rgba(${pale},0.74)`)
+      ctx.fillStyle = mist
+      ctx.fillRect(0, 0, W, H)
+    }
+    skyWonders(W, H)
+    if (reveal?.id === 'luna') {
+      // Horolune comes on a clear night: a soft moonlit glow gathers over the ring as it falls, then fades.
+      const u = clamp(reveal.age / REVEAL_SECONDS, 0, 1),
+        a = Math.sin(Math.PI * Math.min(1, u * 1.15)) * 0.55,
+        gx = reveal.spot.x - cam.x,
+        gy = reveal.spot.y - cam.y - 20,
+        glowing = ctx.createRadialGradient(gx, gy, 4, gx, gy, 120)
+      glowing.addColorStop(0, `rgba(214,226,255,${a.toFixed(3)})`)
+      glowing.addColorStop(0.45, `rgba(170,190,255,${(a * 0.35).toFixed(3)})`)
+      glowing.addColorStop(1, 'rgba(150,170,255,0)')
+      ctx.globalCompositeOperation = 'lighter'
+      ctx.fillStyle = glowing
+      ctx.fillRect(gx - 120, gy - 120, 240, 240)
+      ctx.globalCompositeOperation = 'source-over'
+    }
+    if (weather.thunder && !still) {
+      // A stroke of lightning every few seconds: two quick flickers, then dark again.
+      const slot = Math.floor(clock / 6),
+        due = slot * 6 + 1 + ((slot * 7919) % 400) / 100
+      // The stroke waits, at most a second, for the next beat of the music to fall on (src/stir).
+      if (strike.slot !== slot && clock >= due) {
+        const beat = stir.beat()
+        if (beat.bar < 0 || beat.pulse < 0.14 || clock > due + 1) strike = { slot, at: clock }
+      }
+      const dt = strike.slot === slot ? clock - strike.at : -1
+      const flash =
+        dt < 0 || dt > 0.5 ? 0 : dt < 0.07 ? 1 : dt < 0.15 ? 0.15 : dt < 0.22 ? 0.75 : 1.5 - dt * 3
+      if (flash > 0 && (slot * 31) % 5 < 3) {
+        ctx.fillStyle = `rgba(240,244,255,${(0.6 * flash).toFixed(2)})`
+        ctx.fillRect(0, 0, W, H)
+      }
+    }
+
+    ctx.save()
+    ctx.translate(-cam.x, -cam.y)
+    function label(x: number, y: number, text: string, quiet = false) {
       ctx.font = '14px "Jersey 10", monospace'
       const w = Math.ceil(ctx.measureText(text).width) + 14
-      box(x - w / 2, y - 12, w, 17, '#202b43')
-      box(x - w / 2 + 1, y - 11, w - 2, 15, '#344261')
-      ctx.fillStyle = '#fffae1'
+      box(x - w / 2, y - 12, w, 17, quiet ? '#202b43c8' : '#202b43')
+      box(x - w / 2 + 1, y - 11, w - 2, 15, quiet ? '#344261a8' : '#344261')
+      ctx.fillStyle = quiet ? '#e9e6d2' : '#fffae1'
       ctx.textAlign = 'center'
       ctx.fillText(text, x, y + 1)
+      return w
     }
-    if (hover) {
+    const above = (s: Specimen) => {
+      const p = where.get(s.id)
+      if (!p) return { x: s.x, y: s.y - 30 }
+      const h = p.art.height * p.scale
+      return { x: s.x, y: p.y - (s.kind === 'tree' ? h * 0.6 : h + 3) - 6 }
+    }
+    // A card or a modal on top owns the screen: world labels and prompt chips wait underneath it.
+    const covered = events.paused()
+    const labelsOff = !!scene || !!ceremony || covered || !!events.moment?.active
+    if (labelsOff) {
+      // No name labels while a fight is on, a moment is on, a companion changes or a card is open.
+    } else if (hover) {
       const familiar = g.team.some((m) => m.id === hover?.id)
       const labelText = familiar ? 'Practice · ' + targetName(hover) : targetName(hover)
       label(
@@ -356,57 +2952,339 @@ export function world(
         hover.y - (hover.id === 'airship' ? 66 : hover.id === 'home' ? 92 : hover.id === 'sign' ? 31 : 43),
         labelText,
       )
+    } else if (hoverSpec && hoverSpec !== nearSpec) {
+      const p = above(hoverSpec)
+      label(p.x, p.y, specimenName(living, hoverSpec))
     }
-    for (const mark of marks) mark()
-    for (const { x, y, d } of sparks) {
-      if (!visible({ x, y }) || water(x, y)) continue
-      const t = clock + d * 12,
-        shine = Math.sin(t * 1.2)
-      if (shine > 0.6) {
-        const u = x + Math.sin(t) * 5,
-          v = y + Math.cos(t * 0.53) * 7
-        box(u, v, 2, 2, '#fffaaeaa')
-        if (shine > 0.96) {
-          box(u - 1, v, 4, 1, '#ffffdf')
-          box(u, v - 2, 1, 5, '#fffad5')
-        }
-      }
+    if (!labelsOff) for (const mark of marks) mark()
+    events.beacons?.top(ctx, momentEnv(), wild.filter((p) => shownWild.has(p) && (gone.get(p) ?? 0) <= playSeconds && !events.moment?.hides(p.id)))
+    if (events.moment?.active) events.moment.top(ctx, momentEnv())
+    if (scene) {
+      // The plates and the moves play over the lit scene.
+      drawOverlay(ctx, scene, still)
+      events.battle!.fx.draw(ctx, fxEnv())
     }
-    for (const [x, y, c] of [
-      [-53, 61, '#f6864f'],
-      [101, 28, '#f9e594'],
-      [-197, -33, '#fff4bb'],
-      [53, -97, '#fc87cc'],
-      [-288, 127, '#fcd57b'],
-      [372, 169, '#ffa57c'],
-    ] as const) {
-      if (!visible({ x, y })) continue
-      const u = x + Math.cos(clock * 0.87 + x) * 13,
-        v = y + Math.sin(clock * 1.44 + x) * 6
-      const w = 2 + Math.sin(clock * 13)
-      line(u, v, u + 1, v + 2, '#512c48')
-      box(u - w, v - 1, w, 3, c)
-      box(u + 1, v - 1, w, 3, c)
-      box(u - w, v - 1, w, 1, '#fff8e1')
+    events.play?.top(ctx, penv)
+    prompt = undefined
+    const thing = labelsOff ? undefined : (nearThing ?? hoverThing)
+    const handy = labelsOff ? undefined : events.play?.prompt(penv)
+    if (labelsOff) {
+      // nothing
+    } else if (handy) {
+      // Something for the hands: a clock to pick, a breath to blow.
+      const w = label(handy.x, handy.y, handy.text)
+      prompt = { x: handy.x, y: handy.y - 3.5, w, h: 17, act: handy.act }
+    } else if (thing && !hover) {
+      const lift = thing.kind === 'sign' ? 34 : 22,
+        w = label(thing.x, thing.y - lift, thingName(thing)),
+        th = thing
+      if (th === nearThing) prompt = { x: th.x, y: th.y - lift - 3.5, w, h: 17, act: () => examine(th) }
+    } else if (nearSpec && !hover) {
+      const p = above(nearSpec),
+        w = label(p.x, p.y, specimenName(living, nearSpec)),
+        s = nearSpec
+      prompt = { x: p.x, y: p.y - 3.5, w, h: 17, act: () => events.inspect(s) }
     }
+    // The companion's thought bubble: an icon of what it noticed, never words.
+    if (notice && notice.age < NOTICE_LIFE && companionHere())
+      drawNotice(ctx, { x: partner.x + 6, y: head - 2, icon: notice.icon, age: notice.age, life: NOTICE_LIFE, scale: 2 }, wall)
     ctx.restore()
+    // The evolution ceremony's light, over everything: it dims the world, gathers, flashes and rains confetti.
+    if (ceremony)
+      drawCeremony(ctx, {
+        id: ceremony.id,
+        age: ceremony.age,
+        reduced: still,
+        leaving: ceremony.leaving,
+        zoom: zoomAt(ceremony.age, still, canvas.width < 520 ? 1.6 : 2),
+        x: ceremony.spot.x - cam.x,
+        y: ceremony.spot.y - cam.y,
+        W,
+        H,
+        motes: ceremony.motes,
+      })
+  }
+  const thingName = (th: Thing) => (th.kind === 'instrument' ? instruments[th.id].name : signLabel(g, th.id))
+  /** What the kin moment needs to draw itself: the camera, the size of the view and the clock. */
+  /** What play needs to know about the valley this frame. */
+  function playEnv(): PlayEnv {
+    return {
+      hero,
+      moving: walking,
+      facing,
+      sky,
+      wall,
+      cam,
+      w: canvas.width,
+      h: canvas.height,
+      wet,
+      dewy,
+      reduced: events.reduced(),
+      open: (x, y) => paths.walkable(x, y) && !water(x, y),
+      clear: seenHere,
+      lead: companionHere() && !fighting() ? g.lead : undefined,
+      partner,
+      hold: fighting() || !!events.moment?.active || !!ceremony || !!shot || !!reveal,
+    }
+  }
+  function momentEnv(): ViewEnv {
+    return { cam, w: canvas.width, h: canvas.height, css: canvas.clientHeight / canvas.height || 1, wall, reduced: events.reduced() }
+  }
+  /** What the sky and the land are doing, for the battle's animations to follow. */
+  function fxEnv(): FxEnv {
+    const w = sky.weather,
+      az = sky.sun.azimuth * RAD,
+      h = (x: number, y: number) => altitudeAt('valley', x, y)
+    return {
+      sun: { x: Math.sin(az), y: -Math.cos(az) },
+      sunUp: sky.sun.elevation > 0,
+      wind: { x: -Math.sin(w.windFrom * RAD), y: Math.cos(w.windFrom * RAD) },
+      windSpeed: w.windSpeed,
+      stormy: w.thunder,
+      wet: w.rain > 0 || wet > 0.3,
+      night: sky.sun.elevation < -4,
+      downhill: (p) => {
+        const gx = h(p.x + 6, p.y) - h(p.x - 6, p.y),
+          gy = h(p.x, p.y + 6) - h(p.x, p.y - 6),
+          d = Math.hypot(gx, gy)
+        return d < 0.05 ? { x: 0, y: 0 } : { x: -gx / d, y: -gy / d }
+      },
+      reduced: events.reduced(),
+      // The hour's light, eased halfway to white: effects sit in the scene without going dim as the evening does.
+      light: tint.map((c) => 1 - (1 - c) * 0.5) as [number, number, number],
+      view: {
+        x0: cam.x,
+        y0: cam.y,
+        x1: cam.x + canvas.width,
+        y1: cam.y + (events.battle ? canvas.height - events.battle.inset() / (canvas.clientHeight / canvas.height || 1) : canvas.height),
+      },
+    }
   }
   function frame(ms: number) {
-    const dt = Math.min(0.035, (ms - last) / 1000)
+    const real = Math.min(0.25, (ms - last) / 1000),
+      dt = Math.min(0.035, real)
     last = ms
+    try {
+      runFrame(real, dt)
+    } finally {
+      requestAnimationFrame(frame)
+    }
+  }
+  function runFrame(real: number, dt: number) {
     if (!events.paused()) {
-      if (!events.reduced()) clock += dt
+      // One second of walking the world is one game minute.
+      owed += real * MINUTES_PER_SECOND
+      if (owed >= 1) {
+        const minutes = Math.floor(owed)
+        owed -= minutes
+        events.tick(minutes)
+      }
+      look()
+      wall += real
+      playSeconds += real
+      if ((tock -= real) <= 0) {
+        tock += 1
+        everySecond()
+      }
+      if (notice && (notice.age += real) > NOTICE_LISTEN) notice = undefined
+      if (reveal) reveal.age += real
+      if (shot && (shot.age += real) >= shot.keys[shot.keys.length - 1].t) {
+        const done = shot.done
+        shot = undefined
+        done?.()
+      }
+      // Light changes ease in, so a cloud crossing the Sun does not snap the picture.
+      const ease = Math.min(1, dt * 2.5)
+      tint = tint.map((c, i) => c + (target.tint[i] - c) * ease)
+      grey += (target.grey - grey) * ease
+      shadow += (target.shadow - shadow) * ease
+      haze += (target.haze - haze) * ease
+      if (!events.reduced()) {
+        clock += dt
+        // Shown at 30 world units a second for each metre a second of flow, so the eye can follow it:
+        // faster than life on the map's scale, slower than a game minute.
+        for (const q of glints) {
+          q.y += flowAt(q.y, q.side / 0.85) * flow * 30 * dt
+          if (q.y > halfH + 20) q.y -= span
+        }
+        // Cloud shadows cover two world units (one metre) a second for each metre a second of wind.
+        // They surge and ebb once a bar (src/stir). Over a whole bar it comes to nothing, so the wind's speed
+        // can still be read off them.
+        const bar = stir.beat()
+        const push = sky.weather.windSpeed * 2 * dt * (bar.bar < 0 ? 1 : 1 + 0.6 * Math.cos(2 * Math.PI * bar.phase))
+        drift.x -= Math.sin(sky.weather.windFrom * RAD) * push
+        drift.y += Math.cos(sky.weather.windFrom * RAD) * push
+        flutter(dt)
+        wander(dt)
+        // The waterwheel turns faster when the river runs high after rain.
+        // Same rate as the wheel-turns reading (6 a minute at factor 1), so the eye and the count agree.
+        wheel += (dt * wheelRpm(flow) * Math.PI * 2) / 60
+      }
+      events.battle?.update(Math.min(real, 0.1), fxEnv())
+      events.moment?.update(real, momentEnv())
+      events.beacons?.update(momentEnv())
+      runCeremony(real)
       update(dt)
+      events.play?.update(dt, playEnv())
+      events.frame?.(walking, Math.min(real, 0.25), walking ? treading(real) : undefined, hopper())
+      trod.x = hero.x
+      trod.y = hero.y
+      // Light and shade, for the music, a few times a second.
+      if (events.light && (lightSaid += real) > 0.25) {
+        lightSaid = 0
+        events.light(sunlit())
+      }
+      draw()
+      // The rest of the ground is painted a little at a time, nearest the hero first, then the pictures of
+      // specimens out of view.
+      if (!groundDone) groundDone = ground.idle(season, hero, 5)
+      else if (warmed < placed.length) {
+        const until = performance.now() + 4
+        while (warmed < placed.length && performance.now() < until) void placed[warmed++].art
+      }
+    } else if (ceremony) {
+      // A card is open over the world: the ceremony's light and confetti play on behind it.
+      wall += real
+      if (!events.reduced()) clock += dt
+      runCeremony(real)
+      cam = camera()
       draw()
     }
-    requestAnimationFrame(frame)
   }
-  const overview = sheet(halfW * 2, halfH * 2)
-  overview.drawImage(ground, 0, 0)
-  overview.translate(halfW, halfH)
-  sprites.forEach((s) => stamp(overview, s))
+  let groundDone = false,
+    warmed = 0
+  /** The six-second slot whose lightning has struck, and when on the world's clock. */
+  let strike = { slot: -1, at: 0 }
+  /** Rebuilds what depends on the date: sprites, the season's ground and the map picture. */
+  function refresh() {
+    dressed = ''
+    look(true)
+    groundDone = false
+    draw()
+  }
+  look(true)
+  everySecond()
+  flutter(0)
   draw()
+  performance.mark('world:first-frame')
   requestAnimationFrame(frame)
   window.addEventListener('blur', stop)
-  return { stop, keyboard, walkTo, interact, overview: overview.canvas, paths, draw }
+  const api = {
+    stop,
+    keyboard,
+    walkTo,
+    /** Walks to a specimen to look at it through the lens on arrival (the field book's "walk there"). */
+    walkToLook(s: Specimen) {
+      lookFor = s.id
+      walkTo(s, s)
+    },
+    /** For tests: the specimen the hero has just touched, whose next reach opens the lens. */
+    get attending() {
+      return attended && attended.id === nearSpec?.id && wall - attended.at < 12 ? attended.id : null
+    },
+    interact,
+    /** The whole valley at half size for the map panel, made when first asked for after the day changes. */
+    get overview() {
+      return mapPicture()
+    },
+    paths,
+    draw,
+    refresh,
+    /** For tests: what a tap at world point (x, y) would pick (a specimen, target or thing id). */
+    pickAt(x: number, y: number) {
+      const r = pick({ x, y })
+      return r.s?.id ?? r.th?.id ?? r.t?.id
+    },
+    /** For tests: the stirring signs lying in the world now, with where they are. */
+    get signs() {
+      return signs.map(({ id, x, y }) => ({ id, x, y, label: signLabel(g, id) }))
+    },
+    /** For tests: what the lead companion is wondering about now, where it sits, and where it is. */
+    get notice() {
+      return notice ? { specimen: notice.s.id, at: notice.at, age: notice.age, partner: { ...partner } } : null
+    },
+    /** For tests: where the camera's top left corner is. */
+    get camera() {
+      return { ...cam }
+    },
+    /** For tests: the battle view (state, buttons, tap, move, together). */
+    get battle() {
+      return events.battle
+    },
+    /** Puts wild `id` on the nearest open, dry, walkable ground to `near` (playtest games start with one close by). */
+    /** The nearest open, dry, walkable spot to `near` (playtest links stand the hero there). */
+    openSpot(near: Point): Point | null {
+      for (let r = 0; r <= 150; r += 6)
+        for (let k = 0; k < 16; k++) {
+          const a = (k / 16) * Math.PI * 2,
+            x = Math.round(near.x + Math.cos(a) * r),
+            y = Math.round(near.y + Math.sin(a) * r)
+          if (openHere(x, y)) return { x, y }
+        }
+      return null
+    },
+    placeWild(id: Id, near: Point) {
+      const w = wild.find((x) => x.id === id)
+      if (!w) return null
+      let best: Point | undefined
+      for (let r = 0; r <= 90 && !best; r += 6)
+        for (let k = 0; k < 16 && !best; k++) {
+          const a = (k / 16) * Math.PI * 2,
+            x = Math.round(near.x + Math.cos(a) * r),
+            y = Math.round(near.y + Math.sin(a) * r)
+          if (openHere(x, y)) best = { x, y }
+        }
+      best ??= { x: Math.round(near.x), y: Math.round(near.y) }
+      w.x = best.x
+      w.y = best.y
+      const home = roam.get(w)
+      if (home) (home.home = { ...best }), (home.to = { ...best })
+      return best
+    },
+    /** Stands the lead companion at a spot (a kin that has just come over stays where it was). */
+    placePartner(p: Point) {
+      partner.x = p.x
+      partner.y = p.y
+    },
+    /** After a battle is won the wild one has hopped away; it stays out of sight for a while. */
+    hideWild(id: Id, seconds = 40) {
+      for (const w of wild) if (w.id === id) gone.set(w, playSeconds + seconds)
+    },
+    /** For tests: the hero's place, the wild ones' places, and the canvas scale (css pixels per world unit). */
+    get stage() {
+      return {
+        hero: { ...hero },
+        wild: wild.filter((w) => shownWild.has(w)).map((w) => ({ id: w.id, x: w.x, y: w.y })),
+        scale: canvas.clientWidth / canvas.width,
+        camera: { ...cam },
+        size: { w: canvas.width, h: canvas.height },
+      }
+    },
+    /** For tests: the wild ones that can be met now. */
+    wildHere: () => wild.filter((w) => present(w)).map((w) => ({ id: w.id, x: w.x, y: w.y })),
+    /** For tests: where a world point lands on the page, in css pixels. */
+    toScreen(p: Point) {
+      const r = canvas.getBoundingClientRect()
+      return {
+        x: r.left + ((p.x - cam.x) * canvas.clientWidth) / canvas.width,
+        y: r.top + ((p.y - cam.y) * canvas.clientHeight) / canvas.height,
+      }
+    },
+    startCeremony,
+    endCeremony,
+    hurryCeremony,
+    /** For tests: the evolution ceremony playing now (which companion, which phase, how far in), or null. */
+    get ceremony() {
+      return ceremony
+        ? { id: ceremony.id, phase: ceremony.phase, age: ceremony.age, replay: ceremony.replay, ending: ceremony.ending }
+        : null
+    },
+    /** For tests: whether the world is playing a camera move of its own (a reveal or the summit view). */
+    get filming() {
+      return !!shot
+    },
+  }
+  // Dev only: browser tests read the world from here (main's own dev hook has no handle on it).
+  if (import.meta.env?.DEV) Object.assign(window, { edumonWorld: api })
+  return api
 }

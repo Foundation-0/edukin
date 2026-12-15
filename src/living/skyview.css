@@ -1,0 +1,260 @@
+.skyview {
+  width: min(560px, calc(100vw - 24px));
+}
+.skyview .panel-body {
+  gap: 12px;
+}
+.skyview .panel-body p {
+  margin: 0;
+}
+.sv-now {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+}
+.sv-now b {
+  font: 400 44px/0.9 var(--display);
+}
+.sv-now span {
+  color: #5b5345;
+  font-size: 15px;
+}
+.sv-dome {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+.sv-frame {
+  position: relative;
+  width: min(100%, 480px);
+  margin: 0 auto;
+}
+.sv-frame canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+}
+.sv-marks span {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.sv-marks .sv-compass {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--paper);
+  font: 400 20px/1 var(--display);
+}
+.sv-marks .sv-hour,
+.sv-marks .sv-ring,
+.sv-marks .sv-star {
+  color: #fffbe8;
+  font: 900 12px/1 var(--body);
+  text-shadow:
+    1px 0 #1d2941,
+    -1px 0 #1d2941,
+    0 1px #1d2941,
+    0 -1px #1d2941;
+}
+.sv-marks .sv-ring {
+  color: #6b5a3e;
+  font-size: 12px;
+  text-shadow: none;
+}
+.sv-dome figcaption,
+.sv-small {
+  color: #5b5345;
+  font-size: 13px;
+}
+.sv-dome figcaption {
+  text-align: center;
+}
+.sv-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+.sv-fact {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  gap: 10px;
+  padding: 9px 11px 10px 9px;
+  border: 2px solid #e3cf9f;
+  border-radius: 9px;
+  background: #fffdf0;
+}
+.sv-pic {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  color: #28465a;
+}
+.sv-pic img,
+.sv-pic canvas {
+  width: 36px;
+  height: auto;
+  image-rendering: pixelated;
+}
+.sv-pic .sv-moon {
+  width: 40px;
+}
+.sv-arrow {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 2px solid #28465a;
+  border-radius: 50%;
+}
+.paper .sv-fact h2 {
+  margin: 0 0 2px;
+  font-size: 25px;
+}
+.sv-fact p {
+  font-size: 14px;
+  line-height: 1.32;
+}
+.sv-fact p + p {
+  margin-top: 3px;
+}
+.paper .sv-time h2,
+.paper .sv-outlook h2 {
+  margin: 0 0 8px;
+  font-size: 28px;
+}
+.sv-time,
+.sv-outlook {
+  display: grid;
+  gap: 8px;
+}
+.paper .sv-time h2,
+.paper .sv-outlook h2 {
+  margin: 0;
+}
+.sv-rest {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.sv-rest button {
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  min-height: 54px;
+  padding: 7px 12px 9px;
+  border: 2px solid var(--ink);
+  border-radius: 9px;
+  background: #ffdb76;
+  box-shadow:
+    inset 0 -4px #d9a34c,
+    inset 0 3px #ffffff55,
+    0 2px var(--ink);
+  text-align: left;
+}
+.paper .sv-rest b {
+  font: 400 23px/1 var(--display);
+}
+.sv-rest small {
+  color: #5c4312;
+  font-size: 13px;
+}
+.sv-note {
+  padding: 9px 12px;
+  border-radius: 7px;
+  background: #cfeccb;
+  color: #194a37;
+  font-size: 14px;
+}
+.sv-note:empty {
+  display: none;
+}
+.sv-outlook ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sv-outlook li {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  align-items: center;
+  gap: 2px 10px;
+  padding: 8px 11px;
+  border: 2px solid #e3cf9f;
+  border-radius: 9px;
+  background: #fffdf0;
+}
+.sv-outlook img {
+  grid-row: span 2;
+  width: 40px;
+  height: 35px;
+}
+.sv-outlook li div {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 9px;
+}
+.paper .sv-outlook b {
+  font: 400 24px/1 var(--display);
+}
+.sv-outlook span {
+  font-size: 15px;
+}
+.sv-outlook li p {
+  color: #5b5345;
+  font-size: 13px;
+}
+@media (max-width: 510px) {
+  .sv-now b {
+    font-size: 38px;
+  }
+  .sv-facts,
+  .sv-rest {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sv-marks .sv-compass {
+    width: 20px;
+    height: 20px;
+    font-size: 17px;
+  }
+  .sv-marks .sv-hour,
+  .sv-marks .sv-star,
+  .sv-marks .sv-ring {
+    font-size: 12px;
+  }
+}
+
+.sv-wonders {
+  display: grid;
+  gap: 8px;
+}
+.paper .sv-wonders h2 {
+  margin: 0;
+}
+.sv-wonders ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sv-wonders li {
+  padding: 8px 11px;
+  border: 2px solid #e3cf9f;
+  border-radius: 9px;
+  background: #fffdf0;
+}
+.sv-wonders li.sv-now-on {
+  border-color: #d9a441;
+  font-weight: 700;
+}

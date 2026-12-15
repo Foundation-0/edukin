@@ -1,3 +1,5 @@
+import { logIds, type LogId } from './air'
+
 // Only IDs and the current turn travel with the existing save. The flight camera,
 // diagrams, graph and audio all have shorter lifetimes than the expedition.
 export interface Duel {
@@ -17,6 +19,15 @@ export const idleWorks = (): Works => ({
   lights: [true, false, false, true, false],
 })
 
+/** What the voyage has already shown, so each ceremony plays in full once and then in short. */
+export interface Seen {
+  boarded: boolean
+  arrived: number[]
+  unlocked: number[]
+  log: string[]
+}
+export const freshSeen = (): Seen => ({ boarded: false, arrived: [], unlocked: [], log: [] })
+
 export interface Sky {
   works: Works
   aboard: boolean
@@ -26,6 +37,7 @@ export interface Sky {
   evolved: number[]
   lead: number | null
   duel: Duel | null
+  seen?: Seen
 }
 
 export const freshSky = (): Sky => ({
@@ -64,6 +76,7 @@ export function restoreSky(raw: Sky, inValleyBattle: boolean): Sky {
   if (sky.solved.includes(1)) sky.works.tanks = [4, 4, 4]
   if (sky.solved.includes(2)) sky.works.lights = [true, true, false, true, true]
   sky.evolved = clean(raw?.evolved, sky.crew)
+  sky.seen = restoreSeen(raw?.seen, sky)
   sky.lead = raw?.lead !== null && sky.crew.includes(raw?.lead) ? raw.lead : null
   const b = raw?.duel
   const range = (x: number, min: number, max: number) => Number.isSafeInteger(x) && x >= min && x <= max
@@ -82,4 +95,31 @@ export function restoreSky(raw: Sky, inValleyBattle: boolean): Sky {
     sky.duel = b
   }
   return sky
+}
+
+/**
+ * Old saves have no record of what was shown. Islands they already solved count as arrived, and a finished
+ * lighthouse counts as unlocked, so returning players are not replayed old ceremonies.
+ */
+export function restoreSeen(raw: unknown, sky: Pick<Sky, 'solved' | 'crew' | 'port'>): Seen {
+  const seen = freshSeen()
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<Seen>
+  const ids = (list: unknown, allowed: number[]) =>
+    Array.isArray(list) ? [...new Set((list as unknown[]).filter((id): id is number => allowed.includes(id as number)))] : []
+  const known = raw ? r : undefined
+  seen.boarded = known ? known.boarded === true : sky.solved.length > 0 || sky.crew.length > 0
+  seen.arrived = ids(known?.arrived, ports)
+  seen.unlocked = ids(known?.unlocked, ports)
+  seen.log = Array.isArray(known?.log)
+    ? [...new Set((known!.log as unknown[]).filter((id): id is string => typeof id === 'string' && logIds.includes(id as LogId)))]
+    : []
+  for (const i of sky.solved) if (!seen.arrived.includes(i)) seen.arrived.push(i)
+  if (sky.crew.includes(3) || [0, 1, 2].every((i) => sky.crew.includes(i))) {
+    // Either the lighthouse was relit, or the three guardians are aboard and Stormcrown is open already.
+    if (!known && !seen.unlocked.includes(3)) seen.unlocked.push(3)
+  }
+  if (seen.arrived.length || seen.unlocked.length) seen.boarded = true
+  seen.arrived.sort((a, b) => a - b)
+  seen.unlocked.sort((a, b) => a - b)
+  return seen
 }

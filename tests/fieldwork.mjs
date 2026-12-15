@@ -11,7 +11,7 @@ const viewport = mobile ? { width: 390, height: 844 } : { width: 1280, height: 8
 const projects = [
   ['mist', 'Mist Catcher', [2, 1], /24 HP/],
   ['lift', 'Harvest Lift', [0, 2], /9 damage/],
-  ['ridge', 'Lost Labels', [1, 2], /50% HP/],
+  ['ridge', 'Lost Labels', [1, 2], /spot tells 8 tiles away/],
   ['rain', 'Fossil Trail', [2, 0], /28 HP/],
   ['beacon', 'Summit Signals', [0, 1], /10 damage/],
 ]
@@ -68,7 +68,26 @@ try {
     return { page, find, press, menu, command, choose, book, project, save, arrive, solve }
   }
 
-  const fresh = await openGame()
+
+  // New games begin with no companion, so these flows start from a save as it was before the Curious Valley:
+  // Spriglet on the team. Loading such a save is itself a supported path (tests/living.mjs and tests/curiosity.mjs
+  // load one with no curiosity data at all).
+  async function legacySave() {
+    const page = await browser.newPage({ viewport })
+    if (game.startsWith('file:')) await page.context().setOffline(true)
+    await page.goto(game)
+    await page.locator('#hud').waitFor()
+    const fresh = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), saveKey)
+    await page.close()
+    // The same save after one session on this build: curiosity data exists and the spring swallows card has been
+    // seen (so it cannot open over a walk), and Spriglet is the only emerged companion.
+    fresh.curiosity = { ...fresh.curiosity, emerged: { pip: 0 }, wonders: { swallows: [fresh.living.t] } }
+    delete fresh.findKit
+    fresh.team = [{ id: 'pip', level: 5, mastery: 0, hp: 33, xp: 0, battles: 0 }]
+    fresh.lead = 'pip'
+    return fresh
+  }
+  let fresh = await openGame(await legacySave())
   const startingSave = await fresh.save()
   assert.deepEqual(
     startingSave.team.map(({ id, mastery }) => [id, mastery]),
@@ -77,23 +96,28 @@ try {
   assert.deepEqual(startingSave.completedProjects, [])
   await fresh.project('nursery')
   await fresh.menu('prepare:pip:nursery')
-  await fresh.press(fresh.page.getByRole('button', { name: 'On my sunny windowsill' }))
+  await fresh.press(fresh.page.getByRole('button', { name: 'The leaf in the sunshine' }))
   await fresh.press(fresh.find('.study-done'))
   assert.equal(await fresh.page.locator('.requirement.met').count(), 1)
-  // Both projects need Cindrift. A capture should return to the one we chose,
-  // even if the game reloads in the middle of that battle.
+  // The mist project needs Cindrift, who is no longer caught: a companion shows itself once its part of the
+  // valley is understood. Until then the requirement says so and points at the field book's Companions page.
   await fresh.menu('fieldwork')
   await fresh.menu('project:mist')
-  await fresh.menu('find:ember:mist')
-  await fresh.page.getByText('Wild Cindrift appeared!', { exact: true }).waitFor({ timeout: 22000 })
-  await fresh.command('fight:1')
-  await fresh.page.reload()
-  await fresh.command('fight:1')
-  assert.match(await fresh.find('[data-command="catch"]').innerText(), /100%/)
-  await fresh.command('catch')
-  await fresh.page.getByText(/Caught Cindrift!/).waitFor()
-  assert.match(await fresh.find('.result .project-link').innerText(), /Mist Catcher/)
-  await fresh.press(fresh.page.getByRole('button', { name: 'Keep exploring' }))
+  const wanted = fresh.find('.requirement[data-do="fieldbook:companions"]')
+  assert.match(await wanted.innerText(), /Cindrift shows itself once you learn about its part of the valley/)
+  assert.equal(await fresh.page.locator('[data-do^="find:"]').count(), 0, 'there is no catch route')
+  await fresh.press(wanted)
+  await fresh.page.locator('.paper.fieldbook').waitFor()
+  assert.ok(await fresh.page.locator('#fb-tab-companions').isVisible(), 'the Companions page of the field book opens')
+  // Cindrift then emerges (that path is covered by tests/curiosity.mjs and the emergence unit tests). Here it
+  // simply joins the saved team, as it would on emerging, and the same project carries on from there.
+  const afterPip = await fresh.save()
+  await fresh.page.context().close()
+  const joined = { id: 'ember', level: 5, mastery: 0, hp: 33, xp: 0, battles: 0 }
+  fresh = await openGame({ ...afterPip, team: [...afterPip.team, joined] })
+  await fresh.project('mist')
+  assert.match(await fresh.find('.requirement:has-text("Cindrift")').innerText(), /Review|Learn/)
+  await fresh.press(fresh.page.getByRole('button', { name: 'Close', exact: true }))
 
   await fresh.project('nursery')
   await fresh.menu('prepare:ember:nursery')
@@ -111,7 +135,7 @@ try {
   await fresh.press(fresh.choose(0))
   assert.ok(await fresh.choose(0).isDisabled())
   assert.match(await fresh.find('.task-hint').innerText(), /light reaches the leaves/)
-  await fresh.solve([1, 0], /45% HP/)
+  await fresh.solve([1, 0], /spot tells 7 tiles away/)
   const completed = await fresh.save()
   assert.deepEqual(completed.completedProjects, ['nursery'])
   for (const partner of prepared.team) {
@@ -121,7 +145,7 @@ try {
 
   await fresh.page.reload()
   await fresh.book()
-  assert.match(await fresh.find('.skill-observation').innerText(), /Sure catch at 45% HP or less/)
+  assert.match(await fresh.find('.skill-observation').innerText(), /You spot tells 7 tiles away/)
   assert.equal(await fresh.find('.skill-observation .diamonds').getAttribute('aria-label'), 'Rank 1 of 2')
   await fresh.menu('project:nursery')
   assert.match(await fresh.find('.project-meta').innerText(), /Completed/)
@@ -152,7 +176,7 @@ try {
     assert.deepEqual(missed, [])
   }
   await fresh.page.context().close()
-  console.log('Passed: nursery preparation, capture, travel, retry, reward, reload and review.')
+  console.log('Passed: nursery preparation, no catch route, a joined companion, travel, retry, reward, reload and review.')
 
   // Start a separate context with the other prerequisites learned so each route can be played.
   const levels = { pip: 5, ember: 5, dew: 4, volt: 6, stone: 6, luna: 8 }

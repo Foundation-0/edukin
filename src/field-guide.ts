@@ -1,14 +1,14 @@
 import './field-guide.css'
-import { canEncounter, nameOf, species, type Game, type Id } from './game'
+import { canEncounter, howToMeet, shownName, species, type Game, type Id } from './game'
 import {
   berryHealing,
-  catchThreshold,
   guard,
   readyProjects,
   missingNeeds,
   projectState,
   rank,
   skillNames,
+  tellRange,
   type Skill,
 } from './fieldwork'
 import { type Project } from './projects'
@@ -23,13 +23,13 @@ const skills: Skill[] = ['observation', 'testing', 'prediction']
 const badges: Record<Skill, Icon> = { observation: 'orb', testing: 'star', prediction: 'berry' }
 const findMember = (g: Game, id: Id) => g.team.find((m) => m.id === id)
 function benefit(g: Game, skill: Skill) {
-  if (skill === 'observation') return 'Sure catch at ' + catchThreshold(g) + '% HP or less'
+  if (skill === 'observation') return 'You spot tells ' + (tellRange(g) / 16) + ' tiles away'
   if (skill === 'testing') return 'Shields block ' + guard(g) + ' damage'
   return 'Berries heal up to ' + berryHealing(g) + ' HP'
 }
 function perk(g: Game, skill: Skill) {
   if (skill === 'observation')
-    return 'Sure catch limit · ' + catchThreshold(g) + '% → ' + (catchThreshold(g) + 5) + '% HP.'
+    return 'Spot tells one more tile away · ' + tellRange(g) / 16 + ' → ' + (tellRange(g) / 16 + 1) + ' tiles.'
   if (skill === 'testing') return 'Block 1 more damage with every shield.'
   return 'Restore 4 more HP with each berry.'
 }
@@ -58,7 +58,8 @@ function nextHint(g: Game, p: Project) {
   const n = needs.find((n) => findMember(g, n.id)) ?? needs[0]
   const partner = findMember(g, n.id)
   if (partner) return 'Learn ' + lessons[n.id][partner.mastery].title
-  return canEncounter(g, n.id) ? 'Catch ' + species[n.id].name : 'Collect three species'
+  if (g.curiosity) return 'Notice ' + species[n.id].name + ' first'
+  return canEncounter(g, n.id) ? 'Meet ' + species[n.id].name : 'Collect three species'
 }
 export function projectLink(g: Game, site: Site) {
   const p = site.project
@@ -104,7 +105,10 @@ export function projectBrief(g: Game, site: Site, here: boolean) {
       const needed = lessons[n.id][n.lesson - 1].title
       let cmd = 'prepare:' + n.id + ':' + p.id,
         label = 'Review ' + needed
-      if (!m) {
+      if (!m && g.curiosity) {
+        cmd = 'fieldbook:companions'
+        label = howToMeet(g, n.id)
+      } else if (!m) {
         const available = canEncounter(g, n.id)
         cmd = available ? 'find:' + n.id + ':' + p.id : 'guide'
         label = available
@@ -114,7 +118,7 @@ export function projectBrief(g: Game, site: Site, here: boolean) {
         label = 'Learn ' + lessons[n.id][m.mastery].title
       }
       return `<button class="requirement ${known ? 'met' : ''}" data-do="${cmd}">
-      ${portrait(m ?? n)}<span><strong>${m ? nameOf(m) : s.name}</strong><small>${label}</small>
+      ${portrait(m ?? n)}<span><strong>${m ? shownName(m) : s.name}</strong><small>${label}</small>
       ${!known && (!m || m.mastery < n.lesson - 1) ? '<small>Goal · ' + needed + '</small>' : ''}</span>${known ? check : forward}</button>`
     })
     .join('')
@@ -136,7 +140,7 @@ export function taskStep(g: Game, p: Project, index: 0 | 1) {
     <p class="task-hint" role="status"></p>`
 }
 export function results(g: Game, p: Project, reward?: string) {
-  const team = p.needs.map((n) => nameOf(findMember(g, n.id)!))
+  const team = p.needs.map((n) => shownName(findMember(g, n.id)!))
   return `${backdrop(g, p, 2)}
     <div class="project-meta">${icon('star')}${reward ? 'Project complete!' : 'Completed'}<span>${team.join(' & ')}</span></div>
     <p>${p.outcome}</p>

@@ -1,0 +1,44 @@
+/**
+ * The plain words a valley event's goal line and end card use. The same moment rules run at the valley's own places
+ * (beehives on the heath, willow nests on the bank, willow cuttings by the pond) and anywhere else (the older orchard,
+ * seed beds and seedlings), so the words follow what the goal protects.
+ */
+import { CUTTINGS } from './places'
+import type { Goal } from './types'
+
+const cuttings = (goal: Extract<Goal, { kind: 'frost' }>) => goal.seedlings.length > 0 && goal.seedlings[0].at.x === CUTTINGS[0].x && goal.seedlings[0].at.y === CUTTINGS[0].y
+
+/** The goal line: a title with the share saved, and a short line under it. */
+export function goalWords(goal: Exclude<Goal, { kind: 'calm' }>, score: number): { title: string; sub: string } {
+  const pc = Math.round(score * 100)
+  if (goal.kind === 'fire') {
+    const hives = goal.areas[0]?.name === 'the beehives'
+    return hives ? { title: `Beehives safe ${pc}%`, sub: 'Keep the fire off the beehives' } : { title: `Orchard safe ${pc}%`, sub: 'Keep the fire off the orchard' }
+  }
+  if (goal.kind === 'flood') {
+    const nests = goal.areas[0]?.name === 'the willow nests'
+    return nests ? { title: `Nests dry ${pc}%`, sub: 'Keep the river off the willow nests' } : { title: `Beds dry ${pc}%`, sub: 'Keep the river off the seed beds' }
+  }
+  const alive = goal.seedlings.filter((s) => !s.lost).length
+  const noun = cuttings(goal) ? 'Cuttings' : 'Seedlings'
+  return { title: `${noun} ${alive} of ${goal.seedlings.length}`, sub: 'Keep them warm through the night' }
+}
+
+/** The end card: a title and one line saying what was saved. */
+export function endWords(goal: Exclude<Goal, { kind: 'calm' }>, won: boolean, score: number): { title: string; line: string } {
+  const pc = Math.round(score * 100)
+  if (goal.kind === 'fire') {
+    if (goal.areas[0]?.name === 'the beehives') return { title: won ? 'The beehives are safe' : 'The beehives burned', line: `${pc}% of the heath round the hives did not burn.` }
+    return { title: won ? 'The orchard is safe' : 'The orchard burned', line: `${pc}% of the orchard did not burn.` }
+  }
+  if (goal.kind === 'flood') {
+    if (goal.areas[0]?.name === 'the willow nests') return { title: won ? 'The willow nests stayed dry' : 'The water reached the willow nests', line: `${pc}% of the ground round the nests stayed dry.` }
+    return { title: won ? 'The seed beds stayed dry' : 'The water reached the seed beds', line: `${pc}% of the beds stayed dry.` }
+  }
+  const alive = goal.seedlings.filter((s) => !s.lost).length
+  const noun = cuttings(goal) ? 'willow cuttings' : 'seedlings'
+  return {
+    title: won ? (cuttings(goal) ? 'The cuttings made it through the night' : 'The seedlings made it through the night') : 'The frost was too hard',
+    line: `${alive} of ${goal.seedlings.length} ${noun} saved.`,
+  }
+}
