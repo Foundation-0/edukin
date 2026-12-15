@@ -754,3 +754,37 @@ test('a place has a kind, and open ground by the river counts as water', () => {
   assert.equal(settingOf('old-wood', 10), 'wood')
   assert.equal(settingOf('somewhere-new'), 'open')
 })
+
+test('a mood made from broken numbers is still one the music can play', () => {
+  const broken = [NaN, Infinity, -Infinity, undefined as unknown as number]
+  for (const bad of broken) {
+    const scenes: Scene[] = [
+      { ...day, hour: bad },
+      { ...day, sunrise: bad, sunset: bad },
+      { ...day, day: bad, seed: bad },
+      { ...day, cover: bad, rain: bad, wind: bad, moon: bad, height: bad },
+    ]
+    const doings: Doing[] = [
+      { moving: bad, tension: bad, hush: bad, urgency: bad, rise: bad },
+      { moving: 1, tension: 0, hush: 0, urgency: 0 },
+    ]
+    for (const scene of scenes)
+      for (const doing of doings) {
+        const m = moodOf(scene, doing, [who('pip')])
+        assert.ok(m.tempo >= 58 && m.tempo <= 112, `tempo ${m.tempo}`)
+        assert.ok(m.swing >= 0.5 && m.swing < 0.75, `swing ${m.swing}`)
+        assert.ok(MODES.includes(m.key.mode), `scale ${m.key.mode}`)
+        assert.ok(
+          Number.isInteger(m.key.tonic) && m.key.tonic >= 0 && m.key.tonic < 12,
+          `tonic ${m.key.tonic}`,
+        )
+        for (const v of [m.energy, m.wind, m.rain, m.night, m.stars, m.tension, m.hush, m.urgency, m.space])
+          assert.ok(v >= 0 && v <= 1, `a level out of range: ${v}`)
+        assert.ok(m.rise >= -1 && m.rise <= 1 && Number.isInteger(m.lift))
+        // And the composer writes a bar from it: whole notes, in range.
+        const bar = composeBar(m, 0, 7)
+        for (const n of bar.notes)
+          assert.ok(Number.isInteger(n.midi) && n.midi > 20 && n.midi < 110 && n.vel >= 0)
+      }
+  }
+})

@@ -39,20 +39,21 @@ const PARTS: Part[] = ['pad', 'bass', 'fig', 'mel', 'spark', 'tick']
 
 type Ctx = BaseAudioContext
 
-/** A second and a half of fading hiss: the echo of a place. */
+/**
+ * A little over a second of fading hiss: the echo of a place. One channel, because the echo is the dearest thing
+ * here to work out and a second channel doubles it.
+ */
 function echo(c: Ctx): AudioBuffer {
-  const len = Math.floor(c.sampleRate * 1.6)
-  const buf = c.createBuffer(2, len, c.sampleRate)
-  for (let ch = 0; ch < 2; ch++) {
-    const d = buf.getChannelData(ch),
-      r = seeded(31 + ch)
-    let low = 0
-    for (let i = 0; i < len; i++) {
-      const t = i / len
-      // Smoothed a little, so the echo is soft and not bright.
-      low += (r() * 2 - 1 - low) * 0.35
-      d[i] = low * (1 - t) ** 2.6 * (i < 200 ? i / 200 : 1)
-    }
+  const len = Math.floor(c.sampleRate * 1.2)
+  const buf = c.createBuffer(1, len, c.sampleRate)
+  const d = buf.getChannelData(0),
+    r = seeded(31)
+  let low = 0
+  for (let i = 0; i < len; i++) {
+    const t = i / len
+    // Smoothed a little, so the echo is soft and not bright.
+    low += (r() * 2 - 1 - low) * 0.35
+    d[i] = low * (1 - t) ** 2.4 * (i < 200 ? i / 200 : 1)
   }
   return buf
 }
@@ -113,6 +114,10 @@ export function band(c: Ctx, out: AudioNode) {
     soft: partials(1, 0.24, 0.09, 0.03),
     glass: partials(1, 0.14, 0.1, 0.02),
     low: partials(1, 0.5, 0.24, 0.12, 0.05),
+    // Not levelled like the others: these are the amounts themselves (the note at 0.8, its octave at 0.3).
+    held: c.createPeriodicWave(new Float32Array(3), new Float32Array([0, 0.8, 0.3]), {
+      disableNormalization: true,
+    }),
   }
   const jitter = seeded(977)
   let live = 0
@@ -180,27 +185,27 @@ export function band(c: Ctx, out: AudioNode) {
       len = n.len * beat
     switch (n.part) {
       case 'pad': {
-        // Two voices a little apart in pitch. Each chord swells in as the last one dies away, so there is no
-        // gap between them.
+        // Two voices a little apart in pitch. The second carries a quiet octave, which is what a small speaker
+        // lets through. Each chord swells in as the last one dies away, so there is no gap between them.
         const swell = Math.min(1.1, len * 0.25)
-        // The third voice is an octave up and quiet: it is what a small speaker lets through.
-        for (const [detune, share, octave] of [
-          [-5, 1, 1],
-          [6, 0.8, 1],
-          [2, 0.3, 2],
+        for (const [detune, wave] of [
+          [-5, 'triangle'],
+          [6, voice.held],
         ] as const) {
           const o = c.createOscillator(),
             v = c.createGain()
-          o.type = octave === 1 ? 'triangle' : 'sine'
-          o.frequency.value = f * octave
+          if (wave instanceof PeriodicWave) o.setPeriodicWave(wave)
+          else o.type = wave
+          o.frequency.value = f
           o.detune.value = detune
           v.gain.setValueAtTime(0, t)
-          v.gain.linearRampToValueAtTime(peak * share, t + swell)
+          v.gain.linearRampToValueAtTime(peak, t + swell)
           v.gain.setTargetAtTime(0, t + len, 0.55)
           o.connect(v)
           v.connect(to)
           o.start(t)
-          o.stop(t + len + 3.5)
+          // Five times the fade's own time: by then it is far below hearing.
+          o.stop(t + len + 2.75)
           live++
           o.onended = () => {
             live--
@@ -387,6 +392,8 @@ export interface EngineState {
   mood?: Mood
   /** Notes scheduled since the music began, by part. */
   played: Record<Part, number>
+  /** Why the music stopped itself, if it did. It stays stopped until the page is loaded again. */
+  failed?: string
   voices: number
   gust: number
 }
@@ -408,7 +415,8 @@ export function createEngine(context: () => AudioContext | undefined, seed: () =
     cue: Cue = {}
   const live: Live = { gust: 0.3 }
   const played: Record<Part, number> = { pad: 0, bass: 0, fig: 0, mel: 0, spark: 0, tick: 0 }
-  let ducked = 1
+  let ducked = 1,
+    failed: string | undefined
 
   function write() {
     if (!target) return
@@ -418,7 +426,20 @@ export function createEngine(context: () => AudioContext | undefined, seed: () =
     cue = {}
   }
 
+  /**
+   * The clock. Whatever goes wrong in here (a mood with no tempo, a note that cannot be made), the music stops and
+   * the game goes on: it must never throw from a timer or hold the page.
+   */
   function tick() {
+    try {
+      schedule()
+    } catch (e) {
+      failed = e instanceof Error ? e.message : String(e)
+      end()
+    }
+  }
+
+  function schedule() {
     if (!c || !b || !target) return
     if (c.state !== 'running') return
     const now = c.currentTime
@@ -428,9 +449,12 @@ export function createEngine(context: () => AudioContext | undefined, seed: () =
       step = 0
       write()
     }
-    for (;;) {
+    // A third of a second holds two or three steps. The count is only there so that nothing can keep this going.
+    for (let steps = 0; steps < 4 * STEPS_IN_BAR; steps++) {
       if (!written || !mood) return
       const beat = 60 / mood.tempo / 2
+      if (!(beat > 0.05 && beat < 2 && mood.swing >= 0.5 && mood.swing < 0.75))
+        throw new Error(`no usable pulse: tempo ${mood.tempo}, swing ${mood.swing}`)
       let at = barAt + stepTime(step, beat, mood.swing)
       // The page was busy and the clock fell behind: carry on from now, do not play the missed steps in a heap.
       if (at < now - 0.2) {
@@ -464,7 +488,7 @@ export function createEngine(context: () => AudioContext | undefined, seed: () =
   }
 
   function begin() {
-    if (timer || !want || !target) return
+    if (timer || !want || !target || failed) return
     try {
       c ??= context()
       if (!c) return
@@ -573,6 +597,7 @@ export function createEngine(context: () => AudioContext | undefined, seed: () =
         tempo: mood?.tempo ?? 0,
         mood,
         played: { ...played },
+        failed,
         voices: b?.voices() ?? 0,
         gust: live.gust,
       }

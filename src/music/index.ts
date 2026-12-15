@@ -32,6 +32,9 @@ export interface MusicOptions {
 /** A gesture, or one of two plain cues: `say` (the lead sings its call in the next bar) and `home` (the next bar is the home chord). */
 export type MusicEvent = GestureId | 'say' | 'home'
 
+/** A number from 0 to 1 whatever is passed in: the music is told things every frame and must not trip on one. */
+const unit = (x: number) => (x > 0 ? Math.min(1, x) : 0)
+
 export function createMusic(o: MusicOptions) {
   const engine = createEngine(sharedAudio, o.seed)
   let scene: Scene | undefined
@@ -85,27 +88,28 @@ export function createMusic(o: MusicOptions) {
     },
     /** Called every frame: is the player moving. Smoothed, so a pause in a walk does not empty the music. */
     walking(moving: boolean, dt: number) {
-      const k = 1 - Math.exp(-dt / (moving ? 3 : 5))
-      doing.moving += ((moving ? 1 : 0) - doing.moving) * k
+      if (!(dt > 0)) return
+      const k = 1 - Math.exp(-Math.min(dt, 1) / (moving ? 3 : 5))
+      doing.moving = unit(doing.moving + ((moving ? 1 : 0) - doing.moving) * k)
     },
     /** How fast the airship is going (0 to 1) stands in for walking, in the sky. */
     cruising(speed: number) {
-      doing.moving = Math.max(0, Math.min(1, speed))
+      doing.moving = unit(speed)
     },
     /** The gust at the player now, 0 to 1. The running figure fills in and swells with it. */
     gust(g: number) {
-      engine.live.gust = Math.max(0, Math.min(1, g))
+      engine.live.gust = unit(g)
     },
     /** A battle, a fire, a flood (0 to 1). */
     urgency(k: number) {
-      if (doing.urgency === k) return
-      doing.urgency = k
+      if (doing.urgency === unit(k)) return
+      doing.urgency = unit(k)
       push()
     },
     /** The airship in rising (+) or sinking (-) air. `atOnce` when the flight is over and there is no air to lean on. */
     rise(k: number, atOnce = false) {
       // Said every frame, and lift comes and goes in gusts: the tune leans with the air of the last second or so.
-      doing.rise += (Math.max(-1, Math.min(1, k)) - doing.rise) * (atOnce ? 1 : 0.04)
+      doing.rise += ((k < 0 ? -unit(-k) : unit(k)) - doing.rise) * (atOnce ? 1 : 0.04)
     },
     /** Something is waiting to be looked at (the companion sits by what it noticed). Say so about once a second. */
     waiting() {

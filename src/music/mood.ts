@@ -99,7 +99,9 @@ export interface Mood {
   voices: Singer[]
 }
 
-const clamp = (x: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, x))
+/** Keeps a number in a range. Something that is not a number at all counts as the least. */
+const clamp = (x: number, lo = 0, hi = 1) =>
+  typeof x !== 'number' || x !== x ? lo : Math.max(lo, Math.min(hi, x))
 const smooth = (x: number, a: number, b: number) => {
   const u = clamp((x - a) / (b - a))
   return u * u * (3 - 2 * u)
@@ -185,7 +187,27 @@ export const WIND_FULL = 9
 /** Rain in millimetres an hour that counts as pouring. */
 export const RAIN_FULL = 6
 
-export function moodOf(scene: Scene, doing: Doing, voices: Singer[] = []): Mood {
+/** A scene with a usable number in every place: a broken one counts as an ordinary dry noon. */
+function mended(s: Scene): Scene {
+  const or = (x: number, otherwise: number) => (Number.isFinite(x) ? x : otherwise)
+  return {
+    ...s,
+    day: or(s.day, 0),
+    hour: or(s.hour, 12),
+    sunrise: or(s.sunrise, 6),
+    sunset: or(s.sunset, 18),
+    cover: or(s.cover, 0),
+    rain: or(s.rain, 0),
+    wind: or(s.wind, 0),
+    moon: or(s.moon, 0),
+    height: s.height === undefined ? undefined : or(s.height, 0),
+    seed: or(s.seed, 0),
+    setting: PLACE[s.setting] ? s.setting : 'open',
+  }
+}
+
+export function moodOf(told: Scene, doing: Doing, voices: Singer[] = []): Mood {
+  const scene = mended(told)
   const place = PLACE[scene.setting]
   const night = nightOf(scene)
   const urgency = clamp(doing.urgency)
@@ -211,7 +233,7 @@ export function moodOf(scene: Scene, doing: Doing, voices: Singer[] = []): Mood 
     urgency,
     space: clamp(place.space + (scene.fog ? 0.15 : 0)),
     lift: scene.setting === 'sky' ? (height > 0.66 ? 1 : 0) : place.lift,
-    rise: clamp(doing.rise ?? 0, -1, 1),
+    rise: Number.isFinite(doing.rise) ? clamp(doing.rise ?? 0, -1, 1) : 0,
     flow: place.flow,
     swing: urgency > 0.4 ? 0.5 : 0.5 + 0.09 * energy * (1 - night),
     voices,

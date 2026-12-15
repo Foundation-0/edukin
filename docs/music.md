@@ -81,6 +81,10 @@ Nothing is heard, and no audio is made, until the player has touched or pressed 
 | `src/audio.ts` | Lends the game's one audio context to the music and takes a `Tuner` back. While music plays, chimes, kin calls and play sounds ask the tuner for their notes. A knock (a hit, a tok, a purr) is left alone. |
 | `src/sky/music.ts` | No longer a tune. It keeps the airship's one-off sounds and plays them through the music, in key. |
 
+The music can fail only into silence. A scene with a broken number in it is mended before a mood is made from it,
+the clock schedules a bounded number of steps each time it runs, and if it is ever handed something it cannot play
+it stops the music and leaves the game alone.
+
 The world tells the music about the sky once a second and about walking every frame, through two optional entries
 (`sounds` and `frame`) next to the ones it already had for play and moments. The play layer reports the gust and the
 shy kin through its own `heard` hook, and the flight reports height, speed and lift the same way.
@@ -122,6 +126,11 @@ So the music sits above the bed and under the player's own sounds, and a note of
 that kin's call always was. Nothing clips: the highest peak in any take is -17 dB. Through a 500 Hz high-pass, which
 is roughly what a phone's speaker lets through, the music measures about -40 LUFS, level with the bed. The plucked
 voices carry upper partials and the held chord a quiet octave for that reason.
+
+The music is in one channel. The echo is the dearest part of it to work out, and a second channel of echo doubles
+that for a width a phone's speaker cannot give. With one channel the running game was measured using about three
+hundredths of a processor core more with the music on than with it off (57 against 60 hundredths, in headless
+Chromium on a four-core machine).
 
 `MUSIC_GAIN` in `src/music/engine.ts` is the one number for the whole of the music, and the `PEAK` table under it
 sets each instrument.
