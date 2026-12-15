@@ -1,6 +1,7 @@
 import { STAKE_GAP } from './living/reach'
 import { home, type Block, type Point } from './land'
 import { painter, sheet, type Ctx } from './art/pixel'
+import { kept, tabled } from './engine/table'
 import { groundPainter, type Ground } from './art/terrain'
 import { specimenSprite, type Look } from './art/specimens'
 import { leafState, skyAt, soilMoisture } from './living/almanac'
@@ -29,13 +30,59 @@ export function stamp(ctx: Ctx, { x, y, art, scale, flip, alpha }: Sprite) {
  * A picture leaning in the wind: its foot stays put and its top moves `sway` pixels sideways, drawn in level
  * bands so every pixel stays whole. `rooted` is how much of the height (from the foot) does not move at all: a
  * flower bends from the ground, a tree only in its crown.
+ *
+ * A plant leaning a given number of pixels is the same picture every time, so it is painted once by `lean`
+ * below and stamped whole from the table after that (src/engine/table.ts): one image call, not a dozen.
  */
-export function stampSway(ctx: Ctx, { x, y, art, scale, flip, alpha }: Sprite, sway: number, rooted = 0) {
+export function stampSway(ctx: Ctx, sprite: Sprite, sway: number, rooted = 0) {
+  const { x, y, art, scale, flip, alpha } = sprite
+  if (!tabled()) return lean(ctx, sprite, sway, rooted)
   const w = Math.round(art.width * scale),
     h = Math.round(art.height * scale),
-    bands = Math.min(12, Math.max(2, Math.floor(h / 3))),
+    // No band moves further than the top does.
+    reach = Math.abs(sway),
+    half = Math.floor(w / 2)
+  const done = kept().get(art, `${scale}|${flip ? 1 : 0}|${sway}|${rooted}`, w + 2 * reach, h, (pen) =>
+    lean(pen, { x: reach + half, y: h, art, scale, flip }, sway, rooted),
+  )
+  if (!done) return lean(ctx, sprite, sway, rooted)
+  if (!alpha) return ctx.drawImage(done.canvas, Math.round(x) - half - reach, Math.round(y) - h)
+  const was = ctx.globalAlpha
+  ctx.globalAlpha = alpha
+  ctx.drawImage(done.canvas, Math.round(x) - half - reach, Math.round(y) - h)
+  ctx.globalAlpha = was
+}
+/** Where the level bands of a picture `h` tall begin: band `i` runs from `cut(i)` to `cut(i + 1)`. */
+const bandsOf = (h: number) => Math.min(12, Math.max(2, Math.floor(h / 3)))
+/**
+ * The picture at the size it is drawn. A tree stands larger or smaller than it was painted, so each pixel drawn
+ * has to choose a painted one to show. That choice is made here once, at one fixed place, and kept: made afresh
+ * wherever the tree happens to stand on the screen, a pixel falling exactly between two painted ones could come
+ * out either way as the view moved. A picture drawn at its painted size is itself, and one too large to keep
+ * gives nothing (it is sized where it stands, as before).
+ */
+function sized(art: HTMLCanvasElement, scale: number, w: number, h: number): HTMLCanvasElement | undefined {
+  if (scale === 1) return art
+  return kept().get(art, `size|${scale}`, w, h, (pen) => {
+    const bands = bandsOf(h)
+    for (let i = 0; i < bands; i++) {
+      const y0 = Math.floor((i * h) / bands),
+        y1 = Math.floor(((i + 1) * h) / bands)
+      pen.drawImage(art, 0, y0 / scale, art.width, (y1 - y0) / scale, 0, y0, w, y1 - y0)
+    }
+  })?.canvas
+}
+/** The leaning picture drawn the long way, a band at a time. What the table keeps is painted by this. */
+export function lean(ctx: Ctx, { x, y, art, scale, flip, alpha }: Sprite, sway: number, rooted = 0) {
+  const w = Math.round(art.width * scale),
+    h = Math.round(art.height * scale),
+    bands = bandsOf(h),
     left = Math.round(x) - Math.floor(w / 2),
     top = Math.round(y) - h
+  // Bands are cut from the picture at its drawn size, a whole number of rows each: nothing is left to choose.
+  const whole = sized(art, scale, w, h),
+    from = whole ?? art,
+    rows = whole ? 1 : 1 / scale
   ctx.save()
   if (alpha) ctx.globalAlpha = alpha
   for (let i = 0; i < bands; i++) {
@@ -45,15 +92,15 @@ export function stampSway(ctx: Ctx, { x, y, art, scale, flip, alpha }: Sprite, s
       up = 1 - (y0 + y1) / 2 / h,
       k = rooted >= 1 ? 0 : Math.max(0, (up - rooted) / (1 - rooted)),
       dx = Math.round(sway * k * k)
-    const sy = y0 / scale,
-      sh = (y1 - y0) / scale
+    const sy = y0 * rows,
+      sh = (y1 - y0) * rows
     if (flip) {
       ctx.save()
       ctx.translate(left + w + dx, top + y0)
       ctx.scale(-1, 1)
-      ctx.drawImage(art, 0, sy, art.width, sh, 0, 0, w, y1 - y0)
+      ctx.drawImage(from, 0, sy, from.width, sh, 0, 0, w, y1 - y0)
       ctx.restore()
-    } else ctx.drawImage(art, 0, sy, art.width, sh, left + dx, top + y0, w, y1 - y0)
+    } else ctx.drawImage(from, 0, sy, from.width, sh, left + dx, top + y0, w, y1 - y0)
   }
   ctx.restore()
 }

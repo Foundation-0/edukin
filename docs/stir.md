@@ -101,6 +101,26 @@ the ground from where it happened. Blades and leaves and specks of light answer 
 | A first time, a rest at the cottage, a puff on a dandelion clock | Each a ring of its own size and speed, from the player. |
 | A drifting seed | It flashes as it turns, on the high notes. |
 
+### By the player's own feet
+
+The player's footfalls and the companion's landings are notes too ([music.md](music.md)), and they are answered
+where they fall, not scattered over the view.
+
+| What lands | What stirs |
+|---|---|
+| A foot on grass | A fleck where it fell, and the blades within a step of it bend. |
+| A foot on a path | A small puff of dust. |
+| A foot on a plank of the bridge | The plank lights for a moment. |
+| A foot on a stepping stone | That stone glints. |
+| A foot in a puddle or the shallows | A ring spreads. |
+| A foot on snow | A print, which stays a few seconds. |
+| The companion landing | Two small puffs. |
+| A footfall beside a bush or a flower | It is brushed: a few of its leaves move, as on a note of the tune. |
+| Echoing stone | It answers footfalls as it answers the bass. |
+
+The walk and the hop are drawn on the music's own bar, so a foot comes down when its note sounds. Sunrise, stepping
+into the Sun, a new step of a project and a run of right answers each send a ring of their own.
+
 ### In the air and in battle
 
 | Where | What stirs |
@@ -188,5 +208,7 @@ clusters of leaves and 90 blades a frame, beside the 600 to 900 pictures the val
 - The `lamp` ear has nothing to light until there are machines.
 - The close-up lens, the kin moments' own scenes, the menus and the roadmap page do not stir.
 - Swallows, mayflies, the fairy ring, chimney smoke, wild kin and the creatures in a battle keep their own time.
+- Whether a foot is seen to land on its note has been checked by the numbers (the walk is drawn from the bar), not
+  by watching it.
 - The reed pond, the waterfall's spray and the coast have nothing of their own yet.
 - Thunder has no sound tied to the stroke.

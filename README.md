@@ -62,6 +62,8 @@ So does the music. It is written as you play and never loops: the season and the
 
 And the world moves to it. Each note the music plays is answered by a scattered few things in view: some leaves shift, a few blades of grass bend, a glint on the river flares, a raindrop lands, a boulder's crystals wink at your footsteps. No two notes move the same things, so nothing pulses and the valley only seems to breathe. It goes on with the music off, and stops when less motion is asked for. Add `?stir=0` or `?stir=3` to the page address to still it or strengthen it. The design is in [docs/stir.md](docs/stir.md).
 
+It goes the other way as well: the world plays notes of its own. Each footstep is a note and the ground is the instrument, so grass, a path, stone, a wooden bridge, a puddle and snow each sound different, a climb takes the steps up the chord, and the stepping stones are a scale laid across the river. The companion lands on the beat in its own voice. The music brightens as work goes well and waits when it does not, each choice turns the tune its own way, stepping from shade into the Sun is said with two quick notes, and sunrise brings a dawn chorus from the whole team.
+
 A save from before this change keeps its team. Every companion on it counts as already out, and the others come out by the same rules.
 
 ## Above the valley
@@ -112,7 +114,7 @@ npm run build
 
 Battles in the valley are tested with `npm run overworld` (and `MOBILE=1 npm run overworld`) against a dev server.
 
-The music is tested with `npm run music` (and `MOBILE=1 npm run music`) against a dev server. The stir is tested the same way with `npm run stir`. `npm run music:preview -- <folder>` writes WAV files of named moods and prints how loud each is, so the music can be heard and measured without playing.
+The music is tested with `npm run music` (and `MOBILE=1 npm run music`) against a dev server. The stir is tested the same way with `npm run stir`. The drawing is tested with `npm run engine`: plants leaning in the wind are looked up from a table of pictures, and the check proves each frame is the same pixel for pixel as drawing them the long way ([docs/engine.md](docs/engine.md)). `npm run music:preview -- <folder>` writes WAV files of named moods and prints how loud each is, so the music can be heard and measured without playing.
 
 In a dev build only, open the game with `#t=<minute>&seed=<n>` to hold the clock at a moment, and use `window.edumonDev` in the console to trigger a reveal or a wonder.
 

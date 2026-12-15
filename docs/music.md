@@ -44,12 +44,22 @@ A fixed tune is a room. It starts when you walk in and it is the same every time
 | Fog | Slower, quieter, more echo. |
 | Place | Open ground is dry. A wood has more echo and less wind. Beside water the figure runs smoothly up and down. On the ridge the figure is an octave higher. In the cave it is an octave lower, there is no rain and almost no wind, and the echo is long. |
 | Walking | More goes on: the bass comes in after a few seconds of walking and the pulse quickens a little. Standing still thins the music down to the held chord and the wind. |
+| Each footfall | A note. While the player walks, every eighth of the bar is a footfall and the ground is the instrument: grass is soft and low and swallows most of the weak steps, a trodden path knocks, stone rings an octave up, a wooden bridge is hollow, a puddle or the shallows plip, snow only crunches. The notes are rungs of the chord that is sounding, so a walk cannot play a wrong one. Stand still and they stop. |
+| Climbing | Every nine metres of height takes the footfalls one rung up the chord, over two octaves and round again. |
+| A bridge, the stepping stones | A scale laid across the river, nine notes of the five that never clash: the near bank is the lowest and the far bank the highest, so crossing one way runs up and coming back runs down. Here both feet of every eighth sound, which makes it a run. |
+| The companion hopping alongside | It lands on beats two and four in its own voice, on the chord note nearest where that voice sits. |
 | The team | The lead kin sings. Its phrases are its own call, moved, turned over, cut short or answered, and another kin on the team sometimes answers in its own voice. A phrase is two bars, then a rest. The tune keeps to the five notes of the scale that never clash, and now and then slips in the one note that tells this scale from its neighbours. |
 | A shy kin near | It sings nothing at first. As its trust grows it sings one note of its call, then two, then more, and each new note it has dared it tries out at once. When the player keeps still beside it the rest of the music drops back to listen. Walk straight at it and it bolts with three quick falling notes. |
 | A kin joins | The Spriglet, won over through play: its whole call twice, the second time with another voice above it, then a held chord as the harmony comes home. Any other kin comes out with its own call, moved into the key. From then on they are in the tune. |
 | A wonder appears, or a kin asks something | Three notes that rise and stop short of home. While it waits, and while the companion sits by something it has noticed, the third of every chord is held back, so the harmony stays open. |
 | It is looked at, or something is learned | Three notes falling onto the home note, and the next bar is the home chord with its third put back. |
 | A first time | Three rising notes. |
+| Sun and shade | Standing in the shade of a tree, a wall or a cloud closes the sound in a little: the top comes off the brightness, the running figure drops back and the held chord comes up. Stepping out into the Sun is said with two quick rising notes and stepping in under the leaves with one low held note, at most once in five seconds, so a dappled path does not chatter. There is no light or shade on an overcast day, at night or in the cave. |
+| Sunrise, noon, sunset, the first stars | Each is marked once as the clock goes over it. Sunrise is four notes climbing over a held chord, and then the dawn chorus: everyone on the team sings its call in turn. Clear noon is two high notes. Sunset is the four notes of sunrise coming down. The first stars of a clear night are two high notes that ring on. A rest or a wait that jumps the clock marks none of them. |
+| A piece of work in parts | A project knows how many steps it has. The music fills in as they go by, and each new step is marked by two notes that begin a step higher than the last step's did. |
+| How it is going | A right answer lifts the music: a little faster (up to five beats a minute), a little fuller, the tune leaning upward, and after several the key itself one step brighter. Right answers one after another add a note each to a small run upward after the answer. A miss is never punished and makes no sound of its own. After a few the harmony is held open and the music quiets and waits, and the first right answer after that brings it back. Left alone, all of it fades. |
+| A choice | Each choice on a card has a note of its own, higher for choices further along, and the next bar turns to a chord that belongs to that choice. A different choice takes the tune a different way. |
+| A battle's fortunes | The lead's health against the other's does what right and wrong answers do: ahead, the music lifts; behind, it holds its breath. |
 | A puff on a dandelion clock | Five quick soft notes going up. |
 | A card is open | The tune, the figure and the bass step back so the words can be read. The held chord stays. |
 | A battle, a kin moment | Faster, a steady bass, a light tick on the off-beats. A kin moment does the same by a smaller amount. |
@@ -136,6 +146,20 @@ Chromium on a four-core machine).
 `MUSIC_GAIN` in `src/music/engine.ts` is the one number for the whole of the music, and the `PEAK` table under it
 sets each instrument.
 
+## The world plays notes too
+
+The composer does not write the footfalls. They are decided about a tenth of a second before they sound, from what
+the world says is under the player's feet at that moment (`src/music/feet.ts` for the rules, `src/music/valley.ts`
+for the ground). The ground is read a little ahead along the way the player is walking, so the first plank of a
+bridge sounds as the foot reaches it. They stop as soon as the world stops reporting a walk.
+
+So that the feet seen and the feet heard are the same feet, the picture takes its time from the music: the
+player's walk and the companion's hop are drawn from the bar the music is on (`stir.beat()`), not from a clock of
+their own.
+
+The footfalls are a part like any other (`step`), so they are faded, kept under the tune, and told to the picture,
+which answers them (see [stir.md](stir.md)).
+
 ## The world answers it
 
 Every note the music plays is also told to the picture, with the moment it will be heard, and a scattered few things
@@ -154,8 +178,15 @@ Sound off, or before the first touch, the score is still written, silently, so t
 - **The lens and its forms are silent.** A reading taken, a step of an investigation and a row of the field book
   still make the old chimes (in key) and tell the music nothing. As each investigation moves out into the world it
   should bring its own question and answer with it.
-- **Kin moments and battles are only "urgent".** The music does not yet follow what happens inside one: a move that
-  lands, a kin tiring, the turn of a moment.
+- **A battle is followed only by its health bars**, and a kin moment only as "urgent". A move that lands, a kin
+  tiring and the turn of a moment say nothing of their own yet.
+- **Only projects tell the music their parts.** Every other sitting is followed by its right and wrong answers
+  alone. An investigation, a lesson and a kin moment each have phases the music could be told about.
+- **Light and shade are worked out for the Sun only.** The Moon casts no shade here, and the test of whether the
+  player stands in a shadow is close, not exact.
+- **Wild kin are silent as they move.** Only the companion's landings are heard.
+- **None of the footfalls, the runs or the marks of the day has been heard by a person.** They were checked as
+  notes: which, when, how loud.
 - **The airship's islands, storms and currents** change nothing but height, speed and lift. An island coming into
   view deserves the same open question a wonder gets.
 - **The roadmap page** has no sound at all.
