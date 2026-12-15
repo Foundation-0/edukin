@@ -33,7 +33,7 @@ jobs:
       - run: npm run living
       - run: MOBILE=1 npm run living
       - if: failure()
-        uses: actions/upload-artifact@330a01cba74d2395878542b83b7c8bc722a1d2f1 # v7.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: living-browser-failure
           path: |
