@@ -3,7 +3,19 @@ import { test } from 'node:test'
 import type { Part } from '../src/music/compose'
 import { createEngine } from '../src/music/engine'
 import { moodOf, type Scene } from '../src/music/mood'
-import { EARS, among, answer, chance, heardBy, near, picks, scatter, sway, swell } from '../src/stir/answer'
+import {
+  EARS,
+  among,
+  answer,
+  chance,
+  echoed,
+  heardBy,
+  near,
+  picks,
+  scatter,
+  sway,
+  swell,
+} from '../src/stir/answer'
 import { keeper } from '../src/stir/kept'
 import { STRUCK, createStream, heightOf, ring, type Hit, type Sounded } from '../src/stir/stream'
 
@@ -387,4 +399,25 @@ test('choosing once for a note picks exactly the things that asking every frame 
     }
     assert.equal(stored, asked)
   }
+})
+
+test('in a place that echoes an answer comes three times, each fainter, and the cave hears every part but the rain', () => {
+  const peak = (from: number, to: number) => {
+    let most = 0
+    for (let u = from; u < to; u += 0.002) most = Math.max(most, echoed(u))
+    return most
+  }
+  const first = peak(0, 0.3),
+    second = peak(0.33, 0.63),
+    third = peak(0.66, 0.96)
+  assert.ok(first > 0.95)
+  assert.ok(second < first && second > 0.5)
+  assert.ok(third < second && third > 0.25)
+  // Dark between the note and its first echo, and after the last.
+  assert.ok(echoed(0.315) < 0.05)
+  assert.equal(echoed(0), 0)
+  assert.equal(echoed(1), 0)
+  assert.deepEqual([...EARS.echo.parts].sort(), ['bass', 'fig', 'mel', 'pad'])
+  // The last echo is still inside the time a struck note is remembered.
+  assert.ok(EARS.echo.life + EARS.echo.late < STRUCK)
 })

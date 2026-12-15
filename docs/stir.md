@@ -43,9 +43,9 @@ median of 7 to 14 ms after. Bar lines and chord changes are told the same way.
 | `bough` | the bass, the held chord | (free: nothing uses it yet) |
 | `lamp` | the quick pulse, the bass | (free: for lights on machines) |
 
-**Who answers a note is chance, and always the same chance.** Every thing that can stir has a number of its own. A
-note picks a thing when a hash of the note's number and the thing's number falls under the ear's share. So each note
-moves a different scattered few, the same few on every device, and no pattern can be seen in which.
+**Who answers a note looks like chance and is not.** Every thing that can stir has a number of its own, and so has
+every note. A note picks a thing when a hash of the two numbers falls under the ear's share. So each note moves a
+different scattered few, and no pattern can be seen in which.
 
 **Two things lean the choice.** A louder note moves more things. And a thing can say where it sits from low to high:
 it then answers notes near that height far more often. Small light things sit high and heavy ones low, so the top of a
