@@ -1,0 +1,169 @@
+@import '../fonts.css';
+/* The game's fonts and colours (src/game.css): its frame blues, warm cream and gold. */
+:root {
+  --display: 'Jersey 10', monospace;
+  --body: 'Nunito Variable', system-ui, sans-serif;
+  --ground: #23384a;
+  --panel: #23304b;
+  --edge: #151c2e;
+  --ink: #1d2941;
+  --paper: #fff7dc;
+  --line: #f7de9d;
+  --gold: #ffd86c;
+  --margin: clamp(16px, 4vw, 40px);
+  color-scheme: dark;
+  color: var(--paper);
+  background: var(--ground);
+  font: 700 17px/1.45 var(--body);
+  font-synthesis: none;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: 0;
+  padding: max(env(safe-area-inset-top), var(--margin)) max(env(safe-area-inset-right), var(--margin))
+    max(env(safe-area-inset-bottom), var(--margin)) max(env(safe-area-inset-left), var(--margin));
+}
+main {
+  width: 100%;
+  max-width: 960px;
+  margin: auto;
+}
+h1,
+h2,
+p {
+  margin: 0;
+}
+header {
+  margin-bottom: clamp(20px, 4vw, 36px);
+  text-align: center;
+}
+h1 {
+  font: 400 clamp(72px, 13vw, 128px) / 0.85 var(--display);
+  text-shadow: 0 4px #121c2c;
+}
+header p {
+  margin-top: 10px;
+  font-size: clamp(17px, 2.2vw, 21px);
+}
+a {
+  color: inherit;
+  touch-action: manipulation;
+}
+a:focus-visible {
+  outline: 4px solid #ffb828;
+  outline-offset: 4px;
+}
+
+/* Two cards side by side; one above the other on a phone. */
+.choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(16px, 3vw, 28px);
+}
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  text-decoration: none;
+  background: var(--panel);
+  border: 3px solid var(--edge);
+  border-radius: 12px;
+  box-shadow:
+    inset 0 0 0 2px var(--line),
+    0 4px #121b31,
+    0 7px 0 #1929274f;
+  transition:
+    transform 0.13s ease,
+    background 0.13s ease;
+}
+.card:hover {
+  background: #2c3c5c;
+  transform: translateY(-2px);
+}
+.card:active {
+  transform: translateY(2px);
+}
+/* Drawn into later. Until then it holds its place: 320 by 200, scaled up with hard edges. */
+.preview {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 320 / 200;
+  background: #1a2638;
+  border-radius: 6px;
+  image-rendering: pixelated;
+}
+/* The heading, a label beside it where there is room (under it where there is not), then the line of text. */
+.words {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 14px 12px 12px;
+}
+h2 {
+  font: 400 clamp(36px, 4.4vw, 44px) / 0.95 var(--display);
+  text-shadow: 0 2px #121c2c;
+}
+.words p {
+  flex-basis: 100%;
+  font-size: 16px;
+}
+.label,
+.last {
+  padding: 5px 10px;
+  color: var(--ink);
+  font: 800 13px/1 var(--body);
+  border-radius: 999px;
+}
+.label {
+  background: var(--gold);
+}
+.last {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  background: var(--paper);
+  border: 2px solid var(--edge);
+}
+
+footer {
+  padding-top: var(--margin);
+  text-align: center;
+}
+footer a {
+  display: inline-block;
+  padding: 10px 14px;
+  font-size: 15px;
+  text-underline-offset: 4px;
+}
+
+@media (max-width: 720px) {
+  .choices {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 480px;
+    margin: 0 auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    transition: none;
+  }
+  .card:hover,
+  .card:active {
+    transform: none;
+  }
+}

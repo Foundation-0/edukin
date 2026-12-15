@@ -1,12 +1,12 @@
 // The evolution moment, through the real interface: a ready companion glows in its old form with a chip, a tap
 // plays the ceremony in the world (gather, change, burst, reveal), the card says what the player worked out, a
 // reload does not play it again, and the field book can watch it again. Needs the Vite dev server (it uses the dev
-// hooks window.edumonDev and window.edumonWorld). BASE_URL defaults to http://127.0.0.1:5173. MOBILE=1 uses touch
+// hooks window.edumonDev and window.edumonWorld). BASE_URL defaults to http://127.0.0.1:5173/valley/. MOBILE=1 uses touch
 // and a phone-sized screen. SHOTS=<dir> saves a screenshot of each phase. SPECIES=dew,pip picks the companions.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 
-const BASE = (process.env.BASE_URL || 'http://127.0.0.1:5173').replace(/\/+$/, '')
+const BASE = (process.env.BASE_URL || 'http://127.0.0.1:5173/valley/').replace(/\/+$/, '')
 const mobile = process.env.MOBILE === '1'
 const shots = process.env.SHOTS
 const species = (process.env.SPECIES || 'dew,pip').split(',')

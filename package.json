@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "build": "tsc --noEmit && vite build && node tools/portable.mjs && vite build --mode roadmap",
+    "build": "tsc --noEmit && vite build && vite build --mode valley && node tools/portable.mjs && vite build --mode afield && vite build --mode roadmap",
     "preview": "vite preview --host 127.0.0.1",
     "test": "tsx --test tests/*.test.ts",
     "flow": "node tests/flow.mjs",

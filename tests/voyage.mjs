@@ -1,5 +1,5 @@
 // The voyage: the airship wakes, the first takeoff, steering into real air, docking into the wind and the
-// Stormcrown unlock. Run against Vite (it needs the dev hooks): BASE_URL=http://127.0.0.1:5173/ node tests/voyage.mjs
+// Stormcrown unlock. Run against Vite (it needs the dev hooks): BASE_URL=http://127.0.0.1:5173/valley/ node tests/voyage.mjs
 // MOBILE=1 uses a phone viewport and touch. SHOTS=<dir> also saves the screenshots.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
@@ -47,7 +47,7 @@ try {
       [type, x, y],
     )
 
-  await page.goto(process.env.BASE_URL || 'http://127.0.0.1:5173/')
+  await page.goto(process.env.BASE_URL || 'http://127.0.0.1:5173/valley/')
   await page.waitForFunction(() => window.edumonDev)
   // A new save, a first companion and no flight yet. Sound stays off, as in a quiet classroom.
   await page.evaluate(() => {
@@ -252,7 +252,7 @@ try {
   const calm = await browser.newPage({ viewport, isMobile: mobile, hasTouch: mobile, reducedMotion: 'reduce' })
   calm.setDefaultTimeout(9000)
   calm.on('pageerror', (error) => errors.push(error.message))
-  await calm.goto((process.env.BASE_URL || 'http://127.0.0.1:5173/') + '#playtest=voyage')
+  await calm.goto((process.env.BASE_URL || 'http://127.0.0.1:5173/valley/') + '#playtest=voyage')
   await calm.waitForFunction(() => window.edumonSky)
   await calm.evaluate(() => window.edumonSky.takeoff(true))
   let still = true

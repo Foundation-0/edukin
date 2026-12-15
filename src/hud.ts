@@ -39,8 +39,12 @@ const progressText = (g: Game, id: Id) => {
 
 export const svg = (i: IconNode, size = 22) =>
   createElement(i, { width: size, height: size, 'stroke-width': 2.8, 'aria-hidden': 'true' }).outerHTML
+// The page says where the roadmap is from where it sits: valley/index.html is one folder down from the site root,
+// and the portable file is not.
 export const roadmapUrl =
-  location.protocol === 'file:' ? 'https://foundation-0.github.io/edumon/roadmap/' : './roadmap/'
+  location.protocol === 'file:'
+    ? 'https://foundation-0.github.io/edumon/roadmap/'
+    : (document.documentElement.dataset.roadmap ?? './roadmap/')
 export const closeIcon = svg(X),
   forward = svg(ChevronRight),
   back = svg(ArrowLeft),

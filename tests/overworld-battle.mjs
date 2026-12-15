@@ -1,12 +1,12 @@
 // Battles in the valley, through the real interface: the ring on the ground, the panel at the bottom, the moves,
 // the Together combos and the win. Needs the Vite dev server (it uses the dev hooks window.edumonDev and
-// window.edumonWorld). BASE_URL defaults to http://127.0.0.1:5173. MOBILE=1 uses touch and a phone-sized screen.
+// window.edumonWorld). BASE_URL defaults to http://127.0.0.1:5173/valley/. MOBILE=1 uses touch and a phone-sized screen.
 // SHOTS=<dir> saves screenshots along the way. The game clock is pinned: seed 7, minute 540 (a clear morning
 // with the Sun low), the hero on the river bank at (129, 0).
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 
-const BASE = (process.env.BASE_URL || 'http://127.0.0.1:5173').replace(/\/+$/, '')
+const BASE = (process.env.BASE_URL || 'http://127.0.0.1:5173/valley/').replace(/\/+$/, '')
 const mobile = process.env.MOBILE === '1'
 const shots = process.env.SHOTS
 const viewport = mobile ? { width: 375, height: 812 } : { width: 1280, height: 800 }

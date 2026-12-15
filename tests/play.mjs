@@ -18,7 +18,7 @@ import { chromium } from 'playwright'
 import { skyAt } from '../src/living/almanac.ts'
 import { water } from '../src/land.ts'
 
-const base = (process.env.BASE_URL || 'http://127.0.0.1:5173/').replace(/#.*$/, '')
+const base = (process.env.BASE_URL || 'http://127.0.0.1:5173/valley/').replace(/#.*$/, '')
 const mobile = process.env.MOBILE === '1'
 const RANDOM = 0.42
 const RAD = Math.PI / 180

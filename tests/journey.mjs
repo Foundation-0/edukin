@@ -33,7 +33,7 @@ const oak = JSON.parse(
   ),
 )
 const WONDERS = ['rainbow', 'river-mist', 'dew-webs', 'hoar-frost', 'meteor-shower', 'moon-halo', 'fairy-ring', 'frogspawn', 'dawn-chorus', 'glow-worms', 'swallows', 'bluebells', 'mayfly-swarm']
-const base = (process.env.BASE_URL || 'http://127.0.0.1:5173/').replace(/#.*$/, '')
+const base = (process.env.BASE_URL || 'http://127.0.0.1:5173/valley/').replace(/#.*$/, '')
 const pinned = base + '#t=283080&seed=7'
 
 const browser = await chromium.launch()

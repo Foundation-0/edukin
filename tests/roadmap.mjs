@@ -1,7 +1,7 @@
 // Verify both pages under the same deployment prefix, including navigation back into a saved game.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
-const base = new URL(process.env.BASE_URL || 'http://127.0.0.1:5173/')
+const base = new URL(process.env.BASE_URL || 'http://127.0.0.1:5173/valley/')
 const browser = await chromium.launch()
 try {
   for (const width of [1280, 640, 390, 320]) {
@@ -33,7 +33,7 @@ try {
     )
     assert.deepEqual(blocked, [], 'Blocked game navigation at ' + width)
     await press(page.locator('#hud .roadmap'))
-    await page.waitForURL(new URL('roadmap/', base).href)
+    await page.waitForURL(new URL('../roadmap/', base).href)
     // Read once the game has been left behind: while it runs it goes on saving by itself (docs/play.md).
     const before = await save()
     const stops = page.locator('#islands button')
@@ -81,7 +81,7 @@ try {
     assert.equal(await save(), before)
     await press(stops.nth(9))
     await press(page.locator('#next'))
-    await page.locator('#stop a[href="../"]').waitFor()
+    await page.locator('#stop a[href="../valley/"]').waitFor()
     await stops.first().focus()
     await page.keyboard.press('ArrowRight')
     assert.equal(await page.locator('#stop h2').innerText(), 'Evolution ceremony')
@@ -91,7 +91,7 @@ try {
     await page.locator('#hud .roadmap').waitFor()
     assert.equal(await page.locator('[data-origin]').count(), 0)
     assert.equal(await save(), before)
-    await page.goto(new URL('roadmap/', base).href)
+    await page.goto(new URL('../roadmap/', base).href)
     await press(page.locator('.top .play'))
     await page.locator('#hud .roadmap').waitFor()
     assert.equal(page.url(), base.href)

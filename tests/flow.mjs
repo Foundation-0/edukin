@@ -96,7 +96,7 @@ try {
     await page.reload()
   }
   const WONDERS = ['rainbow', 'river-mist', 'dew-webs', 'hoar-frost', 'meteor-shower', 'moon-halo', 'fairy-ring', 'frogspawn', 'dawn-chorus', 'glow-worms', 'swallows', 'bluebells', 'mayfly-swarm']
-  const base = process.env.BASE_URL || 'http://127.0.0.1:5173/'
+  const base = process.env.BASE_URL || 'http://127.0.0.1:5173/valley/'
   await page.goto(base)
   // A new game has no companion, so nothing wild is on the map yet.
   await press('[data-do="map"]')

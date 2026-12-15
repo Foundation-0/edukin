@@ -106,7 +106,7 @@ try {
     assert.deepEqual((await saved()).works, before, 'Observations must leave repairs intact')
   }
 
-  await page.goto(process.env.BASE_URL || 'http://127.0.0.1:5173/')
+  await page.goto(process.env.BASE_URL || 'http://127.0.0.1:5173/valley/')
   // Skybound needs a companion aboard, and a new game has none until one emerges (journey.mjs plays that).
   // The airship is a feature old saves keep, so this journey starts from one: Spriglet on the team and no
   // curiosity data, set up in the dev build (window.edumonDev) and loaded as an old save.

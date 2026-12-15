@@ -2,11 +2,11 @@
 // through the five guide steps with the real controls: Next, watch, walk to the glow and press E, a wrong answer with a
 // kind hint, then the right one, the calm and the end card. Checks that only the calm bar, the one glow and the E prompt
 // are on screen, that the guide text is big, and that the next moment teaches one control. Needs the Vite dev server.
-// BASE_URL defaults to http://127.0.0.1:5173. MOBILE=1 uses touch and a 390x844 screen. SHOTS=<dir> saves screenshots.
+// BASE_URL defaults to http://127.0.0.1:5173/valley/. MOBILE=1 uses touch and a 390x844 screen. SHOTS=<dir> saves screenshots.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 
-const BASE = process.env.BASE_URL || 'http://127.0.0.1:5173'
+const BASE = (process.env.BASE_URL || 'http://127.0.0.1:5173/valley/').replace(/\/+$/, '')
 const mobile = process.env.MOBILE === '1'
 const shots = process.env.SHOTS
 const viewport = mobile ? { width: 390, height: 844 } : { width: 1280, height: 800 }

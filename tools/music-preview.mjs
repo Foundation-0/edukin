@@ -11,7 +11,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { chromium } from 'playwright'
 
-const base = (process.env.BASE_URL || 'http://127.0.0.1:5173/').replace(/#.*$/, '')
+const base = (process.env.BASE_URL || 'http://127.0.0.1:5173/valley/').replace(/#.*$/, '')
 const [folder, ...only] = process.argv.slice(2)
 if (!folder) {
   console.error('usage: npm run music:preview -- <folder> [take...]')

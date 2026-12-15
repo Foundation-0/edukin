@@ -2,11 +2,11 @@
 // the badge shows, that the game lives under its own storage key (the real save is never touched), that all six
 // companions are on the team, that a wild one stands close enough to tap and meet in the valley (a kin moment if the real
 // weather has it in trouble, else it wanders off), and that each moment preset starts its moment.
-// BASE_URL defaults to http://127.0.0.1:4173 (npm run preview after npm run build).
+// BASE_URL defaults to http://127.0.0.1:4173/valley/ (npm run preview after npm run build).
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 
-const BASE = process.env.BASE_URL || 'http://127.0.0.1:4173'
+const BASE = (process.env.BASE_URL || 'http://127.0.0.1:4173/valley/').replace(/\/+$/, '')
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 const presets = ['river', 'rainbow', 'summit', 'lodestone', 'coast', 'storm', 'night']
 // Calm moments start at once beside the player, with a team of three. The valley events (fire, flood, frost) start the

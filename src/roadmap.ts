@@ -30,7 +30,7 @@ const stops = [
     status: 'Playable now',
     id: 'pip',
     plan: 'Walk the valley, where kin come out of what you learn. Each kind appears when you learn something real about it, and then you can meet it in the wild.',
-    link: '../',
+    link: '../valley/',
     label: 'Walk the valley',
   },
   {
@@ -40,7 +40,7 @@ const stops = [
     status: 'Playable now',
     id: 'ember',
     plan: 'Watch a kin evolve. When you have learned its three lessons and found a pattern in the valley, it changes form in a short ceremony.',
-    link: '../',
+    link: '../valley/',
     label: 'Go to the valley',
   },
   {
@@ -49,7 +49,7 @@ const stops = [
     status: 'Playable now',
     id: 'dew',
     plan: 'Open a skill to plan your own experiment and save what you find. Next, add sketches and compare results from different days.',
-    link: '../#skills',
+    link: '../valley/#skills',
     label: 'Open the skill tree',
   },
   {
@@ -58,7 +58,7 @@ const stops = [
     status: 'Playable now',
     id: 'luna',
     plan: 'Fly the airship over the sea. You take off through the clouds, steer by hand on real air, dock into the wind and unlock Stormcrown.',
-    link: '../#skybound',
+    link: '../valley/#skybound',
     label: 'Fly to Skybound',
   },
   {

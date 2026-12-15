@@ -4,7 +4,9 @@
 
 Edumon is an educational monster battler where curiosity is the game. You start alone in Sunleaf Valley with a field book and a hand lens. Companions come out of what you learn, such as a leaf creature that appears once you have named three plants. Nothing is caught. Try their science experiments and use what you learn in battle.
 
-For offline play, download [Edumon.html](https://foundation-0.github.io/edumon/Edumon.html) and open it in a browser. The file contains the game, art, sound and fonts. The roadmap needs a connection.
+The site opens on a landing page that offers two ways into Sunleaf Valley and never chooses for you. **From above** is the classic top-down game, at `valley/` under the site's address; the rest of this page is about it. **From the ground** is Afield, a new and experimental third-person version, at `afield/`. A save from when the classic game was the front page is still there: the browser keeps it for the whole site, whichever page asks.
+
+For offline play, download [Edumon.html](https://foundation-0.github.io/edumon/Edumon.html) and open it in a browser. The file contains the classic game, art, sound and fonts. The roadmap needs a connection.
 
 Saves stay in the current browser profile. Switching from the development server to the file, moving the file, clearing storage or changing browsers can start a separate save.
 
@@ -105,6 +107,8 @@ npm ci
 npm run dev
 ```
 
+The landing page is then at `http://127.0.0.1:5173/`, the classic game at `http://127.0.0.1:5173/valley/` and Afield at `http://127.0.0.1:5173/afield/`.
+
 Run the rules tests and build both the browser site and the portable game.
 
 ```sh
@@ -118,7 +122,7 @@ The music is tested with `npm run music` (and `MOBILE=1 npm run music`) against 
 
 In a dev build only, open the game with `#t=<minute>&seed=<n>` to hold the clock at a moment, and use `window.edumonDev` in the console to trigger a reveal or a wonder.
 
-The browser tests use Chromium. Start Vite on port 5173 for journey, roadmap, skybound, flow, careers and experiments. The remaining tests default to the offline build. Set `BASE_URL` to test a hosted build.
+The browser tests use Chromium. Start Vite on port 5173 for journey, roadmap, skybound, flow, careers and experiments: they open the classic game at `http://127.0.0.1:5173/valley/`. The remaining tests default to the offline build. Set `BASE_URL` to test a hosted build, giving the classic game's own address with its closing slash (`.../valley/`).
 
 ```sh
 npx playwright install chromium
@@ -149,31 +153,31 @@ To try them without a late-game save, open one of these links. Each starts a sep
 
 Playtest site: https://foundation-0.github.io/edukin-test/
 
-* [River](https://foundation-0.github.io/edukin-test/#playtest=river): water moves on the river bank, at night under the stars
-* [Rainbow](https://foundation-0.github.io/edukin-test/#playtest=rainbow): Rainbow Arc, with the Sun low behind you
-* [Summit](https://foundation-0.github.io/edukin-test/#playtest=summit): wind and rock moves at the top of the ridge
-* [Lodestone](https://foundation-0.github.io/edukin-test/#playtest=lodestone): Lodestone Pull by the magnet rock
-* [Coast](https://foundation-0.github.io/edukin-test/#playtest=coast): Moon Tide on the coast path
-* [Storm](https://foundation-0.github.io/edukin-test/#playtest=storm): a thunderstorm with the river running high
-* [Night](https://foundation-0.github.io/edukin-test/#playtest=night): Frost Lace on a clear, cold night
+* [River](https://foundation-0.github.io/edukin-test/valley/#playtest=river): water moves on the river bank, at night under the stars
+* [Rainbow](https://foundation-0.github.io/edukin-test/valley/#playtest=rainbow): Rainbow Arc, with the Sun low behind you
+* [Summit](https://foundation-0.github.io/edukin-test/valley/#playtest=summit): wind and rock moves at the top of the ridge
+* [Lodestone](https://foundation-0.github.io/edukin-test/valley/#playtest=lodestone): Lodestone Pull by the magnet rock
+* [Coast](https://foundation-0.github.io/edukin-test/valley/#playtest=coast): Moon Tide on the coast path
+* [Storm](https://foundation-0.github.io/edukin-test/valley/#playtest=storm): a thunderstorm with the river running high
+* [Night](https://foundation-0.github.io/edukin-test/valley/#playtest=night): Frost Lace on a clear, cold night
 
 Kin moments (a team of three at level 8, the moment already running beside you; no ring, a few small cards, keys 1 2 3 Q R F E and Space). Playtest site: https://foundation-0.github.io/edukin-test/
 
-* [Fire](https://foundation-0.github.io/edukin-test/#playtest=fire): a grass fire on a dry, breezy afternoon, heading for the orchard
-* [Flood](https://foundation-0.github.io/edukin-test/#playtest=flood): the river running high by the seed beds
-* [Frost](https://foundation-0.github.io/edukin-test/#playtest=frost): a frost night, save the seedlings
-* [Calm hot](https://foundation-0.github.io/edukin-test/#playtest=calm-hot): a Cindrift overheated in the Sun
-* [Calm fog](https://foundation-0.github.io/edukin-test/#playtest=calm-fog): a Zipfinch lost in the fog
-* [Calm mud](https://foundation-0.github.io/edukin-test/#playtest=calm-mud): a Rillip stuck in the mud
-* [Calm fright](https://foundation-0.github.io/edukin-test/#playtest=calm-fright): a Zipfinch frightened by the thunder
+* [Fire](https://foundation-0.github.io/edukin-test/valley/#playtest=fire): a grass fire on a dry, breezy afternoon, heading for the orchard
+* [Flood](https://foundation-0.github.io/edukin-test/valley/#playtest=flood): the river running high by the seed beds
+* [Frost](https://foundation-0.github.io/edukin-test/valley/#playtest=frost): a frost night, save the seedlings
+* [Calm hot](https://foundation-0.github.io/edukin-test/valley/#playtest=calm-hot): a Cindrift overheated in the Sun
+* [Calm fog](https://foundation-0.github.io/edukin-test/valley/#playtest=calm-fog): a Zipfinch lost in the fog
+* [Calm mud](https://foundation-0.github.io/edukin-test/valley/#playtest=calm-mud): a Rillip stuck in the mud
+* [Calm fright](https://foundation-0.github.io/edukin-test/valley/#playtest=calm-fright): a Zipfinch frightened by the thunder
 
 `npm run moments` checks all of them in a browser (needs `npm run dev`; `MOBILE=1` for a phone-sized screen).
 
-On a local build use the same `#playtest=<preset>` on your own address. `npm run playtest` checks every preset against a built site (`npm run preview`).
+On a local build use the same `#playtest=<preset>` on the classic game's address (`.../valley/#playtest=<preset>`). `npm run playtest` checks every preset against a built site (`npm run preview`).
 
 ## GitHub Pages
 
-The [Pages workflow](.github/workflows/pages.yml) tests and builds pull requests. A push to `main` publishes the contents of `dist` to GitHub Pages. Set the repository’s Pages source to **GitHub Actions**. Both the game and the roadmap use relative links, so they work under the project path.
+The [Pages workflow](.github/workflows/pages.yml) tests and builds pull requests. A push to `main` publishes the contents of `dist` to GitHub Pages. Set the repository’s Pages source to **GitHub Actions**. The landing page, both versions of the game and the roadmap use relative links, so they work under the project path.
 
 ## Design
 

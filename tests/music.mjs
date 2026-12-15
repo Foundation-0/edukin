@@ -17,7 +17,7 @@ import { chromium } from 'playwright'
 import { keyOf } from '../src/music/mood.ts'
 import { midiOf, scalePitches } from '../src/music/theory.ts'
 
-const base = (process.env.BASE_URL || 'http://127.0.0.1:5173/').replace(/#.*$/, '')
+const base = (process.env.BASE_URL || 'http://127.0.0.1:5173/valley/').replace(/#.*$/, '')
 const mobile = process.env.MOBILE === '1'
 const size = mobile ? { width: 390, height: 844 } : { width: 1280, height: 800 }
 

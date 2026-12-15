@@ -1,6 +1,6 @@
 // The Curious Valley, from a new game, through the real interface. Needs the Vite dev server (npm run dev), since
 // it uses the dev-only clock pins in the page address (#t=<minute>&seed=<n>) and the dev hook `window.edumonDev`.
-// BASE_URL defaults to http://127.0.0.1:5173. MOBILE=1 uses touch for taps; keys are used only to walk.
+// BASE_URL defaults to http://127.0.0.1:5173/valley/. MOBILE=1 uses touch for taps; keys are used only to walk.
 // Needs tsx (`npm run curiosity` passes it) so expected answers come from the game's own rule modules.
 //
 // Where it uses dev help to skip long waits (and nowhere else):
@@ -22,7 +22,7 @@ import { PLACES } from '../src/curiosity/geography.ts'
 import { steppingStones } from '../src/land.ts'
 import { halfW, halfH } from '../src/land.ts'
 
-const BASE = process.env.BASE_URL || 'http://127.0.0.1:5173'
+const BASE = (process.env.BASE_URL || 'http://127.0.0.1:5173/valley/').replace(/\/+$/, '')
 const saveKey = 'edumon.save.v1'
 const mobile = process.env.MOBILE === '1'
 const viewport = mobile ? { width: 390, height: 844 } : { width: 1280, height: 800 }
@@ -61,7 +61,7 @@ try {
       { r: random, key: saveKey, fixture },
     )
     page.setDefaultTimeout(8000)
-    await page.goto(BASE + (hash ? '/' + hash : ''))
+    await page.goto(BASE + '/' + hash)
     await page.locator('#hud .dial').waitFor()
     assert.ok(await page.evaluate(() => typeof window.edumonDev === 'object'), 'this needs a dev build (npm run dev)')
     return page

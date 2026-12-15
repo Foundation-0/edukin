@@ -6,7 +6,7 @@ import { winBattle } from './lib/battle.mjs'
 const browser = await chromium.launch()
 const mobile = process.env.MOBILE === '1'
 const viewport = mobile ? { width: 390, height: 844 } : { width: 1280, height: 800 }
-const base = new URL(process.env.BASE_URL || 'http://127.0.0.1:5173/')
+const base = new URL(process.env.BASE_URL || 'http://127.0.0.1:5173/valley/')
 const skills = new URL(base)
 skills.hash = 'skills'
 const saveKey = 'edumon.save.v1'
