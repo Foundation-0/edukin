@@ -355,6 +355,7 @@ async function begin() {
         hear()
         save()
       },
+      notes,
     },
   )
   const lens = createLens(hud.lensView)
@@ -377,10 +378,30 @@ async function begin() {
     music.team(lead ? [lead.id, ...game.kin.filter((k) => k.joined && k !== lead).map((k) => k.id)] : [])
   }
   team()
+  /** Opens the notebook, or shuts it if it is open. */
+  function notes() {
+    if (hud.reading) return hud.notes(undefined)
+    if (hud.talking) return
+    const seen = WONDER_ORDER.filter((id) => game.wonders[id])
+    hud.notes(
+      seen.map((id) => {
+        const w = WONDERS[id],
+          told = game.wonders[id] === 'told'
+        return {
+          title: w.title,
+          who: NAMES[w.kin],
+          told: told ? w.retold : undefined,
+          knack: told ? KNACKS[w.knack] : undefined,
+        }
+      }),
+      seen.length < WONDER_ORDER.length,
+    )
+  }
   function talk() {
     if (hud.talking) return
     const id = waiting(game)[0]
     if (!id) return
+    hud.notes(undefined)
     const w = WONDERS[id],
       parts = w.steps.length + 1
     let fits = 0
@@ -420,6 +441,8 @@ async function begin() {
       if (e.code === 'KeyL') lensOn = !lensOn
       else if (e.code === 'KeyT') talk()
       else if (e.code === 'KeyQ') swap()
+      else if (e.code === 'KeyN') notes()
+      else if (e.code === 'Escape' && hud.reading) notes()
     }
     keys.add(e.code)
     if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault()

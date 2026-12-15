@@ -154,6 +154,8 @@ void main() {
     float sight = uEye.y + (uSee.z - uEye.y) * clamp(along / len, 0.0, 1.0);
     if (along < len - 8.0 && along > -wide - 8.0 && aBase.y + aTall > sight - 4.0)
       see = smoothstep(wide * 0.7 + 2.0, wide * 0.7 + 12.0, side);
+    // A figure the camera stands beside, or inside, thins out as well: a bush is never a wall of green.
+    see = min(see, smoothstep(8.0, 34.0, length(rel) - wide * 0.6));
   }
   vSee = see;
   gl_Position = uView * vec4(p, 1.0);

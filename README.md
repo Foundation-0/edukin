@@ -120,6 +120,8 @@ Battles in the valley are tested with `npm run overworld` (and `MOBILE=1 npm run
 
 The music is tested with `npm run music` (and `MOBILE=1 npm run music`) against a dev server. The stir is tested the same way with `npm run stir`. The drawing is tested with `npm run engine`: plants leaning in the wind are looked up from a table of pictures, and the check proves each frame is the same pixel for pixel as drawing them the long way ([docs/engine.md](docs/engine.md)). `npm run music:preview -- <folder>` writes WAV files of named moods and prints how loud each is, so the music can be heard and measured without playing.
 
+Afield is tested with `npm run afield` (and `MOBILE=1 npm run afield`) against a dev server: it plays a visit from the first hug to the kite and the notebook. `npm run site` checks the built site through `npx vite preview`: the landing page offers both versions and each one opens.
+
 In a dev build only, open the game with `#t=<minute>&seed=<n>` to hold the clock at a moment, and use `window.edumonDev` in the console to trigger a reveal or a wonder.
 
 The browser tests use Chromium. Start Vite on port 5173 for journey, roadmap, skybound, flow, careers and experiments: they open the classic game at `http://127.0.0.1:5173/valley/`. The remaining tests default to the offline build. Set `BASE_URL` to test a hosted build, giving the classic game's own address with its closing slash (`.../valley/`).
@@ -182,5 +184,7 @@ The [Pages workflow](.github/workflows/pages.yml) tests and builds pull requests
 ## Design
 
 The [game design](docs/game-design.md) covers the battle rules, how to add a companion and the valley you can measure. The [science notes](docs/science.md) link each domain and each model of the valley to its sources. The intended audience is roughly age ten and up. Player testing still needs to establish whether the demonstrations help someone explain the ideas later.
+
+[Afield](docs/afield.md) records the third-person version: kin that carry warmth and water and never make them, the talks in which the player explains and the kin retells, and what is not built.
 
 The pixel art and sound effects come from code in this project. The interface uses Jersey 10, Nunito and Lucide. The build includes their licenses in the portable file and in `dist/THIRD-PARTY.txt`.

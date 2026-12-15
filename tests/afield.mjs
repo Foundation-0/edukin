@@ -208,6 +208,15 @@ try {
   assert.deepEqual(told.knacks, ['belly-hug'])
   await run(0.3)
   assert.equal(await page.locator('.chip em').count(), 0)
+  // The notebook keeps the kin's own telling, and the knack that came of it.
+  const notes = page.locator('.notes')
+  assert.ok(await notes.isHidden())
+  await page.locator('.book').click()
+  assert.equal(await notes.locator('section').count(), 1)
+  assert.match(await notes.locator('section').textContent(), /jiggling/)
+  assert.match(await notes.locator('.knack').textContent(), /Belly hug/)
+  await notes.locator('.leave').click()
+  assert.ok(await notes.isHidden(), 'the notebook would not shut')
 
   // ---- 5. The cold kin by the river ----
   await face(H.x + 28, H.z + 14, H.x, H.z)

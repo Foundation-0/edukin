@@ -26,6 +26,15 @@ export interface Hands {
   talk(): void
   swap(id?: KinId): void
   sound(): void
+  notes(): void
+}
+/** One page of the notebook: something that surprised a kin, and, once talked through, its own telling of it. */
+export interface Note {
+  title: string
+  who: string
+  /** Missing while the kin is still wondering. */
+  told?: string
+  knack?: Knack
 }
 
 export function createHud(root: HTMLElement, portraits: Record<KinId, HTMLCanvasElement>, hands: Hands) {
@@ -33,6 +42,8 @@ export function createHud(root: HTMLElement, portraits: Record<KinId, HTMLCanvas
     chips = el('div', 'chips'),
     clock = el('a', 'clock'),
     sound = el('button', 'sound'),
+    book = el('button', 'book', 'Notes'),
+    notes = el('div', 'notes'),
     say = el('div', 'say'),
     prompt = el('div', 'prompt'),
     pad = el('div', 'pad'),
@@ -42,12 +53,14 @@ export function createHud(root: HTMLElement, portraits: Record<KinId, HTMLCanvas
     lensWords = el('p')
   clock.href = '../index.html'
   clock.title = 'Back to the two versions'
-  say.hidden = tell.hidden = lens.hidden = true
+  say.hidden = tell.hidden = lens.hidden = notes.hidden = true
   say.setAttribute('role', 'status')
   lens.append(lensView, lensWords)
   sound.addEventListener('click', hands.sound)
-  top.append(chips, sound, clock)
-  root.append(top, lens, say, prompt, pad, tell)
+  book.addEventListener('click', hands.notes)
+  book.title = 'What we know so far (N)'
+  top.append(chips, book, sound, clock)
+  root.append(top, lens, say, prompt, pad, notes, tell)
 
   const button = (label: string, key: string, cls: string) => {
     const b = el('button', cls)
@@ -145,6 +158,47 @@ export function createHud(root: HTMLElement, portraits: Record<KinId, HTMLCanvas
     },
     get talking() {
       return !tell.hidden
+    },
+    get reading() {
+      return !notes.hidden
+    },
+    /**
+     * The notebook: what the kin have wondered at, and each one's own telling once it has been talked through.
+     * It keeps no score. `more` says there are things in the valley nobody has asked about yet.
+     */
+    notes(list: Note[] | undefined, more = false) {
+      notes.hidden = !list
+      book.setAttribute('aria-expanded', String(!!list))
+      if (!list) return
+      const head = el('header'),
+        shut = el('button', 'leave', 'Close')
+      shut.addEventListener('click', hands.notes)
+      head.append(el('b', '', 'What we know'), shut)
+      const pages = list.map((n) => {
+        const page = el('section', n.told ? '' : 'open')
+        page.append(el('h3', '', n.title))
+        if (n.told) {
+          page.append(el('p', '', n.told), el('i', '', 'as ' + n.who + ' tells it'))
+          if (n.knack) {
+            const card = el('p', 'knack')
+            card.append(el('b', '', n.knack.name), el('span', '', ' ' + n.knack.does))
+            page.append(card)
+          }
+        } else
+          page.append(el('p', '', n.who + ' is still wondering about this. Talk it over whenever you like.'))
+        return page
+      })
+      const last = el(
+        'p',
+        'more',
+        !list.length
+          ? 'Nothing yet. When something surprises one of the kin, its question lands here.'
+          : more
+            ? 'There is more out here that nobody has asked about yet.'
+            : 'Every why so far has a telling. The valley has not run out, though.',
+      )
+      notes.replaceChildren(head, ...pages, last)
+      notes.scrollTop = 0
     },
     /**
      * The talk about one wonder. The kin asks; each answer is tried out and the kin says how it went. An answer
