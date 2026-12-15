@@ -7,7 +7,7 @@
  * breathe and nobody can say why.
  */
 import { gustAt, type Breeze } from '../play/wind'
-import { near, picks } from './answer'
+import { echoed, near, picks } from './answer'
 import { EARS, among, chance, scatter, stir, sway, swell } from './index'
 import { keeper } from './kept'
 import type { Hit } from './stream'
@@ -329,6 +329,79 @@ function turned(art: HTMLCanvasElement): HTMLCanvasElement {
 const best = new Float32Array(64),
   touched: number[] = []
 
+// ---------- stone ----------
+
+interface Face {
+  u: number
+  v: number
+}
+const faces = new WeakMap<HTMLCanvasElement, Face[]>()
+
+/** A few of the lightest spots on a picture of a stone, found once: where a crystal face would catch the light. */
+function facesOf(art: HTMLCanvasElement): Face[] {
+  let found = faces.get(art)
+  if (found) return found
+  found = []
+  faces.set(art, found)
+  const w = art.width,
+    h = art.height
+  let data: Uint8ClampedArray
+  try {
+    data = art.getContext('2d')!.getImageData(0, 0, w, h).data
+  } catch {
+    return found
+  }
+  const light = (i: number) =>
+    data[i * 4 + 3] < 200 ? -1 : 0.3 * data[i * 4] + 0.59 * data[i * 4 + 1] + 0.11 * data[i * 4 + 2]
+  let most = 0
+  for (let i = 0; i < w * h; i++) most = Math.max(most, light(i))
+  const salt = w * 137 + h
+  for (let i = 0; i < 240 && found.length < 6; i++) {
+    const u = Math.floor(chance(i, salt) * w),
+      v = Math.floor(chance(i + 613, salt) * h * 0.8)
+    // Among the lightest of the stone, and not next to one already found.
+    if (light(v * w + u) < most - 30) continue
+    if (found.some((f) => Math.abs(f.u - u) < 3 && Math.abs(f.v - v) < 3)) continue
+    found.push({ u, v })
+  }
+  return found
+}
+
+/**
+ * Over a stone with crystals in it that has just been drawn (granite, marble, quartz): one of its faces winks when
+ * a note picks it, if there is Sun or Moon to catch. A big stone answers the low notes, the ones that come with
+ * walking, and a small one the high, as a big bell rings lower than a small one.
+ */
+export function glisten(
+  ctx: Ctx,
+  m: { x: number; y: number; art: HTMLCanvasElement; scale: number; flip?: boolean },
+  seed: number,
+  light: Light,
+) {
+  if (stir.still() || !(light.sunny || light.moon > 0.3)) return
+  const hits = stir.heard('glint')
+  if (!hits.length) return
+  const h = Math.round(m.art.height * m.scale),
+    pitch = Math.max(0.06, Math.min(0.95, 1.05 - h / 44)),
+    loud = stir.loud(),
+    now = stir.now(),
+    spots = facesOf(m.art)
+  for (let i = 0; i < spots.length; i++) {
+    const k = Math.min(1, among(hits, now, EARS.glint, seed * 29 + i, pitch, swell, 1.3 * loud) * loud)
+    if (k < 0.25) continue
+    const w = Math.round(m.art.width * m.scale),
+      lx = Math.floor((spots[i].u * w) / m.art.width),
+      x = m.flip ? Math.round(m.x) + Math.floor(w / 2) - lx - 1 : Math.round(m.x) - Math.floor(w / 2) + lx,
+      y = Math.round(m.y) - h + Math.floor((spots[i].v * h) / m.art.height)
+    ctx.fillStyle = ink(`rgba(${light.sunny ? '255,253,232' : '214,228,255'},${(0.3 + 0.65 * k).toFixed(2)})`)
+    ctx.fillRect(x, y, 1, 1)
+    if (k > 0.8) {
+      ctx.fillRect(x - 1, y, 3, 1)
+      ctx.fillRect(x, y - 1, 1, 3)
+    }
+  }
+}
+
 // ---------- grass ----------
 
 const CELL_X = 13,
@@ -601,4 +674,31 @@ export function glimmer(
         ctx.fillRect(x, y - 1, 1, 3)
       }
     }
+}
+
+/**
+ * Inside a cave, by lantern light: specks of wet rock glint on every note, and each goes on glinting, fainter, as
+ * the echoes come back, the way the sound itself lingers there. `at` is the cave floor, an oval in the world.
+ */
+export function cave(ctx: Ctx, at: { x: number; y: number; rx: number; ry: number }) {
+  if (stir.still()) return
+  const hits = stir.heard('echo')
+  if (!hits.length) return
+  const loud = stir.loud(),
+    now = stir.now()
+  for (let i = 0; i < 46; i++) {
+    const k = Math.min(1, among(hits, now, EARS.echo, 4100 + i, chance(i, 91), echoed, loud) * loud)
+    if (k < 0.15) continue
+    // Scattered over the floor and a little way up the walls round it.
+    const turn = chance(i, 92) * Math.PI * 2,
+      out = Math.sqrt(chance(i, 93)) * 1.2,
+      x = Math.round(at.x + Math.cos(turn) * out * at.rx),
+      y = Math.round(at.y + Math.sin(turn) * out * at.ry)
+    ctx.fillStyle = ink(`rgba(255,232,180,${Math.min(0.9, k).toFixed(2)})`)
+    ctx.fillRect(x, y, 1, 1)
+    if (k > 0.8) {
+      ctx.fillRect(x - 1, y, 3, 1)
+      ctx.fillRect(x, y - 1, 1, 3)
+    }
+  }
 }

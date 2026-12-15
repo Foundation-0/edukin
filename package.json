@@ -27,6 +27,7 @@
     "first-moment": "node tests/first-moment.mjs",
     "play": "node --import tsx tests/play.mjs",
     "music": "node --import tsx tests/music.mjs",
+    "stir": "node --import tsx tests/stir.mjs",
     "music:preview": "node tools/music-preview.mjs",
     "evolution": "node tests/evolution.mjs"
   },

@@ -61,6 +61,8 @@ export const EARS = {
   wing: { parts: ['mel'], share: 0.4, life: 0.35, late: 0.05 },
   /** A star, or a light far off. */
   star: { parts: ['spark', 'mel'], share: 0.24, life: 0.9, late: 0.03 },
+  /** Wet rock in a cave by lantern light: it answers every note, and goes on answering as the echoes come back. */
+  echo: { parts: ['mel', 'bass', 'fig', 'pad'], share: 0.2, life: 1.5, late: 0.04 },
   /** A lamp on a machine: it blinks on the quick pulse, and on the bass when there is none. */
   lamp: { parts: ['tick', 'bass'], share: 0.5, life: 0.22, late: 0.01 },
 } satisfies Record<string, Ear>
@@ -88,6 +90,14 @@ export function swell(u: number): number {
 export function sway(u: number): number {
   if (u <= 0 || u >= 1) return 0
   return Math.sin(u * Math.PI * 2.4) * (1 - u) ** 1.3 * 1.25
+}
+
+/**
+ * The shape of an answer in a place that echoes: lit with the note, and again and again, fainter each time, as the
+ * sound comes back off the far wall.
+ */
+export function echoed(u: number): number {
+  return Math.max(swell(u / 0.3), 0.55 * swell((u - 0.33) / 0.3), 0.3 * swell((u - 0.66) / 0.3))
 }
 
 /** The notes an ear can still be answering: those of its parts struck within its life, newest first. */

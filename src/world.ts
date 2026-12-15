@@ -5,7 +5,7 @@ import { active, awaitingEvolution, canEncounter, evolved, shownEvolved, species
 import { dress, lookOf, stamp, stampSway, scenery, STAKE_GAP, type Motion, type Placed, type Sprite } from './scenery'
 import type { PlayEnv, PlayView } from './play/view'
 import { stir } from './stir'
-import { blades, breath, drops, glimmer, listen, rustle, type Leafy, type Light } from './stir/valley'
+import { blades, breath, cave, drops, glimmer, glisten, listen, rustle, type Leafy, type Light } from './stir/valley'
 import { sites, type Site } from './sites'
 import { flag } from './art/flags'
 import { projectState } from './fieldwork'
@@ -172,6 +172,9 @@ export const movementKeys = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowl
 
 const RAD = Math.PI / 180
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
+// Rocks whose crystals are big or glassy enough to flash in the light (src/stir): mica and quartz in granite, the
+// sugar of marble, a quartz face, the metal sheen of magnetite.
+const CRYSTALLINE = new Set(['granite', 'standingstone', 'marble', 'quartz', 'magnetite'])
 // Open grass, for the blades that bend to the music (src/stir): not water, not the trodden path, not the cave floor.
 const openGrass = (x: number, y: number) =>
   !water(x, y) && trailDistance(x, y, 22) > 20 && placeAt({ x, y }) !== 'echo-cave'
@@ -257,6 +260,8 @@ type Mob = Sprite & {
   rooted?: number
   /** A plant whose leaves stir with the music (src/stir): its own number and what kind it is. */
   leafy?: { seed: number; kind: Leafy }
+  /** A stone with crystal faces that wink with the music (src/stir): its own number. */
+  stony?: number
 }
 const runs = new WeakMap<HTMLCanvasElement, Int16Array>()
 const solids = new WeakMap<HTMLCanvasElement, { level: number; pad: number; art: HTMLCanvasElement }>()
@@ -2187,6 +2192,8 @@ export function world(
       }
       // And a few of its leaves move on each note (src/stir).
       if (limber && !still) m = { ...m, leafy: { seed: it.seed, kind: it.kind as Leafy } }
+      // And a stone with crystals in it winks (src/stir).
+      else if (it.kind === 'rock' && !still && CRYSTALLINE.has(it.taxon)) m = { ...m, stony: it.seed }
       mobs.push(m)
       if (tagged.has(it.id)) continue
       const d = distance(it, hero)
@@ -2523,6 +2530,7 @@ export function world(
       else if (m.sway) stampSway(ctx, m, m.sway, m.rooted)
       else stamp(ctx, m)
       if (m.leafy) rustle(ctx, m, m.sway ?? 0, m.rooted ?? 0, m.leafy.seed, m.leafy.kind, light, blow)
+      else if (m.stony !== undefined) glisten(ctx, m, m.stony, light)
     }
     for (const cue of cues) cue()
     events.beacons?.air(ctx, momentEnv())
@@ -2731,6 +2739,8 @@ export function world(
       light,
       notice ? { x: notice.at.x, y: notice.at.y, pull: 1 } : undefined,
     )
+    // In the cave the lantern finds wet rock, and it glints with each note and again with its echoes (src/stir).
+    if (placeAt(hero) === 'echo-cave') cave(ctx, PLACES['echo-cave'])
     ctx.restore()
     if (weather.fog) {
       // Fog is cloud at ground level: the farther away a thing is, the more droplets hide it.
