@@ -9,7 +9,7 @@
  */
 import type { Part } from '../music/compose'
 
-export const PARTS: readonly Part[] = ['pad', 'bass', 'fig', 'mel', 'spark', 'tick']
+export const PARTS: readonly Part[] = ['pad', 'bass', 'fig', 'mel', 'spark', 'tick', 'step']
 
 /** A note as the music hands it over. Times are seconds on the one clock `advance` is given. */
 export interface Sounded {
@@ -27,6 +27,8 @@ export interface Sounded {
   gesture?: string
   /** The first note of its gesture. */
   first?: boolean
+  /** For a footfall or a landing (`step`): what was trodden on, or `paw`. */
+  tread?: string
 }
 
 export interface Hit extends Sounded {
@@ -66,7 +68,15 @@ const LOW = 36,
 /** Seconds after its start that a note still counts as just struck. */
 export const STRUCK = 1.6
 /** Seconds a part goes on being felt after a note of it has ended. */
-const TAIL: Record<Part, number> = { pad: 1.8, bass: 0.9, fig: 0.5, mel: 0.9, spark: 0.8, tick: 0.2 }
+const TAIL: Record<Part, number> = {
+  pad: 1.8,
+  bass: 0.9,
+  fig: 0.5,
+  mel: 0.9,
+  spark: 0.8,
+  tick: 0.2,
+  step: 0.3,
+}
 /** The most notes kept waiting to sound. More than a few seconds of the busiest music. */
 const MOST = 240
 
@@ -86,7 +96,8 @@ export function ring(part: Part, age: number, dur: number): number {
     return age < dur ? 1 : Math.exp(-(age - dur) / 0.55)
   }
   const attack = 0.03,
-    fade = part === 'bass' ? 0.4 : part === 'tick' ? 0.07 : part === 'mel' ? 0.38 : 0.26
+    fade =
+      part === 'bass' ? 0.4 : part === 'tick' ? 0.07 : part === 'mel' ? 0.38 : part === 'step' ? 0.14 : 0.26
   return age < attack ? age / attack : Math.exp(-(age - attack) / fade)
 }
 
@@ -98,10 +109,10 @@ export function createStream() {
   /** Every note still sounding or only just ended, oldest first. */
   let ringing: Hit[] = []
   /** The notes of each part struck in the last `STRUCK` seconds, oldest first. */
-  const struck: Record<Part, Hit[]> = { pad: [], bass: [], fig: [], mel: [], spark: [], tick: [] }
+  const struck: Record<Part, Hit[]> = { pad: [], bass: [], fig: [], mel: [], spark: [], tick: [], step: [] }
   /** The notes that began sounding since the frame before. */
   let fresh: Hit[] = []
-  const level: Record<Part, number> = { pad: 0, bass: 0, fig: 0, mel: 0, spark: 0, tick: 0 }
+  const level: Record<Part, number> = { pad: 0, bass: 0, fig: 0, mel: 0, spark: 0, tick: 0, step: 0 }
   let line: Barline | undefined,
     turnedAt = -Infinity
 

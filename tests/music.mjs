@@ -3,7 +3,7 @@
 // The music (docs/music.md), the way a player meets it in a new game:
 //   1. nothing sounds and no audio is made before the player touches anything;
 //   2. after a first touch it starts, in the key the season and the day give, and something really comes out;
-//   3. standing still there is no bass; walking brings it in;
+//   3. standing still there is no bass and no footfall; walking brings both in, and the footfalls stop with the feet;
 //   4. the player's own sounds are moved into the key the music is in, and keep their shape;
 //   5. an open card makes the music step back;
 //   6. Music off in the settings stops it and leaves the other sounds as they were; the choice is still there
@@ -165,13 +165,21 @@ try {
 
   // 3. Standing still there is no bass. Walking brings it in.
   s = await until('the music settles when the player stands still', (m) => m.energy < 0.28, 40000)
-  const stillBass = s.played.bass
+  const stillBass = s.played.bass,
+    stillSteps = s.played.step
   await page.waitForTimeout(6000)
   s = await music()
   assert.equal(s.played.bass, stillBass, 'no bass while the player stands still')
+  assert.equal(s.played.step, stillSteps, 'and no footfall')
   await walk(9000)
   s = await until('walking brings the bass in', (m) => m.played.bass > stillBass && m.energy > 0.34, 15000)
+  // The footfalls are notes too (src/music/feet.ts): they come with the feet and stop with them.
+  assert.ok(s.played.step >= stillSteps + 4, `the walk was heard as footfalls: ${s.played.step - stillSteps}`)
   if (!(await overlayHidden())) await page.keyboard.press('Escape')
+  await page.waitForTimeout(1200)
+  const stopped = (await music()).played.step
+  await page.waitForTimeout(2500)
+  assert.equal((await music()).played.step, stopped, 'no footfall once the player has stopped')
 
   // 4. The player's own sounds are in the key, and still rise as they did.
   const plain = [440, 660, 880, 1320].map((f) => Math.round(midiOf(f)))

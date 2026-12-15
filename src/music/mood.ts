@@ -248,6 +248,7 @@ export interface Levels {
   mel: number
   spark: number
   tick: number
+  step: number
 }
 export function levels(m: Mood): Levels {
   return {
@@ -257,6 +258,8 @@ export function levels(m: Mood): Levels {
     mel: m.voices.length ? clamp((1 - 0.3 * m.night) * (1 - 0.85 * m.hush)) : 0,
     spark: clamp(0.8 * (1 - 0.5 * m.hush)),
     tick: smooth(m.urgency, 0.4, 0.7),
+    // The player's own footfalls: there whenever they walk, and stepping back when something is being listened to.
+    step: clamp(0.9 * (1 - 0.75 * m.hush) * (1 - 0.25 * m.night)),
   }
 }
 

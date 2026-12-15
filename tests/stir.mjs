@@ -89,8 +89,7 @@ try {
             if (performance.now() - t0 < ms) requestAnimationFrame(step)
             else done()
           }
-          const look = () => {
-            // The page has just drawn this frame: these are the notes that began sounding in it.
+          const hear = () => {
             for (const hit of stir.fresh()) {
               if (!seen.has(hit.n)) {
                 seen.add(hit.n)
@@ -98,9 +97,15 @@ try {
               }
               if (hit.gesture === 'answer' && hit.first && ringAt < 0) ringAt = stir.now()
             }
+          }
+          const look = () => {
+            // The page has just drawn this frame: these are the notes that began sounding in it.
+            hear()
             stir.show('#ff00ff')
             world.draw()
             stir.show(undefined)
+            // Drawing it again moved the clock on a few milliseconds, and a note can begin in those too.
+            hear()
             const { hero, camera } = world.stage,
               hx = hero.x - camera.x,
               hy = hero.y - camera.y,

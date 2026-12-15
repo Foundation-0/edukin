@@ -13,14 +13,16 @@ import {
   windLevel,
   STEPS_IN_BAR,
   type Bar,
+  type Chord,
   type Cue,
   type Memory,
   type Note,
   type Part,
 } from './compose'
+import { footfall, pawfall, type Hop, type Walk } from './feet'
 import { gesture, type GestureId, type Harmony } from './gestures'
 import { ease, levels, type Mood, type Singer } from './mood'
-import { hz, seeded } from './theory'
+import { hz, seeded, type Key } from './theory'
 import type { Barline, Sounded } from '../stir/stream'
 
 /** How loud the whole of the music is at its bus. It sits under the game's own sounds. */
@@ -35,8 +37,13 @@ const PEAK: Record<Part, number> = {
   mel: 0.05,
   spark: 0.022,
   tick: 0.012,
+  step: 0.034,
 }
-const PARTS: Part[] = ['pad', 'bass', 'fig', 'mel', 'spark', 'tick']
+const PARTS: Part[] = ['pad', 'bass', 'fig', 'mel', 'spark', 'tick', 'step']
+/** Seconds ahead that a footfall or a landing is decided: late, so that they start and stop with the feet. */
+const NEAR = 0.11
+/** Seconds after the world last said where the feet are that it is taken to have stopped. */
+const STALE = 0.4
 
 type Ctx = BaseAudioContext
 
@@ -244,6 +251,74 @@ export function band(c: Ctx, out: AudioNode) {
         s.stop(t + 0.07)
         break
       }
+      case 'step': {
+        // The world's own notes (feet.ts): what was trodden on is the instrument.
+        switch (n.tread) {
+          case 'stone':
+            // A stone rings, like a bar of a stone xylophone.
+            tone(to, t, f, peak * 0.8, 'sine', 0.002, 0, 0.3)
+            tone(to, t, f * 2.76, peak * 0.16, 'sine', 0.002, 0, 0.1)
+            break
+          case 'wood':
+            // A plank is hollow: the note and a short knock two octaves up.
+            tone(to, t, f, peak, 'sine', 0.003, 0, 0.2)
+            tone(to, t, f * 4, peak * 0.2, 'sine', 0.002, 0, 0.05)
+            break
+          case 'water': {
+            // A plip: the pitch runs up as the water closes over.
+            const o = c.createOscillator(),
+              v = c.createGain()
+            o.type = 'sine'
+            o.frequency.setValueAtTime(f * 0.7, t)
+            o.frequency.exponentialRampToValueAtTime(f * 1.4, t + 0.07)
+            v.gain.setValueAtTime(0.0001, t)
+            v.gain.exponentialRampToValueAtTime(Math.max(0.0005, peak * 0.8), t + 0.006)
+            v.gain.exponentialRampToValueAtTime(0.0001, t + 0.14)
+            o.connect(v)
+            v.connect(to)
+            o.start(t)
+            o.stop(t + 0.17)
+            live++
+            o.onended = () => {
+              live--
+              v.disconnect()
+            }
+            break
+          }
+          case 'snow': {
+            // A crunch, and no note.
+            const s = c.createBufferSource(),
+              lp = c.createBiquadFilter(),
+              v = c.createGain()
+            s.buffer = noise
+            lp.type = 'lowpass'
+            lp.frequency.value = 1700
+            v.gain.setValueAtTime(0.0001, t)
+            v.gain.exponentialRampToValueAtTime(Math.max(0.0005, peak * 0.7), t + 0.012)
+            v.gain.exponentialRampToValueAtTime(0.0001, t + 0.09)
+            s.connect(lp)
+            lp.connect(v)
+            v.connect(to)
+            s.start(t)
+            s.stop(t + 0.11)
+            break
+          }
+          case 'paw': {
+            // A kin coming down from a hop, in its own voice, short.
+            const who = singers.find((s) => s.id === n.singer)
+            tone(to, t, f, peak * 0.8, who?.wave === 'sine' ? voice.glass : voice.box, 0.005, 0, 0.18)
+            break
+          }
+          case 'path':
+            // Trodden earth knocks.
+            tone(to, t, f, peak, 'triangle', 0.003, 0, 0.1, 0, 1800)
+            break
+          default:
+            // Grass is soft.
+            tone(to, t, f, peak * 0.85, 'triangle', 0.005, 0, 0.13, 0, 1100)
+        }
+        break
+      }
       case 'mel': {
         const who = singers.find((s) => s.id === n.singer)
         const ring = Math.max(who?.ring ?? 0.8, Math.min(2.4, len * 0.8))
@@ -314,6 +389,15 @@ export function stepTime(step: number, beat: number, swing: number): number {
 export interface Live {
   /** The gust at the player now, 0 to 1. */
   gust: number
+  /** Where the player is walking now, or nothing while they stand: each eighth is then a footfall (feet.ts). */
+  walk?: Walk
+  /** The kin hopping along beside them, or nothing: each landing is a note. */
+  hop?: Hop
+  /**
+   * When `walk` and `hop` were last said, in seconds on the page's clock. They are said every frame the world runs,
+   * so when it stops (a card opens over it) the feet stop with it.
+   */
+  said?: number
 }
 
 /** What one bar of a rendered score is told: the mood wanted then, and anything that happens in it. */
@@ -429,7 +513,17 @@ export function createEngine(context: () => AudioContext | undefined, seed: () =
     memory: Memory | undefined,
     cue: Cue = {}
   const live: Live = { gust: 0.3 }
-  const played: Record<Part, number> = { pad: 0, bass: 0, fig: 0, mel: 0, spark: 0, tick: 0 }
+  const played: Record<Part, number> = { pad: 0, bass: 0, fig: 0, mel: 0, spark: 0, tick: 0, step: 0 }
+  /** The eighths the clock has passed over and not yet reached, for the world's own notes: when, and over what. */
+  let ahead: {
+    at: number
+    step: number
+    bar: number
+    beat: number
+    key: Key
+    chord: Chord
+    between?: boolean
+  }[] = []
   let ducked = 1,
     failed: string | undefined
 
@@ -466,7 +560,39 @@ export function createEngine(context: () => AudioContext | undefined, seed: () =
       singer: n.singer,
       gesture,
       first,
+      tread: n.tread,
     })
+  }
+
+  /**
+   * The world's own notes: a footfall on each eighth while the player walks, a landing on beats two and four while
+   * a kin hops along. They are decided only a tenth of a second before they sound.
+   */
+  function feet() {
+    if (!ahead.length) return
+    if (!mood || (!silent && (!c || !b))) {
+      ahead = []
+      return
+    }
+    const now = silent ? pageNow() : c!.currentTime,
+      off = lag(),
+      afoot = pageNow() - (live.said ?? -Infinity) < STALE
+    while (ahead.length && ahead[0].at <= now + NEAR) {
+      const s = ahead.shift()!
+      // Too late to sound in time (the page was busy): that foot comes down unheard.
+      if (s.at < now + 0.004 || !afoot) continue
+      for (const n of [
+        live.walk && footfall(s, s.bar, s.step, live.walk, s.between),
+        !s.between && live.hop && pawfall(s, s.step, live.hop),
+      ])
+        if (n) {
+          if (!silent) {
+            b!.play(n, s.at, s.beat, mood)
+            played.step++
+          }
+          tell(n, s.at, s.beat, off)
+        }
+    }
   }
 
   function write() {
@@ -531,6 +657,7 @@ export function createEngine(context: () => AudioContext | undefined, seed: () =
     try {
       if (audible() === silent) turn(!silent)
       schedule()
+      feet()
     } catch (e) {
       failed = e instanceof Error ? e.message : String(e)
       end()
@@ -545,6 +672,7 @@ export function createEngine(context: () => AudioContext | undefined, seed: () =
     if (barAt === 0 || barAt + 60 < now) {
       barAt = now + 0.06
       step = 0
+      ahead = []
       write()
     }
     // A third of a second holds two or three steps. The count is only there so that nothing can keep this going.
@@ -560,6 +688,13 @@ export function createEngine(context: () => AudioContext | undefined, seed: () =
         at = barAt + stepTime(step, beat, mood.swing)
       }
       if (at > now + AHEAD) return
+      // The eighth, and the footfall between it and the next (a walk is two footfalls to the eighth).
+      const here = { step, bar, beat, key: written.key, chord: written.chord }
+      ahead.push(
+        { ...here, at },
+        { ...here, at: barAt + stepTime(step + 0.5, beat, mood.swing), between: true },
+      )
+      if (ahead.length > 32) ahead.splice(0, ahead.length - 32)
       const wind = windLevel(mood, live.gust),
         drops = dropLevel(mood),
         off = lag()

@@ -35,8 +35,8 @@ export interface Ear {
 
 /**
  * How each kind of thing in the world listens. The parts are the music's own: `pad` is the held chord, `bass`
- * comes with walking, `fig` is the wind's running figure, `mel` is the kin's tune, `spark` is rain or stars, and
- * `tick` is the quick pulse of something urgent.
+ * comes with walking, `fig` is the wind's running figure, `mel` is the kin's tune, `spark` is rain or stars,
+ * `tick` is the quick pulse of something urgent, and `step` is the footfalls and landings the world plays itself.
  */
 export const EARS = {
   /** A cluster of leaves in a crown or a bush: the wind's figure, and now and then the tune. */
@@ -61,8 +61,13 @@ export const EARS = {
   wing: { parts: ['mel'], share: 0.4, life: 0.35, late: 0.05 },
   /** A star, or a light far off. */
   star: { parts: ['spark', 'mel'], share: 0.24, life: 0.9, late: 0.03 },
-  /** Wet rock in a cave by lantern light: it answers every note, and goes on answering as the echoes come back. */
-  echo: { parts: ['mel', 'bass', 'fig', 'pad'], share: 0.2, life: 1.5, late: 0.04 },
+  /**
+   * Wet rock in a cave by lantern light: it answers every note, your own footfalls among them, and goes on
+   * answering as the echoes come back.
+   */
+  echo: { parts: ['mel', 'bass', 'fig', 'pad', 'step'], share: 0.2, life: 1.5, late: 0.04 },
+  /** What is brushed in passing (a bush at the path's edge, the grass by a foot): it answers the footfalls. */
+  brush: { parts: ['step'], share: 0.5, life: 0.45, late: 0.06 },
   /** A lamp on a machine: it blinks on the quick pulse, and on the bass when there is none. */
   lamp: { parts: ['tick', 'bass'], share: 0.5, life: 0.22, late: 0.01 },
 } satisfies Record<string, Ear>

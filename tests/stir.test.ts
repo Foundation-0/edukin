@@ -301,7 +301,11 @@ test('with no sound at all the engine still writes the score and tells the world
   assert.equal(s.running, false, 'nothing is sounding')
   assert.equal(engine.harmony(), undefined, 'so nothing lends its key to the chimes')
   assert.ok(engine.written(), 'but a bar has been written')
-  assert.deepEqual(s.played, { pad: 0, bass: 0, fig: 0, mel: 0, spark: 0, tick: 0 }, 'no note was played')
+  assert.deepEqual(
+    s.played,
+    { pad: 0, bass: 0, fig: 0, mel: 0, spark: 0, tick: 0, step: 0 },
+    'no note was played',
+  )
   assert.ok(notes.length >= 3, `the world was told the notes: ${notes.length}`)
   assert.ok(bars.length >= 1, 'and the bar')
   const now = performance.now() / 1000
@@ -401,7 +405,7 @@ test('choosing once for a note picks exactly the things that asking every frame 
   }
 })
 
-test('in a place that echoes an answer comes three times, each fainter, and the cave hears every part but the rain', () => {
+test('in a place that echoes an answer comes three times, each fainter, and the cave hears every part but the rain, footfalls too', () => {
   const peak = (from: number, to: number) => {
     let most = 0
     for (let u = from; u < to; u += 0.002) most = Math.max(most, echoed(u))
@@ -417,7 +421,7 @@ test('in a place that echoes an answer comes three times, each fainter, and the 
   assert.ok(echoed(0.315) < 0.05)
   assert.equal(echoed(0), 0)
   assert.equal(echoed(1), 0)
-  assert.deepEqual([...EARS.echo.parts].sort(), ['bass', 'fig', 'mel', 'pad'])
+  assert.deepEqual([...EARS.echo.parts].sort(), ['bass', 'fig', 'mel', 'pad', 'step'])
   // The last echo is still inside the time a struck note is remembered.
   assert.ok(EARS.echo.life + EARS.echo.late < STRUCK)
 })

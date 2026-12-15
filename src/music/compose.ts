@@ -29,7 +29,13 @@ import {
   type ModeId,
 } from './theory'
 
-export type Part = 'pad' | 'bass' | 'fig' | 'mel' | 'spark' | 'tick'
+/**
+ * `step` is the part the world plays itself: a footfall of the player's, a landing of a kin's (see feet.ts). The
+ * composer writes none of it.
+ */
+export type Part = 'pad' | 'bass' | 'fig' | 'mel' | 'spark' | 'tick' | 'step'
+/** What a `step` note was trodden on, or `paw` for a kin's landing. It decides the sound. */
+export type Tread = 'grass' | 'path' | 'stone' | 'wood' | 'water' | 'snow' | 'paw'
 
 export interface Note {
   part: Part
@@ -42,8 +48,10 @@ export interface Note {
   vel: number
   /** It sounds only while the live level for its part (wind for `fig`, rain or stars for `spark`) is at least this. */
   gate?: number
-  /** Whose voice sings it (`mel`). */
+  /** Whose voice sings it (`mel`), or which kin landed (`step`). */
   singer?: string
+  /** What was trodden on (`step`). */
+  tread?: Tread
 }
 
 export interface Chord {

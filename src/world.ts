@@ -5,7 +5,22 @@ import { active, awaitingEvolution, canEncounter, evolved, shownEvolved, species
 import { dress, lookOf, stamp, stampSway, scenery, STAKE_GAP, type Motion, type Placed, type Sprite } from './scenery'
 import type { PlayEnv, PlayView } from './play/view'
 import { stir } from './stir'
-import { blades, breath, cave, drops, glimmer, glisten, listen, rustle, type Leafy, type Light } from './stir/valley'
+import {
+  blades,
+  breath,
+  cave,
+  drops,
+  glimmer,
+  glisten,
+  listen,
+  rustle,
+  struck,
+  trodden,
+  type Leafy,
+  type Light,
+} from './stir/valley'
+import { underfoot } from './music/valley'
+import type { Walk } from './music/feet'
 import { sites, type Site } from './sites'
 import { flag } from './art/flags'
 import { projectState } from './fieldwork'
@@ -128,6 +143,7 @@ import {
   home,
   sign,
   WILD_WANDER,
+  steppingStones,
 } from './land'
 import {
   airTemperature,
@@ -174,6 +190,7 @@ const RAD = Math.PI / 180
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
 // Rocks whose crystals are big or glassy enough to flash in the light (src/stir): mica and quartz in granite, the
 // sugar of marble, a quartz face, the metal sheen of magnetite.
+const stoneRow = steppingStones()
 const CRYSTALLINE = new Set(['granite', 'standingstone', 'marble', 'quartz', 'magnetite'])
 // Open grass, for the blades that bend to the music (src/stir): not water, not the trodden path, not the cave floor.
 const openGrass = (x: number, y: number) =>
@@ -262,6 +279,8 @@ type Mob = Sprite & {
   leafy?: { seed: number; kind: Leafy }
   /** A stone with crystal faces that wink with the music (src/stir): its own number. */
   stony?: number
+  /** The stepping stones: the one just stepped on lights (src/stir). */
+  stepping?: boolean
 }
 const runs = new WeakMap<HTMLCanvasElement, Int16Array>()
 const solids = new WeakMap<HTMLCanvasElement, { level: number; pad: number; art: HTMLCanvasElement }>()
@@ -408,8 +427,12 @@ export function world(
      * nearest water is (world units), and whether the companion is sitting by something it has noticed.
      */
     sounds?: (now: { sky: Sky; place: PlaceId; water: number; noticing: boolean }) => void
-    /** Every frame the world runs: whether the hero is walking, and the real seconds since the last frame. */
-    frame?: (walking: boolean, seconds: number) => void
+    /**
+     * Every frame the world runs: whether the hero is walking, and the real seconds since the last frame. While
+     * they walk, also what is under their feet, and the companion if it is hopping along beside them: the music
+     * plays each footfall and each landing (src/music/feet.ts).
+     */
+    frame?: (walking: boolean, seconds: number, walk?: Walk, hopping?: Id) => void
     /** An evolution ceremony has entered a phase (focus, gather, change, burst, reveal, card). */
     evolvePhase?: (id: Id, phase: Phase, replay: boolean) => void
     /** The ceremony reached its card: the caller shows it and calls `endCeremony` when it is closed. */
@@ -647,6 +670,33 @@ export function world(
       snowFlag = sky.weather.rain > 0 && snowing(minute, living.seed, alt)
     }
     return snowFlag
+  }
+
+  /**
+   * What is under the hero's feet, for the footfalls the music plays (src/music/feet.ts). A footfall is decided a
+   * tenth of a second before it is heard, so this is the ground where the foot will be by then: the first plank
+   * of a bridge sounds as the foot reaches it.
+   */
+  const trod = { x: hero.x, y: hero.y }
+  function treading(seconds: number): Walk {
+    const lead = Math.min(8, 0.11 / Math.max(seconds, 1 / 240)),
+      reach = (v: number) => Math.max(-14, Math.min(14, v * lead)),
+      x = hero.x + reach(hero.x - trod.x),
+      y = hero.y + reach(hero.y - trod.y)
+    const snow = snowNow()
+    const k = 0.45 + 0.55 * wet
+    const puddle =
+      wet > 0.1 &&
+      !snow &&
+      puddleSpots().some((p) => ((x - p.x) / (p.rx * k + 1)) ** 2 + ((y - p.y) / (p.ry * k + 2)) ** 2 < 1)
+    return underfoot(x, y, { snow, puddle })
+  }
+  /** The companion, while it hops along beside a walking hero: each landing is a note. Fliers do not land. */
+  function hopper(): Id | undefined {
+    if (!walking || !companionHere() || fighting() || ceremony || events.play?.partner()) return undefined
+    if (g.lead === 'volt' || g.lead === 'luna') return undefined
+    if (notice && distance(partner, notice.at) < 2) return undefined
+    return g.lead
   }
 
   // On a phone the goal pill, chips and sky dial cover the top of the screen. The camera may travel past
@@ -1630,7 +1680,10 @@ export function world(
       if (Math.abs(dx) > Math.abs(dy)) facing = dx > 0 ? 'right' : 'left'
       else facing = dy > 0 ? 'down' : 'up'
       const m = keys.size ? speed / length : Math.min(1, speed / length)
-      step += dt * 9
+      // The hero's feet keep the music's time: two footfalls to each eighth of the bar, and the one that falls on
+      // the eighth is the one the music plays (src/stir, src/music/feet.ts).
+      const beat = stir.beat()
+      step = beat.bar >= 0 ? (beat.bar + beat.phase) * 32 : step + dt * 9
       if (paths.walkable(hero.x + dx * m, hero.y)) hero.x += dx * m
       if (paths.walkable(hero.x, hero.y + dy * m)) hero.y += dy * m
     } else if (wasWalking) events.moved()
@@ -1926,7 +1979,11 @@ export function world(
     const light: Light = { sunny: sky.sunny, dark, moon: moonlight }
     const blow = gust.x > 0.25 ? 1 : gust.x < -0.25 ? -1 : 0
     // Something answered sends a ring out from where it happened.
-    listen((kind) => (kind === 'question' && notice ? notice.at : kind === 'call' ? undefined : hero))
+    listen(
+      (kind) => (kind === 'question' && notice ? notice.at : kind === 'call' ? undefined : hero),
+      // And each footfall and landing the music played leaves its mark where the foot is.
+      (paw) => (paw ? partner : hero),
+    )
     // A companion that is ready to evolve glows, but only the one in the world (the lead) can.
     const ready = awaitingEvolution(g)
     ctx.save()
@@ -1965,6 +2022,8 @@ export function world(
           ctx.globalAlpha = 1
         }
       }
+    // Where each footfall the music played came down (src/stir).
+    trodden(ctx, light)
     for (const q of glints) {
       if (q.y < cam.y - 4 || q.y > cam.y + H + 4 || bridges.some((b) => Math.abs(b - q.y) < 28)) continue
       const x = river(q.y) + q.side * (riverWidth(q.y) - 7)
@@ -2194,6 +2253,7 @@ export function world(
       if (limber && !still) m = { ...m, leafy: { seed: it.seed, kind: it.kind as Leafy } }
       // And a stone with crystals in it winks (src/stir).
       else if (it.kind === 'rock' && !still && CRYSTALLINE.has(it.taxon)) m = { ...m, stony: it.seed }
+      else if (it.taxon === 'steppingstones' && !still) m = { ...m, stepping: true }
       mobs.push(m)
       if (tagged.has(it.id)) continue
       const d = distance(it, hero)
@@ -2235,6 +2295,7 @@ export function world(
       }
       // Names are shown only for what E would act on now (below), so labels never crowd round the hero.
     }
+    const bar = stir.beat()
     const animated = (x: number, y: number, s: number, id: Id, isPet = false) => {
       const phase = Math.sin(clock * 3 + x * 0.1),
         flying = id === 'volt' || id === 'luna',
@@ -2246,7 +2307,10 @@ export function world(
           ? 4 + phase * (sitting ? 0.5 : 2)
           : sitting
             ? 0
-            : Math.max(0, Math.sin(clock * 3.4 + (isPet ? 0 : x))) * (isPet && (walking || !!notice) ? 3 : 1.5)
+            : // The companion hops in the music's time: up on beats one and three, down on two and four, where
+              // each landing is a note in its own voice (src/stir, src/music/feet.ts).
+              Math.max(0, isPet && bar.bar >= 0 ? Math.sin(bar.phase * 4 * Math.PI) : Math.sin(clock * 3.4 + (isPet ? 0 : x))) *
+              (isPet && (walking || !!notice) ? 3 : 1.5)
       const art = creature(id, isPet && shownEvolved(active(g), g))
       // The companion turns to look at what it has noticed, and sits still once it is there.
       const flip = romp ? romp.face < 0 : isPet && notice ? notice.s.x < x : x < hero.x
@@ -2531,6 +2595,7 @@ export function world(
       else stamp(ctx, m)
       if (m.leafy) rustle(ctx, m, m.sway ?? 0, m.rooted ?? 0, m.leafy.seed, m.leafy.kind, light, blow)
       else if (m.stony !== undefined) glisten(ctx, m, m.stony, light)
+      else if (m.stepping) struck(ctx, light, stoneRow)
     }
     for (const cue of cues) cue()
     events.beacons?.air(ctx, momentEnv())
@@ -2994,7 +3059,9 @@ export function world(
       runCeremony(real)
       update(dt)
       events.play?.update(dt, playEnv())
-      events.frame?.(walking, Math.min(real, 0.25))
+      events.frame?.(walking, Math.min(real, 0.25), walking ? treading(real) : undefined, hopper())
+      trod.x = hero.x
+      trod.y = hero.y
       draw()
       // The rest of the ground is painted a little at a time, nearest the hero first, then the pictures of
       // specimens out of view.

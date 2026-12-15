@@ -334,7 +334,10 @@ const field = world(canvas, g, {
     if (now.noticing) music.waiting()
     music.scene(sceneOf(now.sky, settingOf(now.place, now.water)))
   },
-  frame: (walking, seconds) => music.walking(walking, seconds),
+  frame: (walking, seconds, walk, hopping) => {
+    music.walking(walking, seconds, walk)
+    music.hopping(hopping)
+  },
   instrument: (id) => found(id),
   wondering: (key, extra?: { companion?: Id; specimen?: string }) => wonderingCard(key, extra),
   place: (id) => {

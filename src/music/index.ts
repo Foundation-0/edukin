@@ -7,6 +7,7 @@
  */
 import { setTuner, sharedAudio } from '../audio'
 import { createEngine } from './engine'
+import type { Walk } from './feet'
 import { gesture, tuned, tunedOne, type GestureId } from './gestures'
 import { knownByTrust, moodOf, singer, type Doing, type Scene, type Singer } from './mood'
 import { hz, midiOf, snap } from './theory'
@@ -15,6 +16,7 @@ import { stir } from '../stir'
 export type { Scene, Setting } from './mood'
 export { settingOf } from './mood'
 export type { GestureId } from './gestures'
+export type { Ground, Walk } from './feet'
 
 export interface Call {
   notes: readonly number[]
@@ -90,10 +92,18 @@ export function createMusic(o: MusicOptions) {
       push()
     },
     /** Called every frame: is the player moving. Smoothed, so a pause in a walk does not empty the music. */
-    walking(moving: boolean, dt: number) {
+    walking(moving: boolean, dt: number, walk?: Walk) {
+      // What is underfoot: while they walk, every eighth of the bar is a footfall on it (feet.ts).
+      engine.live.walk = moving ? walk : undefined
+      engine.live.said = performance.now() / 1000
       if (!(dt > 0)) return
       const k = 1 - Math.exp(-Math.min(dt, 1) / (moving ? 3 : 5))
       doing.moving = unit(doing.moving + ((moving ? 1 : 0) - doing.moving) * k)
+    },
+    /** The kin `id` is hopping along beside the player (or, with no id, nobody is): each landing is a note in its voice. */
+    hopping(id?: string) {
+      const s = who(id)
+      engine.live.hop = s ? { id: s.id, centre: s.centre } : undefined
     },
     /** How fast the airship is going (0 to 1) stands in for walking, in the sky. */
     cruising(speed: number) {

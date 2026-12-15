@@ -83,16 +83,185 @@ const RINGS: Record<string, [reach: number, speed: number]> = {
  * Once a frame: a gesture the music has just begun sends a ring out from where it happened. `where` gives the spot
  * for a kind of gesture (the hero, the thing the companion is sitting by, the shy kin).
  */
-export function listen(where: (gesture: string) => { x: number; y: number } | undefined) {
+export function listen(
+  where: (gesture: string) => { x: number; y: number } | undefined,
+  feet?: (paw: boolean) => { x: number; y: number } | undefined,
+) {
   const now = stir.now()
   while (waves.length && (now - waves[0].at) * waves[0].speed > waves[0].reach) waves.shift()
+  while (prints.length && now - prints[0].at > (MARK[prints[0].tread] ?? 0.5)) prints.shift()
   for (const hit of stir.fresh()) {
+    if (hit.part === 'step') {
+      // A footfall, or a kin's landing: it leaves its mark where the foot is now.
+      const at = hit.tread ? feet?.(hit.tread === 'paw') : undefined
+      if (at) {
+        prints.push({ x: at.x, y: at.y, at: hit.at, tread: hit.tread!, n: hit.n })
+        if (prints.length > 40) prints.shift()
+      }
+      continue
+    }
     if (!hit.gesture || !hit.first) continue
     const ring = RINGS[hit.gesture]
     if (!ring) continue
     const at = where(hit.gesture)
     if (at) wave(at.x, at.y, ring[0], ring[1])
   }
+  brushed.length = 0
+  for (const p of prints) if (now - p.at < EARS.brush.life + EARS.brush.late) brushed.push(p)
+}
+
+// ---------- what a footfall leaves ----------
+
+interface Print {
+  x: number
+  y: number
+  at: number
+  tread: string
+  n: number
+}
+/** The footfalls and landings still showing, oldest first. */
+const prints: Print[] = []
+/** Those of them new enough that what is next to them is still stirring. */
+const brushed: Print[] = []
+/** Seconds each ground shows where a foot came down. Only snow keeps a print. */
+const MARK: Record<string, number> = {
+  grass: 0.5,
+  path: 0.5,
+  stone: 0.55,
+  wood: 0.4,
+  water: 0.8,
+  snow: 4,
+  paw: 0.35,
+}
+/** World units from a footfall within which a bush or a flower is brushed by it. */
+const BRUSH = 24
+
+/** How closely a spot was just passed by a foot, 0 (not at all) to 1 (trodden on). */
+function brushAt(x: number, y: number): number {
+  let most = 0
+  for (const p of brushed) {
+    const k = 1 - Math.hypot(x - p.x, (y - p.y) * 1.6) / BRUSH
+    if (k > most) most = k
+  }
+  return most
+}
+
+function dots(ctx: Ctx, x: number, y: number, rx: number, ry: number) {
+  const n = Math.max(8, Math.round((rx + ry) * 1.5))
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2
+    ctx.fillRect(Math.round(x + Math.cos(a) * rx), Math.round(y + Math.sin(a) * ry), 1, 1)
+  }
+}
+function disc(ctx: Ctx, x: number, y: number, rx: number, ry: number) {
+  for (let dy = -ry; dy <= ry; dy++) {
+    const half = Math.round(rx * Math.sqrt(1 - (dy / (ry + 0.5)) ** 2))
+    ctx.fillRect(x - half, y + dy, half * 2 + 1, 1)
+  }
+}
+
+/**
+ * Over the stepping stones: the one that has just been stepped on lights for a moment, like a bar of a xylophone
+ * that has just been struck. `stones` is the row.
+ */
+export function struck(ctx: Ctx, light: Light, stones: readonly { x: number; y: number }[]) {
+  if (stir.still() || !prints.length) return
+  const now = stir.now(),
+    before = ctx.globalAlpha
+  ctx.fillStyle = ink(light.dark > 0.6 ? '#ced8fa' : '#fffce2')
+  for (const p of prints) {
+    if (p.tread !== 'stone') continue
+    const u = (now - p.at) / MARK.stone
+    if (u < 0 || u >= 1) continue
+    for (const s of stones)
+      if (Math.abs(s.x - p.x) < 8 && Math.abs(s.y - p.y) < 12) {
+        ctx.globalAlpha = before * 0.42 * swell(u)
+        disc(ctx, Math.round(s.x), Math.round(s.y), 7, 3)
+        break
+      }
+  }
+  ctx.globalAlpha = before
+}
+
+/**
+ * On the ground, under everything that stands on it: where each footfall the music played came down. What shows
+ * depends on what was trodden: a ring on water, a glint on stone, the plank lit for a moment, a puff of dust off
+ * a path, a print in snow.
+ */
+export function trodden(ctx: Ctx, light: Light) {
+  if (stir.still() || !prints.length) return
+  const now = stir.now(),
+    pale = light.dark > 0.6 ? '206,220,250' : '255,252,226',
+    before = ctx.globalAlpha,
+    // When the marks are being shown in one colour (`stir.show`), they are shown whole.
+    shown = stir.ink('') !== '',
+    faint = (k: number) => (ctx.globalAlpha = shown ? before : before * k)
+  for (const p of prints) {
+    const u = (now - p.at) / (MARK[p.tread] ?? 0.5)
+    if (u < 0 || u >= 1) continue
+    // Left foot, right foot.
+    const x = Math.round(p.x) + (p.tread === 'paw' ? 0 : p.n % 2 ? -2 : 2),
+      y = Math.round(p.y)
+    switch (p.tread) {
+      case 'water':
+        // A ring going out.
+        faint(0.8 * (1 - u))
+        ctx.fillStyle = ink('#eef8ff')
+        dots(ctx, x, y, 2 + u * 7, 1 + u * 3)
+        break
+      case 'stone':
+        // A glint off the rock.
+        faint(0.85 * swell(u))
+        ctx.fillStyle = ink(`rgb(${pale})`)
+        ctx.fillRect(x, y, 1, 1)
+        if (u < 0.4) {
+          ctx.fillRect(x - 1, y, 3, 1)
+          ctx.fillRect(x, y - 1, 1, 3)
+        }
+        break
+      case 'wood':
+        // The plank, lit like a bar of a xylophone that has just been struck.
+        faint(0.45 * swell(u))
+        ctx.fillStyle = ink(`rgb(${pale})`)
+        ctx.fillRect(Math.round(p.x) - 2, y - 6, 4, 13)
+        break
+      case 'path': {
+        // Dust: a puff either side that lifts and thins.
+        faint(0.7 * (1 - u))
+        ctx.fillStyle = ink('#f0e0b8')
+        const out = Math.round(2 + u * 4),
+          up = Math.round(u * 3)
+        ctx.fillRect(x - out - 1, y - up, 2, 1)
+        ctx.fillRect(x + out, y - up - 1, 2, 1)
+        ctx.fillRect(x + (p.n % 2 ? 1 : -1), y - up * 2 - 1, 1, 1)
+        break
+      }
+      case 'snow':
+        // A print, which stays a while.
+        faint(0.55 * (1 - u) ** 0.6)
+        ctx.fillStyle = ink('#8fa3c4')
+        ctx.fillRect(x, y, 2, 1)
+        ctx.fillRect(x, y + 1, 1, 1)
+        break
+      case 'paw': {
+        // A kin coming down: the ground gives a little either side.
+        faint(0.7 * (1 - u))
+        ctx.fillStyle = ink(`rgb(${pale})`)
+        const out = Math.round(3 + u * 4)
+        ctx.fillRect(x - out, y, 2, 1)
+        ctx.fillRect(x + out - 1, y, 2, 1)
+        break
+      }
+      default: {
+        // Grass: a seed or a drop knocked loose, up and gone. The blades round it bend (`blades`).
+        faint(0.7 * (1 - u))
+        ctx.fillStyle = ink(`rgb(${pale})`)
+        ctx.fillRect(x + (chance(p.n, 3) < 0.5 ? -3 : 3), y - 1 - Math.round(u * 4), 1, 1)
+        ctx.fillRect(x + (chance(p.n, 4) < 0.5 ? -1 : 2), y - 2 - Math.round(u * 3), 1, 1)
+      }
+    }
+  }
+  ctx.globalAlpha = before
 }
 
 // ---------- leaves ----------
@@ -185,7 +354,9 @@ export function rustle(
   if (stir.still()) return
   const { top, want, ear: name } = LEAFY[kind]
   const hits = stir.heard(name)
-  if (!hits.length) return
+  // A bush or a flower right by a foot that has just come down is brushed by it. A tree's crown is out of reach.
+  const passed = brushed.length && kind !== 'tree' ? brushAt(m.x, m.y) : 0
+  if (!hits.length && passed <= 0.15) return
   const ear = EARS[name],
     h = Math.round(m.art.height * m.scale),
     ring = waves.length ? waveAt(m.x, m.y - h * 0.5) : 0,
@@ -228,7 +399,7 @@ export function rustle(
       plant.newest = newest
       plant.loud = loud
     }
-    if (!plant.picked.length) return
+    if (!plant.picked.length && passed <= 0.15) return
     for (const { hit, list: chosen } of plant.picked) {
       const age = now - hit.at,
         strength = (0.55 + 0.45 * hit.vel) * loud
@@ -242,6 +413,17 @@ export function rustle(
         if (best[i] === 0) touched.push(i)
         if (Math.abs(k) > Math.abs(best[i])) best[i] = k
       }
+    }
+  }
+  if (passed > 0.15) {
+    const steps = stir.heard('brush'),
+      more = 1.7 * passed * loud
+    list ??= leavesOf(m.art, top, want)
+    for (let i = 0; i < list.length; i++) {
+      const k = among(steps, now, EARS.brush, seed * 53 + i, undefined, sway, more) * loud
+      if (k > -0.3 && k < 0.3) continue
+      if (best[i] === 0) touched.push(i)
+      if (Math.abs(k) > Math.abs(best[i])) best[i] = k
     }
   }
   if (!touched.length) return
@@ -404,6 +586,8 @@ export function glisten(
 
 // ---------- grass ----------
 
+/** World units from a footfall within which the grass feels it. */
+const REACH = 16
 const CELL_X = 13,
   CELL_Y = 11
 
@@ -488,7 +672,7 @@ export function blades(
   if (stir.still()) return
   const hits = stir.heard('blade'),
     rings = waves.length > 0
-  if (!hits.length && !rings) return
+  if (!hits.length && !rings && !brushed.length) return
   let known = ground.get(grass)
   if (!known) ground.set(grass, (known = new Map()))
   const land = known
@@ -542,6 +726,32 @@ export function blades(
         ctx.fillRect(b.x + (k > 0 ? lean || (chance(b.seed, 4) < 0.5 ? -1 : 1) : 0), b.y - 1, 1, 1)
       }
     }
+  }
+  ctx.globalAlpha = before
+  // The grass right by a foot that has just come down bends away from it and springs back.
+  for (const p of brushed) {
+    if (p.tread !== 'grass' && p.tread !== 'paw') continue
+    const age = now - p.at,
+      cx0 = Math.floor((p.x - REACH) / CELL_X),
+      cx1 = Math.floor((p.x + REACH) / CELL_X),
+      cy0 = Math.floor((p.y - REACH * 0.6) / CELL_Y),
+      cy1 = Math.floor((p.y + REACH * 0.6) / CELL_Y)
+    ctx.fillStyle = ink(`rgb(${tint})`)
+    for (let cy = cy0; cy <= cy1; cy++)
+      for (let cx = cx0; cx <= cx1; cx++) {
+        const seed = bladeSeed(cx, cy)
+        if (chance(seed, 77) > 0.7) continue
+        const x = cx * CELL_X + Math.floor(chance(seed, 1) * CELL_X),
+          y = cy * CELL_Y + Math.floor(chance(seed, 2) * CELL_Y),
+          close = 1 - Math.hypot(x - p.x, (y - p.y) * 1.6) / REACH
+        if (close <= 0 || !open(cx, cy, x, y)) continue
+        const k = sway((age - 0.05 * chance(p.n, seed)) / ear.life) * loud
+        if (k > -0.3 && k < 0.3) continue
+        ctx.globalAlpha = before * Math.min(1, 0.35 + 0.5 * Math.abs(k)) * 0.62 * Math.min(1, 0.4 + close)
+        ctx.fillRect(x, y, 1, 1)
+        // Away from the foot on the way out.
+        ctx.fillRect(x + (k > 0 ? (x < p.x ? -1 : 1) : 0), y - 1, 1, 1)
+      }
   }
   ctx.globalAlpha = before
   if (!rings) return
