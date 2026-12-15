@@ -1,5 +1,6 @@
 import { sheet, painter, rng, type Ctx } from './pixel'
 import { bridges, river, riverWidth, water, halfW, halfH, trails } from '../land'
+import type { Season } from '../living/types'
 
 function noise(seed: number) {
   const rnd = rng(seed)
@@ -134,7 +135,7 @@ export function paintField() {
       if (R(4) === 0) box(x + 3, y - 2, 3, 1, color)
     }
   }
-  // Small meadows of tall grass, interleaved with patches of flowers.
+  // Small meadows of tall grass.
   const patches = [
     [-132, 49, 56, 30],
     [102, -81, 43, 20],
@@ -157,66 +158,7 @@ export function paintField() {
           tuft(px, py, true)
       }
   }
-  const flowers = [
-    ['#effaff', '#ffcf39'],
-    ['#fffef1', '#ffa629'],
-    ['#ffc644', '#fff9a8'],
-    ['#fc7279', '#ffe58c'],
-    ['#ad83f3', '#fff3a5'],
-  ]
-  function flower(x: number, y: number, k: number) {
-    box(x - 2, y + 1, 5, 1, '#5ba540')
-    box(x, y - 3, 1, 5, '#34854b')
-    line(x - 1, y, x - 3, y - 1, '#378f49')
-    line(x + 1, y + 1, x + 3, y - 1, '#45993f')
-    const [p, t] = flowers[k]
-    box(x - 1, y - 4, 3, 4, k < 2 ? '#b3d27f' : '#c67257')
-    box(x - 2, y - 4, 5, 2, p)
-    box(x - 1, y - 5, 3, 4, p)
-    box(x, y - 4, 2, 2, t)
-    box(x - 1, y - 5, 1, 1, '#fff8c6')
-  }
-  const beds = [
-    [-203, -32],
-    [-79, -42],
-    [43, -113],
-    [62, 49],
-    [-61, 84],
-    [-192, 54],
-    [139, -35],
-    [235, 42],
-    [-34, -67],
-  ]
-  for (let i = 0; i < 300; i++) beds.push([R(width) - halfW, R(height) - halfH])
-  for (const [x, y] of beds) {
-    const k = R(5)
-    for (let j = 0; j < 6 + R(6); j++) {
-      const px = x + R(38) - 19,
-        py = y + R(21) - 10
-      if (spot(px, py) < 60 && !water(px, py)) flower(px, py, R(4) ? k : 0)
-    }
-  }
-  for (let i = 0; i < 65; i++) {
-    const y = R(height) - halfH,
-      x = river(y) + (riverWidth(y) - 9) * (R(2) ? 1 : -1)
-    if (bridges.some((b) => Math.abs(b - y) < 29)) continue
-    const k = R(2)
-    if (k) {
-      oval(x, y, 5, 3, '#238c8b')
-      oval(x, y - 1, 5, 2, '#50b454')
-      box(x - 3, y - 3, 5, 1, '#a2da4c')
-      box(x + 2, y - 1, 4, 1, '#39bad6')
-      if (R(4) === 0) {
-        box(x - 2, y - 5, 5, 3, '#fd95ba')
-        box(x - 1, y - 6, 2, 3, '#fff2ec')
-      }
-    } else {
-      oval(x, y, 6, 3, '#a4ebdf')
-      oval(x, y - 1, 5, 3, '#406472')
-      oval(x - 1, y - 2, 4, 2, '#8da2a7')
-      box(x - 3, y - 4, 5, 1, '#cadaaf')
-    }
-  }
+  // Flowers, lilies and stones are specimens now (src/living/specimens.ts), so none are painted here.
   for (const y of bridges) bridge(ctx, Math.round(river(y)), y)
   return ctx.canvas
 }
@@ -226,7 +168,7 @@ function bridge(ctx: Ctx, cx: number, cy: number) {
     random = rng(cx * 29)
   ctx.save()
   ctx.translate(cx, cy)
-  box(-58, -15, 116, 41, '#2b535878')
+  // No baked shadow: the world casts the deck's real one from the Sun.
   box(-56, -20, 112, 42, '#533d32')
   box(-55, 17, 110, 3, '#965736')
   for (let i = 0; i < 14; i++) {
@@ -254,4 +196,43 @@ function bridge(ctx: Ctx, cx: number, cy: number) {
     }
   }
   ctx.restore()
+}
+
+// How the grass changes through the year. Each row is a red, green and blue gain, then how far the
+// colour is pulled toward grey. Spring is the painting as it stands.
+const turf: Record<Season, [number, number, number, number]> = {
+  spring: [1, 1, 1, 0],
+  summer: [1.02, 0.97, 0.84, 0.04],
+  autumn: [1.1, 0.95, 0.76, 0.14],
+  winter: [1.02, 0.94, 0.86, 0.42],
+}
+const seasons = new WeakMap<HTMLCanvasElement, Partial<Record<Season, HTMLCanvasElement>>>()
+/**
+ * The ground as it looks in a season. Only grass changes: water, soil and timber keep their colours.
+ * Simplification: one tint for the whole valley, where real meadows brown and green up in patches.
+ */
+export function seasonGround(base: HTMLCanvasElement, season: Season): HTMLCanvasElement {
+  if (season === 'spring') return base
+  let made = seasons.get(base)
+  if (!made) seasons.set(base, (made = {}))
+  const hit = made[season]
+  if (hit) return hit
+  const ctx = sheet(base.width, base.height)
+  ctx.drawImage(base, 0, 0)
+  const img = ctx.getImageData(0, 0, base.width, base.height),
+    d = img.data,
+    [kr, kg, kb, grey] = turf[season]
+  for (let i = 0; i < d.length; i += 4) {
+    const r = d[i],
+      g = d[i + 1],
+      b = d[i + 2]
+    // Grass is the only thing on the ground that is clearly greener than it is blue or red.
+    if (g < b + 24 || g < r - 10) continue
+    const l = 0.3 * r + 0.59 * g + 0.11 * b
+    d[i] = Math.min(255, (r + (l - r) * grey) * kr)
+    d[i + 1] = Math.min(255, (g + (l - g) * grey) * kg)
+    d[i + 2] = Math.min(255, (b + (l - b) * grey) * kb)
+  }
+  ctx.putImageData(img, 0, 0)
+  return (made[season] = ctx.canvas)
 }

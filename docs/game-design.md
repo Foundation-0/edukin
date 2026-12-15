@@ -88,7 +88,9 @@ Add both forms to [the sprite set](../src/art/creatures.ts) and a reachable home
 
 The garden adds two ways to grow a collection under `companion-growth`. The [original Little Alchemy guide](https://littlealchemy.com/hints/) describes discovery through trial and error. Its [sequel’s guide](https://hints.littlealchemy2.com/) lets players experiment freely with pairs. In Edumon, a pair raises a question. The player has to work out which conditions would make the result possible.
 
-* **Origins** is available immediately. [Discovery rules](../src/origin-rules.ts) define eight starters and six discoveries. A spark can lead to fire, which can supply heat to melt iron. Heat and buried rock follow a separate path to magma. The [album](../src/origins.ts) shows the parents, the physical explanation and a link back along the chain. Completing the set raises the cottage refill from six orbs to seven.
+* **Origins** is available immediately. [Discovery rules](../src/origin-rules.ts) define eight starters and six discoveries. A spark can lead to fire, which can supply heat to melt iron. Heat and buried rock follow a separate path to magma. The [album](../src/origins.ts) shows the parents, the physical explanation and a link back along the chain.
+
+  Completing the set raises the cottage refill from six orbs to seven.
 * **Breeding** uses the companions the player catches. [Recipes](../src/breeding.ts) require one lesson with each wild parent. A correct prediction hatches a new Edumon and adds one damage to each partner’s basic attack. Dewbud and Magmite can become parents of Caldera. All five hatchlings stay in the [garden](../src/garden.ts) and both parents stay available.
 * An incorrect prediction costs nothing. Each reward comes from a distinct discovery or hatchling ID. A save from before the garden starts with two empty lists. The loader removes unsupported IDs and descendants without their parents. The battle roster and the conditions for waking Horolune stay the same.
 
@@ -114,7 +116,7 @@ The purpose of `companion-growth` extends to the explorer. A lesson should chang
 * The [route rules](../src/route-science.ts) reverse objectives. A player who helped a leaf make sugar might need to stop photosynthesis next. Each lesson tracks two goals, prioritizing unfinished ones. The [skill tree](../src/practice.ts) shows the next goal and the notebook invites the player to teach the idea to their partner. The game leaves the explanation for the player to judge.
 * The [trial scenes](../src/study.ts) and [bean beds](../src/bean-model.ts) share the same limiting factor. Change one variable, grow both plants for a week and return to the field to see the leaves. Spriglet’s lessons reveal sugar production, how to compare the two beds and what limits their growth.
 * The [expedition](../src/sky/expedition.ts) uses a separate crew so a new guardian never changes the requirements for Horolune. [Island rules](../src/sky/learning.ts) use the backend graph to combine three repairs and their encounters at Stormcrown. A charged trail asks the pilot to use one of those repairs again. A saved turn survives a reload. A partial stroke or unfinished puzzle starts over.
-* [Explorer levels](../src/skills.ts) count 18 lessons, six field projects, five hatchlings, six Origins discoveries, four sky repairs, a fair test and four contracts. Each counts once. The map draws job requirements from the same rules that check a delivery.
+* [Explorer levels](../src/skills.ts) count 18 lessons, six field projects, five hatchlings, six Origins discoveries, four sky repairs, a fair test and four contracts. Each counts once and adds one level. Field discoveries add levels more slowly, as described under Peers below. The map draws job requirements from the same rules that check a delivery.
 * The build takes skill names from the MetaMap catalog. Career suggestions and personal observations give players something to investigate outside the game. Neither certifies competence.
 
 | Job | Unlock | Earn after delivery |
@@ -129,3 +131,110 @@ An integration playtest found that a learned precision move could leave a famili
 The [rules test](../tests/expedition.test.ts) covers both and the [browser test](../tests/flow.mjs) plays a first catch, a rematch and a charged sky duel. The [journal checks](../tests/connections.test.ts) compare the backend graph with the playable requirements, including incomplete saves.
 
 Next, ask a player to make more sugar after brighter light stops helping. Watch which path they take in battle, then see whether they can design a bean comparison without a hint. A week later, ask them to explain why the result changed. Automated checks can verify a reward. Retention needs a player.
+
+## A world you can measure
+
+The capability ID is `living-world`. The owner set its purpose: “I want nothing in the world to feel fake. The trees right now are just artificial constructs. Everything should be interactive and relevant and pertain to the learning process and journey.”
+
+The valley’s trees, bushes, flowers, rocks and river used to be painted scenery. Each is now a specimen with its own data, 693 of them across 31 kinds: 412 trees, 88 flowers, 63 rocks, 58 shrubs, 34 fungi, 21 river reaches and 17 structures. A test pins the total. Specimens in the outer rows of the border forest stand past the walkable edge, so the field book counts only those a player can stand beside. Press E at one and the [lens](../src/living/lens.ts) lists what can be measured there.
+
+The player reads the tape, counts the rings or stops the watch. The instrument never prints the answer. A finished reading goes into the [field book](../src/living/fieldbook.ts), which keeps the newest 240.
+
+The valley runs on a clock. One second of walking is one valley minute, and a new game starts at 08:00 on 22 March. The [almanac](../src/living/almanac.ts) moves the Sun, the Moon, the weather and the seasons with that clock. Shadows point away from the Sun, crowns change with the season and the river runs faster after rain. The [science notes](science.md) list each model and what it leaves out.
+
+### What must keep holding
+
+* Every number the player sees comes from the specimen’s data or the almanac. The same specimen at the same moment gives the same reading. Nothing is rolled when a panel opens.
+* Where a thing grows has a reason the player can find. Willows and alders stand within 45 m of the river. Pines and spruces grow only on the ridge and apples only in the orchard. Fly agaric comes up within 12 m of a birch, pine or spruce.
+* The rocks follow one map. Granite forms the ridge. Marble, slate and quartz lie beside it in Crystal Grove. Limestone lies near the river and east of it, sandstone to the west and basalt in the far south.
+* Guessing earns nothing. A missed step gives a hint and a free retry. A pattern opens only when its readings make a fair test, and it pays once. A tree, bush, flower, fungus or rock stays unnamed until the player works out what it is.
+* The living world adds to a save and takes nothing away. A save from before this work gets a clock and an empty field book on first load. The creatures, cottage, sign, flags, mooring and bean beds stayed where they were. They still answer E and a tap before a specimen does, so the cottage and the signpost are examined from a button in their own panels.
+
+### Instruments and patterns
+
+The [kit](../src/living/kit.ts) holds ten instruments. An earned instrument waits in the field book until the player answers one prediction about using it. The thermometer asks where to hold it. The stopwatch asks for the best estimate from three timings. Counting ripe fruit on a bush and sighting the Sun along the standing stones need no instrument.
+
+| Instrument | Earned by | What it measures |
+| --- | --- | --- |
+| Stick and tape | From the start | A tree’s height from two shadows, and the girth of its trunk |
+| Hand lens | From the start | The leaf, flower, fungus and rock keys that name a kind |
+| Tally counter | Spriglet’s first lesson | Insect visits to a flower patch in 30 seconds |
+| Increment borer | Spriglet’s second lesson | The rings in a tree core, and which years are thin |
+| Thermometer | Cindrift’s first lesson | Air temperature at a built thing and water temperature at the river |
+| Stopwatch and float | Rillip’s first lesson | The time a cork takes to float 10 m, then the river’s speed |
+| Compass | Zipfinch’s first lesson | The direction and length of a stick’s shadow |
+| Scratch kit | Shardle’s first lesson | A hardness bracket from a fingernail, a copper coin and a steel nail |
+| Vinegar dropper | Shardle’s third lesson | Whether a rock fizzes, which shows it holds carbonate |
+| Pocket almanac | Horolune’s first lesson | A three-day outlook, and rests until a chosen sky event |
+
+A [pattern](../src/living/patterns.ts) fills from the newest readings in the log that fit. It names its fairness rule and says what is still missing. When the set is fair, the player picks the conclusion from three. Each pattern names the companion who cares most about it. A wrong conclusion gets a pointer back to the readings and not the explanation. A pattern found after a wrong try pays no XP.
+
+| Pattern | Readings | Fair when | Conclusion | Companion |
+| --- | --- | --- | --- | --- |
+| The midday shadow | Three stick shadows: before 10:00, between 11:30 and 12:30, and after 14:00 | All on the same day | At midday a shadow points north and is at its shortest | Zipfinch |
+| One Sun for every tree | Two tree heights | Different trees at least 1 m apart in height, measured within 30 minutes, with the taller tree's shadow the longer | The taller tree has the longer shadow, in the same ratio as the stick’s | Horolune |
+| Thirsty trees | Three leaf keys: a willow or alder and two other trees, each logged with its distance to the water | The two others are different trees and each stands at least 20 m farther from the water than the first | Willows and alders stand closest to the river because they tolerate wet ground | Spriglet |
+| Thin years | Two ring counts on trees at least 15 years old | Different trees that share a thin year | A dry year slows every tree, so the same rings are thin in both | Spriglet |
+| The cool ridge | Two shade temperatures, one below 50 m and one above 200 m | Same day, within 15 minutes, the high reading cooler | Air cools about 6.5 °C for every kilometre of height | Cindrift |
+| Sun and shade | Two temperatures at one built thing, in Sun and in shade | Within 20 minutes, the Sun reading higher | The shade reading is the air. The Sun heats the thermometer itself | Cindrift |
+| The fast outside | Two river speeds, on the two banks of one bend | Within 60 minutes, the outer bank faster | Water runs fastest round the outside of a bend and wears that bank away | Rillip |
+| Three rock families | Three rock keys, one from each family | Any time | Igneous rock cooled from melt, sedimentary rock built up from grains, and metamorphic rock was changed by heat and pressure | Shardle |
+| The fizzing stone | Three vinegar tests: limestone, marble and a rock that stays quiet | Any time | Marble is limestone changed by heat and pressure, so it still holds calcium carbonate | Shardle |
+| After the rain | Two river speeds at one spot, after under 1 mm and 6 mm or more of recent rain (48 hours, newer rain counting most, the total the river follows) | The wet reading faster | Rain runs off the land into the river | Rillip |
+| Warm wings | Two visitor counts at one flower patch | The sunny count at least 5 °C warmer, and higher, the cooler count taken dry, with wind of 8 m/s or less in both counts | More insects visit in warm sun | Spriglet |
+| The long winter shadow | Two midday stick shadows, one of them on a winter day (1 December to 28 February) | At least 60 days apart, the winter shadow at least 0.1 m longer | The midday shadow is longest in winter, when the Sun is low | Horolune |
+| The stone calendar | Two sightings from the centre stone at sunrise or sunset | The Sun stood over stones for two different days: June, December or an equinox | The stones mark where the Sun rises and sets near the longest and shortest days, and at the equinoxes | Horolune |
+
+### Peers
+
+`companion-growth` supplies the instruments. A lesson raises a companion’s mastery and the kit reads that number. In return, a found pattern gives every teammate 3 XP through the same [rule](../src/game.ts) a field project uses.
+
+The lead companion [says one true thing](../src/living/remarks.ts) about the specimen in front of it, using the day’s own numbers. A remark never states a value that an investigation asks the player to measure. Ripe fruit on a bush can be picked once a season for one berry, up to two above the bag’s usual limit.
+
+The battle rules, catches and the rule that wakes Horolune did not change. The cottage rest heals and restocks as before. It now also moves the clock to the next 06:00. Waiting in the sky view moves the clock and heals nobody.
+
+[Explorer levels](../src/skills.ts) count each kind the player names, each pattern found and each instrument claimed beyond the starting two. That adds up to 46 field discoveries beside the earlier 44 milestones, each counted once. A fresh save has none of them. The level is 1, plus one for each skill-tree milestone, plus one for every five distinct field discoveries.
+
+The skill tree counter shows only its own milestones, so it cannot read above 44, and it lists the field discoveries beside it.
+
+### Where it lives
+
+* The [contract](../src/living/types.ts) names every specimen field, instrument, investigation and pattern.
+* [Taxa](../src/living/taxa.ts) hold the facts and sources for each kind. [Specimens](../src/living/specimens.ts) place each one by its ecology.
+* [Investigations](../src/living/investigations.ts) turn a specimen and the sky into steps, then grade the answers. [Saved state](../src/living/state.ts) restores only ids the contract knows.
+* The lens, the field book and the [sky view](../src/living/skyview.ts) are the panels. The [close-up scenes](../src/art/closeups.ts) draw each scale from the numbers the step holds.
+* The [world](../src/world.ts) draws each sprite from the [specimen art](../src/art/specimens.ts) and casts its shadow along the Sun’s bearing.
+* The [main script](../src/main.ts) owns the clock. It repaints the dial each minute, refreshes the world each day and saves each hour.
+
+Ten builders wrote these files side by side against the contract. Integration found three copies of the rule for what to call a specimen, and they disagreed about water, built things and the stones. One function now serves the world, the lens, the field book and the prompt. A height reading also named the tree before the leaf key had.
+
+A test now pins that a measurement never names an unidentified tree.
+
+The birch polypore fact says it grows only on birch, yet the generator had put one on an alder. The generator now reads the host from the taxa, so the valley has three brackets, all on old birch. Placement rules that read from the taxa cannot drift away from the facts the player is shown.
+
+### What the tests cover
+
+Nine living test files hold 167 tests. The five rules files (almanac, investigations, patterns, specimens, taxa) hold 147 of them. Lens, remarks, state and reach hold the other 20.
+
+* The [almanac tests](../tests/living-almanac.test.ts) check the Sun at the equinox and solstices, the Moon’s phases, and that pressure falls before every rain.
+* A [checker in Python](../tools/verify-almanac.py) shares no code with the game. It recomputes the sky at 600 random moments and 8 fixed anchor moments and agrees on all 50 checks.
+* The [taxa tests](../tests/living-taxa.test.ts) check that every kind has facts, a source and plausible traits.
+* The [specimen tests](../tests/living-specimens.test.ts) check each placement rule above. They also check that every creature, project site, the cottage door and the sign can still be reached.
+* The [investigation tests](../tests/living-investigations.test.ts) run all 16 on real specimens, including each refusal.
+* The [pattern tests](../tests/living-patterns.test.ts) open all 13 patterns from readings the game can produce, block unfair sets with a reason and pay each reward once.
+
+The [browser test](../tests/living.mjs) plays a fresh save on desktop and touch. It examines a tree, logs a height after one wrong reading, names the tree with the leaf key, opens the field book and the sky view, rests at the cottage, reloads and loads a save from before this work.
+
+Only the height and the leaf key run through the real panels in a test kept here. Builders drove the other 14 investigations, the pattern conclusions and the instrument claims through the panels with scripts that are not in the repository. The same holds for reading tapes and thermometers back from the drawn pixels. No test covers a screen reader or sound. None measures what a player understands.
+
+### For the next playtest
+
+* Give a new player no instructions. See whether the first hint and the “?” marks bring them to press E at a tree within a minute.
+* Ask how tall a tree is. Watch whether they read both shadows off the tape or look for a printed answer. Then ask why the stick helps.
+* After they name a willow and two other trees, ask why the willows stand where they do before they open the pattern.
+* Ask why the two readings for The cool ridge must be taken within the hour.
+* A wrong conclusion gets a pointer back to the readings, and the explanation comes only after the right answer. Watch whether the retry comes from their readings or from a lucky guess among three choices. The same applies to an instrument’s prediction.
+* Every fifth field discovery raises the explorer level. Ask whether that pace felt earned beside a lesson.
+* Without the pocket almanac, the cottage is the only way to reach morning. See whether a player who needs sunrise finds it.
+* On a phone, a tree behind the airship or a hazel bush cannot be tapped. Note where taps go astray.
+* A week later, hand them a metre stick outdoors on a sunny day and ask for the height of a real tree.

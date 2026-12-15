@@ -1,0 +1,998 @@
+.paper.lens {
+  width: min(600px, calc(100vw - 24px));
+}
+/* A step gets a wide bench when there is room: the picture on the left, the controls beside it. */
+.paper.lens.is-bench {
+  width: min(980px, calc(100vw - 24px));
+}
+.lens .panel-title h1 {
+  font-size: 34px;
+  text-wrap: balance;
+}
+.lens .panel-title > img {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+}
+.lens .panel-title button {
+  flex: none;
+}
+.lens .panel-body {
+  gap: 13px;
+}
+.paper.lens h2 {
+  font: 400 27px/1 var(--display);
+  margin: 2px 0 -4px;
+}
+.lens svg {
+  flex: none;
+}
+
+/* ---------- the specimen ---------- */
+.lens-hero {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+}
+.lens-pic {
+  display: grid;
+  place-items: end center;
+  min-width: 104px;
+  height: 104px;
+  padding: 8px 8px 0;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  background: linear-gradient(#bfe9f2 0 62%, #9ad06a 62% 66%, #7fbf55 66%);
+  overflow: hidden;
+}
+.lens-pic.is-night {
+  background: linear-gradient(#27345e 0 62%, #3d6a58 62% 66%, #2f5648 66%);
+}
+.lens-pic canvas,
+.lens-pic img {
+  display: block;
+  max-width: 100px;
+  height: 88px;
+  width: auto;
+  object-fit: contain;
+  object-position: bottom;
+  image-rendering: pixelated;
+  margin-bottom: 6px;
+}
+.lens-pic img {
+  width: 88px;
+}
+.lens-pic:has(.is-wide) {
+  padding: 0;
+}
+.lens-pic canvas.is-wide {
+  width: 160px;
+  max-width: none;
+  height: 100%;
+  margin: 0;
+  object-fit: cover;
+  image-rendering: auto;
+}
+.lens-about {
+  display: grid;
+  gap: 8px;
+}
+.lens-about p {
+  font-size: 15px;
+  line-height: 1.32;
+}
+.lens-about em {
+  display: block;
+  color: #5d5a63;
+  font-size: 14px;
+}
+.lens-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lens-chips li {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px 3px 6px;
+  border-radius: 7px;
+  background: #f1e5bc;
+  color: #4d4230;
+  font: 900 12.5px/1.3 var(--body);
+}
+.lens-says {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 12px 9px 9px;
+  border-radius: 10px;
+  background: #e6f2d6;
+}
+.lens-says img {
+  flex: none;
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+}
+.lens-says p {
+  font-size: 15px;
+  line-height: 1.34;
+}
+.lens-says b {
+  color: #23654e;
+}
+.lens-says b::after {
+  content: ' ›';
+}
+.lens-list {
+  display: grid;
+  gap: 9px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lens-inv {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  padding: 9px 11px;
+  border: 2px solid var(--ink);
+  border-radius: 9px;
+  background: #fffdf0;
+  box-shadow:
+    inset 0 -3px #e8d7aa,
+    0 2px var(--ink);
+  text-align: left;
+  transition:
+    background 0.13s ease,
+    transform 0.13s ease;
+}
+.lens-tool {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 9px;
+  background: #ffdb76;
+  color: var(--ink);
+}
+.lens-inv-text {
+  display: grid;
+  gap: 2px;
+}
+.lens-inv-text b {
+  font: 400 25px/1 var(--display);
+}
+.lens-inv-text i {
+  justify-self: start;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: #e7efd9;
+  color: #2c5a45;
+  font: 900 11.5px/1.4 var(--body);
+}
+.lens-inv-text small {
+  color: #5b4f3c;
+  font-size: 13.5px;
+  line-height: 1.3;
+}
+.lens-inv-text em {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #23694f;
+  font: 900 12.5px/1.3 var(--body);
+}
+.lens-inv.is-locked,
+.lens-inv.is-closed {
+  border-color: #a8987a;
+  background: #f3ecd8;
+  box-shadow: 0 1px #a8987a;
+  color: #5c5346;
+}
+.lens-inv.is-locked .lens-tool,
+.lens-inv.is-closed .lens-tool {
+  background: #e4dac0;
+  color: #7b705d;
+}
+.lens-inv.is-locked i,
+.lens-inv.is-closed i {
+  background: #e7dfc8;
+  color: #6b604e;
+}
+.lens-inv.is-closed small {
+  color: #7a3f1c;
+}
+.lens-inv.is-waiting {
+  background: #fff1c2;
+}
+.lens-inv.is-waiting small {
+  color: #23694f;
+  font-weight: 900;
+}
+
+/* ---------- a step ---------- */
+.lens-steps {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.lens-steps i {
+  width: 26px;
+  height: 8px;
+  border-radius: 4px;
+  background: #e6d7ad;
+}
+.lens-steps i.is-done {
+  background: #3d8a67;
+}
+.lens-steps i.is-now {
+  background: #ffb828;
+  box-shadow: 0 0 0 2px var(--ink);
+}
+.lens-steps span {
+  margin-left: 6px;
+  color: #6b5a3e;
+  font: 900 13px/1.2 var(--body);
+}
+.lens-left,
+.lens-right {
+  display: contents;
+}
+/* These sit inside the two wrappers, so the panel's own "do not shrink" rule does not reach them. */
+.lens-left > *,
+.lens-right > * {
+  flex-shrink: 0;
+}
+.lens-scene {
+  position: sticky;
+  /* Tuck it right under the title bar, so nothing scrolls through a gap above the picture. */
+  top: calc(-1 * var(--pad));
+  z-index: 2;
+  border: 3px solid var(--ink);
+  border-radius: 10px;
+  background: #202b43;
+  box-shadow: 0 0 0 5px var(--paper);
+  overflow: hidden;
+}
+/* A sum is worked from the notes, not the picture, so on a small screen the picture may scroll away. */
+.lens-run.is-calc .lens-scene {
+  position: static;
+}
+.lens-scene canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 46dvh;
+  image-rendering: pixelated;
+  touch-action: manipulation;
+}
+.lens-scene canvas.is-soft {
+  image-rendering: auto;
+}
+.lens-scene canvas.is-tappable {
+  cursor: pointer;
+}
+.lens-scene canvas.is-drag {
+  cursor: crosshair;
+  touch-action: none;
+}
+.lens-scene.is-right {
+  border-color: #2f8a5f;
+  animation: lens-right 0.5s ease-out;
+}
+.lens-prompt {
+  font: 950 17px/1.3 var(--body);
+  text-wrap: pretty;
+}
+.lens-widget {
+  display: grid;
+  gap: 10px;
+}
+.lens-widget.is-miss {
+  animation: lens-miss 0.3s ease-out;
+}
+.lens-widget button:not(.action) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 2px solid var(--ink);
+  border-radius: 9px;
+  background: #fffdf0;
+  box-shadow:
+    inset 0 -3px #e8d7aa,
+    0 2px var(--ink);
+  font: 900 16px/1.2 var(--body);
+  transition:
+    background 0.13s ease,
+    transform 0.13s ease;
+}
+.lens-widget button:disabled {
+  box-shadow: 0 1px var(--ink);
+}
+/* The moment a reading is accepted, its display turns green. */
+.lens-widget.is-logged .lens-read output,
+.lens-widget.is-logged .lens-tally,
+.lens-widget.is-logged .lens-watch {
+  border-color: #1c5a41;
+  background: #2f8a5f;
+  animation: lens-pop 0.3s ease-out;
+}
+.lens-widget.is-logged .lens-sum input {
+  border-color: #2f8a5f;
+  background: #e2f3d8;
+}
+.lens-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  font-size: 14.5px;
+  line-height: 1.34;
+}
+.lens-hint:empty {
+  display: none;
+}
+.lens-hint.is-miss {
+  background: #ffdfb1;
+  color: #683b1b;
+}
+.lens-hint.is-ok {
+  background: #cfeccb;
+  color: #194a37;
+  font-weight: 950;
+  animation: lens-pop 0.32s ease-out;
+}
+.lens-hint svg {
+  margin-top: 1px;
+}
+.lens-notes {
+  order: 9;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lens-notes li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 4px 9px 4px 6px;
+  border-radius: 7px;
+  background: #e9f1da;
+  color: #2a4a3a;
+  font-size: 13px;
+  line-height: 1.3;
+}
+.lens-notes svg {
+  color: #2f8a5f;
+}
+
+/* gauge */
+.lens-read {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) 52px;
+  align-items: center;
+  gap: 8px;
+}
+.lens-read output {
+  padding: 4px 6px;
+  border: 2px solid var(--ink);
+  border-radius: 9px;
+  background: #233350;
+  color: #fff8dc;
+  font: 400 40px/1.05 var(--display);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.lens-widget .lens-read button {
+  min-height: 48px;
+  padding: 0;
+}
+.lens-slide {
+  width: 100%;
+  height: 34px;
+  margin: 0;
+  accent-color: #306f57;
+  cursor: ew-resize;
+}
+.lens-slide:focus-visible {
+  outline: 4px solid #ffb828;
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+.lens-units {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.paper.lens .lens-units button[aria-pressed='true'] {
+  background: #28465a;
+  color: #fff9d8;
+  box-shadow: inset 0 -3px #193648;
+  transition: none;
+}
+
+/* count */
+.lens-tally {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border: 2px solid var(--ink);
+  border-radius: 9px;
+  background: #233350;
+  color: #fff8dc;
+}
+.lens-tally output {
+  font: 400 44px/1.05 var(--display);
+  font-variant-numeric: tabular-nums;
+}
+.lens-tally span {
+  color: #ffe396;
+  font: 900 14px/1 var(--body);
+}
+.lens-tally.is-pop output {
+  animation: lens-pop 0.18s ease-out;
+}
+.lens-keys {
+  display: flex;
+  gap: 8px;
+}
+.lens-keys button {
+  flex: 1;
+}
+.lens-widget .lens-keys [data-plus] {
+  background: #ffdb76;
+  box-shadow:
+    inset 0 -3px #d9a34c,
+    0 2px var(--ink);
+}
+.lens-tip {
+  color: #6b5a3e;
+  font-size: 13px;
+  line-height: 1.3;
+}
+.lens-bar {
+  position: relative;
+  height: 22px;
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  background: #eddfb7;
+  overflow: hidden;
+}
+.lens-bar i {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: #7fc7a2;
+}
+.lens-bar span {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font: 950 12.5px/1 var(--body);
+}
+
+/* timing */
+.lens-watch {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  background: #233350;
+  color: #fff8dc;
+}
+.lens-watch output {
+  min-width: 2.4em;
+  font: 400 54px/1 var(--display);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.lens-watch span {
+  color: #ffe396;
+  font: 400 30px/1 var(--display);
+}
+.lens-watch.is-running {
+  background: #1f4a3d;
+}
+
+/* calc */
+.lens-given {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.lens-widget .lens-given button {
+  flex: 1 1 120px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+  padding: 5px 10px 7px;
+  background: #e9f1da;
+  box-shadow:
+    inset 0 -3px #c9dcb4,
+    0 2px var(--ink);
+  text-align: left;
+}
+.lens-given small {
+  color: #40604e;
+  font: 900 11.5px/1.3 var(--body);
+}
+.lens-given b {
+  font: 400 26px/1 var(--display);
+}
+.lens-sum {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+.lens-sum input {
+  width: 100%;
+  min-height: 48px;
+  padding: 4px 10px;
+  border: 2px solid var(--ink);
+  border-radius: 9px;
+  background: #fffef6;
+  color: var(--ink);
+  font: 400 32px/1.1 var(--display);
+  user-select: text;
+  -webkit-user-select: text;
+}
+.lens-sum input::placeholder {
+  color: #a39678;
+  font: 800 15px/1 var(--body);
+}
+.lens-sum input:focus-visible {
+  outline: 4px solid #ffb828;
+  outline-offset: 2px;
+}
+.lens-sum span {
+  min-width: 1.5em;
+  font: 400 28px/1 var(--display);
+}
+.lens-ops {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+.lens-widget .lens-ops button {
+  padding: 4px 0;
+  font: 400 30px/1 var(--display);
+}
+.lens-equals {
+  display: block;
+  /* The line keeps its height when empty, so "Log answer" never moves under a finger. */
+  min-height: 28px;
+  color: #23694f;
+  font: 400 28px/1 var(--display);
+  text-align: center;
+}
+
+/* choice and apply */
+.lens-options,
+.lens-tools {
+  display: grid;
+  gap: 8px;
+}
+.lens-widget .lens-options button,
+.lens-widget .lens-tools button {
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 7px 11px;
+  line-height: 1.26;
+  text-align: left;
+}
+.lens-options span,
+.lens-tools span {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  background: #ffe297;
+  font: 400 23px/1 var(--display);
+}
+.lens-widget .lens-options button:disabled {
+  opacity: 1;
+  border-color: #c68363;
+  background: #fae3d9;
+  color: #763a29;
+  box-shadow: none;
+}
+.lens-options button:disabled span {
+  background: #edab97;
+}
+.lens-widget .lens-options button.is-right {
+  border-color: #1f6a4b;
+  background: #cfeccb;
+  color: #194a37;
+}
+.lens-options button.is-right span {
+  background: #8fd3a5;
+}
+.paper.lens .lens-tools button[aria-pressed='true'] {
+  background: #e9f1da;
+  box-shadow: 0 1px var(--ink);
+}
+.lens-tools button[aria-pressed='true'] span {
+  background: #8fd3a5;
+}
+.lens-seen {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lens-seen:empty {
+  display: none;
+}
+.lens-seen li {
+  padding: 7px 10px;
+  border-left: 5px solid #3d8a67;
+  border-radius: 0 7px 7px 0;
+  background: #e9f1da;
+  font-size: 14px;
+  line-height: 1.32;
+  animation: lens-pop 0.25s ease-out;
+}
+.lens-seen b {
+  margin-right: 4px;
+}
+
+/* ---------- the result ---------- */
+.lens-stamp {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 16px 14px 14px;
+  border: 3px solid #1f6a4b;
+  border-radius: 12px;
+  background: #e2f3d8;
+  color: #173f30;
+  text-align: center;
+  outline: none;
+  animation: lens-stamp 0.42s ease-out both;
+}
+.lens-stamp:focus-visible {
+  outline: 4px solid #ffb828;
+  outline-offset: 3px;
+}
+.lens-tick {
+  display: grid;
+  place-items: center;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: #2f8a5f;
+  color: #fffbe6;
+  box-shadow: 0 3px #1c5a41;
+}
+.lens-stamp small {
+  margin-top: 4px;
+  font: 950 12px/1.2 var(--body);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+.paper .lens-stamp strong {
+  font: 400 34px/1 var(--display);
+  text-wrap: balance;
+}
+.lens-stamp em {
+  padding: 2px 10px;
+  border-radius: 7px;
+  background: #fffbe6;
+  font: 900 13px/1.4 var(--body);
+}
+.lens-stamp span:last-child {
+  margin-top: 2px;
+  color: #3d6a55;
+  font: 900 12.5px/1.3 var(--body);
+}
+.lens-stamp.is-close em {
+  background: #ffe7a8;
+  color: #6b4a12;
+}
+.lens-meaning {
+  font-size: 15.5px;
+  line-height: 1.4;
+}
+.lens-yours {
+  display: grid;
+  gap: 7px;
+}
+.paper.lens .lens-yours h2 {
+  margin: 0;
+  font-size: 23px;
+}
+.lens-yours .lens-notes {
+  order: 0;
+}
+.lens-yours small {
+  color: #6b5a3e;
+  font-size: 12.5px;
+  line-height: 1.3;
+}
+.lens-gains {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lens-gains li {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 8px 11px;
+  border-radius: 9px;
+  background: #f1e5bc;
+  font-size: 13.5px;
+  line-height: 1.32;
+}
+.lens-gains li.is-ready,
+.lens-gains li.is-new {
+  background: #ffe9a3;
+}
+.lens-gains img {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+}
+.lens-gains small {
+  display: block;
+  color: #6b4a12;
+  font: 950 11.5px/1.3 var(--body);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.lens-gains b {
+  display: block;
+  font: 400 25px/1 var(--display);
+}
+.lens-pick {
+  display: grid;
+  gap: 8px;
+}
+.lens-pick p {
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 14.5px;
+}
+.lens-pick small {
+  color: #6b5a3e;
+  font: 800 13px/1.3 var(--body);
+}
+.lens-pick p:empty {
+  display: none;
+}
+.lens-pick p.is-ok {
+  background: #cfeccb;
+  color: #194a37;
+}
+.lens-pick p.is-miss {
+  background: #ffdfb1;
+  color: #683b1b;
+}
+.lens-ends {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.lens .action svg {
+  margin-right: -4px;
+}
+
+@keyframes lens-pop {
+  from {
+    transform: scale(0.86);
+  }
+  60% {
+    transform: scale(1.06);
+  }
+}
+@keyframes lens-miss {
+  25% {
+    transform: translateX(-5px);
+  }
+  75% {
+    transform: translateX(4px);
+  }
+}
+@keyframes lens-right {
+  from {
+    box-shadow:
+      0 0 0 5px var(--paper),
+      0 0 0 9px #5fcb8f;
+  }
+}
+@keyframes lens-stamp {
+  from {
+    opacity: 0.3;
+    transform: scale(1.14) rotate(-1.5deg);
+  }
+  65% {
+    transform: scale(0.98);
+  }
+}
+
+/* The bench: two columns when the panel is wide, or when the screen is too short to stack them. */
+@media (min-width: 860px), (min-width: 560px) and (max-height: 520px) {
+  .lens .lens-run {
+    display: grid;
+    grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+    align-content: start;
+    align-items: start;
+    gap: 13px 20px;
+  }
+  .lens-steps {
+    grid-column: 1 / -1;
+  }
+  .lens-left,
+  .lens-right {
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+  }
+  /* The picture stays put while a long column of controls scrolls beside it. */
+  .lens-left {
+    position: sticky;
+    top: 0;
+  }
+  .lens-scene {
+    position: static;
+  }
+  .lens-scene canvas {
+    max-height: calc(100dvh - 124px);
+  }
+}
+/* A phone on its side: little height, so the controls tighten up. */
+@media (min-width: 560px) and (max-height: 520px) {
+  .lens .lens-run {
+    gap: 9px 16px;
+  }
+  .lens-right {
+    gap: 8px;
+  }
+  .lens-prompt {
+    font-size: 15px;
+  }
+  .lens-read output {
+    font-size: 30px;
+    white-space: nowrap;
+  }
+  .lens-slide {
+    height: 26px;
+  }
+}
+@media (max-width: 510px) {
+  .lens .panel-title h1 {
+    font-size: 28px;
+  }
+  .lens .panel-title > img {
+    width: 36px;
+    height: 36px;
+  }
+  .lens .panel-body {
+    gap: 11px;
+  }
+  .lens-hero {
+    gap: 10px;
+  }
+  .lens-pic {
+    min-width: 84px;
+    height: 88px;
+    padding: 6px 6px 0;
+  }
+  .lens-pic canvas,
+  .lens-pic img {
+    max-width: 80px;
+    height: 74px;
+  }
+  .lens-pic img {
+    width: 74px;
+  }
+  .lens-pic canvas.is-wide {
+    width: 104px;
+  }
+  .lens-about p,
+  .lens-says p {
+    font-size: 14px;
+  }
+  .lens-says {
+    gap: 9px;
+  }
+  .lens-says img {
+    width: 44px;
+    height: 44px;
+  }
+  .lens-inv {
+    grid-template-columns: 36px minmax(0, 1fr) auto;
+    gap: 9px;
+    padding: 8px 9px;
+  }
+  .lens-tool {
+    width: 36px;
+    height: 36px;
+  }
+  .lens-inv-text b {
+    font-size: 23px;
+  }
+  .lens-inv-text small {
+    font-size: 13px;
+  }
+  /* The picture runs edge to edge so its scale is as large as the screen allows. */
+  .lens-scene {
+    margin: 0 calc(-1 * var(--pad) + 2px);
+    border-width: 3px 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .lens-steps i {
+    width: 20px;
+  }
+  .lens-prompt {
+    font-size: 15.5px;
+  }
+  .lens-read output {
+    font-size: 36px;
+  }
+  .lens-watch output {
+    font-size: 48px;
+  }
+  .paper .lens-stamp strong {
+    font-size: 29px;
+  }
+  .lens-stamp {
+    padding: 11px 10px 10px;
+  }
+  .lens-tick {
+    width: 40px;
+    height: 40px;
+  }
+  .lens-tick svg {
+    width: 24px;
+    height: 24px;
+  }
+  .lens-ends {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lens .action {
+    font-size: 24px;
+  }
+}
+
+/* A short, narrow screen: a smaller picture, and one that scrolls away on steps that do not need it. */
+@media (max-height: 640px) and (max-width: 510px) {
+  .lens-scene canvas {
+    max-height: 26dvh;
+  }
+  .lens-run.is-choice .lens-scene,
+  .lens-run.is-apply .lens-scene {
+    position: static;
+  }
+}

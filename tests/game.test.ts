@@ -4,6 +4,7 @@ import {
   active,
   answer,
   berry,
+  berryCapacity,
   canEncounter,
   capture,
   catchChance,
@@ -360,4 +361,18 @@ test('Orbit Shift skips the big hit and advances the clock exactly once', () => 
   assert.equal(m.hp, before - 7)
   assert.match(intent(g), /Light tap/)
   assert.equal(g.battle?.turn, 3)
+})
+
+test('resting tops supplies up but never takes foraged berries away', () => {
+  const g = newGame()
+  g.bag.berries = berryCapacity(g) + 2
+  g.bag.orbs = 1
+  g.team[0].hp = 1
+  rest(g)
+  assert.equal(g.bag.berries, berryCapacity(g) + 2)
+  assert.equal(g.bag.orbs, newGame().bag.orbs)
+  assert.equal(g.team[0].hp, maxHp(g.team[0]))
+  g.bag.berries = 0
+  rest(g)
+  assert.equal(g.bag.berries, berryCapacity(g))
 })

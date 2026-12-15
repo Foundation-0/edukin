@@ -16,6 +16,8 @@ import { lessons } from './lessons'
 import { islands } from './sky/encounter'
 import {
   evidence,
+  level,
+  livingCount,
   fieldIdeas,
   jobIds,
   jobNeeds,
@@ -337,9 +339,13 @@ export function renderGrowth(root: HTMLElement, g: Game) {
     (n) => !jobIds.some((id) => id === n.id) && !n.id.startsWith('crew') && n.id !== 'orbs',
   ).length
   const jobs = jobIds.filter((id) => nodes.get(id)!.done)
+  const milestones = Array.from(nodes.values()).filter(
+    (n) => n.done && !jobIds.some((id) => id === n.id) && !n.id.startsWith('crew') && n.id !== 'orbs',
+  ).length
+  const found = livingCount(g)
   root.innerHTML = `<div class="gt-profile">${image(explorer('down', 0).toDataURL())}
-    <div>Explorer Lv. ${marks.size + 1}<small>${marks.size} / ${total} milestones</small></div>
-    <meter min="0" max="${total}" value="${marks.size}" aria-label="Explorer milestones"></meter>
+    <div>Explorer Lv. ${level(g)}<small>${milestones} / ${total} milestones${found ? ` · ${found} field discoveries` : ''}</small></div>
+    <meter min="0" max="${total}" value="${milestones}" aria-label="Explorer milestones"></meter>
     <button data-do="connections">Connections ${svg(ChevronRight, 16)}</button></div>
     <nav class="gt-pages" aria-label="Skill paths">${pages.map((name, i) => `<button data-page="${i}">${name}</button>`).join('')}</nav>
     <div class="gt-split"><div class="gt-chart"><div class="gt-band"></div><div class="gt-map"></div></div>

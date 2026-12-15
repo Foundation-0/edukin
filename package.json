@@ -17,7 +17,8 @@
     "fieldwork": "node tests/fieldwork.mjs",
     "roadmap": "node tests/roadmap.mjs",
     "garden": "node tests/garden.mjs",
-    "origins": "node tests/origins.mjs"
+    "origins": "node tests/origins.mjs",
+    "living": "node --import tsx tests/living.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",

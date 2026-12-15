@@ -16,16 +16,29 @@ Back in battle, drag the blue light through the stars to Cindrift. When Spriglet
 
 | Control | Action |
 | --- | --- |
-| Tap or click | Walk to a spot or interact with a creature, cottage or sign |
+| Tap or click | Walk to a spot, interact with a creature, cottage or sign, or examine a tree, bush, flower, rock or stretch of river |
 | Arrow keys or WASD | Walk |
-| E or Space | Interact nearby |
+| E or Space | Interact nearby, or examine the tree, bush, flower, rock or stretch of river beside you |
 | T, B, J, F, M | Open team, bag, journal, fieldwork or map |
 | P, K | Open your skill tree or fly to Skybound |
+| N, Y | Open your field book or the sky view |
+| Tap the clock | Open the sky view |
+| Tap in a close-up | Count fruit or insects. Drag along a tree core to count its rings |
 | Drag or use arrow keys in battle | Guide a trail. Release early or press Backspace to start over |
 | Trace the gold ring or press Enter | Catch a companion or ring the skybell |
 | O, G | Open Origins or the Breeding Garden |
 | Escape | Close a panel or open settings in the field |
 | 1 to 4, L, C, B, T | Choose a move, learn, catch, use a berry or switch in battle |
+
+## Examine the valley
+
+Every tree, bush, flower, rock and stretch of river is a real kind with its own measurements. Walk up to a tree until the prompt reads **E Examine · Unidentified tree**, then press **E** or tap the tree. Choose **Look at a leaf** and answer three questions about it. The tree now carries its real name. Every five field discoveries, such as naming a kind or finding a pattern, raise your explorer level.
+
+If the Sun is out, go back to the list and choose **How tall is it?** Read where the stick’s shadow ends on the tape, then the tree’s shadow, and divide one by the other. A miss costs nothing. You get a hint and another try.
+
+Press **N** for your field book. It keeps every reading, the kinds you have named, the patterns you can work out from your readings and the instruments in your kit. Lessons with your companions earn more instruments, such as a thermometer from Cindrift and a stopwatch from Rillip.
+
+Press **Y** or tap the clock to see the Sun, the Moon and the weather. One second of walking is one minute in the valley, so shadows turn and the seasons pass as you play. **Wait one hour** moves the clock on, and a rest at the cottage lasts until 06:00.
 
 ## Above the valley
 
@@ -102,6 +115,6 @@ The [Pages workflow](.github/workflows/pages.yml) tests and builds pull requests
 
 ## Design
 
-The [game design](docs/game-design.md) covers the battle rules and how to add a companion. The [science notes](docs/science.md) link each domain to its sources. The intended audience is roughly age ten and up. Player testing still needs to establish whether the demonstrations help someone explain the ideas later.
+The [game design](docs/game-design.md) covers the battle rules, how to add a companion and the valley you can measure. The [science notes](docs/science.md) link each domain and each model of the valley to its sources. The intended audience is roughly age ten and up. Player testing still needs to establish whether the demonstrations help someone explain the ideas later.
 
 The pixel art and sound effects come from code in this project. The interface uses Jersey 10, Nunito and Lucide. The build includes their licenses in the portable file and in `dist/THIRD-PARTY.txt`.

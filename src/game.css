@@ -120,6 +120,12 @@ img.pixel,
   width: 36px;
   height: 36px;
 }
+.place svg {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  color: #ffeb9b;
+}
 .goal {
   display: flex;
   align-items: center;
@@ -429,6 +435,10 @@ kbd {
     width: 28px;
     height: 28px;
   }
+  .place svg {
+    width: 26px;
+    height: 26px;
+  }
 }
 @media (pointer: coarse), (max-width: 650px) {
   .controls .desktop {
@@ -536,9 +546,14 @@ kbd {
     font-size: 22px;
     padding: 7px 12px;
   }
+  /* Below the hero's feet, short, and a tap puts it away. */
   #notice {
-    bottom: 34%;
-    font-size: 22px;
+    bottom: auto;
+    top: calc(50% + 70px);
+    font-size: 20px;
+    padding: 8px 14px;
+    max-width: 80%;
+    pointer-events: auto;
   }
 }
 @media (max-height: 600px) and (min-width: 611px) {
@@ -741,7 +756,8 @@ kbd {
     font-size: 20px;
   }
 }
-#hud .skill-link {
+#hud .skill-link,
+#hud .book-link {
   font: 400 21px/1 var(--display);
   color: #ffeb9b;
   background: #192442ee;
@@ -749,22 +765,104 @@ kbd {
   display: flex;
   align-items: center;
   gap: 6px;
+  min-height: 36px;
   padding: 4px 11px;
   border-radius: 7px;
 }
 #hud .skill-link img {
   height: 28px;
 }
-#hud .skill-link:hover {
+#hud .skill-link:hover,
+#hud .book-link:hover {
   background: #395162;
 }
+/* The sky dial sits beside the region label, and the field book beside the skill tree. */
+.here,
+.chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#hud .dial {
+  padding: 5px 7px;
+}
+.dial canvas {
+  display: block;
+  width: 156px;
+  height: 76px;
+  image-rendering: pixelated;
+}
+#hud .book-link {
+  position: relative;
+}
+.book-link .short {
+  display: none;
+}
+/* Something waits in the book: an instrument to claim or a pattern ready to answer. */
+#hud .book-link.has-news::after {
+  content: '';
+  position: absolute;
+  right: -5px;
+  top: -5px;
+  width: 14px;
+  height: 14px;
+  transform: rotate(45deg);
+  border: 2px solid #221e34;
+  border-radius: 3px;
+  background: #ffcb50;
+  box-shadow: inset 3px 3px #fff6b4;
+}
+@media (max-width: 960px), (max-height: 600px) {
+  #hud .dial {
+    padding: 4px 5px;
+  }
+  .dial canvas {
+    width: 117px;
+    height: 57px;
+  }
+}
+@media (max-width: 610px) {
+  /* A phone has no room beside the label, so the dial hangs under the Skybound button. */
+  #hud .dial {
+    position: fixed;
+    top: calc(var(--top) + 99px);
+    right: var(--margin);
+  }
+}
+@media (max-width: 360px) {
+  #hud .dial {
+    top: calc(var(--top) + 93px);
+  }
+  /* Keep the word "Book" here; the skill chip gives up its "Lv." instead. */
+  .book-link .full,
+  .skill-link .lv {
+    display: none;
+  }
+  .book-link .short {
+    display: inline;
+  }
+}
 @media (max-width: 700px), (max-height: 600px) {
-  #hud .skill-link {
+  #hud .skill-link,
+  #hud .book-link {
     font-size: 17px;
+    min-height: 26px;
     padding: 3px 8px;
   }
   #hud .skill-link img {
     height: 20px;
+  }
+  #hud .book-link svg {
+    width: 16px;
+    height: 16px;
+  }
+  /* A finger needs at least 44 px to find the field book or the skill tree. */
+  #hud .book-link,
+  #hud .skill-link {
+    min-height: 44px;
+    min-width: 44px;
+    justify-content: center;
+    padding: 3px 12px;
   }
 }
 .notebook textarea,
