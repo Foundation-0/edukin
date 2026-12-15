@@ -181,7 +181,7 @@ clusters of leaves and 90 blades a frame, beside the 600 to 900 pictures the val
   world's canvas: the unheard score before a touch, nothing at all when stilled or with less motion, each note drawn
   within a frame or two of sounding, a ring's marks at its front, and the address knob.
 
-## What it does not do yet
+## What this does not do yet
 
 - **How much is enough has been set by counting, not by eye or ear.** The amounts ship at a guess of "barely
   noticed". Play with `?stir=0`, `?stir=1` and `?stir=3` side by side and change the shares to taste.
