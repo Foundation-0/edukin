@@ -1,10 +1,10 @@
 # Edumon
 
-[Play Edumon](https://foundation-0.github.io/edumon/) · [Try Origins](https://foundation-0.github.io/edumon/#origins) · [Breed companions](https://foundation-0.github.io/edumon/#breeding) · [Explore the roadmap](https://foundation-0.github.io/edumon/roadmap/)
+[Play Edumon](https://edukin.fdn0.org/) · [Try Origins](https://edukin.fdn0.org/#origins) · [Breed companions](https://edukin.fdn0.org/#breeding) · [Explore the roadmap](https://edukin.fdn0.org/roadmap/)
 
 Edumon is an educational monster battler. Explore Sunleaf Valley with Spriglet, a fox with leaves for ears. Catch wild companions, try their science experiments and use what you learn in battle.
 
-For offline play, download [Edumon.html](https://foundation-0.github.io/edumon/Edumon.html) and open it in a browser. The file contains the game, art, sound and fonts. The roadmap needs a connection.
+For offline play, download [Edumon.html](https://edukin.fdn0.org/Edumon.html) and open it in a browser. The file contains the game, art, sound and fonts. The roadmap needs a connection.
 
 Saves stay in the current browser profile. Switching from the development server to the file, moving the file, clearing storage or changing browsers can start a separate save.
 
@@ -47,7 +47,7 @@ Open **Origins** in the field. Choose Fluxi and Breezip. What could make a spark
 
 In **Breeding**, study one lesson with each parent. Try Spriglet and Cindrift, then follow the clues on the other eggs. The five hatchlings live in the garden and add power to your team’s basic attacks. Two hatchlings can even have a child of their own.
 
-The [roadmap](https://foundation-0.github.io/edumon/roadmap/) includes an interactive preview of the living collection. Grow a sample collection to see how one idea connects plants, heat and magnets.
+The [roadmap](https://edukin.fdn0.org/roadmap/) includes an interactive preview of the living collection. Grow a sample collection to see how one idea connects plants, heat and magnets.
 
 ## Fieldwork
 
