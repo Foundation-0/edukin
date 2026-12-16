@@ -23,7 +23,7 @@ import { targetName, type Target } from './world'
 export const svg = (i: IconNode, size = 22) =>
   createElement(i, { width: size, height: size, 'stroke-width': 2.8, 'aria-hidden': 'true' }).outerHTML
 export const roadmapUrl =
-  location.protocol === 'file:' ? 'https://foundation-0.github.io/edumon/roadmap/' : './roadmap/'
+  location.protocol === 'file:' ? 'https://edukin.fdn0.org/roadmap/' : './roadmap/'
 export const closeIcon = svg(X),
   forward = svg(ChevronRight),
   back = svg(ArrowLeft),
