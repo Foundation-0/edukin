@@ -17,6 +17,7 @@ import {
   skillNames,
 } from './fieldwork'
 import { projects } from './projects'
+import { restoreLook, type Look } from './look'
 
 export type Id = 'pip' | 'ember' | 'dew' | 'volt' | 'stone' | 'luna'
 export const ids: Id[] = ['pip', 'ember', 'dew', 'volt', 'stone', 'luna']
@@ -89,6 +90,8 @@ export type Mon = {
 }
 export type Battle = { foe: Mon; turn: number; participants: Id[]; log: string; fromProject?: string }
 export type Game = {
+  /** How the player's explorer looks. A save from before the creator has none and keeps the classic explorer. */
+  look?: Look
   applied?: string[]
   notes?: Entry[]
   beds?: BeanBeds
@@ -457,6 +460,11 @@ export function loadGame(store?: Store): Game | null {
     g.completedProjects = earnedProjects(g)
     g.garden = earnedGarden(g)
     g.origins = earnedOrigins(g)
+    if (g.look !== undefined) {
+      const look = restoreLook(g.look)
+      if (look) g.look = look
+      else delete g.look
+    }
     if (g.applied !== undefined) g.applied = restorePractice(g)
     if (g.notes !== undefined) g.notes = restoreNotes(g.notes)
     if (g.beds !== undefined) g.beds = restoreBeds(g.beds)

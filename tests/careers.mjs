@@ -1,6 +1,7 @@
 // Run against Vite or set BASE_URL to a preview. MOBILE=1 uses touch.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
+import { skipCreator } from './lib/creator.mjs'
 
 const browser = await chromium.launch()
 const mobile = process.env.MOBILE === '1'
@@ -48,6 +49,7 @@ async function play(seed) {
     )
   }
   await page.goto(skills.href)
+  await skipCreator(page)
   await page.getByRole('dialog', { name: 'Skill tree' }).waitFor()
   assert.equal(new URL(page.url()).hash, '', 'The skill tree deep link is consumed after opening')
   return { page, saved, click, press, button, see, slider }

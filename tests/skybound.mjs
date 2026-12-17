@@ -1,6 +1,7 @@
 // Run against Vite or set BASE_URL to a preview. MOBILE=1 uses touch throughout.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
+import { skipCreator } from './lib/creator.mjs'
 
 const browser = await chromium.launch()
 try {
@@ -105,6 +106,7 @@ try {
   }
 
   await page.goto(process.env.BASE_URL || 'http://127.0.0.1:5173/')
+  await skipCreator(page)
   await press('[data-do="sky"]')
   await chart()
   await sky('fly:3')

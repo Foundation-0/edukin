@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright'
+import { skipCreator } from './lib/creator.mjs'
 
 const game = process.env.BASE_URL || pathToFileURL(resolve('dist/Edumon.html')).href
 const saveKey = 'edumon.save.v1'
@@ -48,6 +49,7 @@ try {
   }
 
   await page.goto(game)
+  await skipCreator(page)
   const originsButton = page.locator('#hud').getByRole('button', { name: 'Origins', exact: true })
   await press(originsButton)
   await see('0 / 6 found')
