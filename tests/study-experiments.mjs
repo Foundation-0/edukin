@@ -1,6 +1,7 @@
 // Run with BASE_URL set to the Vite or preview server.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
+import { skipCreator } from './lib/creator.mjs'
 
 const browser = await chromium.launch()
 try {
@@ -17,6 +18,7 @@ try {
       return touch ? button.tap() : button.click()
     }
     await page.goto(process.env.BASE_URL || 'http://127.0.0.1:5173/')
+    await skipCreator(page)
     await press('Open valley map')
     await press(/^Walk to Cindrift/)
     await press(/^Learn Sun Sip/)

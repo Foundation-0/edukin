@@ -2,6 +2,7 @@ import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 import { pathToFileURL } from 'node:url'
 import { resolve } from 'node:path'
+import { skipCreator } from './lib/creator.mjs'
 
 const game = process.env.BASE_URL || pathToFileURL(resolve('dist/Edumon.html')).href
 const lessons = [
@@ -33,6 +34,7 @@ try {
     assert.ok((await find('.battle-log').innerText()).includes(target))
   }
   await page.goto(game)
+  await skipCreator(page)
   for (let i = 0; i < lessons.length; i++) {
     const [name, form, move, hint, choices] = lessons[i]
     if (i > 0) {

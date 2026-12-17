@@ -10,6 +10,8 @@ Saves stay in the current browser profile. Switching from the development server
 
 ## First encounter
 
+A new game starts with the character creator. Pick girl or boy, a skin tone, a hair style and colour, an outfit and its colour, and something for your head, or press **Surprise me**. Open **Settings → Change your look** to change it later. A save from before the creator keeps the classic explorer.
+
 Walk up to Cindrift, the orange creature with the exclamation mark. Choose **Learn Sun Sip**. Drag across the bean plants to change how much light reaches the right window. Watch the sugar reading and make a prediction.
 
 Back in battle, drag the blue light through the stars to Cindrift. When Spriglet needs sugar, take the sunny path. If the goal changes to pausing photosynthesis, try the dark path. Dodge the purple clouds on the way. When the ring turns gold, trace it to bring Cindrift home. Finish Spriglet’s other two lessons to see it evolve.

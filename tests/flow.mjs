@@ -1,6 +1,7 @@
 // Exercise real mouse and touchscreen paths, including fast swipes between stars.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
+import { skipCreator } from './lib/creator.mjs'
 
 const browser = await chromium.launch()
 try {
@@ -63,6 +64,7 @@ try {
     await drag(path)
   }
   await page.goto(process.env.BASE_URL || 'http://127.0.0.1:5173/')
+  await skipCreator(page)
   await press('[data-do="map"]')
   await press('[aria-label^="Walk to Cindrift"]')
   await page.locator('.battle-field').waitFor({ timeout: 24000 })

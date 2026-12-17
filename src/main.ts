@@ -7,6 +7,9 @@ import { contracts } from './contracts'
 import { expedition } from './sky/expedition'
 import { openBeanBeds } from './valley-lab'
 import { renderCollection } from './connections'
+import { wear } from './art/explorer'
+import { renderCreator } from './creator'
+import { classicLook, type Look } from './look'
 import './game.css'
 import './menus.css'
 import {
@@ -59,7 +62,11 @@ const canvas = find<HTMLCanvasElement>('#world'),
   overlay = find('#overlay'),
   notice = find('#notice')
 find<HTMLLinkElement>('link[rel="icon"]').href = portraitSrc({ id: 'pip' })
-const g = loadGame() ?? newGame()
+const loaded = loadGame()
+const g = loaded ?? newGame()
+// A brand new game starts by choosing how the explorer looks.
+const choosing = !loaded
+wear(g.look)
 let current: Target | undefined
 let quiet = matchMedia('(prefers-reduced-motion: reduce)').matches
 try {
@@ -523,6 +530,17 @@ function quest() {
     ${action('companion', 'Study with ' + nameOf(active(g)))}${action('fieldwork', 'Pair up for fieldwork', 'secondary')}${action('map', 'Explore the map', 'secondary')}`,
   )
 }
+/** The character creator. On a new game it comes first; from Settings it changes the look of a game in progress. */
+function lookCreator(first: boolean) {
+  const finish = (look: Look) => {
+    g.look = look
+    wear(look)
+    resume()
+  }
+  // Closing a new game's creator keeps the look so far; closing it from Settings changes nothing.
+  const p = modal('paper', () => (first ? finish(editing) : settings()))
+  const editing = renderCreator(p, g.look ?? classicLook, { first, reduced: () => quiet, done: finish })
+}
 function settings() {
   panel(
     'Settings',
@@ -530,6 +548,7 @@ function settings() {
     `
     ${action('audio', 'Sound effects · ' + (g.audio ? 'On' : 'Off'), 'secondary')}
     ${action('motion', 'Reduced motion · ' + (quiet ? 'On' : 'Off'), 'secondary')}
+    ${action('look', 'Change your look', 'secondary')}
     <h2>How to play</h2>
     <p>Tap to move and interact, or walk with WASD or the arrow keys. Press E or Space near a creature, flag, sign or cottage.</p>
     <p>T opens your team, B your bag, J your journal, F fieldwork, G the Breeding Garden, O Origins and M your map. K boards the airship and P opens your skill tree. Escape closes a menu.</p>
@@ -680,6 +699,9 @@ function dispatch(cmd: string, source?: HTMLElement) {
     case 'settings':
       settings()
       break
+    case 'look':
+      lookCreator(false)
+      break
     case 'audio':
       g.audio = !g.audio
       effects('tap')
@@ -805,6 +827,7 @@ function openDestination() {
 }
 openDestination()
 window.addEventListener('hashchange', openDestination)
+if (choosing && overlay.hidden && !g.battle && !inFlight) lookCreator(true)
 window.addEventListener('pageshow', (e) => {
   if (!e.persisted || notified) return
   const restored = loadGame()
