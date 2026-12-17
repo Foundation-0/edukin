@@ -66,6 +66,9 @@ import { WAIT, eventSpot, rise } from './field/valley'
 import { startCalm, startEvent } from './field/sim'
 import type { Need, Point } from './field/types'
 import { comboCard } from './curiosity/companionbook'
+import { wear } from './art/explorer'
+import { renderCreator } from './creator'
+import { classicLook, type Look } from './look'
 import { renderStudy } from './study'
 import { sites, type Site } from './sites'
 import { flag } from './art/flags'
@@ -107,7 +110,11 @@ find<HTMLLinkElement>('link[rel="icon"]').href = portraitSrc({ id: 'pip' })
 // never read, written or touched while it is on.
 const playtest = playtestFrom(location.hash)
 if (playtest) enterPlaytest()
-const saved = playtest ? playtestGame(playtest) : (loadGame() ?? newGame())
+const loaded = playtest ? null : loadGame()
+const saved = playtest ? playtestGame(playtest) : (loaded ?? newGame())
+// A brand new game starts by choosing how the explorer looks.
+const choosing = !playtest && !loaded
+wear(saved.look)
 // A save from before the living world, and a new one, get a clock and weather of their own here.
 let greet = !saved.living
 saved.living ??= freshLiving(Math.floor(Math.random() * 2 ** 31))
@@ -1194,6 +1201,17 @@ function quest() {
     ${hasCompanion(g) ? action('companion', 'Study with ' + shownName(active(g))) : action('fieldbook:companions', 'Open the field book')}${action('fieldwork', 'Pair up for fieldwork', 'secondary')}${action('map', 'Explore the map', 'secondary')}`,
   )
 }
+/** The character creator. On a new game it comes first; from Settings it changes the look of a game in progress. */
+function lookCreator(first: boolean) {
+  const finish = (look: Look) => {
+    g.look = look
+    wear(look)
+    resume()
+  }
+  // Closing a new game's creator keeps the look so far; closing it from Settings changes nothing.
+  const p = modal('paper', () => (first ? finish(editing) : settings()))
+  const editing = renderCreator(p, g.look ?? classicLook, { first, reduced: () => quiet, done: finish })
+}
 function settings() {
   panel(
     'Settings',
@@ -1201,6 +1219,7 @@ function settings() {
     `
     ${action('audio', 'Sound effects · ' + (g.audio ? 'On' : 'Off'), 'secondary')}
     ${action('motion', 'Reduced motion · ' + (quiet ? 'On' : 'Off'), 'secondary')}
+    ${action('look', 'Change your look', 'secondary')}
     <h2>How to play</h2>
     <p>Tap to move and interact, or walk with WASD or the arrow keys. Press E or Space near a creature, flag, sign or cottage.</p>
     <p>No creature is handed to you. Each one comes out once you have learned enough about its part of the valley. Your field book shows what is stirring.</p>
@@ -1371,6 +1390,9 @@ function dispatch(cmd: string, source?: HTMLElement) {
     case 'settings':
       settings()
       break
+    case 'look':
+      lookCreator(false)
+      break
     case 'audio':
       g.audio = !g.audio
       setSoundOn(g.audio)
@@ -1513,6 +1535,7 @@ function openDestination() {
 }
 openDestination()
 window.addEventListener('hashchange', openDestination)
+if (choosing && overlay.hidden && !g.battle && !inFlight) lookCreator(true)
 if (playtest) {
   // A wild one about 100 units from the hero, ready to tap. The badge says this is not the real game.
   if (playtest.moment) {

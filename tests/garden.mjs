@@ -4,6 +4,7 @@ import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright'
 import { battleOn, winBattle } from './lib/battle.mjs'
+import { skipCreator } from './lib/creator.mjs'
 
 const game = process.env.BASE_URL || pathToFileURL(resolve('dist/Edumon.html')).href
 const saveKey = 'edumon.save.v1'
@@ -29,6 +30,7 @@ try {
       )
     }
     await page.goto(game)
+    await skipCreator(page)
 
     const button = (name) => page.getByRole('button', { name, exact: typeof name === 'string' })
     const press = (control) => (mobile ? control.tap() : control.click())
@@ -67,6 +69,7 @@ try {
     const page = await browser.newPage({ viewport })
     if (game.startsWith('file:')) await page.context().setOffline(true)
     await page.goto(game)
+    await skipCreator(page)
     await page.locator('#hud').waitFor()
     const fresh = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), saveKey)
     await page.close()

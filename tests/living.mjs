@@ -43,6 +43,11 @@ try {
     page.setDefaultTimeout(8000)
     await page.goto(game)
     await page.locator('#hud .dial').waitFor()
+    // A new game opens the character creator first.
+    if (!fixture) {
+      const start = page.getByRole('button', { name: 'Start exploring' })
+      await (mobile ? start.tap() : start.click())
+    }
     return page
   }
   const tools = (page) => {

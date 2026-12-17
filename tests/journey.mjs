@@ -17,6 +17,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { chromium } from 'playwright'
 import { battleOn, winBattle } from './lib/battle.mjs'
+import { skipCreator } from './lib/creator.mjs'
 
 // Where Spriglet shows itself: the first oak spot of its emergence rule, read from the game's own module.
 const oak = JSON.parse(
@@ -66,6 +67,7 @@ try {
 
   // ---- A new game: no companion, no catching, nothing wild on the map ----
   await page.goto(base)
+  await skipCreator(page)
   await dev()
   assert.equal(await button('Catch your first Edumon').count(), 0, 'catching is retired')
   assert.deepEqual((await save()).team, [], 'a new game has no companion')

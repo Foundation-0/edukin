@@ -10,6 +10,8 @@ Saves stay in the current browser profile. Switching from the development server
 
 ## Your first hour
 
+A new game starts with the character creator. Pick girl or boy, a skin tone, a hair style and colour, an outfit and its colour, and something for your head, or press **Surprise me**. Open **Settings → Change your look** to change it later. A save from before the creator keeps the classic explorer.
+
 There is no companion at the start. The hand lens glints toward the nearest plants. Walk up to a tree and press **E**. Choose **Look at a leaf** and answer three questions. Name three different plants, such as a tree, a shrub and a flower, and Spriglet, a fox with leaves for ears, comes out of the leaves and joins you.
 
 Choose **Learn Sun Sip** from Spriglet. Drag across the bean plants to change how much light reaches the right window. Watch the sugar reading and make a prediction.

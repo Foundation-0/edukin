@@ -5,6 +5,7 @@
 // with the Sun low), the hero on the river bank at (129, 0).
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
+import { skipCreator } from './lib/creator.mjs'
 
 const BASE = (process.env.BASE_URL || 'http://127.0.0.1:5173').replace(/\/+$/, '')
 const mobile = process.env.MOBILE === '1'
@@ -24,6 +25,7 @@ try {
     Math.random = () => 0.42
   })
   await page.goto(`${BASE}/#t=540&seed=7`)
+  await skipCreator(page)
   await page.locator('#hud .dial').waitFor()
   assert.ok(await page.evaluate(() => typeof window.edumonDev === 'object'), 'this needs a dev build (npm run dev)')
   const press = (loc) => (mobile ? loc.tap() : loc.click())

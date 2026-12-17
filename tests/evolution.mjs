@@ -5,6 +5,7 @@
 // and a phone-sized screen. SHOTS=<dir> saves a screenshot of each phase. SPECIES=dew,pip picks the companions.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
+import { skipCreator } from './lib/creator.mjs'
 
 const BASE = (process.env.BASE_URL || 'http://127.0.0.1:5173').replace(/\/+$/, '')
 const mobile = process.env.MOBILE === '1'
@@ -73,6 +74,7 @@ try {
   for (const [round, id] of species.entries()) {
     const [oldName, newName] = NAMES[id]
     await page.goto(`${BASE}/#t=540&seed=7`)
+    await skipCreator(page)
     await page.evaluate(() => localStorage.clear())
     await page.goto(`${BASE}/#t=540&seed=7`)
     await page.reload()

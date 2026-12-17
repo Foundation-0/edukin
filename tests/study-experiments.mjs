@@ -1,6 +1,7 @@
 // Run with BASE_URL set to the Vite or preview server.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
+import { skipCreator } from './lib/creator.mjs'
 
 const browser = await chromium.launch()
 const base = process.env.BASE_URL || 'http://127.0.0.1:5173/'
@@ -8,6 +9,7 @@ const base = process.env.BASE_URL || 'http://127.0.0.1:5173/'
 async function legacySave() {
   const page = await browser.newPage()
   await page.goto(base)
+  await skipCreator(page)
   await page.locator('#hud').waitFor()
   const save = await page.evaluate(() => JSON.parse(localStorage.getItem('edumon.save.v1')))
   await page.close()
@@ -36,6 +38,7 @@ try {
       return touch ? button.tap() : button.click()
     }
     await page.goto(base)
+    await skipCreator(page)
     await press('Study with Spriglet')
     await press(/Sun Sip/)
     const scene = page.locator('.trial-scene canvas')
