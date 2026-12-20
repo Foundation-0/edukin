@@ -75,6 +75,9 @@ export async function finishMoment(page) {
   // its own team expects the lead it had and a rested team, so both are put back before the end card closes.
   const lead = await page.evaluate(() => window.edumonDev.g.lead)
   await page.evaluate(() => window.edumonDev.finishMoment())
+  // After a won moment the kin may first ask why it worked (tests/moments.mjs answers it): here it is put off.
+  await page.locator('.km-end:not([hidden]), .km-ask.explain:not([hidden])').first().waitFor({ state: 'visible', timeout: 8000 })
+  if (await page.locator('.km-ask.explain:not([hidden])').count()) await page.locator('.km-ask.explain [data-close]').click({ force: true })
   await page.locator('.km-end').waitFor({ state: 'visible', timeout: 8000 })
   const text = (await page.locator('.km-end').innerText()).replace(/\s+/g, ' ')
   await page.evaluate(async (lead) => {

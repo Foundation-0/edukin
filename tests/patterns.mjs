@@ -65,6 +65,10 @@ try {
     reactions: ['drift'],
     play: { ...fresh.play, firsts: { ...fresh.play.firsts, 'first-puff': t - 30 } },
     explained: [{ kin: 'pip', id: 'steam', line: 'Fire made the water so hot it turned to steam.', t: t - 10 }],
+    // The card waits for the first friend (before it the valley stays quiet), so the Spriglet has joined.
+    team: [{ id: 'pip', level: 5, mastery: 0, xp: 0, hp: 33, battles: 0 }],
+    lead: 'pip',
+    curiosity: { ...fresh.curiosity, emerged: { ...fresh.curiosity.emerged, pip: t - 60 } },
   }
 
   // ---- 1. seen this before ----

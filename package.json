@@ -32,7 +32,9 @@
     "music:preview": "node tools/music-preview.mjs",
     "evolution": "node tests/evolution.mjs",
     "afield": "node tests/afield.mjs",
-    "site": "node tests/site.mjs"
+    "site": "node tests/site.mjs",
+    "patterns": "node --import tsx tests/patterns.mjs",
+    "trail": "node --import tsx tests/trail.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",

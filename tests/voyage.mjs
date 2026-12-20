@@ -63,7 +63,19 @@ try {
   })
   await page.reload()
 
-  // 1. The airship is ready: a chip that stays.
+  // 1. The airship is ready: a chip that stays. A wonder's postcard chip goes first (one chip at a time), so the
+  // child reads any postcards that come up, and then the airship's invitation shows.
+  const readPostcards = async () => {
+    for (let i = 0; i < 8; i++) {
+      if (await page.locator('.airship-chip:visible').count()) return
+      if (await page.locator('.postcard-chip:visible').count()) {
+        await press('.postcard-chip:visible')
+        await page.locator('[role="dialog"] [data-do="close"]').last().click({ force: true })
+      }
+      await sleep(1200)
+    }
+  }
+  await readPostcards()
   await see('The airship is ready! Tap to go aboard.', 20000)
   await sleep(1500)
   assert.equal(await page.locator('.airship-chip').isVisible(), true)

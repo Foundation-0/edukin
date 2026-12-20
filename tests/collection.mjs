@@ -151,7 +151,11 @@ try {
   }
   await page.reload()
   await find('.dock').waitFor()
-  assert.match(await find('.goal').innerText(), /All six companions evolved/)
+  // The goal pill is the curiosity trail's next question now, never an evolve-your-team count.
+  const pill = await find('.goal').innerText()
+  assert.match(pill, /\?\s*$/, 'the goal is a question about the world: ' + pill)
+  assert.doesNotMatch(pill, /Evolve your team|\d\/6/)
+  assert.equal(await page.evaluate(() => window.edumonDev.g.team.filter((m) => m.evolved).length), 6, 'all six companions evolved')
   await menu('guide')
   assert.match(await find('.journal').innerText(), /18 \/ 18 lessons/)
   assert.equal(await page.locator('.species:has-text("Evolved")').count(), 6)

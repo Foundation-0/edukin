@@ -48,7 +48,7 @@ export const PRESETS: Preset[] = [
   { id: 'summit', about: 'Wind and rock moves on the summit', at: { x: -260, y: -860 }, t: 720, foe: 'volt' },
   { id: 'lodestone', about: 'Lodestone Pull: spark and earth by the magnet rock', at: { x: -470, y: -40 }, t: 720, foe: 'dew' },
   { id: 'coast', about: 'Moon Tide on the coast path', at: { x: 420, y: 880 }, t: 210, foe: 'volt' },
-  { id: 'storm', about: 'A thunderstorm with the river running high', at: { x: 129, y: 0 }, t: 156390, foe: 'stone' },
+  { id: 'storm', about: 'A thunderstorm with the river running high', at: { x: 129, y: 0 }, t: 156390, foe: 'stone', team: ['pip', 'luna', 'stone', 'ember', 'dew', 'volt'] },
   { id: 'night', about: 'Frost Lace: a clear cold night with the Moon up', at: { x: 129, y: 0 }, t: 240, foe: 'stone' },
   // Kin moments. Each minute is a real one of the playtest valley (seed 7): its sky allows the moment by the same rules
   // as the main game, at the event's own place (see field/places).

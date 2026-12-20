@@ -236,7 +236,7 @@ The birch polypore fact says it grows only on birch, yet the generator had put o
 
 ### What the tests cover
 
-Ten living test files hold 192 tests. The five rules files (almanac, investigations, patterns, specimens, taxa) hold the most, and the [curious tests](../tests/living-curious.test.ts) cover the wider valley.
+Ten living test files hold 197 tests. The five rules files (almanac, investigations, patterns, specimens, taxa) hold the most, and the [curious tests](../tests/living-curious.test.ts) cover the wider valley.
 
 * The [almanac tests](../tests/living-almanac.test.ts) check the Sun at the equinox and solstices, the Moon’s phases, and that pressure falls before every rain.
 * A [checker in Python](../tools/verify-almanac.py) shares no code with the game. It recomputes the sky at 600 random moments and 8 fixed anchor moments and agrees on all 50 checks.
@@ -313,7 +313,9 @@ A rule that only needs the right weather cannot bring a creature out alone. The 
 
 ### How a companion evolves
 
-A companion evolves when its three lessons are done and the player has found at least one pattern from its own list. The card says what the player worked out. Old saves keep an evolution they had earned the old way, with three lessons and a battle.
+A companion can evolve in two ways. The quick way fits in one session: the child has explained two things to that kin after kin moments, and has linked one shared pattern on a "Seen this before!" card (`understoodBy` in [emergence.ts](../src/curiosity/emergence.ts)).
+
+The slow way is the older one: its three lessons are done and the player has found at least one pattern from its own list. The card says what the player worked out. Old saves keep an evolution they had earned the old way, with three lessons and a battle.
 
 | Companion | Patterns that let it evolve |
 | --- | --- |
@@ -354,7 +356,9 @@ Reaching the very top of the ridge gives a short line and a slow pan across the 
 
 The stepping stones open only after a dry week at low water. Echo Cave opens once the lantern is in the kit. The [science notes](science.md) give the numbers.
 
-The field book has eight tabs: Guide, Readings, Patterns, Kit, Map, Wonderings, Wonders and Companions. The Map page keeps fog over what the player has not walked. It adds a name for each place visited, a dot for each thing examined and a diamond for each wonder seen. It also draws a north arrow and a 100 m bar.
+In the alpha the field book has four tabs: Sketches, Patterns, Guide (only what has been found) and Reactions.
+
+The older full book, behind `#full`, has eight: Guide, Readings, Patterns, Kit, Map, Wonderings, Wonders and Companions. The Map page keeps fog over what the player has not walked. It adds a name for each place visited, a dot for each thing examined and a diamond for each wonder seen. It also draws a north arrow and a 100 m bar.
 
 The first sighting of a wonder plays a chime and shows a small chip, "Rainbow! Tap to read". The card opens only when the player taps it. The chip waits until 7 seconds after the greeting and 4 seconds after a new place's name, so cards never pile up, and fades after 20 seconds. Cards that do arrive together wait their turn.
 
@@ -384,7 +388,7 @@ A save from before this work has no `curiosity` field. On load the game rebuilds
 
 ### What the tests cover
 
-The curiosity rules have their own test files under `tests/curiosity-*.test.ts`, and the fixes from the code, science and play reviews have theirs under `tests/w4-*.test.ts`. They cover emergence for all six companions, the move factors across a year, the saved state, the game rules, the wider land and its walkable places, the tells and reveals, the wonders and the map pages.
+`npm test` runs 859 rules tests in 78 files, all passing. The curiosity rules have their own test files under `tests/curiosity-*.test.ts`, and the fixes from the code, science and play reviews have theirs under `tests/w4-*.test.ts`. They cover emergence for all six companions, the move factors across a year, the saved state, the game rules, the wider land and its walkable places, the tells and reveals, the wonders and the map pages.
 
 `tests/old-start.ts` builds the old-save shape. Wonder tests sweep a year on two seeds. The drawings were checked against a fake canvas, and not all of them have been looked at on screen.
 

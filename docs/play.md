@@ -190,13 +190,41 @@ the kin that asks, hops, and fetches a clock, and for seeds that float. The airs
 `src/sky/airfx.ts` and stepped by `src/sky/flight.ts`. Their rules are tested in `tests/sky-tufts.test.ts`, and
 `tests/voyage.mjs` blows a clock in a warm column and in open air.
 
+## The alpha
+
+The alpha joins seven pieces of work on top of the play layer. Each has its own tests.
+
+- **The meadow asks without words.** The shy kin looks from the hero to the nearest ripe clock and back, and that
+  clock glows. Faint wind ribbons near the hero move with the real wind. When the kin joins, motes burst, a chime
+  rises, its name shows big and a sketch flies to the book. A child who only waits is not stuck: after a long while
+  the kin brings a clock itself.
+- **A calm screen.** After the join the buttons come one at a time, each when it is first needed. The kin plate shows
+  a name and a mood heart, with no levels or health numbers. The skill tree, careers, contracts, Origins and the
+  roadmap button are hidden behind `#full`. Touch screens show no key hints.
+- **Always a next question.** One pill asks a question about the world, and an arrow at the screen edge points where to
+  go: the shy kin, then where the wind seeds go, then the first valley event, then a pattern, then a kin that is
+  ready to change. The first event is promised about two game hours after the join, chosen from what the real
+  weather allows and only if a kin on the team can help. A lone Spriglet can only help with frost, so if no event
+  can come, the pill moves on to patterns after a few more hours.
+- **Explain it to your kin.** After a won moment the kin tilts its head and asks why it worked. The choices are built
+  from what the team really did. A wrong idea is tried and shown not to fit, and the child picks again. A right one
+  is written in the sketchbook.
+- **Seen this before.** Reactions, first times, wonders and events are tagged with a shared mechanism. When the same
+  mechanism turns up in a second field, a card shows both sketches and asks what is the same. It waits until the
+  first friend has joined and the hero is standing still.
+- **Evolving by understanding.** Two things explained to a kin and one pattern linked is enough to evolve it in one
+  session.
+- **Truth fixes.** Events start only when the weather allows them and a kin can help, every line about a passing
+  event matches the real weather, and the airship drifts honestly in a crosswind it cannot beat.
+
 ## What this does not do yet
 
-This is one slice, built to prove the rules. The rest of the game still has the old shape.
+This is one slice, built to prove the rules. Parts of the game still have the old shape.
 
 - **The lens and its forms** are untouched behind the second tap. The next step is to move each investigation into
   the world the way seeds were: measure a shadow by standing in it, read the river by floating something on it.
-- **Kin moments** still use bars, command strips and noticing quizzes.
+- **Kin moments** still use a calm bar and a command strip, though the "why did that work?" step after a moment
+  only asks about what the team really did.
 - **The airship** has its kin and its seeds, but the flight around them is the old one: a small side-on sky with
   chevrons painted on the rising air, a bar of advice along the bottom ("Too fast! Face the wind to slow down") and a
   large banner the first time the ship nears an island, which can cover the seeds. The chevrons should go once the

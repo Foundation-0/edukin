@@ -388,9 +388,10 @@ try {
   const titles = await page.locator('.sk-card h2').allInnerTexts()
   for (const title of ['It jumps for them', 'Seeds on the wind', 'It trusts me'])
     assert.ok(titles.includes(title), `"${title}" is sketched: ${titles}`)
+  // Postcards of wonders and the lines told to a kin sit among the sketches; each first-time sketch asks a question.
   assert.equal(
     await page.locator('.sk-card .sk-wonder').count(),
-    titles.length,
+    await page.locator('.sk-card:not(.sk-postcard):not(.sk-told)').count(),
     'each sketch leaves a question open',
   )
   assert.equal(

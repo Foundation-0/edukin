@@ -130,6 +130,9 @@ export function patternsTick(g: Game, opts: TickOptions): void {
     return
   }
   if (card || now < quietUntil || now - stillSince < SETTLE_MS) return
+  // Before the first friend the valley stays quiet: standing still is how the child wins the shy kin, and a card
+  // there would cover the hero the child taps to blow seeds. The sightings are kept and asked about later.
+  if (!g.team.length) return
   const skip = new Set([...later].filter(([, until]) => until > now).map(([id]) => id))
   const pair = readyPair(g, skip)
   if (pair) show(g, pair, opts)

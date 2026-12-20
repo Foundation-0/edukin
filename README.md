@@ -17,6 +17,8 @@ For offline play, download [Edumon.html](https://foundation-0.github.io/edumon/E
 5. **Explain it to your kin.** After a moment in the valley is over, your kin asks why it worked. You pick from a few explanations built from what was on screen. A kin that "gets it" learns the idea, and the explanation goes in your sketchbook in plain words.
 6. **Patterns.** The same idea shows up in different places: heat flows from hot to cold, heavy fluids run downhill, wind carries light things. The patterns book fills as you find them, and the game says "Seen this before" when a new place shows a pattern you already know.
 
+One question at a time sits at the top of the screen, with an arrow at the edge pointing where to go: the shy kin, then where the wind seeds go, then the first event in the valley, then a pattern. A kin you have explained two things to, once you have linked a pattern, changes into its grown form.
+
 The screen stays calm at the start. Buttons appear one at a time, when you first need them. Kin show their name, a mood and what they have learned, not levels or health.
 
 ### Kin moments
@@ -107,7 +109,19 @@ MOBILE=1 npm run flow
 npm run careers
 MOBILE=1 npm run careers
 npm run experiments
+npm run moments
+MOBILE=1 npm run moments
+npm run first-moment
+npm run patterns
+MOBILE=1 npm run patterns
+npm run trail
+MOBILE=1 npm run trail
+npm run living
+npm run curiosity
+npm run evolution
 ```
+
+`moments`, `first-moment`, `patterns`, `trail`, `living`, `curiosity` and `evolution` need a dev server: set `BASE_URL` to the game's address (`http://127.0.0.1:5173/valley/`).
 
 ## Playtest links
 
@@ -120,7 +134,7 @@ Playtest site: https://foundation-0.github.io/edukin-test/
 * [Summit](https://foundation-0.github.io/edukin-test/valley/#playtest=summit): wind and rock moves at the top of the ridge
 * [Lodestone](https://foundation-0.github.io/edukin-test/valley/#playtest=lodestone): Lodestone Pull by the magnet rock
 * [Coast](https://foundation-0.github.io/edukin-test/valley/#playtest=coast): Moon Tide on the coast path
-* [Storm](https://foundation-0.github.io/edukin-test/valley/#playtest=storm): a thunderstorm with the river running high
+* [Storm](https://foundation-0.github.io/edukin-test/valley/#playtest=storm): a thunderstorm with the river running high. Horolune and Shardle travel with you, since a frightened kin needs a calming move
 * [Night](https://foundation-0.github.io/edukin-test/valley/#playtest=night): Frost Lace on a clear, cold night
 
 Kin moments: a team of three at level 8, with the moment already running beside you. Playtest site: https://foundation-0.github.io/edukin-test/
