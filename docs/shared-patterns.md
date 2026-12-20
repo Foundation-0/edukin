@@ -49,10 +49,15 @@ Each one is already in the game in more than one field. The builder maps each to
 
 ## Build order
 
-1. **Tag everything.** Every reaction, calm need, event, voyage air feature, lesson and wonder names its pattern and its field. A unit test checks that each has one, and that each pattern appears in at least two fields.
-2. **"Seen this before."** The first time a pattern shows up in a second field, one short line links the two sightings, followed by a question about what they share.
-3. **Patterns book.** One page per pattern, with a picture of each place the player saw it. It fills in as they find more.
-4. **Explain it to a kin.** Word and picture tiles to explain a pattern. Kin growth comes from this. A wrong explanation fails in the world in a true way.
-5. **Question check.** Go through every question in the game. Replace recall questions ("What is this called?") with why questions about what the player saw.
+Status, alpha branch:
+
+1. **Tag everything. Built for the valley.** `src/patterns/tags.ts` gives every reaction (`REACTIONS`), first time, valley wonder, living investigation, calm need and valley event one of nine patterns and one field (fire, water, air, plants, rock, sky, animals, sparks).
+   Each pattern has an invariant built with the backend's `invariant()` builder. It has a projection into every field the pattern is tagged in, and three of them name the valley invariant they match (`relatedInvariantId`).
+   `tests/patterns.test.ts` checks that each source key has a tag, that each pattern is seen in at least two fields and that its invariant covers them.
+   Not yet tagged: the sky islands' air (thermals, ridge lift), the lessons and the garden.
+2. **"Seen this before." Built.** `src/patterns/seen.ts` records a sighting (pattern, field, source, place, time) for each saved source, and when a pattern is first seen in a second field and the child is free it shows two sketches side by side and asks "What is the same?". The wrong answers are true likenesses that are not the mechanism, and a wrong pick says so and asks again. A right pick saves the pattern in `g.linked` and opens its page.
+3. **Patterns book. Built.** One page per pattern met, one slot per field, each filled with what the child saw and where. A page with one field says "Seen in 1 field. Where else?". The living investigations sit under their pattern as the evidence the child measured. The old worksheet list is still there with `#full`.
+4. **Explain it to a kin. Built by another package** (`g.explained`). Here it counts as a sighting, shows in the sketches as "I told ...", and with a linked pattern lets a kin evolve (two different things explained to that kin, one pattern linked).
+5. **Question check. Not done.** The living-investigation questions still need their wrong answers changed to real misconceptions.
 
 The guided first moment already ends with a true reason. Step 2 makes that reason point to its pattern.
