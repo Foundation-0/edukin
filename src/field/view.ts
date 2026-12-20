@@ -147,6 +147,8 @@ export function createMomentView(h: MomentHooks) {
   let lastTeamMove = -99
   let lastEffect: { fx: Effect; at: number } | null = null
   const helped: Effect[] = []
+  /** Reactions that came soon after one of the team's moves (the only ones the kin asks about). */
+  const teamCaused = new Set<string>()
   /** The player has used a command in this moment (the command strip waits for that). */
   let acted = false
   let reason: { text: string; right: boolean; until: number } | null = null
@@ -466,6 +468,7 @@ export function createMomentView(h: MomentHooks) {
     lastTeamMove = -99
     lastEffect = null
     helped.length = 0
+    teamCaused.clear()
     acted = false
     guideEl.dataset.sig = ''
     if (isGuided(g, m)) {
@@ -521,7 +524,8 @@ export function createMomentView(h: MomentHooks) {
     const wildId = r.calmed ?? wildUnit?.species ?? null
     const lines: string[] = []
     const goal = m.goal
-    const happened = [...new Set([...Object.keys(m.told).filter((k) => k in REACTIONS), ...r.reactions])]
+    // Only reactions the team set off are explained to the kin: the world's own are not the child's doing.
+    const happened = [...teamCaused]
     let title = ''
     const allDown = allies().every((u) => u.downed)
     const newKin = goal.kind === 'calm' && r.won && !!wildUnit && !hadCalmed.includes(wildUnit.species)
@@ -658,7 +662,7 @@ export function createMomentView(h: MomentHooks) {
     const line = lineOf(ex.step, o.id)
     ex.line = line
     ex.doneAt = time + 1.5
-    ;(g.explained ??= []).push({ kin: ex.kin, id: ex.step.reaction, line, t: g.living?.t ?? 0, ...(f ? { at: { x: Math.round(f.centre.x), y: Math.round(f.centre.y) } } : {}) })
+    if (!(g.explained ??= []).some((x) => x.kin === ex!.kin && x.id === ex!.step.reaction && x.line === line)) g.explained.push({ kin: ex.kin, id: ex.step.reaction, line, t: g.living?.t ?? 0, ...(f ? { at: { x: Math.round(f.centre.x), y: Math.round(f.centre.y) } } : {}) })
     if (g.explained.length > 200) g.explained.splice(0, g.explained.length - 200)
     ended!.learned = { kin: ex.kin, line, icon: ex.step.icon }
     const l = looks.get(ex.kin)
@@ -983,6 +987,7 @@ export function createMomentView(h: MomentHooks) {
         }
       } else if (e.kind === 'reaction') {
         if (!gd && (mine || e.firstTime)) pop(`${e.name}!`, e.at.x, e.at.y - 12, '#fff1b8', 1.6, 20)
+        if (f.time - lastTeamMove < 6) teamCaused.add(e.id)
         if (e.firstTime) {
           // It goes in the Reactions book at once. The banner is only for what the player's team caused.
           g.reactions = [...new Set([...(g.reactions ?? []), e.id])]
