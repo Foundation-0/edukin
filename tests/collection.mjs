@@ -5,7 +5,8 @@ import { pathToFileURL } from 'node:url'
 import { resolve } from 'node:path'
 import { skipCreator } from './lib/creator.mjs'
 
-const game = process.env.BASE_URL || pathToFileURL(resolve('dist/Edumon.html')).href
+// The old systems this suite plays (fieldwork, careers, the garden) are hidden in the alpha: #full brings them back.
+const game = (process.env.BASE_URL || pathToFileURL(resolve('dist/Edumon.html')).href).split('#')[0] + '#full'
 const lessons = [
   ['Spriglet', 'Canopine', 'Sugar Rush', 'Heal 6 HP', [1, 0, 2], 'pip'],
   ['Cindrift', 'Pyrocrest', 'Solar Flare', '+12 vs full HP', [2, 0, 1], 'ember'],

@@ -4,7 +4,7 @@ import { chromium } from 'playwright'
 import { skipCreator } from './lib/creator.mjs'
 
 const browser = await chromium.launch()
-const base = process.env.BASE_URL || 'http://127.0.0.1:5173/valley/'
+const base = (process.env.BASE_URL || 'http://127.0.0.1:5173/valley/').split('#')[0] + '#full'
 /** A save as it was before the Curious Valley: Spriglet on the team, and Cindrift already met (emerged). */
 async function legacySave() {
   const page = await browser.newPage()

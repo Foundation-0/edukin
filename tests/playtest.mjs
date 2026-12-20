@@ -50,6 +50,11 @@ try {
     assert.equal(mine.team.length, 6, id + ': all six on the team')
     assert.equal(await page.evaluate(() => localStorage.getItem('edumon.save.v1')), saved, id + ': the real save is untouched')
     assert.ok((await page.locator('#world').boundingBox()).width > 600, id + ': the world is drawn')
+    // The alpha's calm screen: a kin plate with a name and a heart, no levels or numbers, and no skill tree or roadmap button.
+    assert.doesNotMatch(await page.locator('#hud .lead').innerText(), /Lv|HP|XP|\d/, id + ': no numbers on the kin plate')
+    assert.equal(await page.locator('#hud .lead .mood').count(), 1, id + ': a mood heart')
+    assert.equal(await page.locator('#hud .skill-link, #hud .roadmap').count(), 0, id + ': no Skills chip or Roadmap button')
+    assert.equal(await page.locator('#hud [data-do="team"]').count(), 1, id + ': six kin, so Team is there')
     await page.screenshot({ path: `${process.env.SHOTS ?? '/tmp'}/playtest-${id}.png` }).catch(() => {})
     await page.close()
   }

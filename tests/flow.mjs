@@ -93,12 +93,13 @@ try {
       { emerged, wonders: WONDERS },
     )
     // Pin a dry afternoon (day 196, 14:00) so Cindrift, which hides from rain, is always out.
-    await page.goto(base + '#t=283080&seed=7')
+    await page.goto(base + '#t=283080&seed=7&full')
     await page.reload()
   }
   const WONDERS = ['rainbow', 'river-mist', 'dew-webs', 'hoar-frost', 'meteor-shower', 'moon-halo', 'fairy-ring', 'frogspawn', 'dawn-chorus', 'glow-worms', 'swallows', 'bluebells', 'mayfly-swarm']
-  const base = process.env.BASE_URL || 'http://127.0.0.1:5173/valley/'
-  await page.goto(base)
+  const base = (process.env.BASE_URL || 'http://127.0.0.1:5173/valley/').split('#')[0]
+  // The skill tree and the ring battles this suite plays are hidden in the alpha: #full brings them back.
+  await page.goto(base + '#full')
   await skipCreator(page)
   // A new game has no companion, so nothing wild is on the map yet.
   await press('[data-do="map"]')

@@ -24,7 +24,7 @@ try {
   await page.addInitScript(() => {
     Math.random = () => 0.42
   })
-  await page.goto(`${BASE}/#t=540&seed=7`)
+  await page.goto(`${BASE}/#t=540&seed=7&full`)
   await skipCreator(page)
   await page.locator('#hud .dial').waitFor()
   assert.ok(await page.evaluate(() => typeof window.edumonDev === 'object'), 'this needs a dev build (npm run dev)')
@@ -240,7 +240,7 @@ try {
   assert.ok(real, 'the real game has a save')
   const play = await context.newPage()
   play.on('pageerror', (error) => errors.push('pageerror: ' + error.message))
-  await play.goto(`${BASE}/#playtest=river`)
+  await play.goto(`${BASE}/#playtest=river&full`)
   await play.locator('.playtest-badge').waitFor()
   await play.keyboard.down('ArrowLeft')
   await wait(700)

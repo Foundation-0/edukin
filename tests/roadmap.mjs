@@ -2,7 +2,9 @@
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { skipCreator } from './lib/creator.mjs'
+// The in-game roadmap button only exists with #full (the alpha keeps the Settings link).
 const base = new URL(process.env.BASE_URL || 'http://127.0.0.1:5173/valley/')
+base.hash = 'full'
 const browser = await chromium.launch()
 try {
   for (const width of [1280, 640, 390, 320]) {
@@ -90,13 +92,15 @@ try {
     await press(page.locator('#prev'))
     await press(page.locator('#stop a'))
     // The first stop links to the valley, which lands in the game with no Origins panel (Origins is switched off).
-    await page.locator('#hud .roadmap').waitFor()
+    // The roadmap's link lands in the alpha game, which has no roadmap button in its HUD.
+    await page.locator('#hud .dial').waitFor()
+    assert.equal(await page.locator('#hud .roadmap').count(), 0, 'the alpha HUD has no roadmap button')
     assert.equal(await page.locator('[data-origin]').count(), 0)
     assert.equal(await save(), before)
     await page.goto(new URL('../roadmap/', base).href)
     await press(page.locator('.top .play'))
-    await page.locator('#hud .roadmap').waitFor()
-    assert.equal(page.url(), base.href)
+    await page.locator('#hud .dial').waitFor()
+    assert.equal(page.url(), base.href.split('#')[0])
     assert.deepEqual(errors, [])
     await page.close()
   }
