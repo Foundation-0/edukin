@@ -352,7 +352,7 @@ try {
   page = await open({ fixture: spring, hash: '#t=81580&seed=7' })
   t = tools(page)
   const rainbow = await t.openWonder('Rainbow')
-  assert.match(await rainbow.innerText(), /Saved on the Wonders page of your field book/)
+  assert.match(await rainbow.innerText(), /Saved in your field book/)
   await t.close(rainbow)
   assert.ok((await t.save()).curiosity.wonders.rainbow?.length >= 1, 'the sighting is saved with its time')
   assert.notEqual((await t.save()).living.t, 81580, 'the pinned time never reaches the save')

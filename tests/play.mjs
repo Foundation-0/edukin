@@ -8,8 +8,13 @@
 //   3. walking straight at the Spriglet makes it bolt;
 //   4. keeping still brings it closer by itself;
 //   5. a clock picked and blown upwind of it sends seeds its way, always downwind, and it chases them;
-//   6. a few such gifts and it joins, in the world, with no card; the rest of the screen unfolds;
-//   7. the sketches are in the field book, and all of it is still there after a reload.
+//   6. a few such gifts and it joins, in the world, with no card, in a celebration (a burst, its name in big
+//      letters, a sketch that flies to the book) that the rest of the screen waits for;
+//   7. the sketches are in the field book, and all of it is still there after a reload;
+//   8. a kin that has come to sit by the hero looks from the hero to a clock and back, the clock glows, it hops at
+//      the clock after about 20 s, and after long patience brings a clock and puts it in the hero's hand;
+//   9. seeds that come down on the river float and drift before they go; the wind is drawn near the hero at the
+//      seeds' own speed.
 //
 // Nothing is forced through a dev hook. The page's dev handle is only read: where the kin is, what it is doing,
 // where the ripe clocks stand. Math.random is pinned so the weather seed, and with it the wind, is the same each run.
@@ -17,7 +22,7 @@ import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { skipCreator } from './lib/creator.mjs'
 import { skyAt } from '../src/living/almanac.ts'
-import { water } from '../src/land.ts'
+import { river, water } from '../src/land.ts'
 
 const base = (process.env.BASE_URL || 'http://127.0.0.1:5173/valley/').replace(/#.*$/, '')
 const mobile = process.env.MOBILE === '1'
@@ -33,6 +38,22 @@ try {
     hasTouch: mobile,
   })
   const errors = []
+  /** Watches the page for the join celebration: when the body gets 'celebrating', the big name, a flying sketch. */
+  const recordCelebration = (pg) =>
+    pg.addInitScript(() => {
+      const rec = (window.__cel = { started: 0, ended: 0, name: '', flyer: false, flyerAfterName: false })
+      new MutationObserver(() => {
+        const on = document.body?.classList.contains('celebrating')
+        if (on && !rec.started) rec.started = performance.now()
+        const n = document.querySelector('.celebrate-name')
+        if (n) rec.name = n.dataset.name
+        if (rec.started && !rec.ended && document.querySelector('img.sketch-flyer')) {
+          rec.flyer = true
+          rec.flyerAfterName = !!rec.name
+        }
+        if (!on && rec.started && !rec.ended) rec.ended = performance.now()
+      }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] })
+    })
   const open = async () => {
     const page = await context.newPage()
     page.on('pageerror', (e) => errors.push('pageerror: ' + e.message))
@@ -43,6 +64,7 @@ try {
     await page.addInitScript((r) => {
       Math.random = () => r
     }, RANDOM)
+    await recordCelebration(page)
     await page.goto(base)
     await skipCreator(page)
     await page.locator('#hud .dial').waitFor()
@@ -104,7 +126,12 @@ try {
     'the first morning is dry and breezy',
   )
   const wind = { x: -Math.sin(weather.windFrom * RAD), y: Math.cos(weather.windFrom * RAD) }
-  assert.ok(s.shy && s.shy.state === 'hide', 'a Spriglet is hiding in the meadow from the first moment')
+  // In its tuft from the first moment: hiding, or already peeking out (the creator can close a few seconds before
+  // the first frame on a slow phone, and it peeks every few seconds).
+  assert.ok(
+    s.shy && (s.shy.state === 'hide' || s.shy.state === 'peek'),
+    'a Spriglet is hiding in the meadow from the first moment: ' + s.shy?.state,
+  )
   assert.ok(far(s.shy, s.hero) < 200, 'near enough to be seen')
 
   // ---- 2. a gust, and it cannot help itself ----
@@ -113,12 +140,15 @@ try {
     (s) => s.shy?.caught > 0,
     15000,
   )
-  assert.ok(s.firsts.includes('first-catch'), 'the first catch is a first time')
+  // A seed the wind brought is a quiet bonus: nothing is written down until the child sends one.
+  assert.ok(!s.firsts.includes('first-catch'), 'the free catch is not a logged discovery')
   assert.ok(s.shy.trust < 0.2, 'seeds the wind brought are only a game: ' + s.shy.trust)
-  await page.locator('#hud .book-link').waitFor({ timeout: 8000 })
   assert.equal(await overlayHidden(), true, 'nothing opened')
   s = await until('it goes back to its tuft', (s) => s.shy?.state === 'hide' && s.seeds === 0)
-  console.log('ok 1: a quiet screen, then a gust, a leap, and the first sketch brings the field book')
+  // The wind is drawn near the hero, at the seeds' own pace.
+  const wild = await page.evaluate(() => window.edumonDev.play.state())
+  assert.ok(wild.nearStreaks >= 1, 'a few ribbons of wind drift near the hero: ' + wild.nearStreaks)
+  console.log('ok 1: a quiet screen, then a gust and a leap that are only a hello')
 
   // ---- 3. walk straight at it ----
   const den = { x: s.shy.x, y: s.shy.y }
@@ -336,10 +366,16 @@ try {
   assert.ok(s.firsts.includes('first-friend'), 'a friend is a first time')
   assert.equal(s.shy, undefined, 'the wild one is the companion now')
   assert.equal(await overlayHidden(), true, 'it joined in the world: no card, no cut')
+  // The join is the loudest moment of the first minutes: the name in big letters, a sketch that flies to the book.
+  await page.waitForFunction(() => window.__cel.ended > 0, null, { timeout: 20000 })
+  const cel = await page.evaluate(() => window.__cel)
+  assert.equal(cel.name, 'Spriglet', 'its name was shown big')
+  assert.ok(cel.flyer && cel.flyerAfterName, 'the sketch lifted off during the celebration')
+  assert.ok(cel.ended - cel.started > 3000, 'it was given time: ' + Math.round(cel.ended - cel.started) + ' ms')
+  assert.equal(await page.evaluate(() => document.body.classList.contains('celebrating')), false, 'and then it is over')
+  assert.equal(await page.locator('.celebrate-name').count(), 0, 'the big name has gone')
   await page.locator('#hud .lead-name', { hasText: 'Spriglet' }).waitFor()
-  await page.locator('#hud .dock [data-do="team"]').waitFor()
-  await page.locator('#notice', { hasText: 'Spriglet is coming with you' }).waitFor()
-  console.log(`ok 4: ${gifts} gifts of seeds sent downwind, and the Spriglet joined where it stood`)
+  console.log(`ok 4: ${gifts} gifts of seeds sent downwind, and the Spriglet joined where it stood, with a celebration`)
 
   // ---- 7. the book remembers, and so does the save ----
   await press(page.locator('#hud .book-link'))
@@ -350,7 +386,7 @@ try {
     'the book opens at the sketches',
   )
   const titles = await page.locator('.sk-card h2').allInnerTexts()
-  for (const title of ['It jumps for them', 'Seeds on the wind', 'Spriglet'])
+  for (const title of ['It jumps for them', 'Seeds on the wind', 'It trusts me'])
     assert.ok(titles.includes(title), `"${title}" is sketched: ${titles}`)
   assert.equal(
     await page.locator('.sk-card .sk-wonder').count(),
@@ -379,6 +415,156 @@ try {
   assert.equal(s.shy, undefined, 'no second Spriglet hides in the meadow')
   assert.ok(s.firsts.length >= 3, 'the sketches are still there after a reload')
   console.log('ok 5: the sketches are in the field book, and the save keeps them')
+
+  // ---- 8 and 9. a second game, in its own browser: the kin asks without words; seeds float; the wind is drawn ----
+  // Each of these games has a browser of its own, so none of them finds another's save.
+  const labs = []
+  try {
+    const openLab = async (setup) => {
+      const lab = await browser.newContext({
+        viewport: mobile ? { width: 390, height: 844 } : { width: 1280, height: 800 },
+        isMobile: mobile,
+        hasTouch: mobile,
+      })
+      labs.push(lab)
+      const pg = await lab.newPage()
+      pg.on('pageerror', (e) => errors.push('pageerror: ' + e.message))
+      await pg.addInitScript((r) => {
+        Math.random = () => r
+      }, RANDOM)
+      if (setup) await pg.addInitScript(setup.fn, setup.arg)
+      await pg.goto(base)
+      await skipCreator(pg)
+      await pg.locator('#hud .dial').waitFor()
+      return pg
+    }
+    const read = (pg) =>
+      pg.evaluate(() => {
+        const d = window.edumonDev,
+          w = window.edumonWorld.stage
+        return { ...d.play.state(), hero: w.hero, camera: w.camera, view: w.size, team: d.g.team.map((m) => m.id) }
+      })
+    const wait = async (pg, what, test, ms = 20000) => {
+      const end = Date.now() + ms
+      let r
+      while (Date.now() < end) {
+        r = await read(pg)
+        if (test(r)) return r
+        await pg.waitForTimeout(100)
+      }
+      assert.fail(`${what} (waited ${ms / 1000} s; kin ${JSON.stringify(r.shy)}, glow ${r.glow}, held ${r.held})`)
+    }
+
+    // 9a. A fresh game: the wind is drawn near the hero at about the seeds' pace, and seeds that come down on the
+    // river float and are carried before they go.
+    let pg = await openLab()
+    await wait(pg, 'the meadow has drawn its first frame', (r) => r.shy, 8000)
+    const bank = { x: river(330) - 70, y: 330 }
+    const stood = await pg.evaluate((p) => {
+      const at = window.edumonDev.openSpot(p) ?? p
+      Object.assign(window.edumonDev.g.position, at)
+      return at
+    }, bank)
+    await pg.waitForTimeout(300)
+    // A seed of the player's lets go over the middle of the river, well out of the kin's sight.
+    await pg.evaluate((p) => window.edumonDev.play.dropSeed(p.x, p.y), { x: river(330) - wind.x * 24, y: 330 - wind.y * 24 })
+    const floating = await wait(pg, 'a seed floats on the water', (r) => r.floaters > 0, 8000)
+    assert.ok(floating.floaters >= 1)
+    const f0 = (await pg.evaluate(() => window.edumonDev.play.floating()))[0]
+    await pg.waitForTimeout(1500)
+    const f1 = (await pg.evaluate(() => window.edumonDev.play.floating()))[0]
+    assert.ok(f0 && f1 && f1.age > f0.age, 'it is still afloat a moment later')
+    assert.ok(f1.y - f0.y > 8, 'carried downstream, not gone where it fell: ' + (f1.y - f0.y).toFixed(1))
+    const done = await wait(pg, 'the seed has floated away and it is written down', (r) => r.firsts.includes('first-water'), 8000)
+    assert.ok(done.floaters === 0 || done.firsts.includes('first-water'))
+    await wait(pg, 'and it is gone after a few seconds', (r) => r.floaters === 0, 8000)
+    // The streaks near the hero, and their speed against the wind (the kin has come over by now; they are not its business).
+    const ratios = []
+    for (let k = 0; k < 8; k++) {
+      const a = await pg.evaluate(() => window.edumonDev.play.streaksNow())
+      await pg.waitForTimeout(220)
+      const b = new Map((await pg.evaluate(() => window.edumonDev.play.streaksNow())).map((q) => [q.id, q]))
+      for (const q of a) {
+        const to = b.get(q.id)
+        if (!to) continue
+        ratios.push((Math.hypot(to.x - q.x, to.y - q.y) / 0.22) / (weather.windSpeed * 7))
+      }
+    }
+    assert.ok(ratios.length >= 4, 'streaks to measure: ' + ratios.length)
+    ratios.sort((x, y) => x - y)
+    const mid = ratios[Math.floor(ratios.length / 2)]
+    assert.ok(mid > 0.45 && mid < 1.7, 'the wind streaks move at about the seeds pace, not faster: ' + mid.toFixed(2))
+    await pg.close()
+    console.log('ok 6: seeds on the river float and drift before they go, and the wind is drawn at their pace')
+
+    // 8. A kin that has come to trust the hero: the asking, the hop, the fetching. A fresh game saved, then a bolder
+    // kin written into that save, exactly as if the patient child had got that far.
+    const first = await openLab()
+    await wait(first, 'a kin in the meadow', (r) => r.shy, 8000)
+    await first.waitForTimeout(4600)
+    const raw = await first.evaluate(() => localStorage.getItem('edumon.save.v1'))
+    await first.close()
+    const bold = JSON.parse(raw)
+    bold.play.trust = 0.6
+    pg = await openLab({
+      fn: (json) => {
+        // Once only: a reload of this page must find the game as the game saved it.
+        if (sessionStorage.getItem('seeded')) return
+        sessionStorage.setItem('seeded', '1')
+        localStorage.setItem('edumon.save.v1', json)
+      },
+      arg: JSON.stringify(bold),
+    })
+    let r = await wait(pg, 'a bold kin comes and sits by the hero', (r) => r.shy?.state === 'sit', 40000)
+    assert.ok(r.shy.trust >= 0.59, 'its trust was kept: ' + r.shy.trust)
+    const looks = new Set(),
+      faces = new Set()
+    let glowed = false
+    r = await wait(
+      pg,
+      'it looks from the hero to a clock and back, and the clock glows',
+      (r) => {
+        if (r.shy?.state === 'sit') {
+          looks.add(r.shy.look)
+          faces.add(r.shy.face)
+          glowed ||= !!r.glow
+        }
+        return looks.has('clock') && looks.has('hero') && faces.size === 2 && glowed
+      },
+      70000,
+    )
+    // After about twenty seconds sitting with no seed sent, it hops at the clock, once.
+    r = await wait(pg, 'it hops at the clock', (r) => r.shy?.state === 'nudge', 90000)
+    assert.ok((await pg.evaluate(() => window.edumonDev.g.play.nudged)) === true, 'and that is remembered')
+    // With full patience it fetches a clock and puts it in the hero's hand.
+    let carried
+    r = await wait(
+      pg,
+      'it picks a clock and carries it',
+      (r) => {
+        carried ||= r.carried
+        return !!r.carried
+      },
+      120000,
+    )
+    carried = r.carried
+    r = await wait(pg, 'it puts the clock in the hero hand', (r) => r.held && !r.carried, 20000)
+    const heads = await pg.evaluate(() => window.edumonDev.play.clocks())
+    assert.equal(heads.find((c) => c.key === carried)?.head, 'bare', 'the clock it took is off its stalk')
+    assert.equal(await pg.evaluate(() => document.querySelector('#overlay').hidden), true, 'no card for any of it')
+    // A page closed with a clock in hand loses nothing: that head is on its stalk again, and the kin is as bold.
+    await pg.waitForTimeout(4600)
+    await pg.reload()
+    await pg.locator('#hud .dial').waitFor()
+    r = await wait(pg, 'the meadow again', (r) => r.shy, 8000)
+    const back = await pg.evaluate(() => window.edumonDev.play.clocks())
+    assert.equal(back.find((c) => c.key === carried)?.head, 'clock', 'the clock it was holding grows on its stalk')
+    assert.ok(r.shy.trust >= 0.59, 'the kin is as bold as it was: ' + r.shy.trust)
+    await pg.close()
+    console.log('ok 7: the kin looks at a clock, it glows, it hops at it, then brings one; none of it is lost on a reload')
+  } finally {
+    for (const lab of labs) await lab.close()
+  }
 
   assert.deepEqual(errors, [], 'no errors on the page')
   console.log(`Passed: play in the valley (${mobile ? 'touch' : 'mouse and keys'}).`)

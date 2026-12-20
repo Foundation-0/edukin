@@ -377,7 +377,7 @@ test('it lets itself be stroked only once it has come to you', () => {
   assert.equal(pet(wild), 'bolt')
   const bold = { ...freshShy({ x: 0, y: 0 }, 0.6), state: 'sit' as const }
   assert.equal(pet(bold), 'purr')
-  assert.ok(bold.trust > 0.6)
+  assert.ok(bold.trust >= 0.6, 'a stroke never lowers it')
   assert.ok(
     shyRadius(0) > shyRadius(0.5) && shyRadius(0.5) > shyRadius(1),
     'the more it trusts, the nearer you may come',

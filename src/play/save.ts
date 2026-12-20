@@ -1,6 +1,7 @@
 /** Play's part of the save: made fresh, and restored strictly so that a damaged record never costs the game. */
 import { halfH, halfW } from '../land'
 import { SOWN_MAX } from './clocks'
+import { FIRST_ORDER } from './firsts'
 import type { Play, Sown } from './types'
 
 export const freshPlay = (): Play => ({ blown: {}, sown: [], firsts: {}, tally: {} })
@@ -29,7 +30,12 @@ export function restorePlay(raw: unknown): Play {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return play
   const r = raw as Partial<Record<keyof Play, unknown>>
   play.blown = numbers(r.blown, KEY, 600)
-  play.firsts = numbers(r.firsts, /^[a-z][a-z-]{1,30}$/, 80)
+  // Only first times the game knows: an inherited name such as 'constructor' is never a sketch.
+  play.firsts = Object.fromEntries(
+    Object.entries(numbers(r.firsts, /^[a-z][a-z-]{1,30}$/, 80)).filter(([id]) =>
+      (FIRST_ORDER as string[]).includes(id),
+    ),
+  )
   play.tally = numbers(r.tally, /^[a-z][a-z-]{1,30}$/, 40)
   if (Array.isArray(r.sown))
     for (const s of r.sown as Partial<Sown>[]) {
@@ -37,6 +43,7 @@ export function restorePlay(raw: unknown): Play {
       if (s && onMap(s.x, s.y) && minute(s.t)) play.sown.push({ x: s.x!, y: s.y!, t: s.t })
     }
   if (typeof r.trust === 'number' && r.trust >= 0 && r.trust <= 1) play.trust = r.trust
+  if (r.nudged === true) play.nudged = true
   const den = r.den as { x?: unknown; y?: unknown } | undefined
   if (den && onMap(den.x, den.y)) play.den = { x: den.x as number, y: den.y as number }
   return play

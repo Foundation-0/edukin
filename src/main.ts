@@ -103,6 +103,7 @@ import { isExplored, EXPLORE_COLS, EXPLORE_ROWS } from './curiosity/explore'
 import { SUMMIT_LINE, chipMayShow, chipText, createCardQueue, recordSighting } from './main-cards'
 import type { Curiosity, WonderId } from './curiosity/types'
 import { createPlayView } from './play/view'
+import { burst, flyToBook, floatQuestion, holdSketch, joinCelebration } from './play/celebrate'
 import { freshPlay } from './play/save'
 import { fineStart } from './play/morning'
 import { FIRSTS, type FirstId } from './play/firsts'
@@ -351,7 +352,7 @@ const field = world(canvas, g, {
       // A new game says nothing: the meadow, the wind and whatever is hiding in the grass do the inviting.
       greet = false
       greetHold = performance.now() + 7000
-      if (hasCompanion(g)) toast('Tap a tree or rock to look closer.', 6000)
+      if (hasCompanion(g) && !document.body.classList.contains('celebrating')) toast('Tap a tree or rock to look closer.', 6000)
     }
   },
   sign: (id) => {
@@ -359,7 +360,7 @@ const field = world(canvas, g, {
     toast(LORE[id].signHint, 7000)
   },
   revealed: (id, line) => reveal(id, line),
-  wonder: (id, strength) => sawWonder(id, strength),
+  wonder: (id, strength, at) => sawWonder(id, strength, at),
   sounds: (now) => {
     conduct()
     // The companion sitting by something it has noticed leaves the harmony waiting.
@@ -596,65 +597,63 @@ function befriend(id: Id, at: Point) {
   field.placePartner(at)
   persist()
   if (g.audio && !music.playing()) playMotif(LORE[id].sound)
+  // The loudest moment of the first minutes: motes, a rising chime, a heart and its name in big letters. The
+  // sketch of the friendship lifts off in the middle of it (see sketched()). It starts before the screen is
+  // drawn for a friend, because the screen waits for it to be over.
+  void joinCelebration({
+    name: species[id].name,
+    at: field.toScreen({ x: at.x, y: at.y - 10 }),
+    reduced: quiet,
+    chime: (i) => {
+      if (g.audio) playSound('catch', i)
+    },
+  })
   conduct()
   render()
-  // The rest of the screen unfolds now that there is someone to travel with.
-  toolbar.classList.add('unfolding')
-  setTimeout(() => toolbar.classList.remove('unfolding'), 2600)
   // The moment is theirs for a while: the airship's call and the valley's other news can wait.
   quietUntil = performance.now() + 75000
-  toast(species[id].name + ' is coming with you.', 5200)
 }
 /**
  * A first time. Its sketch lifts off the spot where it happened and drifts into the field book, which is where
  * the child will find it later. Nothing opens and nothing needs answering.
  */
 function sketched(id: FirstId, at: Point) {
-  // The very first sketch brings the field book with it: the button arrives when the page does.
-  const fresh = !document.querySelector('#hud .book-link')
-  if (fresh && !busy()) render()
-  const book = document.querySelector<HTMLElement>('#hud .book-link')
-  if (fresh) book?.classList.add('arriving')
-  const from = field.toScreen({ x: at.x, y: at.y - 18 })
-  const paper = document.createElement('img')
-  paper.className = 'sketch-flyer pixel'
-  paper.alt = ''
-  paper.src = sketchArt(FIRSTS[id].icon).toDataURL()
-  paper.style.left = Math.round(from.x) + 'px'
-  paper.style.top = Math.round(from.y) + 'px'
-  document.body.append(paper)
-  if (g.audio) playSound('sketch')
-  music.event('first')
-  const land = () => {
-    paper.remove()
-    toolbar.dataset.sketched = 'true'
-    const now = document.querySelector<HTMLElement>('#hud .book-link')
-    now?.classList.remove('arriving')
-    now?.classList.add('has-news', 'just-sketched')
-    setTimeout(() => now?.classList.remove('just-sketched'), 1200)
+  // The very first sketch of a game brings its question with it, big, before the paper goes to the book.
+  const very = Object.keys(g.play.firsts).length <= 1
+  const fly = () => {
+    // The first sketch brings the field book with it: the button arrives when the page does.
+    const fresh = !document.querySelector('#hud .book-link')
+    if (fresh && !busy()) render()
+    const book = document.querySelector<HTMLElement>('#hud .book-link')
+    if (fresh) book?.classList.add('arriving')
+    if (g.audio) playSound('sketch')
+    music.event('first')
+    return flyToBook({
+      src: sketchArt(FIRSTS[id].icon).toDataURL(),
+      from: field.toScreen({ x: at.x, y: at.y - 18 }),
+      book,
+      reduced: quiet,
+      land: () => {
+        toolbar.dataset.sketched = 'true'
+        const now = document.querySelector<HTMLElement>('#hud .book-link')
+        now?.classList.remove('arriving')
+        now?.classList.add('has-news', 'just-sketched')
+        setTimeout(() => now?.classList.remove('just-sketched'), 1200)
+      },
+    })
   }
-  const to = book?.getBoundingClientRect()
-  if (quiet || !to || !to.width) return void setTimeout(land, 900)
-  // It hangs where it was made for a moment, so the eye can connect it with what just happened.
-  const dx = to.left + to.width / 2 - from.x,
-    dy = to.top + to.height / 2 - from.y
-  paper
-    .animate(
-      [
-        { transform: 'translate(-50%, -50%) scale(0.2) rotate(-8deg)', opacity: 0 },
-        { transform: 'translate(-50%, -110%) scale(1) rotate(-3deg)', opacity: 1, offset: 0.14 },
-        { transform: 'translate(-50%, -120%) scale(1) rotate(2deg)', opacity: 1, offset: 0.5 },
-        { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(0.3) rotate(10deg)`, opacity: 0.85 },
-      ],
-      { duration: 2100, easing: 'cubic-bezier(0.5, 0, 0.3, 1)' },
-    )
-    .finished.then(land, land)
+  // The friendship's sketch belongs to the join celebration, which lets it go at its own beat.
+  if (id === 'first-friend' && holdSketch(fly)) return
+  const from = field.toScreen({ x: at.x, y: at.y - 18 })
+  burst(from.x, from.y, { reduced: quiet, count: very ? 22 : 10 })
+  if (very) void floatQuestion(FIRSTS[id].wonder, from, { reduced: quiet }).then(fly)
+  else void fly()
 }
 /**
  * A wonder is in sight. Every sighting is remembered (the first one is kept for good). The first time, a
  * small chip appears in the world with a soft chime; the card opens only when the child taps it.
  */
-function sawWonder(id: WonderId, _strength: number) {
+function sawWonder(id: WonderId, _strength: number, at?: Point) {
   const c = g.curiosity
   const t = Math.floor(g.living.t)
   const seen = c.wonders[id]
@@ -662,13 +661,33 @@ function sawWonder(id: WonderId, _strength: number) {
   persist()
   if (seen?.length) return
   if (!wonderChips.includes(id)) wonderChips.push(id)
+  // Before the first friend the valley stays quiet: the sighting is kept and nothing more is said.
+  if (!g.team.length || !at) return
+  // The sighting itself is the reward: a burst and a chime where it is, the companion turns to look (the world
+  // does that), and a postcard of it lifts into the field book like a sketch. The card is only if they tap the chip.
+  const spot = field.toScreen({ x: at.x, y: at.y - (WONDERS[id].where === 'sky' ? 96 : 30) })
+  burst(spot.x, spot.y, { reduced: quiet, count: 20, colours: ['#fffbe0', '#ffe98a', '#bfe0f2', '#ffc2d6'] })
+  if (g.audio) playSound('catch', 3)
+  music.event('first')
+  const book = document.querySelector<HTMLElement>('#hud .book-link')
+  void flyToBook({
+    src: sketchArt('postcard').toDataURL(),
+    from: spot,
+    book,
+    reduced: quiet,
+    land: () => {
+      const now = document.querySelector<HTMLElement>('#hud .book-link')
+      now?.classList.add('has-news', 'just-sketched')
+      setTimeout(() => now?.classList.remove('just-sketched'), 1200)
+    },
+  })
 }
 function wonderCard(id: WonderId) {
   const w = WONDERS[id]
   panel(
     w.name,
     'star',
-    `<p>${w.explain}</p><p class="card-why">Saved on the Wonders page of your field book, with when to look for it again.</p>
+    `<p>${w.explain}</p><p class="card-why">Saved in your field book, with when to look for it again.</p>
     ${action('close', 'Keep watching')}${action('fieldbook:wonders', 'Open the field book', 'secondary')}`,
     'result',
   )
@@ -677,6 +696,7 @@ function wonderCard(id: WonderId) {
 function wonderChip() {
   const now = performance.now()
   const may = chipMayShow(now, { greeting: greet || now < greetHold, quietUntil, busy: busy() })
+  // One chip at a time: while a postcard chip is up, the stylesheet keeps the airship's invitation out of sight.
   if (chipEl) {
     chipEl.hidden = busy()
     return
@@ -692,6 +712,7 @@ function wonderChip() {
   const el = (chipEl = document.createElement('button'))
   el.className = 'wonder-chip'
   el.type = 'button'
+  el.classList.add('postcard-chip')
   el.textContent = chipText(WONDERS[id].name)
   const done = () => {
     clearTimeout(chipTimer)

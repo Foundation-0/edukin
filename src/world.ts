@@ -4,6 +4,7 @@ import { skyship, skyshipDusk } from './art/sky-world'
 import { active, awaitingEvolution, canEncounter, evolved, shownEvolved, species, type Game, type Id } from './game'
 import { dress, lookOf, stamp, stampSway, scenery, STAKE_GAP, type Motion, type Placed, type Sprite } from './scenery'
 import type { PlayEnv, PlayView } from './play/view'
+import { chooseInteraction } from './play/priority'
 import { stir } from './stir'
 import {
   blades,
@@ -398,7 +399,7 @@ export function world(
      */
     revealed?: (id: Id, line?: string) => void
     /** A wonder became visible to the player (fired once each time it starts; strength 0..1). */
-    wonder?: (id: WonderId, strength: number) => void
+    wonder?: (id: WonderId, strength: number, at: Point) => void
     /** The player examined an instrument lying in the world. */
     instrument?: (id: InstrumentId) => void
     /**
@@ -518,6 +519,7 @@ export function world(
     /** A specimen the hero is walking to in order to look through the lens (sent by the field book). */
     lookFor: string | undefined,
     toldTouched = false,
+    toldSpec: Specimen | undefined,
     prompt: (Point & { w: number; h: number; act: () => void }) | undefined
   let cam = { x: 0, y: 0 },
     previous = '',
@@ -1051,7 +1053,7 @@ export function world(
   // Where to stand for a close look: the nearest reachable spot within reach of a thing you cannot walk
   // through (on any side of it), or on its spot.
   const beside = (s: Specimen) =>
-    s.block ? (stand(s, hero, 2) ?? { x: s.x, y: s.y + s.block.dy + s.block.ry + 5 }) : s
+    s.block ? (stand(s, hero, 2) ?? stand(s, hero) ?? { x: s.x, y: s.y + s.block.dy + s.block.ry + 5 }) : s
   function walkTo(p: Point, t?: Target | Specimen | Thing) {
     if (shot) return
     stop()
@@ -1111,7 +1113,13 @@ export function world(
     }
     if (events.play) {
       // Play first: a clock to pick, a breath to blow, the shy kin to stroke.
-      const used = events.play.tap(p, playEnv())
+      // A sign, instrument, landmark or companion the tap lands nearer to than the clock is what it means.
+      const under0 = pick(p),
+        rivals: number[] = []
+      if (under0.th) rivals.push(distance(under0.th, p))
+      if (under0.t) rivals.push(distance(under0.t, p))
+      if (!fighting() && companionHere()) rivals.push(distance(p, { x: partner.x, y: partner.y - 13 }) - 4)
+      const used = events.play.tap(p, playEnv(), rivals.length ? Math.min(...rivals) : Infinity)
       if (used === true) return stop()
       if (used) {
         stop()
@@ -1141,10 +1149,26 @@ export function world(
       keys.add(key)
     } else keys.delete(key)
   }
+  let lookUntil = 0,
+    lookFlip = false,
+    toldGetCloser = false,
+    hoverQuiet = 3
   function interact() {
     if (shot) return
-    if (events.play?.interact(playEnv())) return stop()
     const { t, s, th } = sense()
+    // The nearest thing wins. A held clock is blown; a ripe clock is picked only when nothing else is nearer.
+    if (events.play) {
+      const clock = events.play.reach(playEnv())
+      const choice = chooseInteraction({
+        held: events.play.holding,
+        clock: clock?.dist,
+        thing: th ? distance(th, hero) : undefined,
+        target: t ? distanceTo(t) : undefined,
+        companion: listening() && companionHere() ? distance(hero, partner) : undefined,
+        specimen: s ? { gap: gap(s), patch: !!clock?.patch && clock.patch === s.id } : undefined,
+      })
+      if (choice !== 'other' && events.play.interact(playEnv())) return stop()
+    }
     // While the companion sits wondering by something, E asks it what, when the hero is beside it or nothing
     // else is in reach. Otherwise E does what it always does.
     if (listening() && companionHere() && (distance(hero, partner) < 56 || (!t && !s && !th))) return ask()
@@ -1157,7 +1181,10 @@ export function world(
     } else if (s) {
       stop()
       reachFor(s)
-    } else events.message('Walk up to a creature, plant, rock or landmark to take a closer look.')
+    } else if (!toldGetCloser) {
+      toldGetCloser = true
+      events.message('Get closer to something')
+    }
   }
   /** Looks at a sign or picks up an instrument. */
   function examine(th: Thing) {
@@ -1551,7 +1578,14 @@ export function world(
       } else noticeWait = 5
     }
     // Wonders that came into view since the last second.
-    for (const w of watch.update(happening, inView)) events.wonder?.(w.id, w.strength)
+    for (const w of watch.update(happening, inView)) {
+      // The companion turns to look at it too, the way the hero is facing, for a few seconds.
+      if (companionHere() && (facing === 'left' || facing === 'right')) {
+        lookFlip = facing === 'left'
+        lookUntil = wall + 4
+      }
+      events.wonder?.(w.id, w.strength, { x: hero.x, y: hero.y })
+    }
     events.sounds?.({ sky, place: placeAt(hero), water: waterDistance(hero.x, hero.y), noticing: !!notice })
     if (heard()) {
       const snow = snowNow(),
@@ -1827,10 +1861,13 @@ export function world(
       events.proximity(t)
     }
     if (attended && attended.id !== s?.id && wall - attended.at > 1.5) attended = undefined
-    if (s !== nearSpec || touchedNow() !== toldTouched) {
+    // With a clock in hand, E blows it: no specimen is offered for a closer look until it is blown.
+    const offered = events.play?.holding ? undefined : s
+    if (s !== nearSpec || touchedNow() !== toldTouched || offered !== toldSpec) {
       nearSpec = s
+      toldSpec = offered
       toldTouched = touchedNow()
-      events.nearby(s, toldTouched)
+      events.nearby(offered, toldTouched)
     }
     nearThing = th
     if (walking) {
@@ -2292,6 +2329,7 @@ export function world(
     // Tells are drawn over the scene before the light of the hour is laid on, so they dim with it.
     const cues: Array<() => void> = []
     const tagged = new Set<string>()
+    let heroUnder = false
     const helped = new Set(lensPlants)
     const tellReach = tellRange(g)
     for (const p of placed) {
@@ -2303,6 +2341,13 @@ export function world(
       const w = s.art.width * s.scale,
         h = s.art.height * s.scale
       const faded = fade(s)
+      if (
+        (it.kind === 'tree' || it.kind === 'shrub') &&
+        hero.y < s.y &&
+        s.y - hero.y < h - 3 &&
+        Math.abs(hero.x - s.x) < w * 0.4
+      )
+        heroUnder = true
       let m: Mob =
         hero.y < s.y && s.y - hero.y < h - 3 && Math.abs(hero.x - s.x) < w * 0.4
           ? { ...s, alpha: Math.min(0.6, faded) }
@@ -2380,7 +2425,13 @@ export function world(
               (isPet && (walking || !!notice) ? 3 : 1.5)
       const art = creature(id, isPet && shownEvolved(active(g), g))
       // The companion turns to look at what it has noticed, and sits still once it is there.
-      const flip = romp ? romp.face < 0 : isPet && notice ? notice.s.x < x : x < hero.x
+      const flip = romp
+        ? romp.face < 0
+        : isPet && notice
+          ? notice.s.x < x
+          : isPet && wall < lookUntil
+            ? lookFlip
+            : x < hero.x
       if (isPet && ceremony?.id === id) {
         // The ceremony paints this companion itself (see below).
         return y - s * art.height
@@ -2664,6 +2715,18 @@ export function world(
       else if (m.stony !== undefined) glisten(ctx, m, m.stony, light)
       else if (m.stepping) struck(ctx, light, stoneRow)
     }
+    // Under a crown the hero is drawn again over the leaves, with a soft halo, so a child never loses their own explorer.
+    if (heroUnder) {
+      const step0 = walking ? [1, 0, 2, 0][Math.floor(step) % 4] : 0
+      ctx.globalAlpha = 0.3
+      ctx.fillStyle = '#fff6c8'
+      ctx.beginPath()
+      ctx.ellipse(Math.round(hero.x), Math.round(hero.y - 14), 12, 17, 0, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.globalAlpha = 0.88
+      stamp(ctx, { ...hero, art: explorer(facing, step0), scale: 1 })
+      ctx.globalAlpha = 1
+    }
     for (const cue of cues) cue()
     events.beacons?.air(ctx, momentEnv())
     if (events.moment?.active) events.moment.air(ctx, momentEnv())
@@ -2926,6 +2989,9 @@ export function world(
     function label(x: number, y: number, text: string, quiet = false) {
       ctx.font = '14px "Jersey 10", monospace'
       const w = Math.ceil(ctx.measureText(text).width) + 14
+      // Always inside the picture: a label near the edge slides in instead of being cut off.
+      x = Math.min(cam.x + W - w / 2 - 2, Math.max(cam.x + w / 2 + 2, x))
+      y = Math.min(cam.y + H - 8, Math.max(cam.y + 14, y))
       box(x - w / 2, y - 12, w, 17, quiet ? '#202b43c8' : '#202b43')
       box(x - w / 2 + 1, y - 11, w - 2, 15, quiet ? '#344261a8' : '#344261')
       ctx.fillStyle = quiet ? '#e9e6d2' : '#fffae1'
@@ -2941,9 +3007,13 @@ export function world(
     }
     // A card or a modal on top owns the screen: world labels and prompt chips wait underneath it.
     const covered = events.paused()
+    // Names that hover under a mouse left where it was stay quiet for a few seconds after a card or the creator closes.
+    if (covered) hoverQuiet = wall + 3
     const labelsOff = !!scene || !!ceremony || covered || !!events.moment?.active
     if (labelsOff) {
       // No name labels while a fight is on, a moment is on, a companion changes or a card is open.
+    } else if (hover && wall < hoverQuiet) {
+      // nothing yet
     } else if (hover) {
       const familiar = g.team.some((m) => m.id === hover?.id)
       const labelText = familiar ? 'Practice · ' + targetName(hover) : targetName(hover)
@@ -2952,7 +3022,7 @@ export function world(
         hover.y - (hover.id === 'airship' ? 66 : hover.id === 'home' ? 92 : hover.id === 'sign' ? 31 : 43),
         labelText,
       )
-    } else if (hoverSpec && hoverSpec !== nearSpec) {
+    } else if (hoverSpec && hoverSpec !== nearSpec && wall >= hoverQuiet) {
       const p = above(hoverSpec)
       label(p.x, p.y, specimenName(living, hoverSpec))
     }
@@ -2967,7 +3037,21 @@ export function world(
     events.play?.top(ctx, penv)
     prompt = undefined
     const thing = labelsOff ? undefined : (nearThing ?? hoverThing)
-    const handy = labelsOff ? undefined : events.play?.prompt(penv)
+    let handy = labelsOff ? undefined : events.play?.prompt(penv)
+    // The prompt for the clock yields to anything nearer that E would act on.
+    if (handy && events.play && !events.play.holding) {
+      const clock = events.play.reach(penv)
+      if (
+        chooseInteraction({
+          held: false,
+          clock: clock?.dist,
+          thing: nearThing ? distance(nearThing, hero) : undefined,
+          target: near ? distanceTo(near) : undefined,
+          specimen: nearSpec ? { gap: gap(nearSpec), patch: !!clock?.patch && clock.patch === nearSpec.id } : undefined,
+        }) === 'other'
+      )
+        handy = undefined
+    }
     if (labelsOff) {
       // nothing
     } else if (handy) {
