@@ -7,6 +7,7 @@
 // BASE_URL defaults to http://127.0.0.1:5173/valley/. MOBILE=1 uses touch and a 375x667 screen. SHOTS=<dir> saves screenshots.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
+import { skipCreator } from './lib/creator.mjs'
 
 const BASE = (process.env.BASE_URL || 'http://127.0.0.1:5173/valley/').replace(/\/+$/, '')
 const mobile = process.env.MOBILE === '1'
@@ -255,6 +256,7 @@ try {
     const page = await context.newPage()
     page.on('pageerror', (e) => errors.push('brew pageerror: ' + e.message))
     await page.goto(`${BASE}/#t=123260&seed=7`)
+    await skipCreator(page)
     await page.locator('#hud .dial').waitFor()
     const r = await page.evaluate(async () => {
       const game = await import('/src/game.ts')
@@ -287,6 +289,7 @@ try {
     const page = await fresh.newPage()
     page.on('pageerror', (e) => errors.push('hook pageerror: ' + e.message))
     await page.goto(`${BASE}/#t=123260&seed=7`)
+    await skipCreator(page)
     await page.locator('#hud .dial').waitFor()
     const said = await page.evaluate(async () => {
       const game = await import('/src/game.ts')

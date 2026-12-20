@@ -28,6 +28,7 @@ import { restoreField } from './clash/engine'
 import { restoreTogether } from './clash/combos'
 import type { Moment, Noticing, Party } from './field/types'
 import type { ValleyState } from './field/places'
+import { restoreLook, type Look } from './look'
 import { restoreCalmed, restoreMoment, restoreNoticing, restoreParty, restoreReactions, restoreTaught, restoreValley } from './field/save'
 import type { Play } from './play/types'
 import { restorePlay } from './play/save'
@@ -113,6 +114,8 @@ export type Battle = {
   field?: FieldState
 }
 export type Game = {
+  /** How the player's explorer looks. A save from before the creator has none and keeps the classic explorer. */
+  look?: Look
   applied?: string[]
   notes?: Entry[]
   beds?: BeanBeds
@@ -709,6 +712,11 @@ export function loadGame(store?: Store): Game | null {
       else g.battle = null
     }
     if (g.findKit !== true) delete g.findKit
+    if (g.look !== undefined) {
+      const look = restoreLook(g.look)
+      if (look) g.look = look
+      else delete g.look
+    }
     if (g.battle?.field !== undefined) {
       const field = restoreField(g.battle.field, g)
       if (field) g.battle.field = field

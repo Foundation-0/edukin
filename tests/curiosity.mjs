@@ -21,6 +21,7 @@ import { RULES } from '../src/curiosity/emergence.ts'
 import { PLACES } from '../src/curiosity/geography.ts'
 import { steppingStones } from '../src/land.ts'
 import { halfW, halfH } from '../src/land.ts'
+import { skipCreator } from './lib/creator.mjs'
 
 const BASE = (process.env.BASE_URL || 'http://127.0.0.1:5173/valley/').replace(/\/+$/, '')
 const saveKey = 'edumon.save.v1'
@@ -62,6 +63,7 @@ try {
     )
     page.setDefaultTimeout(8000)
     await page.goto(BASE + '/' + hash)
+    await skipCreator(page)
     await page.locator('#hud .dial').waitFor()
     assert.ok(await page.evaluate(() => typeof window.edumonDev === 'object'), 'this needs a dev build (npm run dev)')
     return page

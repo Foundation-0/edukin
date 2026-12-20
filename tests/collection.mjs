@@ -3,6 +3,7 @@ import { battleOn, winBattle } from './lib/battle.mjs'
 import assert from 'node:assert/strict'
 import { pathToFileURL } from 'node:url'
 import { resolve } from 'node:path'
+import { skipCreator } from './lib/creator.mjs'
 
 const game = process.env.BASE_URL || pathToFileURL(resolve('dist/Edumon.html')).href
 const lessons = [
@@ -64,6 +65,7 @@ async function open(found) {
     { key, save: oldSave(found) },
   )
   await page.goto(game)
+  await skipCreator(page)
   const find = (selector) => page.locator(selector).first()
   const click = (selector) => find(selector).click()
   const menu = (name) => click('[data-do="' + name + '"]')

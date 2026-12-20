@@ -1,6 +1,7 @@
 // Verify both pages under the same deployment prefix, including navigation back into a saved game.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
+import { skipCreator } from './lib/creator.mjs'
 const base = new URL(process.env.BASE_URL || 'http://127.0.0.1:5173/valley/')
 const browser = await chromium.launch()
 try {
@@ -20,6 +21,7 @@ try {
     const press = (locator) => (mobile ? locator.tap() : locator.click())
     const save = () => page.evaluate(() => localStorage.getItem('edumon.save.v1'))
     await page.goto(base.href)
+    await skipCreator(page)
     await page.locator('#hud .roadmap').waitFor()
     await page.evaluate(() => document.fonts.ready)
     const blocked = await page.locator('#hud .frame').evaluateAll((buttons) =>

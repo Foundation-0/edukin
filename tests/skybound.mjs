@@ -1,6 +1,7 @@
 // Run against Vite or set BASE_URL to a preview. MOBILE=1 uses touch throughout.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
+import { skipCreator } from './lib/creator.mjs'
 
 const browser = await chromium.launch()
 try {
@@ -107,6 +108,7 @@ try {
   }
 
   await page.goto(process.env.BASE_URL || 'http://127.0.0.1:5173/valley/')
+  await skipCreator(page)
   // Skybound needs a companion aboard, and a new game has none until one emerges (journey.mjs plays that).
   // The airship is a feature old saves keep, so this journey starts from one: Spriglet on the team and no
   // curiosity data, set up in the dev build (window.edumonDev) and loaded as an old save.

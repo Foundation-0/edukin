@@ -1,6 +1,7 @@
 // Exercise real mouse and touchscreen paths, including fast swipes between stars.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
+import { skipCreator } from './lib/creator.mjs'
 
 const browser = await chromium.launch()
 try {
@@ -98,6 +99,7 @@ try {
   const WONDERS = ['rainbow', 'river-mist', 'dew-webs', 'hoar-frost', 'meteor-shower', 'moon-halo', 'fairy-ring', 'frogspawn', 'dawn-chorus', 'glow-worms', 'swallows', 'bluebells', 'mayfly-swarm']
   const base = process.env.BASE_URL || 'http://127.0.0.1:5173/valley/'
   await page.goto(base)
+  await skipCreator(page)
   // A new game has no companion, so nothing wild is on the map yet.
   await press('[data-do="map"]')
   assert.equal(await page.locator('[aria-label^="Walk to Cindrift"]').count(), 0, 'Cindrift waits until it emerges')

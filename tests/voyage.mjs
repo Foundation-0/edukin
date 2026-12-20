@@ -3,6 +3,7 @@
 // MOBILE=1 uses a phone viewport and touch. SHOTS=<dir> also saves the screenshots.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
+import { skipCreator } from './lib/creator.mjs'
 
 const browser = await chromium.launch()
 try {
@@ -48,6 +49,7 @@ try {
     )
 
   await page.goto(process.env.BASE_URL || 'http://127.0.0.1:5173/valley/')
+  await skipCreator(page)
   await page.waitForFunction(() => window.edumonDev)
   // A new save, a first companion and no flight yet. Sound stays off, as in a quiet classroom.
   await page.evaluate(() => {

@@ -12,6 +12,8 @@ Saves stay in the current browser profile. Switching from the development server
 
 ## Your first hour
 
+A new game starts with the character creator. Pick girl or boy, a skin tone, a hair style and colour, an outfit and its colour, and something for your head, or press **Surprise me**. Open **Settings → Change your look** to change it later. A save from before the creator keeps the classic explorer.
+
 There is no companion at the start, and nothing on the screen tells you what to do. The wind is blowing across the meadow and the white dandelion clocks are ripe. Walk through one and its seeds fly off downwind. Tap one to pick it, then tap again or press **E** to blow.
 
 Something with leaf ears is hiding in the long grass. It bolts if you walk at it. It creeps closer if you keep still. It cannot resist a seed on the wind, so work out where to stand so that your seeds drift its way. After a few gifts of seeds Spriglet joins you, and the rest of the screen unfolds. The design is in [docs/play.md](docs/play.md).
