@@ -102,3 +102,33 @@ test('the ready stamp runs after the reading is added and before a full log is t
   assert.equal(l.readings.length, 240, 'and then it is trimmed')
   void investigations
 })
+
+// ---------- almanac boundaries ----------
+import { nextTime, skyAt } from '../src/living/almanac'
+
+test('almanac: an event exactly at t is not "after" t, so a rest at exactly 06:00 or noon never skips a day by mistake', () => {
+  for (const day of [3, 100, 200, 320]) {
+    const noon = day * DAY + 720
+    assert.equal(nextTime(noon - 1, 7, 'noon'), noon, 'one minute before noon gives noon')
+    assert.equal(nextTime(noon, 7, 'noon'), noon + DAY, 'at noon gives the next noon, not the same one')
+    assert.equal(nextTime(day * DAY, 7, 'midnight'), (day + 1) * DAY)
+    assert.equal(nextTime(day * DAY - 1, 7, 'midnight'), day * DAY)
+  }
+})
+
+test('almanac: sunrise rounds up and sunset rounds down, so the Sun is up on the minute it names', () => {
+  for (const day of [5, 80, 172, 260, 355]) {
+    let t = day * DAY
+    const rise = nextTime(t, 7, 'sunrise')
+    assert.ok(skyAt(rise, 7).sun.elevation >= -0.05, `day ${day}: the Sun is at the horizon or above at the named sunrise minute`)
+    assert.ok(skyAt(rise - 1, 7).sun.elevation < skyAt(rise, 7).sun.elevation, 'and it was lower a minute before')
+    assert.equal(nextTime(rise, 7, 'sunrise') > rise, true, 'the same sunrise is never named twice')
+    assert.ok(nextTime(rise - 1, 7, 'sunrise') === rise, 'one minute before names it')
+    t = rise
+    const set = nextTime(t, 7, 'sunset')
+    assert.ok(skyAt(set, 7).sun.elevation >= -0.05, `day ${day}: the Sun is still up at the named sunset minute`)
+    assert.ok(skyAt(set + 1, 7).sun.elevation < skyAt(set, 7).sun.elevation)
+    assert.ok(nextTime(set, 7, 'sunset') > set)
+    assert.equal(nextTime(set - 1, 7, 'sunset'), set)
+  }
+})
