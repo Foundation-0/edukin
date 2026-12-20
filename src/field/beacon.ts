@@ -18,6 +18,7 @@ import { river, riverWidth } from '../land'
 import type { Game } from '../game'
 import { needFor } from './goals'
 import { CUTTINGS, FROST_SPOT, HIVE_SKEPS, NEST_TREES, type EventKind } from './places'
+import { nextQuestion, noteSeeds, pillShown, type Question } from '../curiosity/trail'
 import { hash } from './paint'
 import { windToward } from './surfaces'
 import type { Point } from './types'
@@ -34,6 +35,9 @@ const KIND_ICON: Record<EventKind, string> = {
   frost: '<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9 4.5l3 2.5 3-2.5M9 19.5l3-2.5 3 2.5"/>',
 }
 const KIND_WORD: Record<EventKind, string> = { fire: 'Smoke', flood: 'High water', frost: 'Frost' }
+/** The trail's arrow: a short word for where it points, and a plain pointing hand for its badge. */
+const STEP_WORD: Partial<Record<Question['step'], string>> = { shy: 'Shy kin', water: 'River', event: 'Look' }
+const STEP_ICON = '<path d="M5 12h13M13 6l6 6-6 6"/>'
 
 export interface Thing {
   x: number
@@ -313,10 +317,46 @@ export function createBeacons(h: BeaconHooks) {
     }
   }
 
-  /** Each frame: place the arrow at the screen's edge toward a brewing event that is off screen. */
+  /** The goal pill, kept in step with the trail each frame: it shows, hides and changes its words here. */
+  let asked: { at: number; q: Question } | null = null
+  function question(now: number): Question {
+    if (!asked || now - asked.at > 400) asked = { at: now, q: nextQuestion(g, g.position) }
+    return asked.q
+  }
+  function pill(now: number, q: Question) {
+    const root = document.querySelector('#hud .location')
+    if (!root) return
+    let el = root.querySelector<HTMLElement>('button.goal')
+    if (!pillShown(g, now)) {
+      el?.remove()
+      return
+    }
+    if (!el) {
+      el = document.createElement('button')
+      el.className = 'goal'
+      el.dataset.do = 'quest'
+      el.innerHTML = '<i></i>'
+      el.append(document.createTextNode(q.text))
+      root.insertBefore(el, root.querySelector('.chips'))
+    }
+    const text = el.childNodes[1]
+    if (text && text.textContent !== q.text) text.textContent = q.text
+  }
+
+  /** Each frame: place the arrow at the screen's edge toward a brewing event, or else the trail's next place, when it is off screen. */
   function update(env: ViewEnv) {
+    const tick = performance.now()
+    noteSeeds(g, tick)
+    const q = question(tick)
+    pill(tick, q)
     const b = brewing()
-    if (!b || moment() || document.body.classList.contains('in-moment')) {
+    const trail = !b && pillShown(g, tick) && q.target ? q : null
+    const aim: { at: Point; key: string; word: string; icon: string } | null = b
+      ? { at: b.at, key: b.kind, word: KIND_WORD[b.kind], icon: KIND_ICON[b.kind] }
+      : trail
+        ? { at: trail.target!, key: 'trail-' + trail.step, word: STEP_WORD[trail.step] ?? 'Go', icon: STEP_ICON }
+        : null
+    if (!aim || moment() || document.body.classList.contains('in-moment')) {
       arrow.hidden = true
       placed = null
       return
@@ -324,8 +364,8 @@ export function createBeacons(h: BeaconHooks) {
     const r = h.canvas.getBoundingClientRect()
     if (r.width < 2 || r.height < 2) return
     const k = r.width / env.w
-    const sx = r.left + (b.at.x - env.cam.x) * k,
-      sy = r.top + (b.at.y - env.cam.y) * k
+    const sx = r.left + (aim.at.x - env.cam.x) * k,
+      sy = r.top + (aim.at.y - env.cam.y) * k
     // The sign is tall: the spot counts as on screen once its foot is well inside the view.
     const m = 24
     if (sx > r.left + m && sx < r.right - m && sy > r.top + m && sy < r.bottom - m) {
@@ -334,12 +374,12 @@ export function createBeacons(h: BeaconHooks) {
       return
     }
     const hero = g.position
-    const metres = Math.round((Math.hypot(b.at.x - hero.x, b.at.y - hero.y) * METRES_PER_UNIT) / 10) * 10
-    const text = `${KIND_WORD[b.kind]} ${metres} m`
+    const metres = Math.round((Math.hypot(aim.at.x - hero.x, aim.at.y - hero.y) * METRES_PER_UNIT) / 10) * 10
+    const text = `${aim.word} ${metres} m`
     if (label.textContent !== text) label.textContent = text
-    if (arrow.dataset.kind !== b.kind) badge.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" fill="#fff" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${KIND_ICON[b.kind]}</svg>`
-    arrow.dataset.kind = b.kind
-    arrow.setAttribute('aria-label', `${KIND_WORD[b.kind]}, ${metres} metres away`)
+    if (arrow.dataset.kind !== aim.key) badge.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" fill="#fff" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${aim.icon}</svg>`
+    arrow.dataset.kind = aim.key
+    arrow.setAttribute('aria-label', `${aim.word}, ${metres} metres away`)
     arrow.hidden = false
     // Sit on the screen's edge in the direction of the spot, on a free place (clear of the buttons and chips).
     const w = arrow.offsetWidth || 120,

@@ -64,6 +64,7 @@ import './field/view.css'
 import { createMomentView } from './field/view'
 import { isTaught, startGuidedCalm } from './field/guide'
 import { createBeacons } from './field/beacon'
+import { HINTS, nextQuestion } from './curiosity/trail'
 import { WAIT, eventSpot, rise } from './field/valley'
 import { startCalm, startEvent } from './field/sim'
 import type { Need, Point } from './field/types'
@@ -1385,16 +1386,9 @@ function fogMap(ctx: CanvasRenderingContext2D, w: number, h: number) {
       if (!isExplored(g.curiosity, col, row)) ctx.fillRect(col * cw - 0.5, row * ch - 0.5, cw + 1, ch + 1)
 }
 function quest() {
-  panel(
-    'Field goals',
-    'star',
-    `<h2>${goal(g)}</h2>
-    <p>The creatures of Sunleaf Valley were always here. They show themselves to someone who understands their part of the world. Look closely, name what you find and measure it, and they come out.</p>
-    <p>Each companion evolves when it knows its three lessons and you have found a pattern in its part of the valley.</p>
-    <p>In battle the real sky matters. Sunlight, cloud, rain and the Moon make some moves stronger and some weaker. Each move says why.</p>
-    <p>Look for flags to pair up for fieldwork. Two companions can earn a new skill for the whole team.</p>
-    ${hasCompanion(g) ? action('companion', 'Study with ' + shownName(active(g))) : action('fieldbook:companions', 'Open the field book')}${action('fieldwork', 'Pair up for fieldwork', 'secondary')}${action('map', 'Explore the map', 'secondary')}`,
-  )
+  const q = nextQuestion(g, g.position)
+  const go = q.opens === 'book' ? 'fieldbook:patterns' : q.opens === 'kin' && hasCompanion(g) ? 'companion' : 'close'
+  panel('Next question', 'star', `<h2>${q.text}</h2><p>${HINTS[q.step]}</p>${action(go, 'Show me')}`)
 }
 /** The character creator. On a new game it comes first; from Settings it changes the look of a game in progress. */
 function lookCreator(first: boolean) {

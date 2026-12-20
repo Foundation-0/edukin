@@ -28,6 +28,15 @@
   border-bottom: 10px solid transparent;
   filter: drop-shadow(0 0 0 #16203a);
 }
+.valley-arrow[data-kind^='trail'] i {
+  border-left-color: #3f9a4a;
+}
+.valley-arrow[data-kind^='trail'] b {
+  background: #3f9a4a;
+}
+.valley-arrow[data-kind^='trail'] {
+  background: rgba(238, 250, 226, 0.95);
+}
 .valley-arrow[data-kind='flood'] i {
   border-left-color: #2f86d8;
 }
