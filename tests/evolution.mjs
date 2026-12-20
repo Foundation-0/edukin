@@ -171,9 +171,10 @@ try {
 
     // 5. The field book can watch it again; a tap hurries it along after the first seconds.
     await page.goto(`${BASE}/#fieldbook`)
-    await page.reload()
-    await page.locator('#fb-tab-companions').waitFor()
-    await press(page.locator('#fb-tab-companions'))
+    // The link opens the book on the page's own hash change, or on a reload if that change was missed.
+    await page.locator('#fb-tab-sketches').waitFor({ timeout: 3000 }).catch(() => page.reload())
+    // The alpha book keeps the way back to a growth with the sketches, its first page.
+    await page.locator('#fb-tab-sketches').waitFor()
     const again = page.locator('.fb-watch')
     await again.first().waitFor()
     assert.match(await again.first().innerText(), new RegExp(`Watch ${oldName} grow again`))

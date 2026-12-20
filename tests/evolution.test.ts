@@ -241,3 +241,68 @@ test('a companion with no iron or storm near uses its own static, out from its f
   assert.ok(far > 25, 'swings out')
   assert.ok(Math.hypot(end.x - c.x, end.y - c.y) < 6, 'curls back in')
 })
+
+// ---- Evolution by understanding: explain two things to a kin and link a pattern ---------------------------------
+
+/** A game with one kin that has done no lessons at all. */
+function fresh(id: Id = 'pip'): Game {
+  const g = newGame()
+  g.living = freshLiving(1)
+  g.curiosity = { ...g.curiosity!, emerged: { [id]: 0 } }
+  g.team.push(companion(id))
+  g.lead = id
+  return g
+}
+const told = (g: Game, kin: string, id: string, t = 1) => {
+  const list = ((g as { explained?: unknown[] }).explained ??= [])
+  list.push({ kin, id, line: 'It went that way.', t })
+}
+
+test('a kin that has been told two different things, with one pattern linked, evolves with no lessons done', () => {
+  const g = fresh()
+  assert.equal(evolveReady(g).length, 0)
+  told(g, 'pip', 'drift')
+  told(g, 'pip', 'steam')
+  assert.equal(evolveReady(g).length, 0, 'no pattern is linked yet')
+  g.linked = ['wind-carries']
+  const grown = evolveReady(g)
+  assert.equal(grown.length, 1)
+  const m = g.team[0]
+  assert.equal(m.mastery, 3)
+  assert.equal(m.evolved, true)
+  assert.equal(nameOf(m), species.pip.evolution)
+  assert.equal(shownEvolved(m, g), false, 'it still waits to be watched')
+  assert.equal(evolveReady(g).length, 0, 'it only grows once')
+})
+
+test('understanding needs two different things told to this kin, and a linked pattern', () => {
+  const g = fresh()
+  g.linked = ['heavy-settles']
+  told(g, 'pip', 'drift')
+  told(g, 'pip', 'drift', 2)
+  told(g, 'ember', 'steam')
+  assert.equal(evolveReady(g).length, 0, 'the same thing twice, and a thing told to someone else, are one')
+  told(g, 'pip', 'mud')
+  assert.equal(evolveReady(g).length, 1)
+})
+
+test('the slower way still works: three lessons and a pattern found in its domain', () => {
+  const g = ready('dew')
+  assert.equal(nameOf(g.team[0]), species.dew.evolution)
+})
+
+test('an evolution by understanding survives a save and a load, and stays unwatched until it is watched', () => {
+  const g = fresh('ember')
+  told(g, 'ember', 'spread')
+  told(g, 'ember', 'wetStops')
+  g.linked = ['fire-needs-three']
+  evolveReady(g)
+  const s = store()
+  assert.equal(saveGame(g, s), true)
+  const back = loadGame(s)!
+  assert.equal(back.team[0].evolved, true)
+  assert.equal(back.team[0].mastery, 3)
+  assert.deepEqual(back.linked, ['fire-needs-three'])
+  assert.deepEqual(awaitingEvolution(back)?.id, 'ember')
+  assert.equal(markEvolutionSeen(back, 'ember'), true)
+})

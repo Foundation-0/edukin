@@ -543,11 +543,36 @@ export function revealLine(g: Game, id: Id, at: Spot): string | undefined {
   }
 }
 
-/** Whether the species may evolve: three lessons done and one pattern found in its domain. */
+/** What the child has explained to this kin so far (saved by the explain step as `g.explained`), read structurally. */
+function explainedTo(g: Game, id: Id): string[] {
+  const raw = (g as { explained?: unknown }).explained
+  const out: string[] = []
+  if (Array.isArray(raw))
+    for (const e of raw)
+      if (e && typeof e === 'object' && (e as { kin?: unknown }).kin === id) {
+        const what = (e as { id?: unknown }).id
+        if (typeof what === 'string' && !out.includes(what)) out.push(what)
+      }
+  return out
+}
+/**
+ * Evolution by understanding, which one play session can reach: the child has explained two different things to
+ * this kin, and has worked out that some pattern is the same in two places (`g.linked`).
+ */
+export function understoodBy(g: Game, id: Id): boolean {
+  return !!g.team.find((x) => x.id === id) && explainedTo(g, id).length >= 2 && (g.linked?.length ?? 0) >= 1
+}
+
+/**
+ * Whether the species may evolve. Two ways: explain two things to it and link a pattern (one session), or three
+ * lessons done and one pattern found in its domain (the slower path with instruments).
+ */
 export function canEvolve(g: Game, id: Id): { ok: boolean; why: string } {
   const name = species[id].name
   const m = g.team.find((x) => x.id === id)
   if (!m) return { ok: false, why: `${name} has not joined you yet.` }
+  if (understoodBy(g, id))
+    return { ok: true, why: `${name} is ready. What you explained, and what you saw twice, showed it the way.` }
   if (m.mastery < 3) {
     const left = 3 - m.mastery
     return { ok: false, why: `${name} has ${left} ${left === 1 ? 'lesson' : 'lessons'} left to learn.` }
