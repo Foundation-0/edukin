@@ -110,7 +110,7 @@ test('events only start when the real weather allows them', () => {
   const k = { ...(startEvent(g, 'fire', g.position, { force: true })!.sky) }
   assert.match(eventPossible(g, 'fire', g.position, { ...k, rain: 2 })!, /Rain|Wet/)
   assert.match(eventPossible(g, 'fire', g.position, { ...k, rain: 0, windSpeed: 0.5, air: 20 }) ?? 'ok-or-wet', /breeze|wet|ok/)
-  assert.match(eventPossible(g, 'frost', g.position, { ...k, air: 3, night: true })!, /below 0/)
+  assert.match(eventPossible(g, 'frost', g.position, { ...k, air: 3, night: true })!, /cold enough/)
   assert.match(eventPossible(g, 'frost', g.position, { ...k, air: -3, night: true, cover: 0.9 })!, /Cloud/)
   assert.equal(eventPossible(g, 'frost', g.position, { ...k, air: -3, night: true, cover: 0.1 }), null)
   assert.equal(startEvent(g, 'frost', g.position, { sky: { air: 4, night: true } }), null)

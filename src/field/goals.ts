@@ -63,7 +63,7 @@ export const NEED_TEXT: Record<Need, string> = {
   fright: 'is frightened by the thunder',
 }
 export const NEED_WHY: Record<Need, string> = {
-  hot: 'Water and shade carry heat away, so the kin cools down and calms.',
+  hot: 'Water soaks up the heat and takes it away as it dries, so the kin cools down.',
   coldwet: 'A warm spot gives heat back, so the kin dries off and stops shivering.',
   fog: 'Wind blows the fog away, so the kin can see where it is.',
   mud: 'Stones and packed earth are firm, so the kin can step out of the mud.',
@@ -95,13 +95,15 @@ const ACCIDENTS: Partial<Record<Effect, string>> = {
 export const CALM_TUNE = {
   start: 10,
   idle: -0.15,
-  steady: 0.5,
-  curious: 0.3,
+  steady: 0.3,
+  curious: 0.2,
   near: 0.05,
+  /** How far a gentle kin's company reaches. The wild kin waits about 100 units from the party when the moment opens. */
+  reach: 150,
   /** Seconds a calm moment stays quiet at the start: the kin look and arrive before anything is urgent. */
   quiet: 4,
   /** Per trouble: how many kin can fix it and how fast differs, so the same care takes about the same time. */
-  help: { hot: 17, coldwet: 20, fog: 24, mud: 15, fright: 20 } as Record<Need, number>,
+  help: { hot: 14, coldwet: 20, fog: 24, mud: 15, fright: 20 } as Record<Need, number>,
 }
 
 const calmDef: GoalDef = {
@@ -129,15 +131,14 @@ const calmDef: GoalDef = {
     for (const a of allies(f)) {
       if (a.downed) continue
       const d = dist(a.pos, w.pos)
-      if (a.temper === 'steady' && d < 60) rate += CALM_TUNE.steady
-      else if (a.temper === 'curious' && d < 60) rate += CALM_TUNE.curious
+      if (a.temper === 'steady' && d < CALM_TUNE.reach) rate += CALM_TUNE.steady
+      else if (a.temper === 'curious' && d < CALM_TUNE.reach) rate += CALM_TUNE.curious
       else if (a.temper === 'bold') rate += d < 45 && Math.hypot(a.vel.x, a.vel.y) > 10 ? -2.5 : d < 60 ? CALM_TUNE.near : 0
     }
     const before = g.calm
     g.calm = clamp(g.calm + rate * dt, 0, 100)
     if (Math.floor(before) !== Math.floor(g.calm) && Math.floor(g.calm) % 5 === 0) push(f, { kind: 'calm', calm: g.calm, delta: g.calm - before })
-    // A kin that is upset does things by accident.
-    w.cd[0] -= dt
+    // A kin that is upset does things by accident. (Its cooldown ticks down once, in the moment loop.)
     const accident = ACCIDENTS[moveEffect(w.species, 0)]
     if (g.calm < 60 && w.cd[0] <= 0 && accident) {
       w.cd[0] = 3.5 + rand(f) * 2
@@ -190,7 +191,7 @@ const toward = (from: Point, to: Point, by: number): Point => {
  * Where the grass fire sits: the orchard this far downwind of the moment's centre, the fire starting this far upwind of
  * the orchard in a patch of this radius, and the seconds with no flame left before the fire counts as out.
  */
-export const FIRE_SETUP = { orchardAhead: 100, startBack: 200, startRadius: 40, startWithin: 150, coolDown: 18 }
+export const FIRE_SETUP = { orchardAhead: 100, startBack: 130, startRadius: 50, startWithin: 150, coolDown: 18 }
 
 const fireDef: GoalDef = {
   prepare(f) {
@@ -337,6 +338,10 @@ const floodDef: GoalDef = {
 // ---- Frost night ------------------------------------------------------------------------------------------------------
 
 export const HURT_LIMIT = 12
+/** Seedlings take hurt at or below this temperature (degrees). */
+export const HURT_AT = -2
+/** A frost night needs the air this cold or colder: cold enough that seedlings are hurt with nobody helping. */
+export const FROST_COLD = HURT_AT - 0.5
 /** A frost settles: the cuttings start this many degrees warmer than the air, and the cold closes in over `opening` seconds. */
 export const FROST_TUNE = { settle: 6, opening: 30 }
 const frostDef: GoalDef = {
@@ -378,7 +383,7 @@ const frostDef: GoalDef = {
       let eq = f.sky.air + (s.cover > 0 ? 2.5 : 0) + (s.rock ? 2 : 0) + FROST_TUNE.settle * Math.max(0, 1 - f.time / FROST_TUNE.opening)
       if (s.spray > 0) eq = Math.max(eq, -0.5)
       s.temp += (eq - s.temp) * 0.2 * dt
-      if (s.temp <= -2) s.hurt += dt
+      if (s.temp <= HURT_AT) s.hurt += dt
       if (s.hurt >= HURT_LIMIT) {
         s.lost = true
         push(f, { kind: 'seedling', index: i, temp: s.temp, lost: true })

@@ -56,7 +56,8 @@ export function airAt(x: number, y: number, wind: number, restored: boolean) {
     }
   }
   let ridge = 0
-  for (const r of ridges(wind)) ridge = Math.max(ridge, ridgeLift(r, x, y, wind))
+  // Under Stormcrown's unsolved storm nothing rises there: its cliff gives no lift either.
+  for (const r of ridges(wind)) if (restored || r.island !== 3) ridge = Math.max(ridge, ridgeLift(r, x, y, wind))
   const across = windAt(wind, y)
   if (column && lift >= ridge) {
     const lean = Math.sign(wind) * Math.min(Math.abs(wind), 8) * 0.04,

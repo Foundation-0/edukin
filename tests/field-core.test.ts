@@ -189,7 +189,11 @@ test('a zap on a puddle charges it, and it stings a kin standing in it', () => {
   assert.ok(f.grid.charge[i] > 0)
   const ev = f.events.filter((e) => e.kind === 'reaction' && e.id === 'charged')
   assert.ok(ev.length && /minerals|salts/.test((ev[0] as { why: string }).why))
-  step(f, 1.2)
+  // Held in place (a kin that can move steps out at once, see truth-sim.test.ts): it is stung.
+  for (let k = 0; k < 24; k++) {
+    u.pos = cellCentre(f.grid, i)
+    step(f, 0.05)
+  }
   assert.ok(u.hp < hp, 'stung')
   // The charge fades, and dry ground never charges.
   for (let k = 0; k < 6; k++) step(f, 1)

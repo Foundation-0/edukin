@@ -121,6 +121,13 @@ export function betterSpot(f: Moment, u: Unit): { at: Point; factor: number; mov
   return found
 }
 
+/** Where a kin would stand to work on a target: where it is already if close enough, else at its reach from the target. */
+export function standSpot(u: Unit, to: Point, reach: number): Point {
+  const d = dist(u.pos, to)
+  if (d <= reach) return u.pos
+  return { x: to.x + ((u.pos.x - to.x) / d) * reach, y: to.y + ((u.pos.y - to.y) / d) * reach }
+}
+
 const idle = (f: Moment, to?: Point): Plan => ({ kind: 'idle', to, until: f.time + 1.2 })
 
 /** The plan for one unit, from the goal's objectives. Called about once a second. */
@@ -140,6 +147,8 @@ export function decide(f: Moment, u: Unit, objectives: Objective[]): Plan {
   // Work toward an objective this kin can serve.
   const ranked = [...objectives].sort((a, b) => b.urgency - a.urgency || dist(a.at, u.pos) - dist(b.at, u.pos))
   for (const o of ranked) {
+    // Never walk into the flames or charged water to do a job: the spot it would stand on must be safe.
+    if (dangerAt(f, standSpot(u, o.at, t.reach * 0.8))) continue
     const options = movesFor(u.species, u.moves, o.wants).filter((m) => u.cd[m] <= 0 && u.stamina >= SLOT[m].cost)
     if (!options.length) continue
     // Prefer the signature slot when it fits, else the quickest ready one.

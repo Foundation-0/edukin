@@ -7,9 +7,9 @@ import { bestComboFor } from '../clash/combos'
 import { DEFAULT_SEED, DEFAULT_T, surroundingsAt } from '../clash/surroundings'
 import { rainSince } from '../living/almanac'
 import { fieldXp, maxHp, species, type Game, type Id, type Mon } from '../game'
-import { CALM_TUNE, FIRE_SETUP, goalDef, hazard, needFor, unitOf } from './goals'
-import { DODGE_COST, decide, dodgeChance, rand, speedMult, traitsFor } from './mind'
-import { SLOT, moveEffect, moveName } from './moves'
+import { CALM_TUNE, FIRE_SETUP, FROST_COLD, NEED_WANTS, goalDef, hazard, needFor, unitOf } from './goals'
+import { DODGE_COST, dangerAt, decide, standSpot, dodgeChance, rand, speedMult, traitsFor } from './mind'
+import { SLOT, moveEffect, moveName, movesFor } from './moves'
 import {
   applyEffect, cellAt, cellCentre, cellsWithin, clamp, dist, EFFECT_RADIUS, push, seedGrid, stepRolls, surr, tickSurfaces, SIZE,
 } from './surfaces'
@@ -52,8 +52,36 @@ export function coldPool(sky: Sky, at: Point): number {
   return inHollow(at) && sky.windSpeed < 2 && sky.cover < 0.3 ? COLD_POOL : 0
 }
 
+/** Which kin would come out for a moment, and how many of their four moves each knows. */
+function partyFor(g: Game, out?: Id[]): { id: Id; moves: number }[] {
+  const ids = out ?? (g.party?.out?.length ? g.party.out : [g.lead, ...g.team.map((m) => m.id).filter((id) => id !== g.lead)])
+  return ids
+    .filter((id, i, a) => a.indexOf(id) === i)
+    .map((id) => g.team.find((m) => m.id === id))
+    .filter((m): m is Mon => !!m && m.hp > 0)
+    .slice(0, MAX_OUT)
+    .map((m) => ({ id: m.id, moves: clamp(m.mastery + 1, 1, 4) }))
+}
+/** Whether some living kin on the team knows a move that does one of the wanted things. */
+export const canHelp = (g: Game, wants: readonly Effect[], out?: Id[]) => partyFor(g, out).some((p) => movesFor(p.id, p.moves, wants).length > 0)
+/** The moves that help with each valley event. */
+export const EVENT_WANTS: Record<EventKind, Effect[]> = {
+  fire: ['drench', 'flood', 'bank'],
+  flood: ['bank', 'roll'],
+  frost: ['cover', 'drench', 'warm'],
+}
+const EVENT_NAME: Record<EventKind, string> = { fire: 'a grass fire', flood: 'a flood', frost: 'a frost night' }
+
 /** Why this moment cannot happen here and now, or null when the real weather allows it. */
 export function eventPossible(g: Game, kind: EventKind, at: Point, sky?: Sky): string | null {
+  const weather = weatherReason(g, kind, at, sky)
+  if (weather) return weather
+  // A moment nobody on the team could help with would only be watched, so it does not start.
+  if (!canHelp(g, EVENT_WANTS[kind])) return 'None of your kin knows a move that helps with ' + EVENT_NAME[kind] + ' yet.'
+  return null
+}
+
+function weatherReason(g: Game, kind: EventKind, at: Point, sky?: Sky): string | null {
   const { t0, seed } = clock(g)
   const s = surroundingsAt(at, t0, seed)
   const k = sky ?? s.sky
@@ -70,7 +98,8 @@ export function eventPossible(g: Game, kind: EventKind, at: Point, sky?: Sky): s
     if (k.rain <= 0 && s.water.riverFactor <= 1.1) return 'The river is running low and calm, so it will not flood.'
     return null
   }
-  if (!k.night || k.air - coldPool(k, at) >= 0) return 'A frost needs a night with the air below 0 degrees.'
+  // Cold enough to hurt young plants with nobody helping (the same line the seedlings use), or it is no frost night.
+  if (!k.night || k.air - coldPool(k, at) > FROST_COLD) return 'A frost needs a night cold enough to hurt young plants, about -3 degrees.'
   if (k.cover >= 0.5) return 'Cloud keeps the heat in, so frost needs a clear sky.'
   return null
 }
@@ -159,6 +188,10 @@ export function startCalm(g: Game, wild: Mon, at: Point, opts: StartOpts = {}): 
   const wet = sky.rain > 0 || rainSince(Math.floor(t0), seed, 6) >= 0.3
   const need = opts.need ?? needFor(sky, wet)
   if (!need) return null
+  // A calm the team has no move for cannot be won, so it does not start. The first, guided moment is the exception:
+  // it lends the helper a real action (see guide.ts).
+  const guidedFirst = !(g.taught ?? []).includes('first')
+  if (!opts.force && !guidedFirst && !canHelp(g, NEED_WANTS[need], opts.out)) return null
   const goal: Goal = { kind: 'calm', need, calm: CALM_TUNE.start, wild: 'wild', met: 0, limit: 180 }
   const m = build(g, at, goal, opts, wild)
   // It opens quietly: the kin arrive and look first, and the wild one does not act up for the first few seconds.
@@ -249,6 +282,9 @@ function applyCommand(f: Moment, c: Command) {
   }
   f.picked = []
 }
+
+/** Seconds a kin is safe from the ground after the ground stung it, so it can step out. */
+export const GROUND_IMMUNITY = 1.5
 
 function sting(f: Moment, u: Unit, amount: number, by: string) {
   if (u.downed || u.side !== 'ally') return
@@ -409,7 +445,14 @@ function tick(f: Moment) {
       continue
     }
     const p = u.plan
-    if (p.kind === 'work' && p.to && p.move !== undefined) {
+    // A kin that finds itself in flames or charged water thinks about nothing else: out, at the next tick.
+    if (p.kind !== 'move' && dangerAt(f, u.pos)) u.thinkIn = Math.min(u.thinkIn, 0)
+    if (p.kind === 'work' && p.to && p.move !== undefined && dangerAt(f, standSpot(u, p.to, t.reach * 0.8))) {
+      // The place it meant to work from has turned dangerous: give the job up and look again.
+      u.plan = { kind: 'idle', until: f.time + 0.5 }
+      u.thinkIn = Math.min(u.thinkIn, 0.2)
+      u.vel = { x: 0, y: 0 }
+    } else if (p.kind === 'work' && p.to && p.move !== undefined) {
       const reach = t.reach * 0.8
       if (dist(u.pos, p.to) > reach) moveUnit(f, u, p.to, dt, reach)
       else {
@@ -435,10 +478,14 @@ function tick(f: Moment) {
     }
     clampToGrid(f, u)
     // Standing in fire or charged water stings.
-    if (half) {
+    // A kin that was just stung gets a moment to step out before the ground stings it again.
+    if (half && f.time - (f.told['sting:' + u.key] ?? -99) >= GROUND_IMMUNITY) {
       const i = cellAt(f.grid, u.pos)
-      if (i >= 0 && f.grid.ground[i] === 'fire') sting(f, u, 1.5, 'ground')
-      else if (i >= 0 && f.grid.charge[i] > 0) sting(f, u, 2, 'ground')
+      const hot = i >= 0 && (f.grid.ground[i] === 'fire' || f.grid.charge[i] > 0)
+      if (hot) {
+        f.told['sting:' + u.key] = f.time
+        sting(f, u, f.grid.ground[i] === 'fire' ? 1.5 : 2, 'ground')
+      }
     }
   }
   // Rolling rocks hit whoever they pass over, once.
