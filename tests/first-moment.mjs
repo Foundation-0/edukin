@@ -117,7 +117,7 @@ try {
   const card = (await page.locator('.km-end').innerText()).replace(/\s+/g, ' ')
   assert.match(card, /calm and trusts you/)
   assert.match(card, /You found the puddle/)
-  assert.match(card, /Water and shade carry heat away/)
+  assert.match(card, /Water soaks up the heat/)
   assert.doesNotMatch(card, /Reactions found/, 'the first lesson card leaves reactions off')
   await shot('step5-end')
   const taught = await page.evaluate(() => window.edumonDev.g.taught)

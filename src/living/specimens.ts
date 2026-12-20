@@ -2,6 +2,7 @@
 // (src/scenery.ts), but every tree, shrub, rock, flower, fungus and river bank now has a taxon chosen by
 // ecology and real numbers: age, height, girth, rings, sample mass, flow speed.
 // Pure module: runs under Node.
+import { FROST_SPOT, HIVES } from '../field/places'
 import { BOUNDS, LANDMARKS, PLACES, heightAt, placeAt } from '../curiosity/geography'
 import type { PlaceId } from '../curiosity/types'
 import {
@@ -1372,6 +1373,12 @@ function build(): Specimen[] {
   // ----- the wider valley, after every old specimen -----
   const oldCount = drafts.length
   rows.push(...growValley(drafts))
+  // The beehives and the frost cuttings lie on open ground: no tree, bush or boulder of the wider valley stands
+  // where a grass fire or a frost night is played out. (The willow nests are among real willows, and stay.)
+  const eventSites = [HIVES, FROST_SPOT]
+  const keep = (d: Draft, i: number) =>
+    i < oldCount || d.feature || !(d.kind === 'tree' || d.kind === 'shrub' || d.kind === 'rock') || eventSites.every((p) => dist(p, d) >= 70)
+  drafts.splice(0, drafts.length, ...drafts.filter(keep))
 
   // ----- ids and seeds -----
   const counters: Record<string, number> = {}

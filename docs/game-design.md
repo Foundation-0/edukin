@@ -146,7 +146,7 @@ Next, ask a player to make more sugar after brighter light stops helping. Watch 
 
 The capability ID is `living-world`. The owner set its purpose: “I want nothing in the world to feel fake. The trees right now are just artificial constructs. Everything should be interactive and relevant and pertain to the learning process and journey.”
 
-The valley’s trees, bushes, flowers, rocks and river used to be painted scenery. Each is now a specimen with its own data. The first valley had 693. The wider valley has 1,691 of them across 48 kinds: 749 trees, 392 flowers, 240 shrubs, 129 rocks, 98 fungi, 34 structures, 41 river reaches and 8 mosses (see below). A test pins the total.
+The valley’s trees, bushes, flowers, rocks and river used to be painted scenery. Each is now a specimen with its own data. The first valley had 693. The wider valley has 1,682 of them across 48 kinds: 748 trees, 392 flowers, 235 shrubs, 126 rocks, 98 fungi, 34 structures, 41 river reaches and 8 mosses (see below). A test pins the total.
 
 Specimens in the outer rows of the border forest stand past the walkable edge, so the field book counts only those a player can stand beside. Press E at one and the [lens](../src/living/lens.ts) lists what can be measured there.
 

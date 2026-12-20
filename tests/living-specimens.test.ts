@@ -673,13 +673,13 @@ test('fungi fruit after autumn rain on damp ground, not on most dry days', () =>
   }
 })
 
-test('the valley holds exactly 1,691 specimens, and the docs state the same total and kind counts', () => {
+test('the valley holds exactly 1,682 specimens, and the docs state the same total and kind counts', () => {
   const counts: Record<string, number> = {}
   for (const s of all) counts[s.kind] = (counts[s.kind] ?? 0) + 1
-  assert.equal(all.length, 1691)
-  assert.deepEqual(counts, { tree: 749, shrub: 240, rock: 129, structure: 34, fungus: 98, flower: 392, water: 41, moss: 8 })
+  assert.equal(all.length, 1682)
+  assert.deepEqual(counts, { tree: 748, shrub: 235, rock: 126, structure: 34, fungus: 98, flower: 392, water: 41, moss: 8 })
   assert.equal(new Set(all.map((s) => s.taxon)).size, 48)
-  // The docs: game-design.md says "1,691 of them across 48 kinds: 749 trees, ..."; science.md must not give another total.
+  // The docs: game-design.md says "1,682 of them across 48 kinds: 748 trees, ..."; science.md must not give another total.
   const root = new URL('../docs/', import.meta.url)
   const design = readFileSync(new URL('game-design.md', root), 'utf8')
   const m = design.match(/([\d,]+) of them across (\d+) kinds: ([^.]*)\./)

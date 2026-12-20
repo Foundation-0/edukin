@@ -9,6 +9,7 @@ import { investigations, plan, record } from '../src/living/investigations'
 import { untestedRock } from '../src/living/lenshelp'
 import { freshLiving } from '../src/living/state'
 import { PLACES, heightAt } from '../src/curiosity/geography'
+import { FROST_SPOT, HIVES } from '../src/field/places'
 import { DAY, type Reading } from '../src/living/types'
 
 const all = specimensOf('valley')
@@ -26,6 +27,13 @@ test('trail legs: the straight L legs of the wider valley count, so no specimen 
     worst = Math.min(worst, trailDistance(s.x, s.y))
   }
   assert.ok(worst >= 6, 'nearest specimen to a trail: ' + worst)
+})
+
+test('the frost cuttings and the beehives lie on open ground', () => {
+  for (const site of [FROST_SPOT, HIVES])
+    for (const s of all)
+      if ((s.kind === 'tree' || s.kind === 'shrub' || s.kind === 'rock') && !s.feature)
+        assert.ok(Math.hypot(s.x - site.x, s.y - site.y) >= 70, `${s.taxon} at ${s.x},${s.y} is on an event site`)
 })
 
 test('river specimens exist in the north and south spans of the wider valley', () => {

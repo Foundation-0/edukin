@@ -286,6 +286,12 @@ function applyCommand(f: Moment, c: Command) {
 /** Seconds a kin is safe from the ground after the ground stung it, so it can step out. */
 export const GROUND_IMMUNITY = 1.5
 
+/** Whether a point is on a burning or charged cell, the two things that sting a kin standing on them. */
+const standingHot = (f: Moment, p: Point) => {
+  const i = cellAt(f.grid, p)
+  return i >= 0 && (f.grid.ground[i] === 'fire' || f.grid.charge[i] > 0)
+}
+
 function sting(f: Moment, u: Unit, amount: number, by: string) {
   if (u.downed || u.side !== 'ally') return
   let take = amount / traitsFor(u).toughness
@@ -446,7 +452,7 @@ function tick(f: Moment) {
     }
     const p = u.plan
     // A kin that finds itself in flames or charged water thinks about nothing else: out, at the next tick.
-    if (p.kind !== 'move' && dangerAt(f, u.pos)) u.thinkIn = Math.min(u.thinkIn, 0)
+    if (p.kind !== 'move' && p.kind !== 'focus' && standingHot(f, u.pos)) u.thinkIn = Math.min(u.thinkIn, 0)
     if (p.kind === 'work' && p.to && p.move !== undefined && dangerAt(f, standSpot(u, p.to, t.reach * 0.8))) {
       // The place it meant to work from has turned dangerous: give the job up and look again.
       u.plan = { kind: 'idle', until: f.time + 0.5 }
