@@ -2,6 +2,7 @@
 // (src/scenery.ts), but every tree, shrub, rock, flower, fungus and river bank now has a taxon chosen by
 // ecology and real numbers: age, height, girth, rings, sample mass, flow speed.
 // Pure module: runs under Node.
+import { FROST_SPOT, HIVES } from '../field/places'
 import { BOUNDS, LANDMARKS, PLACES, heightAt, placeAt } from '../curiosity/geography'
 import type { PlaceId } from '../curiosity/types'
 import {
@@ -60,9 +61,9 @@ const bit31 = (R: () => number) => Math.floor(R() * 2147483647)
 
 // ---------- trails as polylines (pure replacement for ctx.isPointInStroke) ----------
 
-// Samples the absolute M, Q, T and C commands used by `trails` in src/land.ts into short segments.
+// Samples the absolute M, L, Q, T and C commands used by `trails` in src/land.ts into short segments.
 function sampleTrail(d: string): Point[][] {
-  const tokens = d.match(/[MQTC]|-?\d+(?:\.\d+)?/g) ?? []
+  const tokens = d.match(/[MLQTC]|-?\d+(?:\.\d+)?/g) ?? []
   const lines: Point[][] = []
   let i = 0,
     cur: Point = { x: 0, y: 0 },
@@ -87,6 +88,12 @@ function sampleTrail(d: string): Point[][] {
       cur = pt()
       line = [cur]
       lines.push(line)
+      ctl = null
+    } else if (cmd === 'L') {
+      // The straight legs of the wider valley's smoothed paths. Cut into short pieces so far-off ones are skipped.
+      const end = pt()
+      for (let k = 1; k <= 20; k++) line.push({ x: cur.x + ((end.x - cur.x) * k) / 20, y: cur.y + ((end.y - cur.y) * k) / 20 })
+      cur = end
       ctl = null
     } else if (cmd === 'Q' || cmd === 'T') {
       const c: Point = cmd === 'Q' ? pt() : ctl ? { x: 2 * cur.x - ctl.x, y: 2 * cur.y - ctl.y } : cur
@@ -153,16 +160,19 @@ export function altitudeAt(where: RegionId, x: number, y: number): number {
 
 /**
  * How many metres a spot lies below the ground around it, which is what lets cold air pool there on a clear
- * calm night. Two kinds of hollow count: the bowl round Reed Pond (6 m deep at its centre, shallowing to
- * nothing at the edge of the place) and any valley cut below the ground 230 units (115 m) to either side, such
- * as the river's gorge in the ridge. Open meadow and hilltops give 0.
+ * calm night. Cold air is heavy and drains downhill like water, so it only stays where the ground rises on every
+ * side: east, west, north and south, 230 units (115 m) out. Any side that is level or lower is an outlet, and
+ * the spot is no hollow, however high the hills are on the other sides (the standing stones sit in a ravine that
+ * opens south, so cold air runs out of it). The bowl round Reed Pond (6 m deep at its centre, shallowing to
+ * nothing at the edge of the place) is the valley's real hollow. Open meadow and hilltops give 0.
  */
 export function hollowDepth(x: number, y: number): number {
   const pond = PLACES['reed-pond']
   const q = ((x - pond.x) / pond.rx) ** 2 + ((y - pond.y) / pond.ry) ** 2
   const bowl = q < 1 ? 6 * (1 - q) : 0
-  const sides = (heightAt(x - 230, y) + heightAt(x + 230, y)) / 2 - heightAt(x, y)
-  return round(Math.max(bowl, sides, 0), 1)
+  const h = heightAt(x, y)
+  const rim = Math.min(heightAt(x - 230, y), heightAt(x + 230, y), heightAt(x, y - 230), heightAt(x, y + 230)) - h
+  return round(Math.max(bowl, rim, 0), 1)
 }
 
 const RIVER_HEAD_Y = -780
@@ -670,7 +680,9 @@ function growValley(drafts: Draft[]): Draft[][] {
     LANDMARKS.scarredOak,
     LANDMARKS.lodestone,
   ]
-  const clear = (x: number, y: number, gap: number) =>
+  // `bank` is the side of the river a river-bank specimen stands on: its riverward probe is the river itself, so
+  // that one is exempt and only the far side must be dry.
+  const clear = (x: number, y: number, gap: number, bank?: -1 | 1) =>
     Math.abs(x) < BOUNDS.halfW - 30 &&
     Math.abs(y) < BOUNDS.halfH - 30 &&
     !placed.some((p) => Math.abs(p.x - x) < gap && Math.abs(p.y - y) < gap && dist(p, { x, y }) < gap) &&
@@ -678,8 +690,8 @@ function growValley(drafts: Draft[]): Draft[][] {
     marks.every((m) => dist(m, { x, y }) > 50) &&
     wild.every((p) => dist(p, { x, y }) > 53) &&
     !water(x, y) &&
-    !water(x - 22, y) &&
-    !water(x + 22, y) &&
+    (bank === 1 || !water(x - 22, y)) &&
+    (bank === -1 || !water(x + 22, y)) &&
     steepness(x, y) <= GROUND_STEEP &&
     !onTrail(x, y, 40)
   const add = (d: Draft) => {
@@ -877,9 +889,9 @@ function growValley(drafts: Draft[]): Draft[][] {
       const edge = Math.abs(x) > BOUNDS.halfW - 83 || Math.abs(y) > BOUNDS.halfH - 65
       if (bog) {
         // Soft ground: moss, sundews and a little heather. No trees and no rock.
-        if (u < 0.4 && clear(x, y, 30)) add(patchOf('moss', 'sphagnum', x, y, 10 + Math.floor(C(20)), false))
-        else if (u < 0.58 && clear(x, y, 30)) add(patchOf('flower', 'sundew', x, y, 4 + Math.floor(C(8)), false))
-        else if (u < 0.75 && clear(x, y, 30)) add(shrub('heather', x, y, 0.8 + C(0.4)))
+        if (u < 0.36 && clear(x, y, 30)) add(patchOf('moss', 'sphagnum', x, y, 10 + Math.floor(C(20)), false))
+        else if (u < 0.6 && clear(x, y, 30)) add(patchOf('flower', 'sundew', x, y, 4 + Math.floor(C(8)), false))
+        else if (u < 0.78 && clear(x, y, 30)) add(shrub('heather', x, y, 0.8 + C(0.4)))
         continue
       }
       if (!clear(x, y, 36)) continue
@@ -980,7 +992,7 @@ function growValley(drafts: Draft[]): Draft[][] {
       for (const side of [-1, 1] as const) {
         const v = y + Math.round(WR(16)) - 8
         const x = Math.round(river(v) + side * (riverWidth(v) + 12))
-        if (!clear(x, v, 14)) continue
+        if (!clear(x, v, 14, side)) continue
         if (dist({ x, y: v }, LANDMARKS.steppingStones) < 50) continue
         const bank = bankKind(v, side)
         const speed = bank === 'outer' ? 0.8 : bank === 'inner' ? 0.4 : 0.6
@@ -1361,6 +1373,12 @@ function build(): Specimen[] {
   // ----- the wider valley, after every old specimen -----
   const oldCount = drafts.length
   rows.push(...growValley(drafts))
+  // The beehives and the frost cuttings lie on open ground: no tree, bush or boulder of the wider valley stands
+  // where a grass fire or a frost night is played out. (The willow nests are among real willows, and stay.)
+  const eventSites = [HIVES, FROST_SPOT]
+  const keep = (d: Draft, i: number) =>
+    i < oldCount || d.feature || !(d.kind === 'tree' || d.kind === 'shrub' || d.kind === 'rock') || eventSites.every((p) => dist(p, d) >= 70)
+  drafts.splice(0, drafts.length, ...drafts.filter(keep))
 
   // ----- ids and seeds -----
   const counters: Record<string, number> = {}

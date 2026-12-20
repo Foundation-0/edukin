@@ -6,7 +6,7 @@
 import { ids, maxHp, type Game, type Id } from '../game'
 import { REACTIONS, SIZE } from './surfaces'
 import {
-  AIRS, GROUNDS, ITEMS, SOILS, TEMPERS, COLS, ROWS,
+  AIRS, GROUNDS, ITEMS, SOILS, TEMPERS, COLS, ROWS, MAX_OUT,
   type Area, type Goal, type Moment, type Need, type Noticing, type Party, type Point, type Seedling, type Unit,
 } from './types'
 import { HIVES, KINDS, SITE, type Brewing, type EventKind, type ValleyState } from './places'
@@ -123,11 +123,15 @@ function restoreUnit(raw: unknown, g: Pick<Game, 'team'>): Unit | undefined {
   if (!Array.isArray(u.cd) || u.cd.length !== 4 || !u.cd.every((c) => num(c, 0, 600))) return undefined
   if (!TEMPERS.includes(u.temper as never) || (u.held !== null && !ITEMS.includes(u.held as never))) return undefined
   if (!num(u.shield, 0, 999) || !num(u.stun, 0, 600) || typeof u.downed !== 'boolean' || typeof u.evolved !== 'boolean' || !num(u.hp, 0, 1e6)) return undefined
+  // A wild kin is always at 1 of 1, up and holding nothing; for a kin of the team, down means zero health and back.
+  const wild = u.side === 'wild'
+  const hp = wild ? 1 : (u.hp as number)
+  const downed = wild ? false : hp <= 0
   return {
     key: u.key as string, side: u.side, species: u.species as Id, level: u.level as number, evolved: u.evolved, moves: u.moves as number,
-    pos: pt(u.pos), vel: { x: 0, y: 0 }, hp: u.hp as number, maxHp: u.maxHp as number, stamina: u.stamina as number, maxStamina: u.maxStamina as number,
-    plan: { kind: 'idle', until: 0 }, thinkIn: 0.1, cd: [...(u.cd as number[])], temper: u.temper as never, held: (u.held ?? null) as never,
-    casting: null, shield: u.shield as number, stun: u.stun as number, downed: u.downed,
+    pos: pt(u.pos), vel: { x: 0, y: 0 }, hp, maxHp: wild ? 1 : (u.maxHp as number), stamina: u.stamina as number, maxStamina: u.maxStamina as number,
+    plan: { kind: 'idle', until: 0 }, thinkIn: 0.1, cd: [...(u.cd as number[])], temper: u.temper as never, held: (wild ? null : (u.held ?? null)) as never,
+    casting: null, shield: u.shield as number, stun: u.stun as number, downed,
   }
 }
 
@@ -149,7 +153,9 @@ export function restoreMoment(raw: unknown, g: Game): Moment | undefined {
   if (!Array.isArray(r.units) || r.units.length < 1 || r.units.length > 4) return undefined
   const units = r.units.map((u) => restoreUnit(u, g))
   if (units.some((u) => !u)) return undefined
-  const us = units as Unit[]
+  // No more than three of the team come out; extra allies in a damaged record are dropped.
+  let seen = 0
+  const us = (units as Unit[]).filter((u) => u.side !== 'ally' || ++seen <= MAX_OUT)
   if (new Set(us.map((u) => u.key)).size !== us.length || !us.some((u) => u.side === 'ally')) return undefined
   if ((goal.kind === 'calm') !== us.some((u) => u.side === 'wild')) return undefined
   const gr = r.grid as Record<string, unknown>

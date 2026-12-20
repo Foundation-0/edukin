@@ -32,6 +32,17 @@ jobs:
       # The living test reads the built game in dist/ and loads the TypeScript sources through tsx.
       - run: npm run living
       - run: MOBILE=1 npm run living
+      # The meadow and the airship voyage are the first things a child plays. Both need the dev hooks, so they run
+      # against the Vite dev server.
+      - name: Start the dev server
+        run: |
+          npm run dev -- --host 127.0.0.1 --port 5173 > "${{ runner.temp }}/vite.log" 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:5173/valley/ > /dev/null && exit 0; sleep 1; done
+          cat "${{ runner.temp }}/vite.log"; exit 1
+      - run: BASE_URL=http://127.0.0.1:5173/valley/ npm run play
+      - run: BASE_URL=http://127.0.0.1:5173/valley/ MOBILE=1 npm run play
+      - run: BASE_URL=http://127.0.0.1:5173/valley/ npm run voyage
+      - run: BASE_URL=http://127.0.0.1:5173/valley/ MOBILE=1 npm run voyage
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

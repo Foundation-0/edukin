@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { CALM_TUNE, goalDef, NEED_WHY, NEED_TEXT, needFor } from '../src/field/goals'
+import { CALM_TUNE, goalDef, NEED_WANTS, NEED_WHY, NEED_TEXT, needFor, whyFor } from '../src/field/goals'
 import { drainEvents, eventPossible, finishMoment, quickFinish, startCalm, startEvent, step } from '../src/field/sim'
 import { cellAt, cellCentre, SIZE } from '../src/field/surfaces'
 import type { Moment, Point } from '../src/field/types'
@@ -29,7 +29,7 @@ test('calm: meeting the real need fills calm, with the true reason; presence alo
   const r1 = quickFinish(helped)
   assert.ok(r1.won && r1.calmed === 'ember')
   const why = helped.events.find((e) => e.kind === 'calm' && e.why)
-  assert.ok(why && why.kind === 'calm' && why.why === NEED_WHY.hot)
+  assert.ok(why && why.kind === 'calm' && NEED_WANTS.hot.map((e) => whyFor('hot', e)).includes(why.why!))
   // Spriglet alone has nothing for the heat, so only its gentle company helps.
   const alone = calmMoment(['pip'], 'ember', { need: 'hot' })
   const r2 = quickFinish(alone)
@@ -42,7 +42,7 @@ test('calm: meeting the real need fills calm, with the true reason; presence alo
   for (const need of ['hot', 'coldwet', 'fog', 'mud', 'fright'] as const) {
     const f = calmMoment([helpers[need][0]], 'volt', { need })
     const r = quickFinish(f, 100)
-    assert.ok(f.events.some((e) => e.kind === 'calm' && e.why === NEED_WHY[need]), 'need met: ' + need + ' ' + JSON.stringify(r))
+    assert.ok(f.events.some((e) => e.kind === 'calm' && NEED_WANTS[need].map((x) => whyFor(need, x)).includes(e.why ?? '')), 'need met: ' + need + ' ' + JSON.stringify(r))
     assert.ok(NEED_TEXT[need].length < 40)
   }
 })
@@ -110,7 +110,7 @@ test('events only start when the real weather allows them', () => {
   const k = { ...(startEvent(g, 'fire', g.position, { force: true })!.sky) }
   assert.match(eventPossible(g, 'fire', g.position, { ...k, rain: 2 })!, /Rain|Wet/)
   assert.match(eventPossible(g, 'fire', g.position, { ...k, rain: 0, windSpeed: 0.5, air: 20 }) ?? 'ok-or-wet', /breeze|wet|ok/)
-  assert.match(eventPossible(g, 'frost', g.position, { ...k, air: 3, night: true })!, /below 0/)
+  assert.match(eventPossible(g, 'frost', g.position, { ...k, air: 3, night: true })!, /cold enough/)
   assert.match(eventPossible(g, 'frost', g.position, { ...k, air: -3, night: true, cover: 0.9 })!, /Cloud/)
   assert.equal(eventPossible(g, 'frost', g.position, { ...k, air: -3, night: true, cover: 0.1 }), null)
   assert.equal(startEvent(g, 'frost', g.position, { sky: { air: 4, night: true } }), null)

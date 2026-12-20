@@ -497,7 +497,7 @@ export function examine(living: Living, s: Specimen): void {
 }
 
 /** Appends to the log (newest last, 240 kept), marks the specimen seen and names its taxon when `identifies`. */
-export function record(living: Living, p: Procedure, grade: 'exact' | 'close'): Reading {
+export function record(living: Living, p: Procedure, grade: 'exact' | 'close', beforeTrim?: () => void): Reading {
   const s = specimen(p.specimen)
   if (!s) throw new Error(`Unknown specimen ${p.specimen}`)
   const reading: Reading = {
@@ -513,6 +513,8 @@ export function record(living: Living, p: Procedure, grade: 'exact' | 'close'): 
   }
   if (p.result.extra) reading.extra = { ...p.result.extra }
   living.readings.push(reading)
+  // The caller stamps what this reading finished (a kin ready to emerge) before old readings can be trimmed away.
+  beforeTrim?.()
   if (living.readings.length > MAX_READINGS) {
     // Keep the readings any pattern (found or still open) is built on; drop the oldest others.
     const keep = new Set<number>()
@@ -1307,7 +1309,7 @@ function planRockLook(s: Specimen, living: Living): Procedure {
     result: {
       value: decisive ? 1 : 0,
       unit: 'identified',
-      text: decisive ? tx.common : `A ${r.family} rock, ${look}`,
+      text: decisive ? tx.common : `A rock with ${look}`,
       extra: familyKnown
         ? { family: r.family, texture: decisive ? r.texture : look }
         : { texture: decisive ? r.texture : look },
@@ -1672,6 +1674,7 @@ function planMoonSight(s: Specimen, sky: Sky, living: Living): Procedure {
     phase: round(sky.moon.phase, 3),
     lit: round(sky.moon.lit, 2),
     stones: ring.stones.map((x) => x.azimuth),
+    named: living.patterns.includes('stone-calendar') ? 1 : 0,
   })
   const named = living.patterns.includes('stone-calendar')
   const label = (x: { azimuth: number; name: string }) =>
@@ -1721,6 +1724,7 @@ function planStoneSight(s: Specimen, sky: Sky, living: Living): Procedure {
     sunAzimuth: round(az, 2),
     stones: ring.stones.map((x) => x.azimuth),
     event,
+    named: living.patterns.includes('stone-calendar') ? 1 : 0,
   })
   const named = living.patterns.includes('stone-calendar')
   const label = (x: { azimuth: number; name: string }) =>

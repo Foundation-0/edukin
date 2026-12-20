@@ -673,13 +673,13 @@ test('fungi fruit after autumn rain on damp ground, not on most dry days', () =>
   }
 })
 
-test('the valley holds exactly 1,660 specimens, and the docs state the same total and kind counts', () => {
+test('the valley holds exactly 1,682 specimens, and the docs state the same total and kind counts', () => {
   const counts: Record<string, number> = {}
   for (const s of all) counts[s.kind] = (counts[s.kind] ?? 0) + 1
-  assert.equal(all.length, 1660)
-  assert.deepEqual(counts, { tree: 735, shrub: 239, rock: 119, structure: 34, fungus: 100, flower: 401, water: 26, moss: 6 })
+  assert.equal(all.length, 1682)
+  assert.deepEqual(counts, { tree: 748, shrub: 235, rock: 126, structure: 34, fungus: 98, flower: 392, water: 41, moss: 8 })
   assert.equal(new Set(all.map((s) => s.taxon)).size, 48)
-  // The docs: game-design.md says "1,660 of them across 48 kinds: 735 trees, ..."; science.md must not give another total.
+  // The docs: game-design.md says "1,682 of them across 48 kinds: 748 trees, ..."; science.md must not give another total.
   const root = new URL('../docs/', import.meta.url)
   const design = readFileSync(new URL('game-design.md', root), 'utf8')
   const m = design.match(/([\d,]+) of them across (\d+) kinds: ([^.]*)\./)
@@ -690,8 +690,8 @@ test('the valley holds exactly 1,660 specimens, and the docs state the same tota
   for (const [, n, name] of m[3].matchAll(/(\d+) ([a-z ]+?)(?:,| and |$)/g)) assert.equal(Number(n), (counts as Record<string, number>)[word[name.trim()]], `game-design.md ${name}`)
   const science = readFileSync(new URL('science.md', root), 'utf8')
   for (const [, n] of science.matchAll(/(\d[\d,]{2,5}) (?:specimens|of them)/g)) assert.equal(Number(n.replace(/,/g, '')), all.length, 'science.md total')
-  assert.equal(of('bracket').length, 11)
-  assert.equal(of('flyagaric').length, 85)
+  assert.equal(of('bracket').length, 16)
+  assert.equal(of('flyagaric').length, 78)
   const ages = byKind('tree').map((s) => s.tree!.age)
   assert.equal(Math.min(...ages), 6)
   assert.equal(Math.max(...ages), 420)

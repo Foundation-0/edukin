@@ -1198,7 +1198,9 @@ function stones({ W, H, scene, p, base }: Stage): Hotspot[] {
   const q = scene.params
   const sunAz = num(q.sunAzimuth, 90),
     marks = list(q.stones),
-    setting = /set|dusk|even/i.test(str(q.event))
+    setting = /set|dusk|even/i.test(str(q.event)),
+    // The stones' names (SUMMER, WINTER, EQUINOX) are the answer of the stone calendar: blank plates until it is earned.
+    named = num(q.named, 0) === 1
   // A flat panorama: equal steps of azimuth are equal steps across the picture.
   const field = 110,
     perDegree = W / field
@@ -1271,14 +1273,14 @@ function stones({ W, H, scene, p, base }: Stage): Hotspot[] {
         p.line(lean - 2, top, lean + 2, top, setting ? '#ffb07a' : '#ffe0a8')
       })
       // A name plate at the foot of each stone, where there is room for it.
-      const word = stoneWord(az),
-        size = textWidth(word) + 4
+      const word = named ? stoneWord(az) : '',
+        size = word ? textWidth(word) + 4 : 11
       const left = Math.round(clamp(x - size / 2, 1, W - size - 1))
       if (x < 2 || x > W - 2 || plates.some(([a, b]) => left < b + 2 && left + size > a - 2)) return
       plates.push([left, left + size])
       p.box(left, horizon + foot + 3, size, 9, '#141a2a')
       p.box(left + 1, horizon + foot + 4, size - 2, 7, '#2b3550')
-      p.text(word, left + 2, horizon + foot + 5, '#e8edf7')
+      if (word) p.text(word, left + 2, horizon + foot + 5, '#e8edf7')
     })
   // A strip of bearings under the view.
   p.box(0, strip, W, H - strip, ink)

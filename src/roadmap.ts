@@ -66,7 +66,7 @@ const stops = [
     name: 'Kin moments',
     status: 'In progress',
     id: 'volt',
-    plan: 'Moments in the valley come from real weather: a grass fire, a flood and a frost night. You can calm a frightened wild kin, make crossings and join friendly contests. A Team page will show each kin’s temper and what it holds.',
+    plan: 'Moments in the valley come from real weather: a grass fire, a flood and a frost night. You can calm a wild kin in trouble. Not built yet: crossings, friendly contests and a Team page that will show each kin’s temper and what it holds.',
   },
   {
     point: [86.5, 58],

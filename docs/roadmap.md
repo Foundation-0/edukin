@@ -1,7 +1,7 @@
 # Edukin roadmap: what comes later
 
-Edukin is a working name. The creatures are kin. This page lists ideas for after the current work: kin moments, the
-voyage and the Team page. Each idea keeps the game's rules: the world is real and checkable, learning is the way to
+Edukin is a working name. The creatures are kin. This page lists ideas for after the current work: crossings, friendly contests and a Team page
+for the kin moments (none of these is built yet), and the ideas below. Each idea keeps the game's rules: the world is real and checkable, learning is the way to
 play, and kin grow out of what the player learns.
 
 ## Crafting with kin

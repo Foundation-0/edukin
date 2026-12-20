@@ -54,7 +54,7 @@ export const PRESETS: Preset[] = [
   // as the main game, at the event's own place (see field/places).
   { id: 'fire', about: 'Smoke over the heath on a dry, breezy afternoon: walk there to meet the fire, heading for the beehives', at: { x: -880, y: -330 }, t: 123260, foe: 'dew', moment: { kind: 'fire', team: ['dew', 'stone', 'pip'] } },
   { id: 'flood', about: 'The river running high at Willow Banks: walk there to keep it off the willow nests', at: { x: 290, y: 10 }, t: 120420, foe: 'stone', moment: { kind: 'flood', team: ['stone', 'pip', 'dew'] } },
-  { id: 'frost', about: 'A frost night in the Reed Pond hollow: walk there to save the willow cuttings', at: { x: -356, y: 500 }, t: 60, foe: 'stone', moment: { kind: 'frost', team: ['pip', 'dew', 'ember'] } },
+  { id: 'frost', about: 'A frost night in the Reed Pond hollow: walk there to save the willow cuttings', at: { x: -356, y: 500 }, t: 15960, foe: 'stone', moment: { kind: 'frost', team: ['pip', 'dew', 'ember'] } },
   { id: 'first', about: 'A fresh game: walk up to the hot Spriglet for the guided first moment', at: { x: 129, y: 0 }, t: 252900, foe: 'pip', team: ['dew', 'pip'], fresh: true },
   { id: 'calm-hot', about: 'Calm a Cindrift that is overheated in the Sun', at: { x: 129, y: 0 }, t: 252900, foe: 'ember', moment: { kind: 'calm', need: 'hot', wild: 'ember', team: ['dew', 'pip', 'luna'] } },
   { id: 'calm-fog', about: 'Calm a Zipfinch lost in the fog', at: { x: 129, y: 0 }, t: 7740, foe: 'volt', moment: { kind: 'calm', need: 'fog', wild: 'volt', team: ['luna', 'pip', 'stone'] } },

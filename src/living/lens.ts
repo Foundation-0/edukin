@@ -34,7 +34,6 @@ import {
   Eye,
   Fish,
   Flashlight,
-  Lock,
   MapPin,
   Minus,
   Moon,
@@ -53,7 +52,7 @@ import {
 } from 'lucide'
 import { paintScene, type Hotspot, type SceneState } from '../art/closeups'
 import { portrait } from '../art/icons'
-import { isEmerged } from '../curiosity/emergence'
+import { isEmerged, stampReady } from '../curiosity/emergence'
 import { sheet } from '../art/pixel'
 import { specimenSprite, taxonIcon } from '../art/specimens'
 import { nameOf, species, type Game } from '../game'
@@ -73,7 +72,7 @@ import {
 } from './investigations'
 import { instruments, pending, pickFruit } from './kit'
 import { progress } from './patterns'
-import { badgeFor, bare, choiceKey } from './lenshelp'
+import { badgeFor, bare, choiceKey, untestedRock } from './lenshelp'
 import { remark } from './remarks'
 import { specimenName } from './specimens'
 import { taxon } from './taxa'
@@ -212,7 +211,7 @@ function picture(s: Specimen, sky: Sky, living: Living, named: boolean): HTMLEle
 function lastText(r: Reading): string {
   const x = r.extra ?? {}
   if (r.unit === 'species') return taxon(r.taxon).common
-  if (r.unit === 'identified') return r.value ? taxon(r.taxon).common : `${capital(String(x.family))} rock`
+  if (r.unit === 'identified') return r.value ? taxon(r.taxon).common : untestedRock(x.family)
   if (r.unit === 'fizz') return r.value ? 'It fizzed' : 'No fizz'
   if (r.unit === 'Mohs') return `${x.low} to ${x.high} Mohs`
   return withUnit(r.value, r.unit)
@@ -312,9 +311,8 @@ export function openLens(panel: HTMLElement, g: Game, s: Specimen, hooks: LensHo
         return `<li><button type="button" class="lens-inv is-waiting" data-act="book" data-id="kit">${badge}${text(
           `Your ${lower(toolName)} is ready. Claim it in your field book.`,
         )}${svg(BookOpen, 20)}</button></li>`
-      return `<li><div class="lens-inv is-locked">${badge}${text(
-        `You need the ${lower(toolName)}. ${instruments[tool].earnedBy}`,
-      )}${svg(Lock, 18)}</div></li>`
+      // A tool you do not have yet is not shown at all: the lens lists only what you can try or are about to.
+      return ''
     }
     const can = availability(inv.id, s, book)
     if (!can.ok) return `<li><div class="lens-inv is-closed">${badge}${text(can.why)}</div></li>`
@@ -339,7 +337,7 @@ export function openLens(panel: HTMLElement, g: Game, s: Specimen, hooks: LensHo
       : `You have not named this yet.${by ? ` "${esc(investigations[by].title)}" will tell you what it is.` : ''}`
     const say = g.team.length ? remark(g, s, sky) : null
     const mate = say && g.team.find((m) => m.id === say.who)
-    const list = investigationsFor(s)
+    const list = investigationsFor(s).map(row).filter(Boolean)
     body.innerHTML = `
       <section class="lens-hero">
         <div class="lens-pic${sky.daylight ? '' : ' is-night'}"></div>
@@ -362,7 +360,7 @@ export function openLens(panel: HTMLElement, g: Game, s: Specimen, hooks: LensHo
       <h2>Investigate</h2>
       ${
         list.length
-          ? `<ul class="lens-list">${list.map(row).join('')}</ul>`
+          ? `<ul class="lens-list">${list.join('')}</ul>`
           : '<p>There is nothing to measure here yet.</p>'
       }
       <button type="button" class="action secondary" data-act="book" data-id="${
@@ -1064,7 +1062,7 @@ export function openLens(panel: HTMLElement, g: Game, s: Specimen, hooks: LensHo
     const wasKnown = book.known.includes(s.taxon)
     let reading: Reading
     try {
-      reading = record(book, run.p, run.missed ? 'close' : run.grade)
+      reading = record(book, run.p, run.missed ? 'close' : run.grade, () => stampReady(g))
     } catch {
       return home()
     }
