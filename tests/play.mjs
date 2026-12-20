@@ -85,7 +85,8 @@ try {
   const overlayHidden = () => page.evaluate(() => document.querySelector('#overlay').hidden)
 
   // ---- 1. a quiet screen ----
-  let s = await state()
+  // The meadow's first frame comes a moment after the creator closes, so wait for it.
+  let s = await until('the meadow has drawn its first frame', (s) => s.shy, 5000)
   assert.deepEqual(s.team, [], 'a new game has no companion')
   assert.equal(
     await page.locator('#hud .goal, #hud .dock, #hud .lead, #hud .sky-link, #hud .book-link').count(),
