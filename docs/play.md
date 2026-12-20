@@ -38,21 +38,30 @@ each new thing in the sky).
 
 The valley already had real wind: a direction and a speed from the almanac, for every minute of every day. Nothing
 showed it but chimney smoke. Now gusts travel across the meadow in bands, flowers and tree crowns lean as each band
-passes, and thin streaks in the air run downwind. Harder wind means more streaks, moving faster, and a deeper lean.
-Reduced motion turns the lean and the streaks off.
+passes, and thin streaks in the air run downwind. Harder wind means more streaks and a deeper lean.
+Streaks move at exactly the seeds' own pace (the wind times the same drift factor), so the air that is seen and the air
+that carries the seeds are one. A few streaks, with a bright mote riding at the head of each, always drift near the hero,
+so the wind can be read where the player stands. Reduced motion turns the lean and the streaks off.
 
 ### Dandelion clocks
 
 Dandelion patches and the open meadow carry seed heads. They are the first toy.
 
 - Walk through a clock and its seeds fly.
-- Tap a clock, or press E beside one, to pick it. Tap again or press E to blow.
+- Tap a clock, or press E beside one, to pick it. Tap again or press E to blow. The nearest thing wins: a sign, an
+  instrument, a landmark or a wondering kin that is nearer than the clock gets the key or the tap, and while a clock is
+  held E always blows it. The "Blow" label floats at the clock's head, and nothing else is offered for a closer look
+  until it is blown (`src/play/priority.ts`).
+- A clock in the hand stays on its stalk in the save until it is blown, so closing the page with one held loses
+  nothing.
 - Seeds ride the real wind. They go downwind, farther in a stronger wind, and farther from the hand than from the
   grass because they start higher.
 - Over sunny bare ground and sun-warmed rock the air rises, and a seed crossing it sinks more slowly or lifts.
 - In rain, fog or dew the heads are shut and nothing flies. They only drip.
 - A seed that lands on grass may lie there, come up as two leaves a little later, flower the next day and carry a
-  clock of its own the day after. A seed on the river floats off downstream. A blown head grows back in six hours.
+  clock of its own the day after. A seed on the river does not sink. It floats on the water, carried downstream at about 13 units a second, and goes
+  after four and a half seconds (`src/play/floats.ts`). A head blown by hand grows back in six hours. A head a gust
+  has puffed is only partly emptied, and grows back in three.
 
 None of this is explained to the player.
 
@@ -61,16 +70,34 @@ None of this is explained to the player.
 The first kin used to emerge from a card after the player had named three plants in forms. It now lives in the meadow
 from the first minute, hidden in a tuft of long grass with its ears showing.
 
-- Four seconds into a new game a gust shakes a few seeds loose. The Spriglet bursts out, leaps for them, and bounds
-  back to its tuft. Nobody has said a word.
+- Four seconds into a new game a gust shakes a few seeds loose from a real ripe clock upwind of the den, so they come
+  past it. If no clock stands there, nothing happens. The Spriglet bursts out, leaps for them, and bounds back to its
+  tuft. Nobody has said a word. A seed the wind brought is a quiet bonus: it is not written in the field book. The first
+  catch that is, is one of the child's own seeds.
 - Walk straight at it and it bolts, and trusts you a little less.
 - Keep still and it peeks out, then creeps closer by itself. Patience alone brings it to your side, asking. It does
   not make it yours, but one gift of seeds after that always does.
+- It asks without a word. Sitting by the hero, it looks from the hero to the nearest ripe clock and back, turning its
+  head every few seconds, and that clock glows softly while it does. If the child has sent no seed after about twenty
+  seconds of this, it hops at the clock, once (the save keeps that it has).
+- Patience gets somewhere. When its trust has reached the most patience can give, and the hero has kept still half a
+  minute more, it runs to the nearest ripe clock, picks it, carries it to the hero and puts it down, so the hero is
+  holding it. That is a real clock, gone from its stalk, and the child can blow it. It will not do this while the hero
+  walks about or already holds a clock.
+- A stroke is welcome only once it has come to the hero, and warms it to bold at most, with a few seconds before the
+  next one counts. Seeds win it for good.
+- It follows a bold hero no more than about 300 units. Farther than that it stays where it is, and later turns up at
+  the edge of sight and runs in. It never appears in view from nowhere.
+- Where it is and how far it trusts the hero are kept as they change, so a gift of seeds is still a gift after a
+  reload. Its home tuft is on open grass, away from the garden frames.
 - It cannot resist a seed. Send seeds its way and it chases them, and each head of seeds it catches from you is a
   gift. To send seeds its way you have to stand upwind of it, so the player works out which way the wind blows
   because they want something.
 - After three or four gifts (fewer if you were patient first) it runs to you, bounces, and joins. There is no card
-  and no cut: it becomes the companion where it stands, its tune plays, and the rest of the screen unfolds.
+  and no cut: it becomes the companion where it stands. The loudest moment of the first minutes follows: a burst of
+  motes at the kin, a rising chime, a heart, its name in big letters, and then the sketch "It trusts me" lifts off to
+  the field book (`src/play/celebrate.ts`). While it plays the page body carries the class `celebrating`, and the rest
+  of the screen waits for it to be gone.
 - It never crosses water and never runs from a fright for more than a moment. It goes to ground on the bank it is on,
   where the player can still see it.
 
@@ -87,13 +114,17 @@ label, opens the lens as before. Nothing in the lens has been removed.
 
 ### First times
 
-There are twelve things the game notices the first time they happen: the first puff of seeds, the first seed the kin
-catches, the first seed that floats, the first time keeping still brought the kin closer, the first seeds carried up
+There are twelve things the game notices the first time they happen: the first puff of seeds, the first of the child's
+own seeds the kin catches, the first seed that floats away on the river, the first time keeping still brought the kin closer, the first seeds carried up
 past the airship, and so on. When one happens,
-a small sketch lifts off the spot and drifts into the field book. Nothing opens.
+a small sketch lifts off the spot and drifts into the field book. Nothing opens. The very first sketch of a game
+first floats its question over the world, big and plain, for about three seconds, where the child can read it, and
+then goes to the book. Later sketches fly with a small burst and the same sting.
 
 The Sketches page shows each one as the child's own drawing, with a line saying what they saw and a question it left
-open. The line states only what happened in front of them. There are no empty slots and no count of how many remain.
+open. The line states only what happened in front of them, and is worded for every way it can happen (the friendship sketch
+does not say how the kin came to trust the hero). There are no empty slots and no count of how many remain. A damaged
+save cannot name a first time the game does not have.
 
 ### A quiet screen
 
@@ -101,9 +132,11 @@ A new game shows the valley, the place name, the sky dial and the settings. The 
 first sketch. The goal, the level chip, the lead card, the dock and the airship arrive when the first kin joins, one
 after another. Saves that already have a companion look the same as before.
 
-Wonder chips ("Swallows! Tap to read") also wait for the first kin. A sighting before then is still written in the
-field book, but no chip appears: it would sit in the middle of the screen, just where the child is playing, and a tap
-meant for a dandelion would open a card.
+A wonder (a rainbow, swallows) is rewarded by seeing it. After the first kin has joined, the sighting itself makes a
+burst and a chime where it is, the companion turns to look, and a postcard of it flies into the field book like a
+sketch. The card of facts is only for a child who taps the postcard chip. It is never shown at the same time as
+the airship's invitation: while it is up the invitation waits behind it, and the invitation has its own big green style. Before the first kin, a sighting is still written
+in the field book but nothing more is said.
 
 A new game also wakes to a dry, breezy morning. The weather seed is chosen so that the first six hours have no rain,
 fog or dew and a steady wind. After that the weather is the almanac's own.
@@ -144,12 +177,16 @@ Two things were taken away so the sky can be looked at:
 | `src/play/firsts.ts` | The first times and their words. |
 | `src/play/save.ts` | The saved record (`game.play`) and its cleaning on load. |
 | `src/play/view.ts` | Draws all of it in the valley and takes taps. |
+| `src/play/floats.ts` | A seed floating on water. Pure. |
+| `src/play/priority.ts` | What E does when several things are in reach: the nearest wins. Pure. |
+| `src/play/celebrate.ts`, `celebrate.css` | Bursts, the first question floating up, the join celebration, a paper flying to the book. |
 | `src/play/sketchbook.ts` | The Sketches page. |
 | `src/art/play.ts` | The pictures. |
 | `src/sky/tufts.ts` | Seeds let go from the airship: what the air is doing at a point, and a seed's flight in it. Pure. |
 
 The world calls the view through one optional `play` entry, the same way it calls battles and moments. Rules have unit
-tests in `tests/play.test.ts`. `tests/play.mjs` plays the opening in a browser. The airship's seeds are drawn by
+tests in `tests/play.test.ts` and `tests/meadow.test.ts`. `tests/play.mjs` plays the opening in a browser, then a second game for
+the kin that asks, hops, and fetches a clock, and for seeds that float. The airship's seeds are drawn by
 `src/sky/airfx.ts` and stepped by `src/sky/flight.ts`. Their rules are tested in `tests/sky-tufts.test.ts`, and
 `tests/voyage.mjs` blows a clock in a warm column and in open air.
 
@@ -166,7 +203,7 @@ This is one slice, built to prove the rules. The rest of the game still has the 
   seeds have been watched by real children and found to be enough. The sky duels and trials are untouched.
 - **Other kin** still emerge from instrument readings. Each needs its own toy, as the Spriglet has seeds: stones to
   stack or skim for Shardle, a stream to dam for Rillip, shadows for Horolune.
-- **Wonder chips** ("Tap to read") still open a card of facts once the first kin has joined, and specimen name
-  labels still sit over the play. A wonder should be something the kin notices and runs toward.
+- **Wonders** still end in a card of facts for a child who taps the postcard chip, and specimen name labels still sit
+  over the play. A wonder should be something the kin notices and runs toward.
 - **Sound.** The play layer's own sounds are short synthesised notes. The music that now runs under them, and how
   the wind, the seeds and the shy kin are heard in it, is in [music.md](music.md).

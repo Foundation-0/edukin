@@ -1,0 +1,91 @@
+/* The loud moments of play: bursts, the first question, the join. See src/play/celebrate.ts. */
+#celebrate-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  pointer-events: none;
+  overflow: hidden;
+}
+.celebrate-mote {
+  position: fixed;
+  width: 6px;
+  height: 6px;
+  image-rendering: pixelated;
+}
+.celebrate-line {
+  position: fixed;
+  margin: 0;
+  padding: 0 12px;
+  text-align: center;
+  font: 400 clamp(26px, 5vw, 44px) / 1.15 'Jersey 10', monospace;
+  color: #fffae1;
+  text-shadow:
+    0 2px 0 #202b43,
+    2px 0 0 #202b43,
+    -2px 0 0 #202b43,
+    0 -2px 0 #202b43,
+    0 4px 12px rgba(32, 43, 67, 0.55);
+}
+.celebrate-heart {
+  position: fixed;
+  filter: drop-shadow(0 2px 0 rgba(32, 43, 67, 0.5));
+}
+.celebrate-name {
+  position: fixed;
+  left: 50%;
+  top: 24%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 2px;
+  font: 400 clamp(56px, 13vw, 120px) / 1 'Jersey 10', monospace;
+  color: #fffae1;
+  text-shadow:
+    0 4px 0 #202b43,
+    4px 0 0 #202b43,
+    -4px 0 0 #202b43,
+    0 -4px 0 #202b43,
+    0 8px 18px rgba(32, 43, 67, 0.55);
+  white-space: nowrap;
+}
+.celebrate-name span {
+  display: inline-block;
+  opacity: 0;
+  animation: celebrate-pop 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) forwards;
+}
+@keyframes celebrate-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(26px) scale(0.4);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+/* One chip at a time: while a postcard chip is showing, the airship's invitation waits behind it. */
+body:has(.wonder-chip.postcard-chip:not([hidden])) .airship-chip {
+  display: none;
+}
+/* A postcard chip is paper: cream, a little tilted. The airship's invitation is a big gold call. They look nothing alike. */
+.wonder-chip.postcard-chip {
+  background: #f7edd3;
+  border-color: #a88b63;
+  color: #4a3a28;
+  border-radius: 6px;
+  transform: translateX(-50%) rotate(-1.5deg);
+}
+.wonder-chip.airship-chip {
+  background: #f0b530;
+  border-color: #fff6c8;
+  color: #202b43;
+  font-size: 1.15em;
+  padding-inline: 1.2em;
+  box-shadow:
+    0 4px 0 #1c263a70,
+    0 0 0 4px rgba(240, 181, 48, 0.35);
+}
+@media (prefers-reduced-motion: reduce) {
+  .celebrate-name span {
+    animation-duration: 0.01s;
+  }
+}

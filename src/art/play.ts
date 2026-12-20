@@ -216,6 +216,7 @@ type SketchIcon =
   | 'still'
   | 'mark'
   | 'float'
+  | 'postcard'
 
 /**
  * A page-corner sketch for the field book, as if the child had drawn it: brown pencil on cream paper with one
@@ -330,10 +331,48 @@ export function sketchArt(icon: SketchIcon) {
       box(11, 12, 1, 2, soft)
       ground(21, 3, 4)
       ground(21, 17, 4)
-    } else {
+    } else if (icon === 'float') {
       for (let r = 0; r < 3; r++) for (let i = 0; i < 9; i++) box(3 + i * 2, 13 + r * 3 + (i % 2), 1, 1, blue)
       seed(9, 10)
       seed(16, 14)
+    } else {
+      // A postcard of something seen in the sky: a sun and a small bow of colour over the hills, and a stamp.
+      box(3, 5, 18, 14, white)
+      box(4, 6, 16, 12, '#bfe0f2')
+      box(4, 15, 16, 3, green)
+      oval(9, 13, 3, 2, green)
+      oval(16, 13, 3, 2, '#7fb84e')
+      box(5, 8, 12, 1, '#e8443f')
+      box(5, 9, 12, 1, '#f0b530')
+      box(5, 10, 12, 1, '#6fa8c8')
+      box(16, 7, 3, 3, '#f0b530')
+      box(17, 5, 1, 1, ink)
     }
+  })
+}
+
+/**
+ * A soft glowing outline round the shape of a picture, made from the picture itself: two pixels of warm light out
+ * from every opaque edge, the hollow left clear. Drawn behind the thing to say "this one".
+ */
+export function glowOutline(src: HTMLCanvasElement, key: string) {
+  return cached('outline:' + key, src.width + 8, src.height + 8, (_p, ctx) => {
+    const w = src.width,
+      h = src.height,
+      read = src.getContext('2d')!.getImageData(0, 0, w, h).data,
+      solid = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && read[(y * w + x) * 4 + 3] > 40
+    for (let y = -4; y < h + 4; y++)
+      for (let x = -4; x < w + 4; x++) {
+        if (solid(x, y)) continue
+        let ring = 99
+        for (let dy = -4; dy <= 4; dy++)
+          for (let dx = -4; dx <= 4; dx++)
+            if (solid(x + dx, y + dy)) ring = Math.min(ring, Math.max(Math.abs(dx), Math.abs(dy)))
+        if (ring > 4) continue
+        ctx.globalAlpha = ring === 1 ? 1 : ring === 2 ? 0.85 : ring === 3 ? 0.5 : 0.22
+        ctx.fillStyle = ring === 1 ? '#fffbe0' : ring === 2 ? '#ffe566' : '#ffd23a'
+        ctx.fillRect(x + 4, y + 4, 1, 1)
+      }
+    ctx.globalAlpha = 1
   })
 }

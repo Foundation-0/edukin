@@ -122,3 +122,36 @@ export function takesRoot(p: Point, play: Pick<Play, 'sown'>, wild: readonly Clo
 export function tidyBlown(play: Play, t: number) {
   for (const k of Object.keys(play.blown)) if (t - play.blown[k] >= REGROW) delete play.blown[k]
 }
+
+/** The game minute to record when a gust takes some of a clock's seeds: it grows back in half the time. */
+export const gustStamp = (t: number) => Math.max(0, t - Math.round(REGROW / 2))
+
+/**
+ * Which ripe clock a gust lifts seeds off. With someone to enjoy them it is the one best placed upwind of them, in
+ * line with them. At the opening of a new game it must be a real clock lying upwind of the den (30 to 200 units
+ * along the wind, and no more than 70 across it): if there is none, nothing is lifted. Seeds never come out of
+ * thin air. `cands` are ripe clocks already.
+ */
+export function chooseGust(
+  cands: readonly Clock[],
+  o: { audience?: Point; dir: Point; opening: boolean; hero: Point; rand: () => number },
+): Clock | undefined {
+  let best: Clock | undefined,
+    score = -Infinity
+  for (const c of cands) {
+    if (Math.hypot(c.x - o.hero.x, c.y - o.hero.y) < 40) continue
+    let v = o.rand() * 30
+    if (o.audience) {
+      // How far upwind of the audience it stands, and how nearly in line.
+      const along = (o.audience.x - c.x) * o.dir.x + (o.audience.y - c.y) * o.dir.y,
+        across = Math.abs(-(o.audience.x - c.x) * o.dir.y + (o.audience.y - c.y) * o.dir.x)
+      if (o.opening && !(along > 30 && along < 200 && across < 70)) continue
+      v += (along > 40 && along < 170 ? 80 : 0) - across
+    } else if (o.opening) continue
+    if (v > score) {
+      score = v
+      best = c
+    }
+  }
+  return best
+}

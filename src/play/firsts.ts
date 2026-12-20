@@ -47,14 +47,14 @@ export const FIRSTS: Record<FirstId, First> = {
   'first-sprout': {
     id: 'first-sprout',
     title: 'A seed took root',
-    saw: 'Where one of my seeds came down, two tiny leaves came up.',
+    saw: 'Where a seed came down, two tiny leaves came up.',
     wonder: 'What will it look like tomorrow?',
     icon: 'sprout',
   },
   'first-friend': {
     id: 'first-friend',
-    title: 'Spriglet',
-    saw: 'I sent it seeds and kept still, and it came to me. I never had to catch it.',
+    title: 'It trusts me',
+    saw: 'The little one came right up to me and stayed by my side. I never had to catch it.',
     wonder: 'What else does it like?',
     icon: 'kin',
   },
@@ -96,25 +96,25 @@ export const FIRSTS: Record<FirstId, First> = {
   'first-landing': {
     id: 'first-landing',
     title: 'Right where I stood',
-    saw: 'I guessed where the seeds would come down, stood there, and one landed at my feet.',
+    saw: 'I stood still, and a seed I blew came down right beside me.',
     wonder: 'Could I do it again when the wind has changed?',
     icon: 'mark',
   },
   'first-water': {
     id: 'first-water',
     title: 'Seed boats',
-    saw: 'Seeds that came down on the river did not sink. The water carried them off.',
+    saw: 'The seeds I blew came down on the river. They did not sink. They floated away on the water.',
     wonder: 'Where does the river take them?',
     icon: 'float',
   },
   'first-sky': {
     id: 'first-sky',
     title: 'Up they went',
-    saw: 'We blew a clock from the bow of the airship. The seeds did not fall. They went up and up.',
+    saw: 'Up in the airship, the seeds from a clock did not fall. They went up and up.',
     wonder: 'What was underneath them when they went up?',
     icon: 'lift',
   },
 }
 
 export const FIRST_ORDER = Object.keys(FIRSTS) as FirstId[]
-export const isFirst = (id: string): id is FirstId => id in FIRSTS
+export const isFirst = (id: string): id is FirstId => Object.hasOwn(FIRSTS, id)

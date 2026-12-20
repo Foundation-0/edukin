@@ -16,7 +16,19 @@
 import { distance, type Point } from '../land'
 import type { Seed } from './types'
 
-export type ShyState = 'hide' | 'peek' | 'chase' | 'pounce' | 'joy' | 'flee' | 'home' | 'come' | 'sit'
+export type ShyState =
+  | 'hide'
+  | 'peek'
+  | 'chase'
+  | 'pounce'
+  | 'joy'
+  | 'flee'
+  | 'home'
+  | 'come'
+  | 'sit'
+  | 'nudge'
+  | 'fetch'
+  | 'carry'
 export type Emote = 'bang' | 'note' | 'heart' | 'seed' | 'ask'
 
 export interface Shy extends Point {
@@ -46,6 +58,16 @@ export interface Shy extends Point {
   wait: number
   /** Seconds the hero has kept still nearby. */
   calm: number
+  /** Sitting by the hero: whether it is looking at the hero or at a clock, and for how much longer. */
+  look: 'hero' | 'clock'
+  lookT: number
+  /** Seconds it has sat asking with no seed sent, and whether it has already hopped at a clock to ask. */
+  sitT: number
+  nudged: boolean
+  /** Seconds the hero has kept still with its trust at the patience cap. */
+  capT: number
+  /** A cooldown, in seconds, before a stroke counts for anything again. */
+  petWait: number
 }
 
 export type ShyEvent =
@@ -54,6 +76,11 @@ export type ShyEvent =
   | { kind: 'fled' }
   | { kind: 'leapt' }
   | { kind: 'asked' }
+  | { kind: 'nudged' }
+  /** It has picked the clock at this spot, and is bringing it. */
+  | { kind: 'took'; at: Point }
+  /** It has brought the clock to the hero and put it down (or given up, wherever it stands). */
+  | { kind: 'gave'; at: Point }
   | { kind: 'befriended' }
 
 export interface ShyWorld {
@@ -68,6 +95,10 @@ export interface ShyWorld {
   free?: (x: number, y: number) => boolean
   /** Whether the player can see that spot now. It would rather go to ground where it can still watch them. */
   seen?: (p: Point) => boolean
+  /** The ripe dandelion clock nearest the hero that it could run to, if there is one. */
+  clock?: Point
+  /** The hero already has a clock in hand. */
+  holding?: boolean
   rand: () => number
 }
 
@@ -97,6 +128,13 @@ export const TRUST_STILL = 0.01
 export const STILL_CAP = 0.72
 /** From here on it comes to the player and asks for more. */
 export const BOLD = 0.5
+/** Seconds of sitting by the hero, asking, before it hops at a clock; and of full patience before it fetches one. */
+export const NUDGE_AFTER = 20
+export const FETCH_AFTER = 30
+/** How far from the hero it will follow, bold as it is. Farther than this it stays where it is. */
+export const FOLLOW = 300
+/** Seconds between strokes that mean anything to it. */
+const PET_WAIT = 3
 
 /** How near the player it must be for the last happy bounce that makes it theirs. */
 const NEAR = 46
@@ -105,7 +143,7 @@ const FLIGHT = 2.6
 
 export const shyRadius = (trust: number) => SHY_FAR + (SHY_NEAR - SHY_FAR) * Math.min(1, Math.max(0, trust))
 
-export function freshShy(at: Point, trust = 0): Shy {
+export function freshShy(at: Point, trust = 0, nudged = false): Shy {
   return {
     x: at.x,
     y: at.y,
@@ -119,6 +157,12 @@ export function freshShy(at: Point, trust = 0): Shy {
     caught: 0,
     wait: 2.5,
     calm: 0,
+    look: 'hero',
+    lookT: 2,
+    sitT: 0,
+    nudged,
+    capT: 0,
+    petWait: 0,
   }
 }
 
@@ -218,8 +262,11 @@ function wanted(s: Shy, w: ShyWorld): Seed | undefined {
 /** The player reaches out to stroke it. Welcome only once it has come to them. */
 export function pet(s: Shy): 'purr' | 'bolt' {
   if (s.trust >= BOLD && (s.state === 'sit' || s.state === 'come' || s.state === 'joy')) {
-    // A stroke is welcome, but it is seeds that win it over for good.
-    s.trust = Math.max(s.trust, Math.min(0.9, s.trust + 0.1))
+    // A stroke is welcome, and a first one warms it up to bold at most. It is seeds that win it over for good.
+    if (s.petWait <= 0) {
+      s.trust = Math.max(s.trust, Math.min(BOLD, s.trust + 0.05))
+      s.petWait = PET_WAIT
+    }
     show(s, 'heart', 1.8)
     return 'purr'
   }
@@ -230,6 +277,7 @@ export function pet(s: Shy): 'purr' | 'bolt' {
 export function stepShy(s: Shy, dt: number, w: ShyWorld): ShyEvent[] {
   const out: ShyEvent[] = []
   s.t += dt
+  s.petWait = Math.max(0, s.petWait - dt)
   if (s.emote && (s.emote.left -= dt) <= 0) s.emote = undefined
   const far = distance(s, w.hero),
     ring = shyRadius(s.trust)
@@ -245,19 +293,33 @@ export function stepShy(s: Shy, dt: number, w: ShyWorld): ShyEvent[] {
   // it no longer bolts: it only keeps a step or two away.
   const threat = s.trust < BOLD && ((w.moving && far < ring) || far < ring * 0.45)
   const resting =
-    s.state === 'hide' || s.state === 'peek' || s.state === 'sit' || s.state === 'come' || s.state === 'home'
+    s.state === 'hide' ||
+    s.state === 'peek' ||
+    s.state === 'sit' ||
+    s.state === 'come' ||
+    s.state === 'home' ||
+    s.state === 'nudge'
   if (resting) {
     const seed = wanted(s, w)
     if (seed && !(threat && s.trust < 0.25)) {
       s.after = seed.n
       s.got = 0
       s.gift = false
+      // Only a seed the child sent starts the waiting again: one the wind brought is nobody's answer.
+      if (seed.by === 'hero') {
+        s.sitT = 0
+        s.capT = 0
+      }
       enter(s, 'chase')
     } else if (threat) bolt()
   }
   // Company it has not been frightened by wins it over, slowly.
   if (resting && !w.moving && far < 230 && far > 20 && s.trust < STILL_CAP)
     s.trust = Math.min(STILL_CAP, s.trust + TRUST_STILL * dt)
+  // Patience that has gone as far as it can has nowhere left to go, so it goes and gets a clock.
+  // A seed the wind brings, a chase and a pounce in between do not spoil it: only the hero leaving does.
+  if (w.moving || far >= 230 || s.trust < STILL_CAP - 1e-6 || s.trust >= 1) s.capT = 0
+  else if (resting) s.capT += dt
 
   switch (s.state) {
     case 'hide': {
@@ -267,7 +329,7 @@ export function stepShy(s: Shy, dt: number, w: ShyWorld): ShyEvent[] {
         break
       }
       // Once it is bold, or the hero has kept still a while, it comes closer by itself.
-      if ((s.trust >= BOLD && s.t > 2) || (s.calm > 4 && s.t > 1.5 && far > ring + 30)) {
+      if ((s.trust >= BOLD && s.t > 2 && far < FOLLOW) || (s.calm > 4 && s.t > 1.5 && far > ring + 30 && far < FOLLOW)) {
         const want = Math.max(s.trust >= BOLD ? 34 : ring + 14, 30),
           a = Math.atan2(s.y - w.hero.y, s.x - w.hero.x)
         let spot: Point | undefined
@@ -393,6 +455,13 @@ export function stepShy(s: Shy, dt: number, w: ShyWorld): ShyEvent[] {
       break
     }
     case 'come': {
+      // It does not follow for ever: left far behind, it stays where it is until the hero comes back.
+      if (far > FOLLOW && s.trust < 1) {
+        s.to = undefined
+        s.wait = 3
+        enter(s, 'hide')
+        break
+      }
       // It comes to a few steps from the hero, keeping the hero in front of it, and stops if the hero moves.
       if (!s.to || distance(s.to, w.hero) > 70 || distance(s.to, w.hero) < 18) {
         const a = Math.atan2(s.y - w.hero.y, s.x - w.hero.x),
@@ -438,8 +507,8 @@ export function stepShy(s: Shy, dt: number, w: ShyWorld): ShyEvent[] {
       break
     }
     case 'sit': {
-      if (far > 4) s.face = w.hero.x > s.x ? 1 : -1
       if (s.trust >= 1) {
+        if (far > 4) s.face = w.hero.x > s.x ? 1 : -1
         if (far <= NEAR) enter(s, 'joy')
         else {
           // Won over, and something lies between them. It waits in plain sight, and tries again as they move.
@@ -451,10 +520,111 @@ export function stepShy(s: Shy, dt: number, w: ShyWorld): ShyEvent[] {
         }
         break
       }
+      // It looks from the hero to the nearest ripe clock and back: it is asking for a seed without a word.
+      if (w.clock && !w.holding && s.trust >= BOLD) {
+        if ((s.lookT -= dt) <= 0) {
+          s.look = s.look === 'hero' ? 'clock' : 'hero'
+          s.lookT = s.look === 'clock' ? 1.7 : 2.4 + w.rand() * 1.4
+        }
+        const at = s.look === 'clock' ? w.clock : w.hero
+        if (Math.abs(at.x - s.x) > 3) s.face = at.x > s.x ? 1 : -1
+      } else {
+        s.look = 'hero'
+        s.lookT = 1.5
+        if (far > 4) s.face = w.hero.x > s.x ? 1 : -1
+      }
+      // After a while with no seed sent, it hops at the clock, once.
+      s.sitT += dt
+      if (s.sitT >= NUDGE_AFTER && !s.nudged && w.clock && !w.holding) {
+        const a = Math.atan2(w.hero.y - w.clock.y, w.hero.x - w.clock.x)
+        let spot: Point | undefined
+        for (const turn of [0, 0.9, -0.9, 1.8, -1.8, Math.PI]) {
+          const p = { x: w.clock.x + Math.cos(a + turn) * 16, y: w.clock.y + Math.sin(a + turn) * 16 }
+          if (w.open(p.x, p.y) && clearRun(s, p, w.free)) {
+            spot = p
+            break
+          }
+        }
+        if (spot) {
+          s.nudged = true
+          s.to = spot
+          show(s, 'seed', 3)
+          enter(s, 'nudge')
+          out.push({ kind: 'nudged' })
+          break
+        }
+        s.sitT = NUDGE_AFTER - 3
+      }
+      // Full patience, and still no seed sent: it fetches a clock and brings it.
+      if (s.capT >= FETCH_AFTER && w.clock && !w.holding && clearRun(s, w.clock, w.free)) {
+        s.to = { x: w.clock.x, y: w.clock.y }
+        enter(s, 'fetch')
+        break
+      }
       // It asks again now and then, and follows if the hero wanders off.
       if (!s.emote && s.t % 5 < dt) show(s, 'ask', 2.2)
-      if (far > 96 || far < 15) {
+      if ((far > 96 || far < 15) && far < FOLLOW) {
         s.to = undefined
+        enter(s, 'come')
+      }
+      break
+    }
+    case 'nudge': {
+      // It bounds up to the clock, hops at it three times, looking from it to the hero, and goes back to sit.
+      if (s.to) {
+        s.hop = Math.abs(Math.sin(s.t * 9)) * 4
+        if (go(s, s.to, BOUND, dt, w.free) || s.t > 5) {
+          s.to = undefined
+          s.t = 0
+        }
+        break
+      }
+      s.hop = Math.abs(Math.sin(s.t * 8)) * 8
+      if (w.clock) s.face = w.clock.x > s.x ? 1 : -1
+      if (s.t > 1.5) {
+        s.hop = 0
+        s.look = 'hero'
+        s.sitT = 0
+        s.to = undefined
+        enter(s, 'come')
+      }
+      break
+    }
+    case 'fetch': {
+      const c = w.clock
+      if (!c || !s.to || w.holding || s.t > 10) {
+        s.capT = FETCH_AFTER - 8
+        s.to = undefined
+        enter(s, 'come')
+        break
+      }
+      s.to = { x: c.x, y: c.y }
+      s.hop = Math.abs(Math.sin(s.t * 12)) * 4
+      go(s, s.to, RUN, dt, w.free)
+      if (distance(s, c) < 9) {
+        show(s, 'seed', 4)
+        out.push({ kind: 'took', at: { x: c.x, y: c.y } })
+        s.to = undefined
+        enter(s, 'carry')
+      } else if (s.t > 1 && distance(s, s.to) < 3) {
+        // The way is blocked: it gives up, and tries again after a while.
+        s.capT = FETCH_AFTER - 8
+        s.to = undefined
+        enter(s, 'come')
+      }
+      break
+    }
+    case 'carry': {
+      // It trots to the hero with the clock held up, and puts it down at their feet.
+      s.hop = Math.abs(Math.sin(s.t * 9)) * 3
+      const want = { x: w.hero.x + (s.x < w.hero.x ? -12 : 12), y: w.hero.y }
+      go(s, want, RUN * 0.7, dt, w.free)
+      if (distance(s, w.hero) < 16 || s.t > 14) {
+        s.hop = 0
+        s.capT = 0
+        s.sitT = 0
+        out.push({ kind: 'gave', at: { x: s.x, y: s.y } })
+        show(s, 'heart', 1.6)
         enter(s, 'come')
       }
       break

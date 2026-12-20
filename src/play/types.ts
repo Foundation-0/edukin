@@ -19,6 +19,8 @@ export interface Play {
   trust?: number
   /** Where the shy Spriglet is hiding now, so a reload finds it where it was. */
   den?: Point
+  /** The kin has already hopped at a clock to ask for a seed. It does that once. */
+  nudged?: boolean
   /** Counts the player never sees as numbers, only as what follows from them: seeds caught, boats raced. */
   tally: Record<string, number>
 }
