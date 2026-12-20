@@ -131,6 +131,29 @@ try {
   // Pixel art: the picture is a whole number of screen pixels to each of its own.
   assert.ok(drawn.w <= size.width && drawn.h <= size.height && drawn.w >= size.width / 4)
   const start = await state()
+  // The first frame is turned to the fire: the hearth is near the middle of the picture, and the walking tip shows.
+  const first = await ev(() => {
+    const d = window.afieldDev,
+      h = d.hearth
+    return d.project(h.x, h.y + 10, h.z)
+  })
+  assert.ok(
+    first.w > 0 && Math.abs(first.x) < 0.45 && Math.abs(first.y) < 0.6,
+    `the fire is at ${first.x}, ${first.y}`,
+  )
+  assert.ok(await page.locator('.tip').isVisible(), 'no walking tip at the start')
+  assert.equal(
+    await page.locator('.sound').textContent(),
+    'Tap to hear the valley',
+    'nothing says how to hear it',
+  )
+  // Touching "Tap to hear the valley" starts the sound; it must not switch it off.
+  await page.evaluate(() => document.querySelector('.sound').click())
+  assert.equal(
+    await page.locator('.sound').getAttribute('aria-pressed'),
+    'true',
+    'the tap silenced the valley',
+  )
   assert.equal((await heard()).made, 0, 'sound was made before the player touched anything')
   assert.ok(start.ember.joined && !start.dew.joined, 'the day should begin with Cindrift only')
   assert.equal(await page.locator('.chip').count(), 1)
@@ -153,11 +176,26 @@ try {
   // That first touch is what lets the music begin, and it does.
   await page.waitForFunction(() => window.__heard.made >= 1 && window.__heard.started > 0)
   await ev(() => window.afieldDev.pause(true))
+  // The tip goes once the hero has walked a little.
+  await run(2, ['KeyW'])
+  assert.ok(await page.locator('.tip.gone').count(), 'the walking tip stayed after the hero walked')
+
+  // ---- 2b. A first hug on a stone that is no warmer than the air is answered honestly ----
+  const plain = await ev(() => {
+    const d = window.afieldDev,
+      r = d.game.rocks.find((x) => x.id !== 'hearth' && !x.body.shaded) ?? d.game.rocks[0]
+    r.body.temp = d.air().air
+    return { x: r.x, z: r.z }
+  })
+  await face(plain.x + 26, plain.z + 6, plain.x, plain.z)
+  await run(4, ['KeyE'])
+  assert.match(await page.locator('.say').textContent(), /Barely warm\. This one is cold too\./)
 
   // ---- 3. A hug at the fire's stones ----
   const H = start.hearth
   await face(H.x + 28, H.z + 14, H.x, H.z)
-  await run(0.3)
+  // (The hero was set down from another hillside: a moment to land.)
+  await run(2.5)
   assert.equal(await page.locator('.prompt').textContent(), 'Hearth stones')
   const cold = await state()
   if (mobile) {
@@ -175,6 +213,11 @@ try {
     `Cindrift only went from ${cold.ember.temp} to ${warm.ember.temp}`,
   )
   assert.ok(warm.hearth.temp < cold.hearth.temp - 1, 'the stones gave warmth and did not cool')
+  // Both halves of the exchange are shown: what the stones were and what they are now.
+  const both = await page.locator('.prompt').textContent()
+  assert.match(both, /^Hearth stones \d+° to \d+°$/, both)
+  const [from, to] = both.match(/\d+/g).map(Number)
+  assert.ok(from > to, 'the stones should show cooling')
   assert.equal(warm.wonders['warmth-moves'], 'open')
   assert.match(await page.locator('.say').textContent(), /Why\?/)
   assert.equal(await page.locator('.chip em').count(), 1, 'the kin with a question is not marked')
@@ -294,7 +337,7 @@ try {
 
   // ---- 8. Sound off and on, and the save ----
   const sound = page.locator('.sound')
-  assert.equal(await sound.textContent(), 'Sound on')
+  await page.waitForFunction(() => document.querySelector('.sound').textContent === 'Sound on')
   assert.ok((await heard()).started > 20, 'a whole visit played hardly a note')
   await sound.click()
   assert.equal(await sound.textContent(), 'Sound off')
@@ -317,8 +360,25 @@ try {
   )
   assert.equal(await page.locator('.sound').textContent(), 'Sound off')
   assert.equal(await page.locator('.chip').count(), 2)
-  // The clock is the way back to the two versions.
-  assert.match(await page.locator('a.clock').getAttribute('href'), /\.\.\/index\.html$/)
+  // The time is only a label, fully on the screen. The way back is its own Home button.
+  assert.match(await page.locator('.clock').textContent(), /^\d+:\d\d · air -?\d+°$/)
+  assert.equal(await page.locator('a.clock').count(), 0, 'the clock is still a link')
+  const box = await page.locator('.clock').boundingBox()
+  assert.ok(
+    box.x >= 0 && box.y >= 0 && box.x + box.width <= size.width && box.y + box.height <= size.height,
+    `the clock is not fully on the screen: ${JSON.stringify(box)} in ${size.width}x${size.height}`,
+  )
+  for (const b of await page.locator('.top button, .top a').all()) {
+    const r = await b.boundingBox(),
+      font = await b.evaluate((e) => parseFloat(getComputedStyle(e).fontSize))
+    assert.ok(r.height >= 39.5 && font >= 14, `a chip is too small: ${r.height}px tall, ${font}px text`)
+    assert.ok(r.x >= 0 && r.x + r.width <= size.width, 'a chip runs off the screen')
+  }
+  assert.match(await page.locator('a.home').getAttribute('href'), /\.\.\/index\.html$/)
+  assert.equal(await page.locator('a.home').textContent(), 'Home')
+  await page.locator('a.home').click()
+  await page.waitForSelector('a.card')
+  assert.equal(await page.locator('a.card[data-version="afield"] .last:visible').count(), 1)
 
   assert.deepEqual(errors, [])
   console.log(`afield: ok (${mobile ? 'touch' : 'keys'})`)

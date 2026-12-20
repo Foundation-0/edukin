@@ -14,7 +14,7 @@ import { dress, scenery } from '../scenery'
 import { creature } from '../art/creatures'
 import { painter, sheet as blank } from '../art/pixel'
 import { explorer } from '../art/village'
-import { chime, playSound, setSoundOn } from '../audio'
+import { audioUnlocked, chime, playSound, setSoundOn, sharedAudio } from '../audio'
 import { createMusic, type Scene, type Setting, type Walk } from '../music'
 import { stir } from '../stir'
 import {
@@ -49,11 +49,23 @@ import {
   type Kin,
   type Mist,
 } from './game'
-import { basis, clamp, dot, type Vec3 } from './gl/math'
+import { basis, clamp, dot, lookAt, multiply, perspective, project, type Vec3 } from './gl/math'
 import { createHud } from './hud'
 import { deck, footing, poolSurface, UP, waterOver } from './land'
 import { createLens, type Matter } from './lens'
-import { facing, follow, followHero, newCamera, newHero, SINK, stepHero, viewOf, type Terrain } from './play'
+import {
+  facing,
+  follow,
+  followHero,
+  holdFrame,
+  kinSlot,
+  newCamera,
+  newHero,
+  SINK,
+  stepHero,
+  viewOf,
+  type Terrain,
+} from './play'
 import { createRenderer } from './render'
 import { drying, lively, rising } from './rules'
 import { stand } from './scenery'
@@ -75,7 +87,7 @@ interface Save {
   kin: { id: KinId; temp: number; cups: number; joined: boolean; x: number; z: number }[]
   wonders: Partial<Record<WonderId, 'open' | 'told'>>
   knacks: KnackId[]
-  said: RemarkId[]
+  said: string[]
   sound: boolean
 }
 function saved(): Save | undefined {
@@ -213,6 +225,13 @@ async function begin() {
   hero.y = footing(hero.x, hero.z)
   const cam = newCamera()
   if (old) cam.yaw = old.yaw
+  else {
+    // A new visit opens turned towards the fire, a little off to one side so the hero does not stand in front of
+    // it, with the hero facing it too: the first frame shows where the warmth is.
+    const toFire = Math.atan2(hearthAt.x - hero.x, -(hearthAt.z - hero.z))
+    cam.yaw = toFire + 0.6
+    hero.heading = toFire
+  }
   let sky = sky0,
     hv = heavens(sky)
   const airNow = (): Air => {
@@ -244,7 +263,7 @@ async function begin() {
   // Rillip waits on the west bank just above the middle bridge, too cold to do more than shiver.
   const bankZ = bridges[1] - 30,
     kinAt: Record<KinId, [number, number]> = {
-      ember: [hero.x - 22, hero.z + 12],
+      ember: [kinSlot(hero, 0).x, kinSlot(hero, 0).z],
       dew: [river(bankZ) - riverWidth(bankZ) - 12, bankZ],
     }
   const kin = (['ember', 'dew'] as const).map((id) => {
@@ -264,7 +283,9 @@ async function begin() {
     game.knacks = old.knacks
     if (has(game, 'soot-coat')) kin[0].body.dark = 0.95
   }
-  const said = new Set<RemarkId>(old?.said ?? [])
+  const said = new Set<string>(old?.said ?? [])
+  // The ring on the fire is only for someone who has not yet hugged it.
+  if (old && game.wonders['warmth-moves']) said.add('ringed')
   let soundOn = old?.sound ?? true
 
   const blocks = [...specimenBlocks('valley'), { x: hearth.x, y: hearth.z, rx: 13, ry: 8 }],
@@ -288,10 +309,18 @@ async function begin() {
     seed: () => living.seed,
     calls: { ember: LORE.ember.sound, dew: LORE.dew.sound },
   })
+  /** True only once the browser has let the sound start: before the first touch nothing can play. */
+  const audioRunning = () => audioUnlocked() && sharedAudio()?.state === 'running'
+  // Whether the button is saying "Tap to hear the valley": a tap then starts the sound, it must not switch it off.
+  let soundWaiting = false
+  const showSound = () => {
+    soundWaiting = soundOn && !audioRunning()
+    hud.sound(soundOn, !soundWaiting)
+  }
   const hear = () => {
     setSoundOn(soundOn)
     music.enable(soundOn, soundOn)
-    hud.sound(soundOn)
+    showSound()
   }
   let treesNear = 0,
     shade = false
@@ -351,7 +380,7 @@ async function begin() {
       talk,
       swap,
       sound: () => {
-        soundOn = !soundOn
+        if (!soundWaiting) soundOn = !soundOn
         hear()
         save()
       },
@@ -598,7 +627,11 @@ async function begin() {
     aim: Aim | undefined,
     wasGliding = false,
     liftNow = 0,
-    hugging = false
+    hugging = false,
+    lastView: { eye: Vec3; target: Vec3 } | undefined,
+    hugTrack: { body: object; from: number; until: number } | undefined,
+    tipOn = false,
+    tipMoved = 0
   const drift: [number, number] = [0, 0]
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
   /**
@@ -633,6 +666,7 @@ async function begin() {
       slow = 0.25
       air = airNow()
       shade = underTree(hero.x, hero.z)
+      showSound()
       treesNear = trees.reduce((n, t) => n + (Math.hypot(t.x - hero.x, t.z - hero.z) < 130 ? 1 : 0), 0)
       const lit =
         hv.sunShow > 0.08 ? hv.sunShow : hv.night > 0.5 && sky.moon.elevation > 4 ? sky.moon.lit * 0.7 : -1
@@ -651,13 +685,21 @@ async function begin() {
     const { depth } = stepHero(hero, steer, cam.yaw, dt, land, jumpNow && !talking)
     jumpNow = false
     followHero(cam, hero, dt)
+    const acting = !talking && (keys.has('KeyE') || padAct) && hero.grounded,
+      lead = leadOf(game)
+    aim = hero.grounded ? aimOf(game, hero, waterOver) : undefined
+    // A held hug or pour is seen from the side, with the kin and what it touches both in the picture.
+    holdFrame(
+      cam,
+      acting && aim && lead ? { a: lead, b: { x: aim.at[0], z: aim.at[2] }, from: hero } : undefined,
+      hero.pace > 0.3,
+      dt,
+    )
     const { eye, target } = viewOf(cam, hero, footing),
       right: Vec3 = [Math.cos(cam.yaw), 0, Math.sin(cam.yaw)],
       forward = basis(eye, target).forward,
       under = footing(hero.x, hero.z)
-    const acting = !talking && (keys.has('KeyE') || padAct) && hero.grounded,
-      lead = leadOf(game)
-    aim = hero.grounded ? aimOf(game, hero, waterOver) : undefined
+    lastView = { eye, target }
     const joined = game.kin.filter((k) => k.joined),
       order = lead ? [lead, ...joined.filter((k) => k !== lead)] : joined
     let leadMoved = false
@@ -669,8 +711,11 @@ async function begin() {
         const gap =
           aim.kind === 'rock' ? Math.min(16, aim.rock.tall * 0.5 + 5) : aim.kind === 'water' ? 3 : 11
         follow(k, { x: aim.at[0], z: aim.at[2] }, gap, quick * 1.7, footing, right)
-      } else follow(k, i ? order[i - 1] : hero, 26, quick, footing, right)
+      } else follow(k, kinSlot(hero, i), 6, quick, footing, right)
       if (i === 0) leadMoved = k.hop - hop > 6 * dt
+      // At the start, with the fire not yet touched, the cold kin stands looking at it.
+      if (i === 0 && k.id === 'ember' && !said.has('ringed') && !leadMoved && !(acting && aim))
+        k.flip = (hearth.x - k.x) * right[0] + (hearth.z - k.z) * right[2] < 0
     })
     for (const k of game.kin) {
       if (!k.joined) k.y = footing(k.x, k.z)
@@ -703,8 +748,18 @@ async function begin() {
     for (const h of happened) {
       if (h.kind === 'flow') {
         hugging = true
-        for (let i = some(clamp((h.pots / Math.max(dt, 0.001)) * 0.7, 3, 46), dt); i > 0; i--)
-          send(h.from, h.to, 0.5, 4, { ...WARM, size: 3.2, light: true })
+        if (aim && aim.kind !== 'water') {
+          // The target's own temperature at the start of the hug, to show beside what it is now.
+          if (hugTrack?.body !== aim.body || hugTrack.until < clock)
+            hugTrack = { body: aim.body, from: aim.body.temp, until: 0 }
+          hugTrack.until = clock + 2.5
+          if (aim.kind === 'rock' && aim.rock === hearth) said.add('ringed')
+        }
+        // A stream of warm specks from the warmer thing to the cooler one. How many, and how big, follows the
+        // warmth the rules moved this frame, so a bigger gap shows as a thicker stream.
+        const rate = h.pots / Math.max(dt, 0.001)
+        for (let i = some(clamp(rate * 1.1, 8, 70), dt); i > 0; i--)
+          send(h.from, h.to, 0.7, 5, { ...WARM, size: clamp(3.4 + rate * 0.12, 3.4, 6), light: true })
         sound('purr', 1.4)
       } else if (h.kind === 'pour') {
         if (lead)
@@ -779,9 +834,18 @@ async function begin() {
       }
     }
 
+    // The walking tip goes once the player has walked a little, or after a while.
+    if (tipOn) {
+      if (hero.pace > 0.3) tipMoved += dt
+      if (tipMoved > 1.2 || clock > 25) {
+        tipOn = false
+        hud.tip(undefined)
+      }
+    }
+
     // ---- Things noticed once ----
     // Said only if the morning chill is still on it: a player who went straight to the fire needs no telling.
-    if (clock > 9 && !said.has('start')) {
+    if (clock > 2.5 && !said.has('start')) {
       if (lead?.id === 'ember' && lead.body.temp < air.air + 2 && !game.wonders['warmth-moves'])
         remark('start')
       else said.add('start')
@@ -807,6 +871,18 @@ async function begin() {
       aim.body.temp - air.air > 7
     )
       remark('dark')
+    // A first hug on a stone that is no warmer than the air: a small honest answer, so a wrong try teaches.
+    if (
+      hugging &&
+      aim?.kind === 'rock' &&
+      aim.rock !== hearth &&
+      aim.body.temp - air.air < 3 &&
+      // "Too" is only true while Cindrift is cold as well.
+      lead?.id === 'ember' &&
+      lead.body.temp < air.air + 2 &&
+      said.has('start')
+    )
+      remark('coldrock')
     if (hero.gliding && !wasGliding) later(1.2, () => remark('kite'))
     wasGliding = hero.gliding
     if (hv.night > 0.85) remark('night')
@@ -992,7 +1068,10 @@ async function begin() {
         warm = clamp((k.body.temp - 8) / 30),
         spry = lively(k.body.temp),
         // A kin too cold to move only shivers.
-        shiver = k.joined ? 0 : Math.sin(clock * 31) * 0.5,
+        // A joined one shivers too while it is colder than the air it stands in.
+        shiver = k.joined
+          ? clamp((air.air - 0.5 - k.body.temp) / 3) * Math.sin(clock * 31) * 0.5
+          : Math.sin(clock * 31) * 0.5,
         y = k.y + Math.abs(Math.sin(k.hop * 0.16)) * (1.5 + 3 * spry),
         s = slopeAt(k.x, k.z)
       moving.stand(
@@ -1022,6 +1101,24 @@ async function begin() {
           false,
           undefined,
           [0, 0, -1],
+        )
+      }
+    }
+    // Until the first hug, a soft ring pulses on the fire. It is the one place that is warm, and says so.
+    if (!said.has('ringed') && lead?.id === 'ember' && !talking) {
+      const beat = 0.5 + 0.5 * Math.sin(clock * 2.6)
+      for (let i = 0; i < 18; i++) {
+        const a = (i / 18) * Math.PI * 2 + clock * 0.4,
+          r = 17 + beat * 5
+        bright.add(
+          hearth.x + Math.cos(a) * r,
+          hearth.y + 3,
+          hearth.z + Math.sin(a) * r * 0.8,
+          2.6 + beat * 1.2,
+          1,
+          0.8,
+          0.4,
+          0.5 + beat * 0.4,
         )
       }
     }
@@ -1117,6 +1214,13 @@ async function begin() {
               : gap > 0
                 ? ' · warmer than Cindrift'
                 : ' · cooler than Cindrift'
+        }
+        // While warmth is passing, both halves are shown: what the thing hugged was, and what it is now.
+        if (hugTrack && hugTrack.body === aim.body && hugTrack.until >= clock) {
+          const a = Math.round(hugTrack.from),
+            b = Math.round(aim.body.temp)
+          words = aim.kind === 'kin' ? NAMES[aim.kin.id] : title(aim.name)
+          words += a === b ? ` ${a}°` : ` ${a}° to ${b}°`
         }
         return [words, 'Hug']
       }
@@ -1250,20 +1354,30 @@ async function begin() {
         sky: () => sky,
         air: () => air,
         aim: () => aim,
+        /** Where a point of the valley lands on the screen last drawn: x and y from -1 to 1, w positive in front. */
+        project: (x: number, y: number, z: number) =>
+          project(
+            multiply(
+              perspective(fovNow(), canvas.width / canvas.height, 1, 6000),
+              lookAt(lastView!.eye, lastView!.target),
+            ),
+            [x, y, z],
+          ),
+        hearth,
         lens: (on: boolean) => (lensOn = on),
       },
     })
   step(0)
   veil.classList.add('gone')
   veil.addEventListener('transitionend', () => veil.remove())
-  if (!old)
-    hud.say(
-      'Afield',
+  if (!old) {
+    tipOn = true
+    hud.tip(
       matchMedia('(pointer: coarse)').matches
-        ? 'Drag on the left of the screen to walk, and anywhere else to look around.'
-        : 'Walk with the arrow keys or WASD. Drag with the mouse to look around.',
-      8,
+        ? 'Drag on the left of the screen to walk.'
+        : 'Walk with the arrow keys or WASD. Drag to look around.',
     )
+  }
   requestAnimationFrame(frame)
 }
 void begin()

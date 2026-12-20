@@ -130,8 +130,77 @@ export interface Camera {
   dist: number
   /** Seconds since the player last turned it by hand. */
   idle: number
+  /** 0 to 1: how far it has eased to a view that holds the kin and what it is touching together. */
+  frame: number
+  /** The middle of the two of them on the ground, while a hug or pour is held. */
+  mid: [number, number]
 }
-export const newCamera = (): Camera => ({ yaw: 0, pitch: 0.24, dist: 150, idle: 9 })
+export const newCamera = (): Camera => ({ yaw: 0, pitch: 0.24, dist: 150, idle: 9, frame: 0, mid: [0, 0] })
+
+/** How far off the line between the two things the camera looks: a side three-quarter view, about 69 degrees. */
+export const SIDE = 1.2
+
+/**
+ * The view that shows two things side by side: it looks across the line between them, not along it, so neither
+ * hides the other. Of the two sides it takes the one nearer the way the camera already looks, unless the hero (`from`)
+ * would then stand between the camera and the pair: then it takes the side where the hero is out of the way.
+ */
+export function framing(
+  a: { x: number; z: number },
+  b: { x: number; z: number },
+  yaw: number,
+  from?: { x: number; z: number },
+) {
+  const dx = b.x - a.x,
+    dz = b.z - a.z,
+    span = Math.hypot(dx, dz),
+    mid: [number, number] = [(a.x + b.x) / 2, (a.z + b.z) / 2]
+  // On top of one another there is no line to look across: keep the view as it is.
+  if (span < 0.5) return { yaw, mid, span }
+  const line = Math.atan2(dx, -dz),
+    left = line - SIDE,
+    right = line + SIDE,
+    near = Math.abs(turn(yaw, left)) <= Math.abs(turn(yaw, right)) ? left : right,
+    far = near === left ? right : left
+  if (!from) return { yaw: near, mid, span }
+  // How far round from the hero the camera would sit, seen from the middle of the pair.
+  const clear = (v: number) => Math.abs(turn(v + Math.PI, Math.atan2(from.x - mid[0], mid[1] - from.z)))
+  return { yaw: clear(near) >= 1 || clear(near) >= clear(far) ? near : far, mid, span }
+}
+
+/**
+ * While a hug or pour is held (`pair` is the kin and what it is touching, and `from` the hero) the camera eases round
+ * to that side view and looks at the middle of the two. When it is let go, the view eases back to the hero but keeps
+ * its turn. A camera the player has just turned by hand, or a hero who is walking, is left alone.
+ */
+export function holdFrame(
+  c: Camera,
+  pair:
+    { a: { x: number; z: number }; b: { x: number; z: number }; from?: { x: number; z: number } } | undefined,
+  walking: boolean,
+  dt: number,
+) {
+  if (pair && !walking) {
+    const f = framing(pair.a, pair.b, c.yaw, pair.from)
+    c.mid = f.mid
+    if (c.idle > 1.2) c.yaw += turn(c.yaw, f.yaw) * Math.min(1, dt * 2.2)
+    c.frame += (1 - c.frame) * Math.min(1, dt * 3)
+  } else c.frame += (0 - c.frame) * Math.min(1, dt * 2)
+}
+
+/**
+ * Where the kin stand when they are not busy: beside the hero and a little ahead, one on each side, so none of them
+ * is ever directly behind and hidden by the hero.
+ */
+export function kinSlot(h: { x: number; z: number; heading: number }, n: number) {
+  const side = n % 2 === 0 ? 1 : -1,
+    out = 24 + 9 * Math.floor(n / 2),
+    ahead = 9
+  return {
+    x: h.x + Math.sin(h.heading) * ahead + Math.cos(h.heading) * side * out,
+    z: h.z - Math.cos(h.heading) * ahead + Math.sin(h.heading) * side * out,
+  }
+}
 
 /**
  * The camera drifts round behind the hero while they walk, unless the player has just turned it, and unless the
@@ -140,7 +209,8 @@ export const newCamera = (): Camera => ({ yaw: 0, pitch: 0.24, dist: 150, idle: 
 export function followHero(c: Camera, h: Hero, dt: number) {
   c.idle += dt
   const off = turn(c.yaw, h.heading)
-  if (c.idle > 1.2 && h.pace > 0.3 && Math.abs(off) < 2.5) c.yaw += off * Math.min(1, dt * 0.9)
+  if (c.idle > 1.2 && h.pace > 0.3 && c.frame < 0.05 && Math.abs(off) < 2.5)
+    c.yaw += off * Math.min(1, dt * 0.9)
   const dist = h.gliding ? 200 : 150
   c.dist += (dist - c.dist) * Math.min(1, dt * 2)
 }
@@ -151,10 +221,12 @@ export function viewOf(
   h: Hero,
   footing: (x: number, z: number) => number,
 ): { eye: Vec3; target: Vec3 } {
-  const target: Vec3 = [h.x, h.y + 27, h.z],
+  // While two things are framed, the camera looks part of the way from the hero to the middle of them.
+  const k = c.frame * 0.75,
+    target: Vec3 = [mix(h.x, c.mid[0], k), h.y + 27, mix(h.z, c.mid[1], k)],
     flat = Math.cos(c.pitch) * c.dist,
-    x = h.x - Math.sin(c.yaw) * flat,
-    z = h.z + Math.cos(c.yaw) * flat
+    x = target[0] - Math.sin(c.yaw) * flat,
+    z = target[2] + Math.cos(c.yaw) * flat
   return { eye: [x, Math.max(h.y + 27 + Math.sin(c.pitch) * c.dist, footing(x, z) + 7), z], target }
 }
 

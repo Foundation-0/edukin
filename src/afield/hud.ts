@@ -40,8 +40,11 @@ export interface Note {
 export function createHud(root: HTMLElement, portraits: Record<KinId, HTMLCanvasElement>, hands: Hands) {
   const top = el('div', 'top'),
     chips = el('div', 'chips'),
-    clock = el('a', 'clock'),
+    tools = el('div', 'tools'),
+    clock = el('span', 'clock'),
+    home = el('a', 'home', 'Home'),
     sound = el('button', 'sound'),
+    tip = el('div', 'tip'),
     book = el('button', 'book', 'Notes'),
     notes = el('div', 'notes'),
     say = el('div', 'say'),
@@ -51,16 +54,19 @@ export function createHud(root: HTMLElement, portraits: Record<KinId, HTMLCanvas
     lens = el('div', 'lens'),
     lensView = el('canvas'),
     lensWords = el('p')
-  clock.href = '../index.html'
-  clock.title = 'Back to the two versions'
+  // The way out is its own button. The game saves as the page closes, so leaving loses nothing.
+  home.href = '../index.html'
+  home.title = 'Back to the front page'
+  tip.hidden = true
   say.hidden = tell.hidden = lens.hidden = notes.hidden = true
   say.setAttribute('role', 'status')
   lens.append(lensView, lensWords)
   sound.addEventListener('click', hands.sound)
   book.addEventListener('click', hands.notes)
   book.title = 'What we know so far (N)'
-  top.append(chips, book, sound, clock)
-  root.append(top, lens, say, prompt, pad, notes, tell)
+  tools.append(book, sound, home)
+  top.append(chips, tools, clock)
+  root.append(top, tip, lens, say, prompt, pad, notes, tell)
 
   const button = (label: string, key: string, cls: string) => {
     const b = el('button', cls)
@@ -113,8 +119,28 @@ export function createHud(root: HTMLElement, portraits: Record<KinId, HTMLCanvas
       clearTimeout(sayTimer)
       say.hidden = true
     },
-    sound(on: boolean) {
-      sound.textContent = on ? 'Sound on' : 'Sound off'
+    /** The little walking tip at the top; it fades out when given nothing. */
+    tip(text: string | undefined) {
+      if (text) {
+        tip.textContent = text
+        tip.hidden = false
+        tip.classList.remove('gone')
+      } else if (!tip.hidden) {
+        tip.classList.add('gone')
+        setTimeout(() => (tip.hidden = tip.classList.contains('gone')), 900)
+      }
+    },
+    /** `running` is whether the browser has let sound start. Until it has, say how to hear the valley. */
+    sound(on: boolean, running = true) {
+      const waiting = on && !running,
+        key = waiting ? 'wait' : on ? 'on' : 'off'
+      if (sound.dataset.shown !== key) {
+        sound.dataset.shown = key
+        if (waiting) {
+          const more = el('span', 'more', ' the valley')
+          sound.replaceChildren('Tap to hear', more)
+        } else sound.textContent = on ? 'Sound on' : 'Sound off'
+      }
       sound.setAttribute('aria-pressed', String(on))
     },
     clock(text: string) {

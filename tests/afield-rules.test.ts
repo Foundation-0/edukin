@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { KNACKS, NAMES, REMARKS, WONDERS } from '../src/afield/content'
 import {
   CUP,
   LATENT,
@@ -167,4 +168,51 @@ test('a rock warmed all day is still warm after dark, and a kin cools sooner tha
   }
   assert.ok(b.temp > night.air + 10, `two hours on the rock is at ${b.temp}`)
   assert.ok(k.temp > night.air + 5 && k.temp < 50)
+})
+
+// ---- The talk is fair --------------------------------------------------------------------------------
+
+const steps = Object.values(WONDERS).flatMap((w) => w.steps.map((step) => ({ w, step })))
+
+test('the answer that fits is the longest in at most a third of the steps, and none is far shorter', () => {
+  let longest = 0
+  for (const { w, step } of steps) {
+    const right = step.choices.find((c) => c.fits)!.say.length,
+      others = step.choices.filter((c) => !c.fits).map((c) => c.say.length)
+    if (right > Math.max(...others)) longest++
+    assert.ok(Math.min(...others) >= right * 0.6, `${w.id}: a wrong answer is far shorter than the right one`)
+    assert.ok(right >= Math.max(...others) * 0.5, `${w.id}: the right answer is far shorter`)
+  }
+  assert.ok(
+    longest <= Math.floor(steps.length / 3),
+    `the right answer is the longest in ${longest} of ${steps.length}`,
+  )
+})
+
+test('every word the child reads is plain, and none of it names a show, a company or the game by its jargon', () => {
+  const banned =
+    /conservation|equilibrium|thermal|molecul|kinetic|entropy|convection|refraction|dispers|absorb|radiat|conduct|energy|field journal|afield|—/i
+  const words: string[] = []
+  for (const w of Object.values(WONDERS))
+    words.push(
+      w.title,
+      w.noticed,
+      w.retold,
+      ...w.steps.flatMap((s) => [s.ask, ...s.choices.flatMap((c) => [c.say, c.back])]),
+    )
+  for (const k of Object.values(KNACKS)) words.push(k.name, k.does)
+  for (const r of Object.values(REMARKS)) words.push(r.say)
+  words.push(...Object.values(NAMES))
+  for (const t of words) assert.ok(!banned.test(t), `jargon or a dash in: ${t}`)
+})
+
+test('the downhill line is not stated as a rule about one knock', () => {
+  const text = JSON.stringify(WONDERS.downhill)
+  assert.ok(text.includes('Over a whole crowd it never goes the other way round.'))
+  assert.ok(!text.includes('cannot knock a fast one faster'))
+})
+
+test('the first sandstone hug has an honest small answer', () => {
+  assert.equal(REMARKS.coldrock.say, 'Barely warm. This one is cold too.')
+  assert.equal(REMARKS.coldrock.kin, 'ember')
 })
