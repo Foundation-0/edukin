@@ -26,7 +26,8 @@ const TREE = 'valley:tree:202'
 const browser = await chromium.launch()
 const errors = []
 try {
-  async function open(fixture) {
+  // The older field-book tabs (Readings, Kit, Map...) show with #full on the page address. The alpha book has four.
+  async function open(fixture, hash = '#full') {
     const context = await browser.newContext({ viewport, isMobile: mobile, hasTouch: mobile })
     if (game.startsWith('file:')) await context.setOffline(true)
     const page = await context.newPage()
@@ -43,7 +44,7 @@ try {
       { r: RANDOM, key: saveKey, fixture },
     )
     page.setDefaultTimeout(8000)
-    await page.goto(game)
+    await page.goto(game + hash)
     await page.locator('#hud .dial').waitFor()
     // A new game opens the character creator first.
     if (!fixture) {
@@ -269,7 +270,25 @@ try {
   await page.locator('.paper.fieldbook').waitFor()
   await press(page.locator('#fb-tab-readings'))
   assert.match(await page.locator('.fb-log').innerText(), new RegExp(tree.tree.height.toFixed(1).replace('.', '\\.')))
+  const finalSave = await save()
   await page.context().close()
+
+  // ---- the alpha field book: four tabs, the Guide holds only what was found, Reactions opens ----
+  const alpha = await open(finalSave, '#fieldbook')
+  await alpha.locator('.paper.fieldbook').waitFor()
+  const tabNames = await alpha.locator('.fb-tabs [role="tab"]').evaluateAll((els) => els.map((e) => e.firstChild.textContent.trim()))
+  assert.deepEqual(tabNames, ['Sketches', 'Patterns', 'Guide', 'Reactions'], 'the alpha book shows four tabs')
+  await tools(alpha).press(alpha.locator('#fb-tab-guide'))
+  await alpha.locator('.fb-tile:not(.unknown)').first().waitFor()
+  const guideText = await alpha.locator('.fb-page').innerText()
+  assert.match(guideText, commonName)
+  assert.match(guideText, /\d+ kinds? named/)
+  assert.doesNotMatch(guideText, /\d+ of \d+/, 'no N of M counter')
+  assert.match(guideText, /\d+ kinds out here\./, 'the kinds not found are one line')
+  assert.doesNotMatch(guideText, /Undefined/)
+  await tools(alpha).press(alpha.locator('#fb-tab-reactions'))
+  await alpha.locator('.rx-card').first().waitFor()
+  await alpha.context().close()
 
   // ---- a save from before this feature loads cleanly ----
   // As it was before the Curious Valley and before the living world: Spriglet on the team, no curiosity data.
