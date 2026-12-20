@@ -25,7 +25,7 @@
 }
 .lc-tabs small,
 .lc-map small {
-  font: 900 13px/1.25 var(--body);
+  font: 900 14px/1.25 var(--body);
 }
 .lc-map {
   border: 3px solid var(--ink);
@@ -188,10 +188,10 @@
     font-size: clamp(19px, 5.5vw, 25px);
   }
   .lc-branches button {
-    font-size: 13px;
+    font-size: 14px;
   }
   .lc-map small {
-    font-size: 12px;
+    font-size: 14px;
   }
 }
 

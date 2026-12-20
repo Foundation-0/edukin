@@ -46,11 +46,12 @@ import {
 import { gardenBook, gardenQuestion, gardenResult, gardenTabs, showGarden } from './garden'
 import { recipes, type Recipe, hatch } from './breeding'
 import { renderOrigins } from './origins'
-import { ORIGINS_ON, OVERWORLD_BATTLES } from './flags'
+import { ALPHA, ORIGINS_ON, OVERWORLD_BATTLES } from './flags'
+import { isTouch, mood } from './screen'
 import { lessons } from './lessons'
 import { formPicture, icon, portrait, portraitSrc, type Icon } from './art/icons'
 import { chime, evolveTick, horn, playMotif, playSound, setSoundOn } from './audio'
-import { back, check, closeIcon, dial, forward, goal, health, hud, proximity, roadmapUrl } from './hud'
+import { announceRegion, back, check, closeIcon, dial, forward, goal, health, hud, proximity, roadmapUrl } from './hud'
 import { distance, halfH, halfW } from './land'
 import { movementKeys, targetName, targets, world, type Target } from './world'
 import { renderBattle } from './battle'
@@ -322,6 +323,7 @@ const field = world(canvas, g, {
   changeLocation: (label) => {
     const el = find('#region')
     if (el) el.textContent = label
+    announceRegion()
   },
   proximity: (t) => {
     current = t
@@ -570,7 +572,7 @@ function reveal(id: Id, line?: string) {
     <p>${line ?? lore.emergeLine}</p>
     <blockquote>“${lore.firstWords}”</blockquote>
     <p class="card-why"><b>${species[id].name} helps with</b> ${lore.helps}</p>
-    ${first ? '<p>It will travel with you now. Tap it, or press T, to study together.</p>' : ''}
+    ${first ? '<p>It will travel with you now. Tap it' + (isTouch() ? '' : ', or press T,') + ' to study together.</p>' : ''}
     ${action('partner:' + id, 'Meet ' + species[id].name)}${action('close', 'Keep exploring', 'secondary')}`,
       'result',
     ),
@@ -844,7 +846,7 @@ function action(key: string, name: string, extra = '', disabled = false) {
   return `<button class="action ${extra}" data-do="${key}" ${disabled ? 'disabled' : ''}>${name}</button>`
 }
 function board() {
-  if (inFlight || g.battle) return
+  if (inFlight || g.battle || ceremonyOn) return
   if (!hasCompanion(g)) {
     if (g.sky) g.sky.aboard = false
     toast('The airship waits for you to travel with a companion. Look closely around the valley first.', 5000)
@@ -1174,7 +1176,11 @@ function details(m: Mon, from = 'team') {
     'team',
     `
     <div class="bio">${portrait(m)}
-    <div><strong>${s.element} · Lv. ${m.level}</strong>${health(m)}<span>${m.xp} / ${xpNeeded(m)} XP</span></div></div>
+    ${
+      ALPHA
+        ? `<div><strong>${s.element}</strong><span style="display:block;margin-top:4px">Feeling ${mood(m).label.toLowerCase()}</span></div>`
+        : `<div><strong>${s.element} · Lv. ${m.level}</strong>${health(m)}<span>${m.xp} / ${xpNeeded(m)} XP</span></div>`
+    }</div>
     <div class="lineup"><b>${s.domain}</b><span>${m.mastery}/3 mastered</span></div>
     <p>${guidance(m, g)}</p>
     <div class="rows lesson-list">
@@ -1190,8 +1196,12 @@ function details(m: Mon, from = 'team') {
         .join('')}
     </div>
     ${suggested ? projectLink(g, suggested) : ''}
-    <details class="moves"><summary>Battle moves · ${available.length}/4</summary>
-    ${available.map((a) => `<p><b>${a.name}</b> · ${a.damage} damage · ${a.hint}</p>`).join('')}</details>
+    ${
+      ALPHA
+        ? ''
+        : `<details class="moves"><summary>Battle moves · ${available.length}/4</summary>
+    ${available.map((a) => `<p><b>${a.name}</b> · ${a.damage} damage · ${a.hint}</p>`).join('')}</details>`
+    }
     ${m.id !== g.lead ? action('lead:' + m.id, 'Travel with ' + shownName(m), '', !m.hp) : ''}
     ${m.hp < maxHp(m) && g.bag.berries ? action('berry:' + m.id, 'Give berry (' + g.bag.berries + ' left)', 'secondary') : ''}`,
     '',
@@ -1203,9 +1213,13 @@ function journal() {
     'Field journal',
     'guide',
     `
-    ${tabs(g)}
-    ${action('skills', 'My skill tree')}${action('notes', 'Field notebook · ' + (g.notes?.length ?? 0) + ' saved', 'secondary')}${action('connections', 'Living collection', 'secondary')}
-    ${action('garden', 'Breeding Garden · ' + g.garden.length + '/' + recipes.length + ' hatched', 'secondary')}
+    ${ALPHA ? '' : tabs(g)}
+    ${
+      ALPHA
+        ? ''
+        : `${action('skills', 'My skill tree')}${action('notes', 'Field notebook · ' + (g.notes?.length ?? 0) + ' saved', 'secondary')}${action('connections', 'Living collection', 'secondary')}
+    ${action('garden', 'Breeding Garden · ' + g.garden.length + '/' + recipes.length + ' hatched', 'secondary')}`
+    }
     <div class="lineup"><b>${g.team.length} / 6 species</b><span>${g.team.reduce((s, m) => s + m.mastery, 0)} / 18 lessons</span></div>
     <p>Study with each companion. When it knows its three lessons and you find a pattern in its part of the valley, it evolves.</p>
     <div class="journal-grid">${ids
@@ -1326,12 +1340,17 @@ function bag() {
   )
 }
 function map(showSites = false) {
+  if (ALPHA) showSites = false
   const sky = skyAt(Math.floor(g.living.t), g.living.seed)
   const p = panel(
     'Sunleaf Valley',
     'map',
-    `<div class="book-tabs"><button data-do="map" aria-pressed="${!showSites}">Companions</button>
-      <button data-do="site-map" aria-pressed="${showSites}">Project flags</button></div>
+    `${
+      ALPHA
+        ? ''
+        : `<div class="book-tabs"><button data-do="map" aria-pressed="${!showSites}">Companions</button>
+      <button data-do="site-map" aria-pressed="${showSites}">Project flags</button></div>`
+    }
       <p>${showSites ? 'Purple flags need lessons. Red flags are ready. Green flags mark finished projects.' : 'Select a creature or landmark to walk there. The red pin marks your position.'}</p>
     <div class="map-area"><canvas width="1240" height="936"></canvas>
       ${targets
@@ -1340,16 +1359,20 @@ function map(showSites = false) {
             return ''
           // Only wild ones the player has noticed, and only while they are out.
           if (t.id !== 'site' && t.id !== 'home' && !wildShown(g, t.id, sky)) return ''
-          const label =
-            t.id === 'site'
+          // A kin the child has not met is a question mark: its face and name are not given away.
+          const unmet = ALPHA && t.id !== 'site' && t.id !== 'home' && !g.team.some((m) => m.id === t.id)
+          const label = unmet
+            ? 'Someone you have not met'
+            : t.id === 'site'
               ? t.project.title +
                 ' · ' +
                 { locked: 'Needs lessons', ready: 'Ready', done: 'Complete' }[projectState(g, t.project)]
               : t.id === 'home'
                 ? 'Meadow Cottage'
                 : targetName(t)
-          const img =
-            t.id === 'site'
+          const img = unmet
+            ? '<b class="unmet" aria-hidden="true">?</b>'
+            : t.id === 'site'
               ? '<img alt="" class="pixel" src="' + flag(projectState(g, t.project)).toDataURL() + '">'
               : t.id === 'home'
                 ? icon('home')
@@ -1409,14 +1432,12 @@ function settings() {
     ${action('motion', 'Reduced motion · ' + (quiet ? 'On' : 'Off'), 'secondary')}
     ${action('look', 'Change your look', 'secondary')}
     <h2>How to play</h2>
-    <p>Tap to move and interact, or walk with WASD or the arrow keys. Press E or Space near a creature, flag, sign or cottage.</p>
-    <p>No creature is handed to you. Each one comes out once you have learned enough about its part of the valley. Your field book shows what is stirring.</p>
-    <p>Every tree, bush, flower, rock and stretch of river can be examined. Walk up to one and press E, or tap it. Measure it with the tools in your kit and your readings go into your field book.</p>
-    <p>Time passes while you walk: one second is one minute in the valley. The Sun, the Moon, the weather and the seasons all move with the clock. Open the sky view to see them or to wait for a later hour. A rest at the cottage lasts until 06:00.</p>
-    <p>T opens your team, B your bag, J your journal, N your field book, Y the sky view, F fieldwork, G the Breeding Garden and M your map. K boards the airship and P opens your skill tree. Escape closes a menu.</p>
-    <p>In battle, guide the blue light through stars to the other creature. Each star adds two damage. Touch a star and avoid every cloud to dodge. The arrows on each move show how today's sky makes it stronger or weaker. Tap the small i to read why.</p>
-    <p>Learn a move to split the trail. Drag through the path that meets the goal for four extra damage. Release early or press Backspace to try a different route.</p>
-    <p>You can also press 1 to 4 for moves, L to learn, B for a berry or T to switch.</p>
+    <p>${isTouch() ? 'Tap the ground to walk. Tap a creature, plant, rock or sign to look closer.' : 'Click the ground to walk, or use WASD or the arrow keys. Press E or Space, or click, to look closer.'}</p>
+    <p>Look at things closely and wonder about them. Try your idea with your hands: blow a seed, drop a stone in the water. Then see what really happens.</p>
+    <p>Kin are shy. They come to you when you are patient and you learn about their part of the valley. When you work out why something happened, you can explain it to your kin, and they learn it too.</p>
+    <p>Everything you find goes into your field book. Time passes while you walk: the Sun, the Moon and the weather move with the clock. Open the sky view to see them.</p>
+    ${ALPHA ? '' : '<p>T opens your team, B your bag, J your journal, N your field book, Y the sky view, F fieldwork, G the Breeding Garden and M your map. K boards the airship and P opens your skill tree. Escape closes a menu.</p>'}
+    ${isTouch() || !ALPHA ? '' : '<p>Keys: T team, B bag, J journal, N field book, Y sky, M map, K airship. Escape closes a menu.</p>'}
     <p class="saved">${notified ? 'Storage unavailable. This session lasts until you close the page.' : 'Progress saves automatically in this browser.'}</p>
     ${action('quest', 'View field goals')}<a class="action secondary" href="${roadmapUrl}">Adventure roadmap</a>`,
     'settings',
@@ -1626,6 +1647,7 @@ document.addEventListener('click', (e) => {
   const source = target.closest<HTMLElement>('[data-do]')
   if (source?.dataset.do) dispatch(source.dataset.do, source)
 })
+const CARD_KEYS = ['k', 'p', 't', 'b', 'j', 'n', 'y', 'f', 'g', 'o', 'm']
 document.addEventListener('keydown', (e) => {
   if (inFlight || e.altKey || e.ctrlKey || e.metaKey) return
   const k = e.key.toLowerCase()
@@ -1649,6 +1671,21 @@ document.addEventListener('keydown', (e) => {
       }
     }
     return
+  }
+  // The evolution ceremony is watched, not walked away from: only the hurry keys pass.
+  if (ceremonyOn) {
+    if ([' ', 'e', 'enter', 'escape'].includes(k)) return
+    if (movementKeys.includes(k) || CARD_KEYS.includes(k)) e.preventDefault()
+    return
+  }
+  // An end card or a noticing puzzle takes the keys it uses and swallows walking and the menu keys.
+  if (moments.active) {
+    const now = moments.state()
+    if (now.ended || now.puzzle) {
+      e.preventDefault()
+      if (!e.repeat) moments.key(k)
+      return
+    }
   }
   if (moments.active && !movementKeys.includes(k)) {
     if (e.repeat && ['1', '2', '3', 'q', 'r', 'f', 'e', ' ', 'enter'].includes(k)) {
@@ -1676,14 +1713,13 @@ document.addEventListener('keydown', (e) => {
   const cmd = (
     {
       k: 'sky',
-      p: 'skills',
+      ...(ALPHA ? {} : { p: 'skills' }),
       t: 'team',
       b: 'bag',
       j: 'guide',
       n: 'fieldbook',
       y: 'skyview',
-      f: 'fieldwork',
-      g: 'garden',
+      ...(ALPHA ? {} : { f: 'fieldwork', g: 'garden' }),
       ...(ORIGINS_ON ? { o: 'origins' } : {}),
       m: 'map',
       escape: 'settings',
@@ -1705,7 +1741,9 @@ persist()
 // Preserve an active encounter when someone follows a direct link.
 function openDestination() {
   if (g.battle || inFlight) return
-  const { hash } = location
+  // #full only brings the old parts back: it is not a destination, and may follow one (#skills&full).
+  const hash = location.hash.replace(/&full$/, '') === '#full' ? '' : location.hash.replace(/&full$/, '')
+  if (ALPHA && ['#skills', '#origins', '#breeding'].includes(hash)) return
   if (hash === '#skills' && !g.sky?.duel) {
     if (g.sky) g.sky.aboard = false
     skills()
@@ -1733,6 +1771,10 @@ function openDestination() {
 }
 openDestination()
 window.addEventListener('hashchange', openDestination)
+// The HUD asks to be drawn again when the next piece is due or a celebration ends.
+document.addEventListener('hud-again', () => {
+  if (overlay.hidden && !g.battle && !moments.active) render()
+})
 if (choosing && overlay.hidden && !g.battle && !inFlight) lookCreator(true)
 if (playtest) {
   // A wild one about 100 units from the hero, ready to tap. The badge says this is not the real game.

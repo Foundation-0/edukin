@@ -1,3 +1,4 @@
+import { ALPHA } from './flags'
 import { answer, shownEvolved, shownName, withoutEvolution, species, type Game, type Id } from './game'
 import { readyProjects } from './fieldwork'
 import { lessons } from './lessons'
@@ -492,7 +493,7 @@ export function renderStudy(
       <h3>${lesson.question}</h3>
       <div class="study-options"></div>
       <div class="study-hint" role="status"></div>
-      <div class="study-prize">${review ? 'Review' : 'Learn'} <b>${prize}</b>${review ? '' : ' · +6 XP'}</div>
+      <div class="study-prize">${review ? 'Review' : 'Learn'} <b>${ALPHA ? lesson.title : prize}</b>${review || ALPHA ? '' : ' · +6 XP'}</div>
     </section>`
   const find = <T extends HTMLElement = HTMLElement>(selector: string) => paper.querySelector<T>(selector)!
   const mastery = () => {
@@ -628,8 +629,8 @@ export function renderStudy(
           <strong>Correct! ${choice}</strong> ${lesson.why}
         </article>
         ${changed ? '<div class="study-evolution" aria-hidden="true">➜</div>' : ''}
-        <div class="study-prize" id="study-reward">${review ? 'Review complete' : message}</div>
-        ${unlocked.map((p) => '<div class="study-prize">Fieldwork ready · ' + p.title + '</div>').join('')}
+        <div class="study-prize" id="study-reward">${review ? 'Review complete' : ALPHA ? 'You learned: ' + lesson.title : message}</div>
+        ${(ALPHA ? [] : unlocked).map((p) => '<div class="study-prize">Fieldwork ready · ' + p.title + '</div>').join('')}
         <button type="button" class="study-done">Continue</button>`
       if (changed) {
         find('.study-evolution').prepend(portrait(id, false))

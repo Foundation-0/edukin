@@ -92,8 +92,8 @@
     transform 0.13s ease;
 }
 .panel-title button {
-  width: 38px;
-  height: 38px;
+  width: 44px;
+  height: 44px;
 }
 .panel-body {
   display: flex;
@@ -341,13 +341,13 @@
   font-size: 25px;
 }
 .species span {
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.1;
 }
 .species small {
   margin-top: auto;
   color: #2a7557;
-  font-size: 13px;
+  font-size: 14px;
 }
 .species img {
   height: 70px;
@@ -481,7 +481,7 @@
   }
   .species small,
   .species span {
-    font-size: 12px;
+    font-size: 14px;
   }
   .bio {
     gap: 17px;
@@ -506,7 +506,7 @@
     font-size: 19px;
   }
   .supplies {
-    font-size: 13px;
+    font-size: 14px;
     gap: 5px;
   }
   .supplies img {
@@ -588,4 +588,20 @@
 }
 .species.shadow img {
   filter: brightness(0) opacity(0.5);
+}
+
+/* Touch and phones: panel close buttons and every button a finger meets are at least 44 px, and text at least 14 px. */
+@media (pointer: coarse), (max-width: 610px) {
+  .panel-title button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .species span,
+  .species small {
+    font-size: 14px;
+  }
+  .map-area button {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }

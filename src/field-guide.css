@@ -19,7 +19,7 @@
   box-shadow: inset 0 -3px #193648;
 }
 .book-tabs i {
-  font: 900 12px var(--body);
+  font: 900 14px var(--body);
   vertical-align: middle;
   border-radius: 6px;
   background: #ffe397;
@@ -84,7 +84,7 @@
   box-shadow: inset 2px 2px #66daa0;
 }
 .skill small {
-  font-size: 13px;
+  font-size: 14px;
   grid-column: 1/-1;
 }
 .work-intro {
@@ -159,13 +159,13 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.25;
   color: #71553b;
 }
 .skill-mark {
   padding: 5px 0 2px;
-  font-size: 12px;
+  font-size: 14px;
 }
 .skill-mark img {
   width: 17px;
@@ -258,7 +258,7 @@
   color: #1d7752;
 }
 .requirement small + small {
-  font-size: 12px;
+  font-size: 14px;
   color: #675d54;
 }
 .work-benefit {
@@ -335,7 +335,7 @@
     font-size: 22px;
   }
   .skill small {
-    font-size: 12px;
+    font-size: 14px;
     line-height: 1.24;
   }
   .skill img {
@@ -364,17 +364,17 @@
     font-size: 22px;
   }
   .project-card small {
-    font-size: 12px;
+    font-size: 14px;
   }
   .project-meta {
     gap: 6px;
     font-size: 22px;
   }
   .project-meta span {
-    font-size: 13px;
+    font-size: 14px;
   }
   .work-benefit {
-    font-size: 13px;
+    font-size: 14px;
   }
   .task-choices button {
     padding: 8px 9px;
@@ -389,7 +389,7 @@
   }
   .project-link small,
   .requirement small {
-    font-size: 12px;
+    font-size: 14px;
   }
 }
 @media (max-width: 365px) {
@@ -409,10 +409,10 @@
   .project-card small,
   .skill-mark,
   .skill small {
-    font-size: 11px;
+    font-size: 14px;
   }
   .book-tabs i {
-    font-size: 11px;
+    font-size: 14px;
     padding: 1px 3px;
   }
 }

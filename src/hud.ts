@@ -1,5 +1,8 @@
 import { level } from './skills'
-import { ORIGINS_ON } from './flags'
+import { ALPHA, ORIGINS_ON } from './flags'
+import { chime } from './audio'
+import { REACTIONS } from './field/surfaces'
+import { PIECES, earnedPieces, isTouch, learnedIcons, mood, newPieces, type Explained, type Piece } from './screen'
 import { explorer } from './art/village'
 import { skyship } from './art/sky-world'
 import {
@@ -10,6 +13,8 @@ import {
   VolumeX,
   Settings,
   Route,
+  Heart,
+  Sparkles,
   X,
   ChevronRight,
   ArrowLeft,
@@ -89,7 +94,8 @@ export function dial(g: Game) {
 }
 /**
  * What the screen has earned. A new game shows the valley, the sky dial and little else: nothing on it is a job
- * to do. The field book appears when the first page is in it, and the rest unfolds with the first friend.
+ * to do. The field book appears when the first page is in it, and the rest unfolds one piece at a time (screen.ts
+ * says when each is earned). A passing sighting does not count: only what the child did.
  */
 export function earned(g: Game) {
   const l = g.living
@@ -98,66 +104,138 @@ export function earned(g: Game) {
     friend ||
     // A new kit holds the stick and the hand lens: anything more has been found.
     !!(l && (l.seen.length || l.known.length || l.readings.length || l.kit.length > 2 || l.patterns.length)) ||
-    !!(g.play && Object.keys(g.play.firsts).length) ||
-    !!(g.curiosity && Object.keys(g.curiosity.wonders).length)
+    !!(g.play && Object.keys(g.play.firsts).length)
   return { friend, book }
 }
-/** The lead companion's card. Before the first one comes over there is no card: the meadow is the invitation. */
+/** The pieces already shown this session: only a piece that is newly earned gets its pop. */
+const shown = new Set<Piece>()
+/** Forgets what was shown (a new game, or a test). */
+export const resetReveal = () => shown.clear()
+/** The kin plate waits while a join celebration plays (p2-meadow sets this class on the body). */
+const celebrating = () => document.body.classList.contains('celebrating')
+let again = 0
+/** Asks the game to draw the HUD once more soon (the next piece, or the end of a celebration). */
+function later(ms: number) {
+  if (again) return
+  again = window.setTimeout(() => {
+    again = 0
+    document.dispatchEvent(new Event('hud-again'))
+  }, ms)
+}
+let announceUntil = Date.now() + 2000
+/** The place name is shown in full for two seconds after it changes; on a phone it then shrinks to the pin. */
+export function announceRegion() {
+  announceUntil = Date.now() + 2000
+  later(2050)
+}
+/** Which pieces to draw now, and which of them just arrived. */
+let started = false
+function reveal(g: Game, hereName: string) {
+  const got = earnedPieces(g, hereName)
+  // A game that is loaded with its pieces already earned shows them at once: only what is earned now pops.
+  if (!started) {
+    started = true
+    if (!celebrating()) for (const p of PIECES) if (got[p]) shown.add(p)
+  }
+  const wanted = PIECES.some((p) => got[p] && !shown.has(p))
+  if (celebrating()) {
+    if (wanted) later(500)
+    for (const p of PIECES) if (!shown.has(p)) got[p] = false
+    return { show: got, fresh: undefined as Piece | undefined }
+  }
+  const fresh = newPieces(got, shown)
+  const first = fresh[0]
+  // One at a time: the rest wait a moment, so each pop is seen.
+  for (const p of fresh.slice(1)) got[p] = false
+  if (fresh.length > 1) later(1300)
+  if (first) {
+    shown.add(first)
+    if (g.audio) chime('learn')
+  }
+  return { show: got, fresh: first }
+}
+/**
+ * The kin plate: its name, a heart for how it is, and little icons for what it has learned. No levels or numbers.
+ * Before the first kin comes over there is no plate: the meadow is the invitation.
+ */
 function leadCard(g: Game) {
   if (!g.team.length) return ''
   const lead = active(g)
+  const feel = mood(lead)
+  const explained = (g as { explained?: Explained[] }).explained ?? []
+  const learned = learnedIcons(explained, lead.id)
+    .map((id) => {
+      const name = REACTIONS[id]?.name ?? 'Something it learned'
+      return `<i class="learned" title="${name}" aria-label="Learned: ${name}">${svg(Sparkles, 14)}</i>`
+    })
+    .join('')
   return `<button class="frame lead" data-do="companion" aria-label="Study with ${shownName(lead)}">
       <span class="medallion">${portrait(lead)}</span>
       <div class="lead-info">
-        <div class="lead-name">${shownName(lead)} <span>Lv. ${lead.level}</span></div>
-        ${health(lead)}
-        <div class="xp"><span>XP</span><i><b style="width:${(100 * lead.xp) / xpNeeded(lead)}%"></b></i></div>
+        <div class="lead-name">${shownName(lead)}</div>
+        <div class="mood mood-${feel.mood}" title="${feel.label}" aria-hidden="true">${[1, 2, 3].map((n) => `<span class="${n <= feel.hearts ? 'on' : ''}">${svg(Heart, 16)}</span>`).join('')}</div>
+        ${learned ? `<div class="learned-row">${learned}</div>` : ''}
       </div>
     </button>`
 }
 export function hud(g: Game, root: HTMLElement, near?: Target, spec?: Specimen, touched = true) {
   const news = bookNews(g) || root.dataset.sketched === 'true'
   const has = earned(g)
+  const here = region(g.position)
+  const { show, fresh } = reveal(g, here)
+  const pop = (id: Piece) => (fresh === id ? ' pop' : '')
   root.classList.toggle('new-game', !has.friend)
-  const dock = !has.friend
+  const buttons = (
+    [
+      ['team', 'Team', 'T'],
+      ['bag', 'Bag', 'B'],
+      ['guide', 'Journal', 'J'],
+      ...(ORIGINS_ON ? [['origins', 'Origins', 'O'] as const] : []),
+      ['map', 'Map', 'M'],
+    ] as const
+  ).filter(([id]) => {
+    if (!ALPHA) return has.friend
+    return id === 'guide' ? show.journal : id === 'origins' ? has.friend : show[id as Piece]
+  })
+  const touch = isTouch()
+  const announcing = Date.now() < announceUntil
+  if (announcing) later(announceUntil - Date.now() + 50)
+  const dock = !buttons.length
     ? ''
     : `<nav class="dock" aria-label="Adventure">
-      ${(
-        [
-          ['team', 'Team', 'T'],
-          ['bag', 'Bag', 'B'],
-          ['guide', 'Journal', 'J'],
-          ...(ORIGINS_ON ? [['origins', 'Origins', 'O'] as const] : []),
-          ['map', 'Map', 'M'],
-        ] as const
-      )
+      ${buttons
         .map(
           ([id, name, key]) =>
-            `<button class="frame shortcut${id === 'guide' && readyProjects(g).length ? ' has-work' : ''}" title="${name} (${key})" data-do="${id}">${id === 'origins' ? '<img class="pixel" alt="" src="' + hatchling('egg') + '">' : icon(id)}<span>${name}</span></button>`,
+            `<button class="frame shortcut${id === 'guide' && !ALPHA && readyProjects(g).length ? ' has-work' : ''}${pop(id === 'guide' ? 'journal' : (id as Piece))}" title="${name}${touch ? '' : ' (' + key + ')'}" data-do="${id}">${id === 'origins' ? '<img class="pixel" alt="" src="' + hatchling('egg') + '">' : icon(id)}<span>${name}</span></button>`,
         )
         .join('')}
     </nav>`
+  const lead = ALPHA ? (show.kin ? leadCard(g) : '') : leadCard(g)
+  const skills =
+    !ALPHA && has.friend
+      ? `<button class="skill-link" data-do="skills" aria-label="Skill tree" title="Skill tree${touch ? '' : ' (P)'}"><img class="pixel" src="${explorer('down', 0).toDataURL()}" alt=""><span class="lv">Lv. </span>${level(g)} · Skills</button>`
+      : ''
   root.innerHTML = `
     <div class="location">
       <div class="here">
-        <button class="frame place" data-do="map" aria-label="Open valley map">
-          ${svg(MapPin, 30)}<span id="region">${region(g.position)}</span>
+        <button class="frame place${announcing ? ' announce' : ''}" data-do="map" aria-label="Open valley map">
+          ${svg(MapPin, 30)}<span id="region">${here}</span>
         </button>
-        <button class="frame dial" data-do="skyview" aria-label="Open sky view" title="Sky (Y)"><canvas></canvas></button>
+        <button class="frame dial" data-do="skyview" aria-label="Open sky view" title="Sky${touch ? '' : ' (Y)'}"><canvas></canvas></button>
       </div>
       ${has.friend ? `<button class="goal" data-do="quest"><i></i>${goal(g)}</button>` : ''}
       <div class="chips">
-        ${has.friend ? `<button class="skill-link" data-do="skills" aria-label="Skill tree" title="Skill tree (P)"><img class="pixel" src="${explorer('down', 0).toDataURL()}" alt=""><span class="lv">Lv. </span>${level(g)} · Skills</button>` : ''}
-        ${has.book ? `<button class="book-link${news ? ' has-news' : ''}" data-do="fieldbook" aria-label="Field book${news ? ', something is ready' : ''}" title="Field book (N)">${svg(BookOpen, 20)}<span class="full">Field book</span><span class="short">Book</span></button>` : ''}
+        ${skills}
+        ${has.book ? `<button class="book-link${news ? ' has-news' : ''}" data-do="fieldbook" aria-label="Field book${news ? ', something is ready' : ''}" title="Field book${touch ? '' : ' (N)'}">${svg(BookOpen, 20)}<span class="full">Field book</span><span class="short">Book</span></button>` : ''}
       </div>
     </div>
-    ${has.friend ? `<button class="frame sky-link" data-do="sky" aria-label="Fly to Skybound" title="Fly to Skybound (K)"><img class="pixel" src="${skyship(0).toDataURL()}" alt="">Skybound</button>` : ''}
+    ${has.friend ? `<button class="frame sky-link" data-do="sky" aria-label="Fly to Skybound" title="Fly to Skybound${touch ? '' : ' (K)'}"><img class="pixel" src="${skyship(0).toDataURL()}" alt="">Skybound</button>` : ''}
     <div class="tools">
-      <a class="frame tool roadmap" href="${roadmapUrl}" aria-label="Adventure roadmap" title="Adventure roadmap">${svg(Route, 24)}<span>Roadmap</span></a>
+      ${ALPHA ? '' : `<a class="frame tool roadmap" href="${roadmapUrl}" aria-label="Adventure roadmap" title="Adventure roadmap">${svg(Route, 24)}<span>Roadmap</span></a>`}
       <button class="frame tool" data-do="audio" title="${g.audio ? 'Mute sounds' : 'Enable sounds'}" aria-label="${g.audio ? 'Mute sounds' : 'Enable sounds'}">${svg(g.audio ? Volume2 : VolumeX, 26)}</button>
       <button class="frame tool" data-do="settings" title="Settings" aria-label="Settings">${svg(Settings, 26)}</button>
     </div>
-    ${leadCard(g)}
+    ${lead.replace('class="frame lead"', 'class="frame lead' + pop('kin') + '"')}
     ${dock}
     <div id="keys"></div>`
   dial(g)
@@ -182,6 +260,8 @@ export function proximity(g: Game, t?: Target, s?: Specimen, touched = true) {
   const verb = (s && !touched && TOUCH[s.kind]) || 'Examine'
   const name = t ? targetName(t) : s && g.living ? `${verb} · ${specimenName(g.living, s)}` : ''
   keys.innerHTML = name
-    ? `<button class="prompt" data-do="interact"><kbd>E</kbd> ${name} ${forward}</button>`
-    : `<div class="controls"><div class="desktop"><div class="wasd"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div> Move <i></i><kbd>E</kbd> Interact</div><div class="mobile">Tap to walk or interact</div></div>`
+    ? `<button class="prompt" data-do="interact">${isTouch() ? '<b class="tap">Tap</b>' : '<kbd>E</kbd>'} ${name} ${forward}</button>`
+    : isTouch()
+      ? `<div class="controls"><div class="mobile">Tap to walk or look closer</div></div>`
+      : `<div class="controls"><div class="desktop"><div class="wasd"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div> Move <i></i><kbd>E</kbd> Interact</div><div class="mobile">Tap to walk or interact</div></div>`
 }

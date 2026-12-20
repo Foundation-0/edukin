@@ -1,3 +1,4 @@
+import { ALPHA, ORIGINS_ON } from './flags'
 import './connections.css'
 import { portraitSrc } from './art/icons'
 import { hatchling } from './art/hatchlings'
@@ -119,7 +120,7 @@ function book(g: Game) {
             ? d.why
             : 'Find ' + origins[origin].name + ' first to make this pair.',
         action: d ? 'page:' + discoveries.indexOf(d) : 'origins',
-        label: d ? 'Trace ' + origins[origin].name : 'Open Origins',
+        label: d ? 'Trace ' + origins[origin].name : OPEN_ORIGINS,
       }
     })
 
@@ -143,7 +144,7 @@ function book(g: Game) {
       image: () => hatchling(done ? r.id : 'egg'),
       note: done ? r.why : r.question,
       action: 'garden',
-      label: 'Open Breeding Garden',
+      label: ALPHA ? '' : 'Open Breeding Garden',
       branches: sources(edumonBreedingHyperEdgeId(r.id)),
     }
   })
@@ -155,7 +156,7 @@ function book(g: Game) {
       image: () => originArt(d.id),
       note: done ? d.why : d.question,
       action: 'origins',
-      label: 'Open Origins',
+      label: OPEN_ORIGINS,
       branches: sources(edumonOriginHyperEdgeId(d.id)),
     }
   })
@@ -203,6 +204,9 @@ function book(g: Game) {
 
 // Return from study to the exact pair that sent the player there. This is UI state only.
 const bookmarks = new WeakMap<Game, { chapter: number; page: number }>()
+
+/** Origins is off, and the alpha hides the Breeding Garden too: without them there is nothing to open, so no button. */
+const OPEN_ORIGINS = ORIGINS_ON ? 'Open Origins' : ALPHA ? '' : 'Open Garden'
 
 export function renderCollection(root: HTMLElement, g: Game) {
   const chapters = book(g)
@@ -261,8 +265,8 @@ export function renderCollection(root: HTMLElement, g: Game) {
       <div class="lc-note" role="status"><span>${(b ?? p).note}</span>
         ${!b && next ? `<p>${next.step ?? next.note}</p>` : ''}
       </div>
-      <button class="action" data-${action.action.startsWith('page:') ? 'link' : 'do'}="${action.action}">${action.label}</button>
-      <button class="lc-footer" data-do="skills">Explore your skill tree ${forward}</button>`
+      ${action.label ? `<button class="action" data-${action.action.startsWith('page:') ? 'link' : 'do'}="${action.action}">${action.label}</button>` : ''}
+      ${ALPHA ? '' : `<button class="lc-footer" data-do="skills">Explore your skill tree ${forward}</button>`}`
     if (focus) root.querySelector<HTMLElement>(`[data-link="${focus}"]`)?.focus({ preventScroll: true })
   }
   root.onclick = (event) => {
