@@ -147,6 +147,13 @@ try {
     'Tap to hear the valley',
     'nothing says how to hear it',
   )
+  // Touching "Tap to hear the valley" starts the sound; it must not switch it off.
+  await page.evaluate(() => document.querySelector('.sound').click())
+  assert.equal(
+    await page.locator('.sound').getAttribute('aria-pressed'),
+    'true',
+    'the tap silenced the valley',
+  )
   assert.equal((await heard()).made, 0, 'sound was made before the player touched anything')
   assert.ok(start.ember.joined && !start.dew.joined, 'the day should begin with Cindrift only')
   assert.equal(await page.locator('.chip').count(), 1)

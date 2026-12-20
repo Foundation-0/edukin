@@ -419,7 +419,7 @@ export const WONDERS: Record<WonderId, Wonder> = {
         ask: 'What does one drop do to the light?',
         choices: [
           {
-            say: 'It bends the light going in and out. Each colour bends a little differently, so they fan apart.',
+            say: 'It bends the light in, bounces it off the back, and bends it out. Each colour bends a little differently.',
             fits: true,
             back: 'Red out one way, blue out another. A million drops each send me one colour, by where they hang.',
           },

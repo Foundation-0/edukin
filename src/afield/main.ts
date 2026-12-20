@@ -311,10 +311,16 @@ async function begin() {
   })
   /** True only once the browser has let the sound start: before the first touch nothing can play. */
   const audioRunning = () => audioUnlocked() && sharedAudio()?.state === 'running'
+  // Whether the button is saying "Tap to hear the valley": a tap then starts the sound, it must not switch it off.
+  let soundWaiting = false
+  const showSound = () => {
+    soundWaiting = soundOn && !audioRunning()
+    hud.sound(soundOn, !soundWaiting)
+  }
   const hear = () => {
     setSoundOn(soundOn)
     music.enable(soundOn, soundOn)
-    hud.sound(soundOn, audioRunning())
+    showSound()
   }
   let treesNear = 0,
     shade = false
@@ -374,7 +380,7 @@ async function begin() {
       talk,
       swap,
       sound: () => {
-        soundOn = !soundOn
+        if (!soundWaiting) soundOn = !soundOn
         hear()
         save()
       },
@@ -660,7 +666,7 @@ async function begin() {
       slow = 0.25
       air = airNow()
       shade = underTree(hero.x, hero.z)
-      hud.sound(soundOn, audioRunning())
+      showSound()
       treesNear = trees.reduce((n, t) => n + (Math.hypot(t.x - hero.x, t.z - hero.z) < 130 ? 1 : 0), 0)
       const lit =
         hv.sunShow > 0.08 ? hv.sunShow : hv.night > 0.5 && sky.moon.elevation > 4 ? sky.moon.lit * 0.7 : -1
@@ -871,6 +877,9 @@ async function begin() {
       aim?.kind === 'rock' &&
       aim.rock !== hearth &&
       aim.body.temp - air.air < 3 &&
+      // "Too" is only true while Cindrift is cold as well.
+      lead?.id === 'ember' &&
+      lead.body.temp < air.air + 2 &&
       said.has('start')
     )
       remark('coldrock')
