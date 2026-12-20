@@ -21,7 +21,7 @@ import { BRUSH, GROWS, chooseGust, gustStamp, hash, headOf, sownClock, takesRoot
 import { FIRSTS, type FirstId } from './firsts'
 import { FLOAT_LIFE, stepFloaters, type Floater } from './floats'
 import { FALL, HAND, STALK, landingGuess, release, stepSeeds, type SeedAir } from './seeds'
-import { BOLD, FOLLOW, freshShy, pet, stepShy, type Emote, type Shy } from './shy'
+import { BOLD, FETCH_AFTER, FOLLOW, freshShy, pet, stepShy, type Emote, type Shy } from './shy'
 import type { Clock, Ground, Head, Play, Seed } from './types'
 import { DRIFT, downwind, gustAt, windAt } from './wind'
 import { scatter, stir } from '../stir'
@@ -460,7 +460,7 @@ export function createPlayView(hooks: PlayHooks) {
         if (c) {
           carried = c.key
           hooks.sound('pick')
-        } else Object.assign(shy, { state: 'come', t: 0, to: undefined })
+        } else Object.assign(shy, { state: 'come', t: 0, to: undefined, capT: FETCH_AFTER - 8 })
       } else if (e.kind === 'gave') {
         const c = carried
         carried = undefined
