@@ -110,10 +110,13 @@ export function courseVelocity(dx: number, dy: number, airspeed: number, wind: n
   if (!length) return { x: 0, y: 0 }
   const x = dx / length,
     y = dy / length
-  // When the crosswind is stronger than the airspeed the ship cannot hold the track: it crabs as far as it can
-  // (radicand 0, pointing square into the wind) and drifts. Never a square root of a negative number.
+  // When the crosswind is stronger than the airspeed the ship cannot hold the track: all its airspeed goes into
+  // leaning against the wind (radicand 0), and what is left of the crosswind drifts it sideways. Never a square
+  // root of a negative number.
   const speed = Math.sqrt(Math.max(0, airspeed ** 2 - (wind * y) ** 2)) + wind * x
-  return { x: x * speed, y: y * speed }
+  const cross = -wind * y
+  const drift = Math.abs(cross) > airspeed ? cross - Math.sign(cross) * airspeed : 0
+  return { x: x * speed - y * drift, y: y * speed + x * drift }
 }
 
 const pxPerMetre = 10

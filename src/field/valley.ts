@@ -10,7 +10,7 @@ import { surroundingsAt, DEFAULT_SEED, DEFAULT_T } from '../clash/surroundings'
 import { rainSince } from '../living/almanac'
 import type { Game } from '../game'
 import { FIRE_SETUP } from './goals'
-import { eventPossible } from './sim'
+import { EVENT_WANTS, canHelp, eventPossible, weatherReason } from './sim'
 import { windToward } from './surfaces'
 import { hash } from './paint'
 import { FIXED_SPOT, HIVES, KINDS, PLACE_WORDS, type Brewing, type EventKind, type ValleyState } from './places'
@@ -74,6 +74,8 @@ export function passLine(g: Game, b: Brewing): string {
     seed = g.living?.seed ?? DEFAULT_SEED
   const s = surroundingsAt(b.at, t0, seed)
   const k: Sky = s.sky
+  // The weather still allows it, but nobody on the team knows a move for it: say that, not a weather the player never saw.
+  if (!weatherReason(g, b.kind, b.at) && !canHelp(g, EVENT_WANTS[b.kind])) return 'None of your kin knows a move for it yet, so it passed by.'
   if (b.kind === 'fire') {
     if (k.rain > 0 || k.fog) return 'The rain put the heath fire out.'
     if (rainSince(Math.floor(t0), seed, 48) >= 0.5) return 'The ground got wet, and the heath fire went out.'
@@ -87,7 +89,7 @@ export function passLine(g: Game, b: Brewing): string {
   }
   if (!k.night) return 'The Sun came up and the frost melted.'
   if (k.cover >= 0.5) return 'Cloud came over and held the warmth in, and the frost let go.'
-  return 'The air warmed above freezing, and the frost melted.'
+  return 'The night air warmed up a little, and the frost let go.'
 }
 
 let hourSeen = -1

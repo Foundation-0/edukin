@@ -22,3 +22,12 @@ test('Stormcrown ridge lift waits for the storm to be solved', () => {
   assert.equal(airAt(x, y, wind, false).lift, 0)
   assert.ok(airAt(x, y, wind, true).lift > 0)
 })
+
+test('a crosswind stronger than the airspeed drifts the ship with the wind, it does not freeze it', () => {
+  const v = courseVelocity(0, 1, 4.5, 5.2)
+  // Wind blows along x; the ship leans against it with all its 4.5 m/s, so 0.7 m/s of the wind is left over.
+  assert.ok(Math.abs(v.x - 0.7) < 1e-9 && Math.abs(v.y) < 1e-9, JSON.stringify(v))
+  // Strong enough to hold the track: nothing changes.
+  const ok = courseVelocity(0, 1, 6, 5.2)
+  assert.ok(Math.abs(ok.x) < 1e-9)
+})

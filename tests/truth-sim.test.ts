@@ -223,12 +223,45 @@ test('a damaged moment record is pinned to valid values, not fatal', () => {
   assert.deepEqual([w.hp, w.maxHp, w.downed, w.held], [1, 1, false, null])
   const a = back!.units.find((u) => u.side === 'ally')!
   assert.equal(a.downed, true)
-  // Four allies in a record: only three come back.
-  const extra = { ...m.units.find((u: { side: string }) => u.side === 'ally') }
+  // Four allies in an event record (no wild kin): only three come back.
   const g4 = game(['dew', 'pip', 'stone', 'luna'], MORNING)
-  const four = JSON.parse(JSON.stringify(m)) as Moment & { units: unknown[] }
-  four.units = ['dew', 'pip', 'stone', 'luna'].map((id, i) => ({ ...extra, key: id, species: id, hp: g4.team[i].hp, maxHp: maxHp(g4.team[i]) })).concat([wild])
-  const r4 = restoreMoment(four, g4)
-  if (r4) assert.ok(r4.units.filter((u) => u.side === 'ally').length <= 3)
+  const ev = eventMoment(['dew', 'pip', 'stone'], 'fire')
+  g4.moment = ev
+  const store4 = new Map<string, string>()
+  assert.ok(saveGame(g4, { getItem: (k: string) => store4.get(k) ?? null, setItem: (k: string, v: string) => void store4.set(k, v) }))
+  const rec = JSON.parse(store4.get('edumon.save.v1')!).moment
+  const base = rec.units[0]
+  const luna = g4.team[3]
+  rec.units.push({ ...base, key: 'luna', species: 'luna', hp: luna.hp, maxHp: maxHp(luna) })
+  assert.equal(rec.units.filter((u: { side: string }) => u.side === 'ally').length, 4)
+  const r4 = restoreMoment(rec, g4)
+  assert.ok(r4, 'a record with a fourth ally is repaired, not refused')
+  assert.equal(r4!.units.filter((u) => u.side === 'ally').length, 3)
   void loadGame
+})
+
+test('the reason shown names what the helping move really did', async () => {
+  const { whyFor } = await import('../src/field/goals')
+  assert.equal(whyFor('hot', 'drench'), NEED_WHY.hot)
+  assert.ok(!/water/i.test(whyFor('hot', 'shade')), 'shade does not soak anything')
+  assert.match(whyFor('hot', 'shade'), /Sun/)
+  assert.notEqual(whyFor('fright', 'bank'), whyFor('fright', 'soothe'))
+  for (const need of Object.keys(NEED_WANTS) as (keyof typeof NEED_WANTS)[])
+    for (const e of NEED_WANTS[need]) assert.ok(whyFor(need, e).length > 10)
+})
+
+test('an event that passes because nobody can help says so, and a frost that ends is not said to be above freezing', async () => {
+  const { passLine } = await import('../src/field/valley')
+  const { weatherReason } = await import('../src/field/sim')
+  let found = false
+  for (let t = 0; t < 400 * 1440 && !found; t += 60) {
+    const g = game(['volt'], t, undefined, 0)
+    const at = eventSpot(g, 'fire')
+    if (weatherReason(g, 'fire', at)) continue
+    found = true
+    assert.match(passLine(g, { kind: 'fire', at, line: '', from: t, until: t + 60 }), /None of your kin/)
+    const good = game(['dew', 'stone'], t)
+    assert.doesNotMatch(passLine(good, { kind: 'fire', at, line: '', from: t, until: t + 60 }), /None of your kin/)
+  }
+  assert.ok(found, 'a day when the weather allows fire')
 })

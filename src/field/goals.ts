@@ -67,8 +67,17 @@ export const NEED_WHY: Record<Need, string> = {
   coldwet: 'A warm spot gives heat back, so the kin dries off and stops shivering.',
   fog: 'Wind blows the fog away, so the kin can see where it is.',
   mud: 'Stones and packed earth are firm, so the kin can step out of the mud.',
-  fright: 'A quiet friend and some shelter help a frightened animal settle.',
+  fright: 'A calm friend close by helps a frightened animal settle.',
 }
+/** What happened differs by the move that helped, so the line for a move that is not the usual one says its own reason. */
+const WHY_BY_EFFECT: Partial<Record<Need, Partial<Record<Effect, string>>>> = {
+  hot: {
+    shade: 'Shade keeps the Sun off the kin, so it stops getting hotter.',
+    mist: 'Tiny drops of water take heat away as they dry, so the kin cools down.',
+  },
+  fright: { bank: 'A bank of earth gives a little shelter, so a frightened animal settles.' },
+}
+export const whyFor = (need: Need, effect: Effect): string => WHY_BY_EFFECT[need]?.[effect] ?? NEED_WHY[need]
 
 /** The trouble a wild kin could really be in under this sky, or null when none fits. */
 export function needFor(sky: Moment['sky'], wetGround: boolean): Need | null {
@@ -156,7 +165,7 @@ const calmDef: GoalDef = {
     const gain = CALM_TUNE.help[g.need] / (1 + g.met * 0.5)
     g.met++
     g.calm = clamp(g.calm + gain, 0, 100)
-    push(f, { kind: 'calm', calm: g.calm, delta: gain, why: NEED_WHY[g.need] })
+    push(f, { kind: 'calm', calm: g.calm, delta: gain, why: whyFor(g.need, effect) })
   },
   score: (f) => (f.goal.kind === 'calm' ? f.goal.calm / 100 : 0),
   done: (f) => f.goal.kind === 'calm' && (f.goal.calm >= 100 || f.time >= f.goal.limit),

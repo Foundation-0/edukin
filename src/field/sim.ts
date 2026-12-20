@@ -81,7 +81,7 @@ export function eventPossible(g: Game, kind: EventKind, at: Point, sky?: Sky): s
   return null
 }
 
-function weatherReason(g: Game, kind: EventKind, at: Point, sky?: Sky): string | null {
+export function weatherReason(g: Game, kind: EventKind, at: Point, sky?: Sky): string | null {
   const { t0, seed } = clock(g)
   const s = surroundingsAt(at, t0, seed)
   const k = sky ?? s.sky
