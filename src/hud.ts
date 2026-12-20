@@ -28,8 +28,8 @@ import { progress } from './living/patterns'
 import { paintDial, spokenSky } from './living/skyview'
 import { specimenName } from './living/specimens'
 import type { Specimen } from './living/types'
-import { SIGN_WORDS, newestSign, progressCount } from './curiosity/emergence'
-import { PLACES } from './curiosity/geography'
+import { progressCount } from './curiosity/emergence'
+import { nextQuestion, pillShown } from './curiosity/trail'
 import type { Id } from './game'
 
 const progressText = (g: Game, id: Id) => {
@@ -49,25 +49,9 @@ export const closeIcon = svg(X),
   forward = svg(ChevronRight),
   back = svg(ArrowLeft),
   check = svg(Check, 18)
-/**
- * The goal pill. While a companion is stirring, it names the newest sign and where it is ("A pebble clinks in
- * Crystal Grove · 1/3"), so the thread of the story is always in sight; otherwise the usual steps.
- */
+/** The goal pill: one question about the world (src/curiosity/trail.ts). */
 export function goal(g: Game) {
-  const sign = g.living ? newestSign(g) : null
-  if (sign) {
-    const where = PLACES[sign.place].name
-    return sign.stage === 'ready'
-      ? `${SIGN_WORDS[sign.id]} in ${where} · go and look`
-      : `${SIGN_WORDS[sign.id]} in ${where} · ${progressText(g, sign.id)}`
-  }
-  if (!g.team.length) return 'Look closely at the plants'
-  if (!g.team.some((m) => m.mastery)) return 'Learn a new move'
-  if (g.team.length < 3) return 'Notice more companions · ' + g.team.length + '/6'
-  if (!g.team.some((m) => shownEvolved(m, g))) return 'Evolve a companion'
-  if (g.team.length < 6) return 'Notice every companion · ' + g.team.length + '/6'
-  const total = g.team.filter((m) => shownEvolved(m, g)).length
-  return total === 6 ? 'All six companions evolved!' : 'Evolve your team · ' + total + '/6'
+  return nextQuestion(g, g.position).text
 }
 export function health(m: Mon) {
   const ratio = (100 * m.hp) / maxHp(m)
@@ -145,7 +129,7 @@ export function hud(g: Game, root: HTMLElement, near?: Target, spec?: Specimen, 
         </button>
         <button class="frame dial" data-do="skyview" aria-label="Open sky view" title="Sky (Y)"><canvas></canvas></button>
       </div>
-      ${has.friend ? `<button class="goal" data-do="quest"><i></i>${goal(g)}</button>` : ''}
+      ${pillShown(g) ? `<button class="goal" data-do="quest"><i></i>${goal(g)}</button>` : ''}
       <div class="chips">
         ${has.friend ? `<button class="skill-link" data-do="skills" aria-label="Skill tree" title="Skill tree (P)"><img class="pixel" src="${explorer('down', 0).toDataURL()}" alt=""><span class="lv">Lv. </span>${level(g)} · Skills</button>` : ''}
         ${has.book ? `<button class="book-link${news ? ' has-news' : ''}" data-do="fieldbook" aria-label="Field book${news ? ', something is ready' : ''}" title="Field book (N)">${svg(BookOpen, 20)}<span class="full">Field book</span><span class="short">Book</span></button>` : ''}

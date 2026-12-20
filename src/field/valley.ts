@@ -10,7 +10,7 @@ import { surroundingsAt, DEFAULT_SEED, DEFAULT_T } from '../clash/surroundings'
 import { rainSince } from '../living/almanac'
 import type { Game } from '../game'
 import { FIRE_SETUP } from './goals'
-import { eventPossible } from './sim'
+import { coldPool, eventPossible } from './sim'
 import { windToward } from './surfaces'
 import { hash } from './paint'
 import { FIXED_SPOT, HIVES, KINDS, PLACE_WORDS, type Brewing, type EventKind, type ValleyState } from './places'
@@ -56,10 +56,39 @@ export function rise(g: Game, kind: EventKind, hero: Point, minute: number): Bre
   return { kind, at, line: LINE[kind](compass(hero, at)), from: minute, until: minute + WAIT }
 }
 
+/** The kinds in the order this game hour looks at them, so the first on the list does not always win. */
+export function order(minute: number): number[] {
+  const turn = ((Math.floor(minute / 60) % KINDS.length) + KINDS.length) % KINDS.length
+  return KINDS.map((_, i) => (i + turn) % KINDS.length)
+}
+
+/** Game minutes after the first kin joins before the first event is guaranteed (about two game hours). */
+export const FIRST_AFTER = 120
+
+/** The game minute the first kin joined, or null when nobody has (a save with no stamp counts as long ago). */
+export function joinedAt(g: Game): number | null {
+  if (!g.team.length) return null
+  const stamps = g.team.map((m) => g.curiosity?.emerged?.[m.id]).filter((x): x is number => typeof x === 'number')
+  return stamps.length ? Math.min(...stamps) : -Infinity
+}
+
+/**
+ * The guaranteed first event: no dice. It rises the first kind the real weather allows at this hour, and nothing
+ * when the weather allows none (the next hour looks again). Never made up: it asks the same rules as brew().
+ */
+export function brewFirst(g: Game, hero: Point, minute: number): Brewing | null {
+  for (const i of order(minute)) {
+    const kind = KINDS[i]
+    if (eventPossible(g, kind, eventSpot(g, kind))) continue
+    return rise(g, kind, hero, minute)
+  }
+  return null
+}
+
 /** One hourly check: the event the real weather allows right now, if the dice also say so. */
 export function brew(g: Game, hero: Point, minute: number): Brewing | null {
   const seed = g.living?.seed ?? DEFAULT_SEED
-  for (let i = 0; i < KINDS.length; i++) {
+  for (const i of order(minute)) {
     const kind = KINDS[i]
     if (eventPossible(g, kind, eventSpot(g, kind))) continue
     if (hash(seed + Math.floor(minute / 60) * 31, i + 5) >= CHANCE) continue
@@ -75,7 +104,8 @@ export function passLine(g: Game, b: Brewing): string {
   const s = surroundingsAt(b.at, t0, seed)
   const k: Sky = s.sky
   if (b.kind === 'fire') {
-    if (k.rain > 0 || k.fog) return 'The rain put the heath fire out.'
+    if (k.rain > 0) return 'The rain put the heath fire out.'
+    if (k.fog) return 'Fog wet the air, and the heath fire died down.'
     if (rainSince(Math.floor(t0), seed, 48) >= 0.5) return 'The ground got wet, and the heath fire went out.'
     if (k.air < 5) return 'The air turned cold, and the heath fire died down.'
     if (k.windSpeed < 1.5) return 'The wind dropped, and the heath fire died down.'
@@ -83,11 +113,12 @@ export function passLine(g: Game, b: Brewing): string {
   }
   if (b.kind === 'flood') {
     if (s.water.riverFactor <= 1.1 && k.rain <= 0) return 'The river went down.'
-    return 'The river stopped rising and stayed in its bed.'
+    return 'Nobody came, and the high water went on without you.'
   }
   if (!k.night) return 'The Sun came up and the frost melted.'
   if (k.cover >= 0.5) return 'Cloud came over and held the warmth in, and the frost let go.'
-  return 'The air warmed above freezing, and the frost melted.'
+  if (k.air - coldPool(k, b.at) >= 0) return 'The air warmed above freezing, and the frost melted.'
+  return 'Nobody came, and the frost stayed in the hollow.'
 }
 
 let hourSeen = -1
@@ -119,7 +150,11 @@ export function tickValley(g: Game, hero: Point, say: (line: string, ms: number)
       say(passLine(g, b), 7000)
       state.brewing = null
     } else if (!first && day !== state.day && g.team.some((m) => m.hp > 0)) {
-      const n = brew(g, hero, t)
+      // The first event ever is not left to the dice: once the first kin has been here a while, the weather's own
+      // chance is taken the first hour it is there.
+      const joined = joinedAt(g)
+      const due = state.day === -1 && joined !== null && t - joined >= FIRST_AFTER
+      const n = due ? brewFirst(g, hero, t) : brew(g, hero, t)
       if (n) {
         state.brewing = n
         state.day = day
