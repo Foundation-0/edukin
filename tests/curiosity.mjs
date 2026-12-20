@@ -325,6 +325,14 @@ try {
   await page.evaluate(() => document.body.classList.remove('celebrating'))
   await page.locator('#hud [data-do="team"]').waitFor()
   assert.equal(await page.locator('#hud .dock .pop').count() <= 1, true, 'one piece pops at a time')
+  // The Team list and a kin's page show no levels, and no Fieldwork link, in the alpha.
+  await page.locator('#hud [data-do="team"]').click()
+  await page.locator('#overlay .party-row').first().waitFor()
+  assert.doesNotMatch(await page.locator('#overlay').innerText(), /Lv\.|HP/, 'no levels on the Team list')
+  await page.locator('#overlay .party-row').first().click()
+  await page.locator('#overlay .bio').waitFor()
+  assert.doesNotMatch(await page.locator('#overlay').innerText(), /Lv\.|XP|Fieldwork|Battle moves/, 'no levels, xp, fieldwork or battle moves on a kin page')
+  await page.keyboard.press('Escape')
   await page.evaluate(() => {
     const d = window.edumonDev
     d.g.team.pop()

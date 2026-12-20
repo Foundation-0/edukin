@@ -605,3 +605,38 @@
     min-height: 44px;
   }
 }
+
+/* The field book on a phone: its text is at least 14 px and every button a finger meets is at least 44 px. */
+@media (pointer: coarse), (max-width: 610px) {
+  .paper.fieldbook .fb-tabs button,
+  .paper.fieldbook .fb-chips button,
+  .paper.fieldbook .fb-tile,
+  .paper.fieldbook .fb-walk button,
+  .paper.fieldbook .fb-card button {
+    min-height: 44px;
+  }
+  .paper.fieldbook .fb-lead span,
+  .paper.fieldbook .fb-tabs i,
+  .paper.fieldbook .fb-small,
+  .paper.fieldbook .fb-tile small,
+  .paper.fieldbook .fb-walk small,
+  .paper.fieldbook .fb-sources,
+  .paper.fieldbook .fb-chips button,
+  .paper.fieldbook .fb-log thead th,
+  .paper.fieldbook .fb-log small,
+  .paper.fieldbook .fb-log td::before,
+  .paper.fieldbook .fb-grade,
+  .paper.fieldbook .fb-card > header small,
+  .paper.fieldbook .fb-badge,
+  .paper.fieldbook .fb-slots small,
+  .paper.fieldbook .fb-fair,
+  .paper.fieldbook .fb-fair b {
+    font-size: 14px;
+  }
+  .paper.fieldbook .fb-sources a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0;
+  }
+}

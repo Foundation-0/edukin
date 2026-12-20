@@ -1134,8 +1134,9 @@ function battleAction(command: string, trail?: Trail) {
 }
 
 function listMon(m: Mon, cmd: string, info: string, disabled = false) {
+  // The alpha shows no level: a heart-word says how the kin is.
   return `<button class="party-row" data-do="${cmd}" ${disabled ? 'disabled' : ''}>${portrait(m)}
-    <div><strong>${shownName(m)} <small>Lv. ${m.level}</small></strong>${health(m)}</div>
+    <div><strong>${shownName(m)}${ALPHA ? '' : ` <small>Lv. ${m.level}</small>`}</strong>${ALPHA ? `<small>Feeling ${mood(m).label.toLowerCase()}</small>` : health(m)}</div>
     <span>${info}</span>${forward}</button>`
 }
 function team() {
@@ -1195,7 +1196,7 @@ function details(m: Mon, from = 'team') {
         )
         .join('')}
     </div>
-    ${suggested ? projectLink(g, suggested) : ''}
+    ${suggested && !ALPHA ? projectLink(g, suggested) : ''}
     ${
       ALPHA
         ? ''
@@ -1433,7 +1434,7 @@ function settings() {
     ${action('look', 'Change your look', 'secondary')}
     <h2>How to play</h2>
     <p>${isTouch() ? 'Tap the ground to walk. Tap a creature, plant, rock or sign to look closer.' : 'Click the ground to walk, or use WASD or the arrow keys. Press E or Space, or click, to look closer.'}</p>
-    <p>Look at things closely and wonder about them. Try your idea with your hands: blow a seed, drop a stone in the water. Then see what really happens.</p>
+    <p>Look at things closely and wonder about them. Try your idea: blow on a dandelion and watch where the seeds go. Then see what really happens.</p>
     <p>Kin are shy. They come to you when you are patient and you learn about their part of the valley. When you work out why something happened, you can explain it to your kin, and they learn it too.</p>
     <p>Everything you find goes into your field book. Time passes while you walk: the Sun, the Moon and the weather move with the clock. Open the sky view to see them.</p>
     ${ALPHA ? '' : '<p>T opens your team, B your bag, J your journal, N your field book, Y the sky view, F fieldwork, G the Breeding Garden and M your map. K boards the airship and P opens your skill tree. Escape closes a menu.</p>'}
