@@ -306,6 +306,38 @@ try {
   assert.equal(await came.locator('.reveal canvas, .reveal img').count() > 0, true, 'the card shows its picture')
   await t.close(came)
   await page.locator('#hud .lead-name', { hasText: 'Spriglet' }).waitFor()
+  // The calm screen of the alpha: the plate is a name, a heart and what it learned. No levels, health or xp.
+  assert.doesNotMatch(await page.locator('#hud .lead').innerText(), /Lv|HP|XP|\d/, 'no numbers on the kin plate')
+  assert.equal(await page.locator('#hud .lead .mood').count(), 1, 'the plate has a mood heart')
+  assert.equal(await page.locator('#hud .skill-link, #hud .roadmap').count(), 0, 'no Skills chip and no Roadmap button')
+  if (mobile) assert.equal(await page.locator('#hud kbd').count(), 0, 'a touch screen shows no keyboard hints')
+  // The pieces arrive one at a time: one kin means no Team yet. A second kin joining reveals it.
+  assert.equal(await page.locator('#hud [data-do="team"]').count(), 0, 'Team waits for a second kin')
+  // While a join celebration plays (the body is 'celebrating') no new piece shows; when it ends the piece pops.
+  await page.evaluate(() => {
+    const d = window.edumonDev
+    document.body.classList.add('celebrating')
+    d.g.team.push({ id: 'ember', level: 5, mastery: 0, hp: 33, xp: 0, battles: 0 })
+    d.render()
+  })
+  await page.waitForTimeout(700)
+  assert.equal(await page.locator('#hud [data-do="team"]').count(), 0, 'nothing new shows during a celebration')
+  await page.evaluate(() => document.body.classList.remove('celebrating'))
+  await page.locator('#hud [data-do="team"]').waitFor()
+  assert.equal(await page.locator('#hud .dock .pop').count() <= 1, true, 'one piece pops at a time')
+  // The Team list and a kin's page show no levels, and no Fieldwork link, in the alpha.
+  await page.locator('#hud [data-do="team"]').click()
+  await page.locator('#overlay .party-row').first().waitFor()
+  assert.doesNotMatch(await page.locator('#overlay').innerText(), /Lv\.|HP/, 'no levels on the Team list')
+  await page.locator('#overlay .party-row').first().click()
+  await page.locator('#overlay .bio').waitFor()
+  assert.doesNotMatch(await page.locator('#overlay').innerText(), /Lv\.|XP|Fieldwork|Battle moves/, 'no levels, xp, fieldwork or battle moves on a kin page')
+  await page.keyboard.press('Escape')
+  await page.evaluate(() => {
+    const d = window.edumonDev
+    d.g.team.pop()
+    d.render()
+  })
   console.log('ok 2: three plants named, then the reveal, the card and the team')
 
   // =====================================================================================================

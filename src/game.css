@@ -1387,3 +1387,159 @@ main:has(#overlay:not([hidden])) #keys {
 .quiet #hud.unfolding * {
   animation: none !important;
 }
+
+/* ---- The calm screen (alpha): one piece at a time, a kin plate with a heart, a small phone HUD ---- */
+@keyframes hud-pop {
+  0% {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.12);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.dock .shortcut.pop,
+.lead.pop {
+  animation: hud-pop 0.45s ease-out;
+}
+.lead.pop {
+  transform-origin: left bottom;
+}
+:root.quiet .dock .shortcut.pop,
+:root.quiet .lead.pop {
+  animation: none;
+}
+.lead-info {
+  width: auto;
+  min-width: 132px;
+}
+.lead-name {
+  justify-content: flex-start;
+}
+.mood {
+  display: flex;
+  gap: 2px;
+  margin: 3px 0 2px;
+}
+.mood span {
+  display: grid;
+  color: #5a6a88;
+}
+.mood span.on {
+  color: #ff7a8c;
+}
+.mood-tired span.on {
+  color: #ffcb58;
+}
+.mood svg {
+  fill: currentColor;
+}
+.learned-row {
+  display: flex;
+  gap: 4px;
+  margin-top: 3px;
+}
+.learned {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #3d9685;
+  border: 2px solid #131d33;
+  color: #fff8df;
+}
+.prompt .tap {
+  font: inherit;
+  color: var(--gold);
+}
+.map-area button .unmet {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #4b5877;
+  border: 3px solid #151c2e;
+  color: #fff8df;
+  font: 400 26px/1 var(--display);
+}
+/* No dock label is cut off: the buttons are as wide as their word. */
+#hud .dock .shortcut {
+  width: auto;
+  min-width: 68px;
+  padding-left: 8px;
+  padding-right: 8px;
+}
+#hud .dock .shortcut span {
+  white-space: nowrap;
+}
+/* A phone: a compact HUD, every tap target at least 44 px, no clipped labels, no small text. */
+@media (pointer: coarse), (max-width: 610px) {
+  .dock {
+    display: flex;
+    gap: 8px;
+  }
+  .dock .shortcut {
+    flex: 1 1 0;
+    min-width: 64px;
+    width: auto;
+    min-height: 56px;
+    font-size: 15px;
+    line-height: 1.1;
+  }
+  .dock .shortcut span {
+    white-space: nowrap;
+  }
+  .km-gb .km-skip,
+  .km-gb .km-next {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+@media (max-width: 610px) {
+  /* The sky dial is a small face under the tools, not a wide card. */
+  #hud .dial {
+    padding: 3px 4px;
+  }
+  .dial canvas {
+    width: 72px;
+    height: 36px;
+  }
+  /* The place name shows in full for two seconds, then shrinks to the pin. */
+  .place #region {
+    overflow: hidden;
+    white-space: nowrap;
+    max-width: 14em;
+    transition:
+      max-width 0.5s ease,
+      opacity 0.5s ease;
+  }
+  .place:not(.announce) #region {
+    max-width: 0;
+    opacity: 0;
+  }
+  #hud .place:not(.announce) {
+    width: auto;
+    min-width: 44px;
+    gap: 0;
+    padding-right: 10px;
+  }
+  #hud .here:has(.place:not(.announce)) {
+    width: auto;
+  }
+  .lead {
+    padding: 8px 12px 8px 9px;
+  }
+  .medallion {
+    height: 56px;
+    width: 56px;
+  }
+  .lead-name {
+    font-size: 24px;
+  }
+}

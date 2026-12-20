@@ -107,7 +107,8 @@ try {
     assert.deepEqual((await saved()).works, before, 'Observations must leave repairs intact')
   }
 
-  await page.goto(process.env.BASE_URL || 'http://127.0.0.1:5173/valley/')
+  // The Journal's Living collection is hidden in the alpha: #full brings it back.
+  await page.goto((process.env.BASE_URL || 'http://127.0.0.1:5173/valley/').split('#')[0] + '#full')
   await skipCreator(page)
   // Skybound needs a companion aboard, and a new game has none until one emerges (journey.mjs plays that).
   // The airship is a feature old saves keep, so this journey starts from one: Spriglet on the team and no

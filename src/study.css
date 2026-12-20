@@ -126,8 +126,8 @@
   background: linear-gradient(#fff292 35%, #ffce3d 35% 70%, #f69528 70%);
 }
 .study button.study-close {
-  min-height: 38px;
-  width: 38px;
+  min-height: 44px;
+  width: 44px;
   flex: none;
   padding: 0;
   font: 900 26px/1 var(--body);
@@ -174,7 +174,7 @@
   padding: 2px 6px;
   color: #fff8dc;
   pointer-events: none;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 900;
 }
 .trial-scene:active::after,

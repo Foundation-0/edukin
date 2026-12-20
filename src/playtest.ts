@@ -68,7 +68,7 @@ export interface Playtest {
 
 /** The preset named by the address, if any. */
 export function playtestFrom(hash: string): Preset | null {
-  const m = /^#playtest=([a-z-]+)/.exec(hash)
+  const m = /[#&]playtest=([a-z-]+)/.exec(hash)
   return (m && PRESETS.find((p) => p.id === m[1])) || null
 }
 

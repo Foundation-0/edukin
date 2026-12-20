@@ -6,7 +6,8 @@ import { chromium } from 'playwright'
 import { battleOn, winBattle } from './lib/battle.mjs'
 import { skipCreator } from './lib/creator.mjs'
 
-const game = process.env.BASE_URL || pathToFileURL(resolve('dist/Edumon.html')).href
+// The old systems this suite plays (fieldwork, careers, the garden) are hidden in the alpha: #full brings them back.
+const game = (process.env.BASE_URL || pathToFileURL(resolve('dist/Edumon.html')).href).split('#')[0] + '#full'
 const saveKey = 'edumon.save.v1'
 const mobile = process.env.MOBILE === '1'
 const viewport = mobile ? { width: 390, height: 844 } : { width: 1280, height: 800 }

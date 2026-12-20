@@ -3,13 +3,16 @@ import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { winBattle } from './lib/battle.mjs'
 import { skipCreator } from './lib/creator.mjs'
+import { reloadFull } from './lib/full.mjs'
 
 const browser = await chromium.launch()
 const mobile = process.env.MOBILE === '1'
 const viewport = mobile ? { width: 390, height: 844 } : { width: 1280, height: 800 }
+// The skill tree and careers are hidden in the alpha: #full brings them back.
 const base = new URL(process.env.BASE_URL || 'http://127.0.0.1:5173/valley/')
+base.hash = 'full'
 const skills = new URL(base)
-skills.hash = 'skills'
+skills.hash = 'skills&full'
 const saveKey = 'edumon.save.v1'
 const errors = []
 const WONDERS = ['rainbow', 'river-mist', 'dew-webs', 'hoar-frost', 'meteor-shower', 'moon-halo', 'fairy-ring', 'frogspawn', 'dawn-chorus', 'glow-worms', 'swallows', 'bluebells', 'mayfly-swarm']
@@ -33,7 +36,7 @@ async function makeOldSave() {
       g.lead = 'pip'
       persist()
     })
-    await page.reload() // loading restores curiosity with the team emerged
+    await reloadFull(page) // loading restores curiosity with the team emerged
     await page.waitForFunction(() => window.edumonDev)
     await page.evaluate((wonders) => {
       const { g, persist } = window.edumonDev
@@ -115,7 +118,7 @@ try {
   await page.getByLabel('What happened?').fill(finding)
   await click('All notes')
   await see(finding)
-  await page.reload()
+  await reloadFull(page)
   await click('Journal')
   await click('Field notebook · 1 saved')
   await click(/Biology.*leaf in brighter light/i)
@@ -150,7 +153,7 @@ try {
   await see('3 / 4 berries', 20000)
   await click('Rest and restock')
   await see('Team healed! Berries refilled.')
-  await page.reload()
+  await reloadFull(page)
   await click('Bag')
   await see('Sunberries ×4')
   assert.deepEqual((await saved()).contracts, ['grower'])
@@ -250,7 +253,7 @@ try {
     await see(trial.reading)
     await click('Deliver order')
     await see(ribbon)
-    await page.reload()
+    await reloadFull(page)
     await click('Skill tree')
     await click(trial.title + ', earned')
     await see('Contract complete')

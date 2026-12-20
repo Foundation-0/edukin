@@ -6,8 +6,10 @@ import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright'
 import { skipCreator } from './lib/creator.mjs'
+import { reloadFull } from './lib/full.mjs'
 
-const game = process.env.BASE_URL || pathToFileURL(resolve('dist/Edumon.html')).href
+// The old systems this suite plays (fieldwork, careers, the garden) are hidden in the alpha: #full brings them back.
+const game = (process.env.BASE_URL || pathToFileURL(resolve('dist/Edumon.html')).href).split('#')[0] + '#full'
 const mobile = process.env.MOBILE === '1'
 const viewport = mobile ? { width: 390, height: 844 } : { width: 1280, height: 800 }
 
@@ -42,8 +44,8 @@ try {
   assert.equal(await page.locator('.book-tabs button').count(), 1, 'the garden shows only the Breeding tab')
 
   // A saved link to #origins must not open an Origins panel.
-  await page.goto(game.split('#')[0] + '#origins')
-  await page.reload()
+  await page.goto(game.split('#')[0] + '#origins&full')
+  await reloadFull(page)
   await page.locator('#hud').waitFor()
   await page.waitForTimeout(800)
   await noOrigins('#origins link')
