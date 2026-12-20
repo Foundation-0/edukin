@@ -1,0 +1,104 @@
+// Truth and bug fixes in the living world (alpha package p1-truth): specimens off the trails, river specimens in the
+// wider valley, a hollow that is a hollow, honest stone labels and look-alike rocks, no 'Undefined rock', and a
+// ready stamp that is not lost to trimming.
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { trails } from '../src/land'
+import { hollowDepth, specimensOf, trailDistance } from '../src/living/specimens'
+import { investigations, plan, record } from '../src/living/investigations'
+import { untestedRock } from '../src/living/lenshelp'
+import { freshLiving } from '../src/living/state'
+import { PLACES, heightAt } from '../src/curiosity/geography'
+import { DAY, type Reading } from '../src/living/types'
+
+const all = specimensOf('valley')
+
+test('trail legs: the straight L legs of the wider valley count, so no specimen centre lies on a trail', () => {
+  assert.ok(trails.some((d) => /L-?\d/.test(d)), 'the wider valley has L legs')
+  // A point halfway along a long straight leg is a trail.
+  const leg = trails.find((d) => /M-301 -258 L/.test(d))
+  assert.ok(leg)
+  assert.ok(trailDistance(-245, -296.5) < 3, 'the middle of the first switchback leg is on the trail')
+  let worst = Infinity
+  for (const s of all) {
+    // Buildings, bridges, signs and the stones stand where the map puts them, and so do the named landmark trees.
+    if (s.kind === 'water' || s.kind === 'structure' || s.feature) continue
+    worst = Math.min(worst, trailDistance(s.x, s.y))
+  }
+  assert.ok(worst >= 6, 'nearest specimen to a trail: ' + worst)
+})
+
+test('river specimens exist in the north and south spans of the wider valley', () => {
+  const river = all.filter((s) => s.taxon === 'river')
+  assert.ok(river.some((s) => s.y < -470), 'north span')
+  assert.ok(river.some((s) => s.y > 470), 'south span')
+  assert.ok(river.length >= 30, 'river specimens: ' + river.length)
+})
+
+test('hollows: cold air only pools where the ground rises on every side; the standing stones are no hollow', () => {
+  const stones = all.filter((s) => s.taxon === 'standingstone')
+  assert.equal(stones.length, 9)
+  for (const s of stones) assert.ok(hollowDepth(s.x, s.y) < 2, `stone at ${s.x},${s.y}: ${hollowDepth(s.x, s.y)} m`)
+  const pond = PLACES['reed-pond']
+  assert.ok(hollowDepth(pond.x, pond.y) >= 5, 'the Reed Pond bowl is still a hollow')
+  assert.ok(all.some((s) => s.taxon === 'pond' && hollowDepth(s.x, s.y) >= 2))
+  // A made-up basin with its rim on all four sides is a hollow; open one side and it is not.
+  const rim = (x: number, y: number) => Math.min(heightAt(x - 230, y), heightAt(x + 230, y), heightAt(x, y - 230), heightAt(x, y + 230)) - heightAt(x, y)
+  for (const s of stones) assert.ok(rim(s.x, s.y) < 2, 'a side of the ring is open')
+})
+
+const ring = () => all.filter((s) => s.taxon === 'standingstone')[0]
+const sunny = (l: ReturnType<typeof freshLiving>) => {
+  for (let t = 0; t < 3 * DAY; t += 30) {
+    l.t = t
+    const p = plan('stone-sight', ring(), l)
+    if (p.steps[0].scene) return p
+  }
+  throw new Error('no plan')
+}
+
+test('stone labels are blank plates until the stone calendar is earned', () => {
+  const l = freshLiving(7)
+  l.kit = ['stick', 'lens']
+  const before = sunny(l)
+  assert.equal(before.steps[0].scene!.params.named, 0)
+  l.patterns.push('stone-calendar')
+  const after = sunny(l)
+  assert.equal(after.steps[0].scene!.params.named, 1)
+})
+
+test('a look-alike rock is not named by family before a decisive test', () => {
+  const marble = all.find((s) => s.taxon === 'marble')!
+  const l = freshLiving(7)
+  l.t = 10 * DAY + 600
+  const p = plan('rock-look', marble, l)
+  assert.doesNotMatch(p.result.text, /metamorphic|mineral|igneous|sedimentary/i)
+  assert.match(p.result.text, /^A rock with /)
+  assert.equal(p.result.value, 0)
+})
+
+test('the lens never prints "Undefined rock" for an untested look-alike', () => {
+  assert.equal(untestedRock(undefined), 'Unidentified rock')
+  assert.equal(untestedRock(''), 'Unidentified rock')
+  assert.equal(untestedRock('igneous'), 'Igneous rock')
+})
+
+test('the ready stamp runs after the reading is added and before a full log is trimmed', () => {
+  const l = freshLiving(7)
+  l.t = 10 * DAY + 600
+  const s = all.find((x) => x.taxon === 'oak')!
+  const p = plan('tree-girth', s, l)
+  const old = Array.from({ length: 240 }, (_, i) => ({ n: 1000 + i, investigation: 'tree-girth', specimen: s.id, taxon: s.taxon, region: 'valley', t: 1, value: 1, unit: 'm', grade: 'exact' }) as Reading)
+  l.readings = old
+  l.next = 5000
+  let seen = -1
+  let lastNew = false
+  record(l, p, 'exact', () => {
+    seen = l.readings.length
+    lastNew = l.readings[l.readings.length - 1].n === 5000
+  })
+  assert.equal(seen, 241, 'the log is still whole, with the new reading in it')
+  assert.ok(lastNew)
+  assert.equal(l.readings.length, 240, 'and then it is trimmed')
+  void investigations
+})

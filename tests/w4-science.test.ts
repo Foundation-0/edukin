@@ -72,7 +72,7 @@ const rd = (over: Partial<Reading> & Pick<Reading, 'investigation' | 'specimen' 
 const blocked = (l: Living, id: string) => progress(l).find((p) => p.pattern.id === id)!.blocked
 
 test('cold-air-pools: the dawn window is one hour after sunrise', () => {
-  const hollow = all.find((s) => s.taxon === 'standingstone' && hollowDepth(s.x, s.y) >= 2)!,
+  const hollow = all.find((s) => s.taxon === 'pond' && hollowDepth(s.x, s.y) >= 2)!,
     open = of('cottage')[0]
   const t0 = 10 * DAY + 6 * 60
   const mk = (s: typeof hollow, t: number, v: number, h: number, since: number) =>

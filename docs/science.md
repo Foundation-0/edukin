@@ -313,7 +313,7 @@ The factor is exactly 1 when no rain fell in the last 48 hours, and the factor r
 * Basalt lies in the south of the first valley, at Old Mill and on the Coast Path.
 * These follow a simple map, not a survey. The code is `rockFor` in specimens.ts.
 
-The valley now holds 1,660 specimens of 48 kinds. Old Wood has oak, beech, holly, birch, hazel, bramble, bluebells and fallen logs. The heath has heather, bilberry, bog moss and sundew. Reed Pond has willow, alder, reed and the water lilies, which moved there from the river.
+The valley now holds 1,691 specimens of 48 kinds. Old Wood has oak, beech, holly, birch, hazel, bramble, bluebells and fallen logs. The heath has heather, bilberry, bog moss and sundew. Reed Pond has willow, alder, reed and the water lilies, which moved there from the river.
 
 Four specimens carry a feature: a hollow oak in Old Wood, a lightning-scarred oak in the meadow, a cracked geode in Crystal Grove and a stalactite in Echo Cave.
 

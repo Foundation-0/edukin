@@ -166,7 +166,7 @@ test('the thunder wondering is asked near structures, where thunder timing exist
 })
 
 test('cold-air-pools: slot 2 takes any dip under 2 m; slot 1 needs a real hollow; the reading says so', () => {
-  const stone = all.find((s) => s.taxon === 'standingstone' && hollowDepth(s.x, s.y) >= 2)!
+  const stone = all.find((s) => s.taxon === 'pond' && hollowDepth(s.x, s.y) >= 2)!
   const open = of('cottage')[0]
   const t0 = 10 * DAY + 6 * 60
   const mk = (id: string, t: number, v: number, h: number) =>

@@ -203,7 +203,7 @@ const scenarios: Record<PatternId, Scenario> = {
     take(l, 'thunder-time', post, far)
   },
   'cold-air-pools': (l) => {
-    const hollow = first((s) => s.taxon === 'standingstone' && hollowDepth(s.x, s.y) >= 2),
+    const hollow = first((s) => s.taxon === 'pond' && hollowDepth(s.x, s.y) >= 2),
       open = structure('cottage')
     const t = when((t) => {
       const sky = skyAt(t, SEED)

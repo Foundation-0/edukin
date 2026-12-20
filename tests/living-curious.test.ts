@@ -93,7 +93,7 @@ test('wider valley loads fast enough', () => {
   assert.ok(performance.now() - t0 < 1500)
 })
 
-test('hollowDepth: deep in the pond bowl and the gorge, none on the open meadow or the summit', () => {
+test('hollowDepth: deep in the pond bowl, none on the open meadow or the summit', () => {
   const p = PLACES['reed-pond']
   assert.ok(hollowDepth(p.x, p.y) >= 5)
   assert.ok(hollowDepth(p.x + p.rx * 2, p.y) < hollowDepth(p.x, p.y))
@@ -373,7 +373,7 @@ test('thunder-distance: two storms an hour apart, one near and one far', () => {
 })
 
 test('cold-air-pools: same dawn, within 30 minutes, hollow colder, open ground no lower', () => {
-  const hollow = all.find((s) => s.taxon === 'standingstone' && hollowDepth(s.x, s.y) >= 2)!,
+  const hollow = all.find((s) => s.taxon === 'pond' && hollowDepth(s.x, s.y) >= 2)!,
     open = of('cottage')[0]
   const t0 = 10 * DAY + 6 * 60
   const mk = (s: Specimen, t: number, v: number, h: number) =>
