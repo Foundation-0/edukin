@@ -177,7 +177,7 @@ export const FIRST_TAGS: Record<FirstId, Tag> = {
   'first-shake': t('wind-carries', 'plants'),
   'first-still': t('needs-met', 'animals'),
   'first-landing': t('wind-carries', 'air'),
-  'first-water': t('heavy-settles', 'water'),
+  'first-water': t('difference-moves', 'water'),
   'first-sky': t('wind-carries', 'sky'),
 }
 

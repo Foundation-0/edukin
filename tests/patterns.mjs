@@ -112,7 +112,9 @@ try {
   assert.deepEqual(saved.linked, ['wind-carries'])
   const sources = saved.sightings.map((s) => s.source)
   for (const want of ['first:first-puff', 'reaction:drift', 'told:pip:steam']) assert.ok(sources.includes(want), want + ' in ' + sources)
-  assert.ok(saved.sightings.every((s) => typeof s.place === 'string' && s.place.length > 0), 'each has a place')
+  // What an earlier visit saved gets no place: the game cannot say where the hero was for those.
+  assert.ok(saved.sightings.every((s) => typeof s.place === 'string'), 'each has a place field')
+  assert.equal(saved.sightings.find((s) => s.source === 'reaction:drift').place, '', 'no made-up place for an old sighting')
 
   // ---- 4. the book: four tabs, Reactions opens, Sketches holds what was told ----
   const tabs = await page.locator('.fb-tabs [role="tab"]').evaluateAll((els) => els.map((e) => e.firstChild.textContent.trim()))

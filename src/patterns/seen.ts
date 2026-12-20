@@ -28,6 +28,8 @@ const SETTLE_MS = 2500
 const BUSY_MS = 8000
 let card: HTMLElement | null = null
 let quietUntil = performance.now() + 5000
+/** The first look after the page loads sees what an earlier visit saved: the hero was not necessarily here for those. */
+let looked = false
 let lastAt = { x: NaN, y: NaN },
   stillSince = 0
 
@@ -111,7 +113,10 @@ function show(g: Game, pair: Pair, opts: TickOptions) {
  */
 export function patternsTick(g: Game, opts: TickOptions): void {
   if (!g.living) return
-  if (recordSightings(g, opts.here)) opts.persist()
+  // What was saved before this visit has no place we can honestly name, so it gets none.
+  const first = !looked
+  looked = true
+  if (recordSightings(g, first ? '' : opts.here)) opts.persist()
   const now = performance.now()
   // The hero must be standing still: a card is never put up in the middle of a walk.
   if (g.position.x !== lastAt.x || g.position.y !== lastAt.y) {
