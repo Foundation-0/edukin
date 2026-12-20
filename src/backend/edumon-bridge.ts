@@ -187,7 +187,7 @@ export const SUNLEAF_VALLEY_PORTAL_SPECS: Readonly<
     recommendedIsomorphismId: 'iso.natsci.eutectic-lever-to-steelyard',
     bannedJargonTokens: ['osmosis', 'equilibrium'],
     teachBackPrompt:
-      'Explain to Rillip in plain words how two mixtures or opposing ion flows settle at a balanced ratio without disappearing.',
+      'Tell Rillip why, when two things mix and spread out evenly, none of either one disappears.',
   },
   slopes: {
     key: 'slopes',
@@ -209,7 +209,7 @@ export const SUNLEAF_VALLEY_PORTAL_SPECS: Readonly<
     recommendedIsomorphismId: 'edumon.iso.gps-clock-drift-superposition',
     bannedJargonTokens: ['conditioning', 'preconditioning', 'momentum'],
     teachBackPrompt:
-      'Explain to Horolune in plain words why different steepness along two directions causes bouncing steps unless the coordinates are rescaled.',
+      'Tell Horolune why a hill that is steep one way and flat the other makes you zigzag, and what would help you walk straight down.',
   },
   heat: {
     key: 'heat',
@@ -228,7 +228,7 @@ export const SUNLEAF_VALLEY_PORTAL_SPECS: Readonly<
     recommendedIsomorphismId: 'iso.natsci.counterflow-heat-to-renal-vascular',
     bannedJargonTokens: ['entropy', 'equilibrium'],
     teachBackPrompt:
-      'Explain to Kindlit in plain words why running hot and cold streams in opposite directions beats co-current mixing past the 50% ceiling.',
+      'Tell Kindlit why hot water and cold water flowing past each other in opposite directions swap more heat than when they flow the same way.',
   },
   plants: {
     key: 'plants',
@@ -250,7 +250,7 @@ export const SUNLEAF_VALLEY_PORTAL_SPECS: Readonly<
     recommendedIsomorphismId: 'iso.natsci.abcd-optics-to-symplectic-oscillator',
     bannedJargonTokens: ['catalysis', 'equilibrium'],
     teachBackPrompt:
-      'Explain to Spriglet in plain words why changing only one input at a time exposes the true bottleneck when brighter light stops making more sugar.',
+      'Tell Spriglet why a plant in brighter light can stop growing faster, and how changing only one thing at a time shows what it is short of.',
   },
   levers: {
     key: 'levers',
@@ -269,7 +269,7 @@ export const SUNLEAF_VALLEY_PORTAL_SPECS: Readonly<
     recommendedIsomorphismId: 'iso.natsci.eutectic-lever-to-steelyard',
     bannedJargonTokens: ['equilibrium', 'duality'],
     teachBackPrompt:
-      'Explain to Craggit in plain words why internal bore pressure concentrates hoop stress faster than a thin-wall average predicts.',
+      'Tell Craggit why a thin wall splits first when you push hard from the inside of a pipe.',
   },
   sparks: {
     key: 'sparks',
@@ -291,7 +291,7 @@ export const SUNLEAF_VALLEY_PORTAL_SPECS: Readonly<
     recommendedIsomorphismId: 'edumon.iso.battle-intent-mod3-cycle',
     bannedJargonTokens: ['nash', 'equilibrium', 'resonance'],
     teachBackPrompt:
-      'Explain to Zipfinch in plain words why every branch in a loop or every active move in a mixed tactic must balance out so nobody gains by switching alone.',
+      'Tell Zipfinch why, when everyone\'s choices balance out, nobody wins by changing only their own move.',
   },
 }
 
@@ -3015,7 +3015,7 @@ export function getFeynmanTeachBackTriggerForEvent(
         companionId,
         conceptId: 'inv.nash-fixed-point-indifference',
         treeId: 'fp.mixed-nash-indifference',
-        prompt: `Teach ${species[companionId].name} how reading the enemy's 3-turn cycle beats a fixed move, and why mixed tactics equalize payoffs when an opponent adapts.`,
+        prompt: `Teach ${species[companionId].name} how watching what the enemy does each turn beats using one move every time, and why changing your moves keeps it guessing.`,
       }
     }
     case 'origin_attempted': {
@@ -3035,7 +3035,7 @@ export function getFeynmanTeachBackTriggerForEvent(
         triggerId: `edumon.feynman.trigger.origin.${d.id}`,
         sourceEventKind: 'origin',
         sourceRef: edumonOriginPortalId(d.id),
-        prompt: `Teach your companion the exact physical conditions that turn ${origins[d.pair[0]].name} + ${origins[d.pair[1]].name} into ${origins[d.id].name}, and what happens if one condition fails.`,
+        prompt: `Teach your companion what has to be true for ${origins[d.pair[0]].name} and ${origins[d.pair[1]].name} to become ${origins[d.id].name}, and what happens if one of those things is missing.`,
       }
     }
     case 'breeding_attempted': {

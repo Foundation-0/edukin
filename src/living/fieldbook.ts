@@ -26,7 +26,12 @@ import { closeIcon, compassName, esc, svg } from './skyview'
 import { inspectable, nearestInspectable } from './reach'
 import { specimen, specimenName, specimensOf } from './specimens'
 import { taxaOf, taxon } from './taxa'
-import { sketchesPage } from '../play/sketchbook'
+import { pagesFilled, sketchesPage } from '../play/sketchbook'
+import { ALPHA } from '../flags'
+import { REACTIONS } from '../field/surfaces'
+import { FIELD_NAMES, PATTERNS, PATTERN_KEYS, REACTION_TAGS, LIVING_TAGS, isPattern, type PatternKey } from '../patterns/tags'
+import { byField, sightingLine, sightingTitle } from '../patterns/sightings'
+import { sightingPicture } from '../patterns/pictures'
 import {
   DAY,
   METRES_PER_UNIT,
@@ -56,23 +61,47 @@ export interface BookHooks {
   /** Play a companion's evolution again (the book closes first). No rewards change. */
   watchEvolution?(id: Id): void
 }
-type Tab = 'sketches' | 'guide' | 'readings' | 'patterns' | 'kit' | 'map' | 'wonderings' | 'wonders' | 'companions' | 'together'
-const TABS: [Tab, string][] = [
-  ['sketches', 'Sketches'],
-  ['guide', 'Guide'],
-  ['readings', 'Readings'],
-  ['patterns', 'Patterns'],
-  ['kit', 'Kit'],
-  ['map', 'Map'],
-  ['wonderings', 'Wonderings'],
-  ['wonders', 'Wonders'],
-  ['companions', 'Companions'],
-  ['together', 'Together'],
-]
+type Tab =
+  | 'sketches'
+  | 'guide'
+  | 'readings'
+  | 'patterns'
+  | 'kit'
+  | 'map'
+  | 'wonderings'
+  | 'wonders'
+  | 'companions'
+  | 'together'
+  | 'reactions'
+/**
+ * The alpha book has four tabs. The older ones (readings, kit, map, wonderings, wonders, companions, together) stay
+ * in the code and show when #full is added to the page address.
+ */
+const TABS: [Tab, string][] = ALPHA
+  ? [
+      ['sketches', 'Sketches'],
+      ['patterns', 'Patterns'],
+      ['guide', 'Guide'],
+      ['reactions', 'Reactions'],
+    ]
+  : [
+      ['sketches', 'Sketches'],
+      ['guide', 'Guide'],
+      ['readings', 'Readings'],
+      ['patterns', 'Patterns'],
+      ['kit', 'Kit'],
+      ['map', 'Map'],
+      ['wonderings', 'Wonderings'],
+      ['wonders', 'Wonders'],
+      ['companions', 'Companions'],
+      ['together', 'Together'],
+      ['reactions', 'Reactions'],
+    ]
 const KINDS: [SpecimenKind, string][] = [
   ['tree', 'Trees'],
   ['shrub', 'Shrubs'],
   ['flower', 'Flowers'],
+  ['moss', 'Moss'],
   ['fungus', 'Fungi'],
   ['rock', 'Rocks and minerals'],
   ['water', 'Water'],
@@ -146,10 +175,13 @@ function readingText(r: Reading, living: Living): { value: string; note: string 
         value: `${r.value} visits in 30 s`,
         note: `${x.temperature} °C, ${x.sunny ? 'in sunshine' : 'no direct Sun'}, ${windText(skyAt(r.t, living.seed).weather.windSpeed)}`,
       }
-    case 'rock-look':
-      return r.value === 1
-        ? { value: name, note: `Identified. ${capital(String(x.family))}, ${x.texture}` }
-        : { value: `${capital(String(x.family))} rock`, note: String(x.texture) }
+    case 'rock-look': {
+      // A look-alike that has not been tested has no family yet, so there is nothing to name.
+      const family = typeof x.family === 'string' && x.family ? capital(x.family) : null
+      if (r.value === 1)
+        return { value: name, note: family ? `Identified. ${family}, ${x.texture}` : String(x.texture ?? 'Identified') }
+      return { value: family ? `${family} rock` : 'Unidentified rock', note: String(x.texture ?? '') }
+    }
     case 'rock-scratch':
       return { value: `${x.low} to ${x.high} Mohs`, note: 'Hardness bracket' }
     case 'rock-acid':
@@ -314,10 +346,11 @@ function kitIcon(id: InstrumentId): string {
 // ---------- the book ----------
 
 /** Opens the field book in a dialog panel, on the tab asked for. */
-export function openFieldbook(panel: HTMLElement, g: Game, hooks: BookHooks, tab: Tab = 'guide'): void {
+export function openFieldbook(panel: HTMLElement, g: Game, hooks: BookHooks, tab: Tab = 'sketches'): void {
   panel.setAttribute('aria-label', 'Field book')
   const living = g.living
   const head = `<header class="panel-title">${icon('guide')}<h1>Field book</h1>
+    <span class="fb-pages" id="fb-pages" role="status"></span>
     <button data-act="close" aria-label="Close">${closeIcon}</button></header>`
   if (!living) {
     panel.innerHTML = `${head}<div class="panel-body"><p>Your field book opens once you step into the valley.</p></div>`
@@ -328,7 +361,7 @@ export function openFieldbook(panel: HTMLElement, g: Game, hooks: BookHooks, tab
   }
   const book: Living = living
   const view = {
-    tab: TABS.some(([id]) => id === tab) ? tab : ('guide' as Tab),
+    tab: TABS.some(([id]) => id === tab) ? tab : ('sketches' as Tab),
     detail: null as TaxonId | null,
     filter: 'all' as InvestigationId | 'all',
     /** How many readings the Readings tab lists. */
@@ -360,7 +393,29 @@ export function openFieldbook(panel: HTMLElement, g: Game, hooks: BookHooks, tab
       <strong>${esc(known ? tx.common : tx.unknown)}</strong>
       <small>${n ? `Examined ${n}` : 'Not examined yet'}</small></button>`
   }
+  /** The alpha guide: only what the player has found, and one line for the rest. */
+  function guideFound(): string {
+    const seen = seenCounts(book)
+    const all = KINDS.flatMap(([kind]) => taxaOf(kind))
+    const named = all.filter((tx) => isKnown(book, tx, seen)).length
+    const found = (tx: Taxon) => isKnown(book, tx, seen) || (seen.get(tx.id) ?? 0) > 0
+    const hidden = all.filter((tx) => !found(tx)).length
+    const groups = KINDS.map(([kind, title]) => ({ title, list: taxaOf(kind).filter(found) })).filter((x) => x.list.length)
+    if (!groups.length)
+      return `<p class="fb-empty">Nothing here yet. Tap a tree, a flower or a rock to take a close look. It is drawn here once you do.</p>
+        ${hidden ? `<p class="fb-out">${hidden} kinds out here.</p>` : ''}`
+    return `<div class="fb-lead"><b>${plural(named, 'kind')} named</b>
+        <span>${plural(book.seen.length, 'thing')} examined</span></div>
+      ${groups
+        .map(
+          ({ title, list }) =>
+            `<h2>${title}</h2><div class="fb-tiles">${list.map((tx, i) => tile(tx, seen, i + 1, list.length)).join('')}</div>`,
+        )
+        .join('')}
+      ${hidden ? `<p class="fb-out">${hidden} kinds out here.</p>` : ''}`
+  }
   function guide(): string {
+    if (ALPHA) return guideFound()
     const seen = seenCounts(book)
     const all = KINDS.flatMap(([kind]) => taxaOf(kind))
     const named = all.filter((tx) => isKnown(book, tx, seen)).length
@@ -476,10 +531,14 @@ export function openFieldbook(panel: HTMLElement, g: Game, hooks: BookHooks, tab
       ? `<span class="fb-badge found">${svg(Check, 14)} Found</span>`
       : ready
         ? '<span class="fb-badge ready">Ready</span>'
-        : `<span class="fb-badge">${filled} of ${pattern.slots.length}</span>`
+        : ALPHA
+          ? ''
+          : `<span class="fb-badge">${filled} of ${pattern.slots.length}</span>`
     const slots = pattern.slots
       .map((slot, i) => {
         const r = p.filled[i]
+        // The alpha page shows what the player measured, never an empty worksheet row.
+        if (!r && ALPHA) return ''
         if (!r)
           return `<li class="empty"><b>${esc(slot.label)}</b><span>Empty. Needs: ${esc(slot.wants)}.</span>
             <small>Take it with: ${esc(investigations[slot.investigation].title)}</small></li>`
@@ -500,11 +559,60 @@ export function openFieldbook(panel: HTMLElement, g: Game, hooks: BookHooks, tab
       <header>${isEmerged(g, pattern.companion) ? portrait({ id: pattern.companion }) : `<span class="mb-silhouette">${portrait({ id: pattern.companion })}</span>`}<div><h2>${esc(pattern.title)}</h2>
         <small>${isEmerged(g, pattern.companion) ? `${species[pattern.companion].name} wants to know` : 'Someone in the valley wants to know'}</small></div>${badge}</header>
       <p class="fb-wonder">${esc(pattern.wonder)}</p>
-      <ol class="fb-slots">${slots}</ol>
+      ${slots.trim() ? `<ol class="fb-slots">${slots}</ol>` : ''}
       <p class="fb-fair"><b>Fair test</b> ${esc(pattern.fairness)}</p>
       ${end}</article>`
   }
+  // ----- pattern pages: one for each pattern the player has met, with a slot for each field it was seen in -----
+  const evidenceFor = (key: PatternKey) =>
+    progress(book).filter(
+      (p) => LIVING_TAGS[p.pattern.id].pattern === key && (p.found || p.blocked === null || p.filled.some(Boolean)),
+    )
+  function patternPage(key: PatternKey): string {
+    const def = PATTERNS[key],
+      slots = byField(g, key),
+      linked = (g.linked ?? []).includes(key),
+      evidence = ALPHA ? evidenceFor(key) : []
+    const status = linked
+      ? ''
+      : slots.length >= 2
+        ? `<p class="pg-status">Seen in ${slots.length} fields. What is the same?</p>`
+        : slots.length === 1
+          ? '<p class="pg-status">Seen in 1 field. Where else?</p>'
+          : '<p class="pg-status">You are measuring something here. Where else might it happen?</p>'
+    return `<article class="fb-card pg${linked ? ' found' : ''}" id="fb-pg-${key}" tabindex="-1">
+      <header><div><h2>${esc(linked ? def.name : 'A pattern you are finding')}</h2></div>${
+        linked ? `<span class="fb-badge found">${svg(Check, 14)} Same in two places</span>` : ''
+      }</header>
+      ${
+        slots.length
+          ? `<div class="pg-slots">${slots
+              .map(
+                (s) => `<figure class="pg-slot"><img class="pixel" alt="" src="${sightingPicture(s.source, s.field)}">
+          <b>${esc(sightingTitle(s))}</b><small>${esc(FIELD_NAMES[s.field])}${s.place ? `, ${esc(s.place)}` : ''}</small>
+          <p>${esc(sightingLine(s))}</p></figure>`,
+              )
+              .join('')}</div>`
+          : ''
+      }
+      ${status}
+      ${linked ? `<div class="fb-explain"><b>What is the same</b><p>${esc(def.line)}</p></div>` : ''}
+      ${evidence.length ? `<h3 class="pg-evidence">What you measured</h3>${evidence.map(patternCard).join('')}` : ''}</article>`
+  }
+  function patternPages(): string {
+    const keys = PATTERN_KEYS.filter((k) => byField(g, k).length || (ALPHA && evidenceFor(k).length)).sort((a, b) => {
+      const last = (k: PatternKey) => Math.max(0, ...(g.sightings ?? []).filter((s) => s.pattern === k).map((s) => s.t))
+      return last(b) - last(a)
+    })
+    if (!keys.length)
+      return `<p class="fb-empty">Nothing here yet. When you see the same thing happen in two different places, a page opens here.</p>`
+    return keys.map(patternPage).join('')
+  }
   function patternsPage(): string {
+    if (ALPHA) return patternPages()
+    return patternPages() + legacyPatterns()
+  }
+  function legacyPatterns(): string {
     const all = progress(book),
       found = all.filter((p) => p.found).length,
       ready = all.filter((p) => !p.found && p.blocked === null).length
@@ -513,6 +621,42 @@ export function openFieldbook(panel: HTMLElement, g: Game, hooks: BookHooks, tab
         <span>${ready ? `${ready} ready to answer` : 'Fill the slots with your own readings'}</span></div>
       <div class="fb-meter" role="img" aria-label="${found} of ${all.length} patterns found"><i style="width:${(100 * found) / all.length}%"></i></div>
       ${sorted.map(({ p }) => patternCard(p)).join('')}`
+  }
+
+  /** A kin that has grown: the way to watch it again lives with the sketches, where the alpha book keeps what happened. */
+  function grownCards(): string {
+    const grown = hooks.watchEvolution ? g.team.filter((m) => shownEvolved(m, g)) : []
+    if (!grown.length) return ''
+    return `<div class="sk-grown">${grown
+      .map(
+        (m) =>
+          `<button type="button" class="fb-watch" data-act="watch" data-id="${m.id}">Watch ${esc(species[m.id].name)} grow again</button>`,
+      )
+      .join('')}</div>`
+  }
+
+  // ----- reactions: what the player has seen happen, drawn, and shadows of the rest -----
+  function reactionsPage(): string {
+    const have = new Set(g.reactions ?? [])
+    const ids = Object.keys(REACTIONS)
+    const found = ids.filter((id) => have.has(id)),
+      rest = ids.filter((id) => !have.has(id))
+    const picture = (id: string) =>
+      sightingPicture(`reaction:${id}`, Object.hasOwn(REACTION_TAGS, id) ? REACTION_TAGS[id].field : 'air')
+    const lead = found.length
+      ? `<div class="fb-lead"><b>${plural(found.length, 'reaction')} found</b><span>Things you made happen, or watched happen</span></div>`
+      : `<div class="fb-lead"><b>No reactions yet</b><span>Try things out in a moment. What happens is drawn here.</span></div>`
+    return `${lead}<div class="rx-list">${found
+      .map(
+        (id) => `<article class="rx-card" id="fb-rx-${id}"><img class="pixel" alt="" src="${picture(id)}">
+        <div><h2>${esc(REACTIONS[id].name)}</h2><p>${esc(REACTIONS[id].why)}</p></div></article>`,
+      )
+      .join('')}${rest
+      .map(
+        (id) => `<article class="rx-card faint" aria-label="Not found yet"><img class="pixel" alt="" src="${picture(id)}">
+        <div><h2>?</h2><p>${esc(REACTIONS[id].hint)}</p></div></article>`,
+      )
+      .join('')}</div>`
   }
 
   // ----- kit -----
@@ -598,13 +742,16 @@ export function openFieldbook(panel: HTMLElement, g: Game, hooks: BookHooks, tab
     const ready = progress(book).filter((p) => !p.found && p.blocked === null).length
     const waiting = pending(g).filter((id) => !book.kit.includes(id)).length
     const set = (id: Tab, n: number) => {
-      const button = panel.querySelector<HTMLElement>(`#fb-tab-${id}`)!
+      const button = panel.querySelector<HTMLElement>(`#fb-tab-${id}`)
+      if (!button) return
       button.querySelector('i')!.textContent = n ? String(n) : ''
       if (n) button.setAttribute('aria-label', `${button.firstChild!.textContent}, ${n} ready`)
       else button.removeAttribute('aria-label')
     }
     set('patterns', ready)
     set('kit', waiting)
+    const pages = pagesFilled(g)
+    panel.querySelector<HTMLElement>('#fb-pages')!.textContent = pages ? `${plural(pages, 'page')} filled` : ''
   }
   function draw(focus?: string, keepScroll = false) {
     const scroll = body.scrollTop
@@ -614,7 +761,7 @@ export function openFieldbook(panel: HTMLElement, g: Game, hooks: BookHooks, tab
     page.className = `fb-page fb-${view.tab}`
     page.innerHTML =
       view.tab === 'sketches'
-        ? sketchesPage(g)
+        ? sketchesPage(g) + grownCards()
         : view.tab === 'guide'
         ? view.detail
           ? detail(view.detail)
@@ -623,7 +770,9 @@ export function openFieldbook(panel: HTMLElement, g: Game, hooks: BookHooks, tab
           ? readings()
           : view.tab === 'patterns'
             ? patternsPage()
-            : view.tab === 'map'
+            : view.tab === 'reactions'
+              ? reactionsPage()
+              : view.tab === 'map'
               ? renderMapPage(g, WONDERS)
               : view.tab === 'wonderings'
                 ? renderWonderingsPage(g, QUESTIONS, (id) => taxonIcon(id, true))
@@ -704,7 +853,7 @@ export function openFieldbook(panel: HTMLElement, g: Game, hooks: BookHooks, tab
       case 'wondering': {
         // Take the player to the investigation filter or the pattern that answers this question.
         hooks.chime('tap')
-        view.tab = (el.dataset.tab as Tab) ?? 'readings'
+        view.tab = TABS.some(([t]) => t === el.dataset.tab) ? (el.dataset.tab as Tab) : TABS[0][0]
         view.detail = null
         view.filter = view.tab === 'readings' && id in investigations ? (id as InvestigationId) : 'all'
         return draw(view.tab === 'patterns' ? `#fb-pattern-${id}` : undefined)

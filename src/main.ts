@@ -51,7 +51,9 @@ import { lessons } from './lessons'
 import { formPicture, icon, portrait, portraitSrc, type Icon } from './art/icons'
 import { chime, evolveTick, horn, playMotif, playSound, setSoundOn } from './audio'
 import { back, check, closeIcon, dial, forward, goal, health, hud, proximity, roadmapUrl } from './hud'
-import { distance, halfH, halfW } from './land'
+import { distance, halfH, halfW, region } from './land'
+import { patternsTick } from './patterns/seen'
+import { PATTERNS } from './patterns/tags'
 import { movementKeys, targetName, targets, world, type Target } from './world'
 import { renderBattle } from './battle'
 import { createBattleView } from './clash/view'
@@ -416,7 +418,12 @@ function resume() {
 /** The pattern a player worked out in a companion's part of the world, with one plain sentence of what it says. */
 function understood(id: Id): { title: string; says: string } | null {
   const p = g.living.patterns.find((p) => LORE[id].evolvePatterns.includes(p))
-  return p ? { title: patterns[p].title, says: patterns[p].conclusion.why } : null
+  if (p) return { title: patterns[p].title, says: patterns[p].conclusion.why }
+  // Evolved by understanding: the pattern the child linked between two places.
+  const linked = g.linked?.[g.linked.length - 1]
+  return linked && Object.hasOwn(PATTERNS, linked)
+    ? { title: PATTERNS[linked as keyof typeof PATTERNS].name, says: PATTERNS[linked as keyof typeof PATTERNS].line }
+    : null
 }
 // ---------- the evolution moment ----------
 // A companion that is ready (evolved by the rules, not yet watched) glows in the world with a "!". The player
@@ -734,6 +741,7 @@ function airshipChip() {
 }
 /** What waits for a free screen: queued cards first, then the next wonder chip. */
 function pump() {
+  patternsTick(g, { busy: busy(), here: region(g.position), persist, openBook: fieldbook })
   // A companion can become ready between cards (a pattern worked out in the world), so the rule is checked here.
   if (!g.battle && !ceremonyOn && evolveReady(g).length) persist()
   evolveChip()

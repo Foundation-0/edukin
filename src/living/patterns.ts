@@ -463,8 +463,8 @@ export const patterns: Record<PatternId, Pattern> = {
         'On a clear, still dawn the air in the hollow was colder than on open ground nearby. Why?',
       choices: [
         'Cold air is heavy. It slides downhill and pools in the lowest places',
-        'Hollows are closer to the Sun',
-        'Wind always blows harder in hollows',
+        'The cold ground in a hollow chills the air above it, and the air never moves',
+        'Cold air rises, so it climbs up out of the open ground and gathers in the hollow',
       ],
       answer: 0,
       why: 'Air that cools in the night becomes dense and drains downhill like water. It pools in hollows and valley floors, which is why frost often shows there first.',
@@ -509,9 +509,9 @@ export const patterns: Record<PatternId, Pattern> = {
     conclusion: {
       question: 'The wheel turned more times in 30 seconds after the rain. Why?',
       choices: [
-        'Rain makes the wheel lighter',
+        'The raindrops fall on the wheel and push it round from above',
         'More rain runs into the river and the mill race, so more water pushes the paddles',
-        'The wheel turns faster when the Sun is out',
+        'A wet wheel rubs less on its axle, so it turns more easily',
       ],
       answer: 1,
       why: 'Rain runs off the land into the river. More water in the mill race pushes the paddles harder, so the wheel turns faster.',

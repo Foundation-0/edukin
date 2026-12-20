@@ -315,7 +315,8 @@ try {
   const before = await t.save()
   assert.ok(!before.curiosity.places.includes('crystal-grove'))
   await page.context().close()
-  page = await open({ fixture: standAt(before, grove.x, grove.y) })
+  // The Map tab is one of the older field-book tabs: #full brings it back.
+  page = await open({ fixture: standAt(before, grove.x, grove.y), hash: '#full' })
   t = tools(page)
   await page.locator('#notice', { hasText: 'Crystal Grove' }).waitFor()
   await t.press(page.locator('#hud [data-do="fieldbook"]').first())
