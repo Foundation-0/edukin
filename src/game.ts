@@ -28,6 +28,7 @@ import { restoreField } from './clash/engine'
 import { restoreTogether } from './clash/combos'
 import type { Moment, Noticing, Party } from './field/types'
 import type { ValleyState } from './field/places'
+import { restoreExplained, type Explained } from './field/teach'
 import { restoreLook, type Look } from './look'
 import { restoreCalmed, restoreMoment, restoreNoticing, restoreParty, restoreReactions, restoreTaught, restoreValley } from './field/save'
 import type { Play } from './play/types'
@@ -154,6 +155,8 @@ export type Game = {
   calmed?: Id[]
   /** What the moment guide has taught so far (see field/guide.ts). Strictly restored; absent means nothing yet. */
   taught?: string[]
+  /** What the child explained to a kin: one entry per right pick (see field/teach.ts). Strictly restored. */
+  explained?: Explained[]
   /** Play in the valley (src/play): clocks blown, plants sown, first times, the shy kin's trust. Strictly restored. */
   play?: Play
   /**
@@ -733,6 +736,10 @@ export function loadGame(store?: Store): Game | null {
     if (g.taught !== undefined) {
       g.taught = restoreTaught(g.taught)
       if (!g.taught.length) delete g.taught
+    }
+    if (g.explained !== undefined) {
+      g.explained = restoreExplained(g.explained)
+      if (!g.explained.length) delete g.explained
     }
     if (g.party !== undefined) {
       const party = restoreParty(g.party, g)

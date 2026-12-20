@@ -256,7 +256,9 @@ export interface Feature {
 export type PuzzleKind = 'who' | 'what' | 'which' | 'find'
 export interface PuzzleStep {
   prompt: string
-  options: { id: string; text: string }[]
+  options: { id: string; text: string; icon?: string }[]
+  /** Wrong option id -> a true line that points back at what was on screen (shown before the real reason). */
+  counters?: Record<string, string>
 }
 /** A noticing puzzle that is open (see notice.ts). Answers and reasons are kept with it so `answer` needs no other state. */
 export interface Puzzle {

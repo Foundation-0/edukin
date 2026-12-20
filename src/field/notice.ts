@@ -5,9 +5,11 @@
  * A wrong answer costs only a few seconds and shows the true reason. A right answer sends a kin to use the feature.
  */
 import { boostFor } from '../clash/boosts'
+import { goalDef } from './goals'
 import { species, type Id } from '../game'
 import { moveEffect, moveName, SLOT } from './moves'
 import { ARROWS, applyEffect, arrowOf, cellAt, cellCentre, cellsWithin, dist, REACTIONS, surr, windArrow } from './surfaces'
+import { rankFor, TEACH } from './teach'
 import type { Feature, FeatureKind, Moment, Point, Puzzle, PuzzleKind, PuzzleStep, SourceKind, Unit } from './types'
 
 const WAIT_AFTER_WRONG = 3
@@ -74,22 +76,45 @@ const SOURCES: Partial<Record<FeatureKind, SourceKind[]>> = {
   leaves: ['leaves'],
 }
 
-const OUTCOME: Record<string, string> = {
+/** What a player sees happen, in plain words, for every reaction a move can set off (and for a fire that starts). */
+export const OUTCOME: Record<string, string> = {
+  spread: 'The fire spreads',
+  wetStops: 'The fire stops',
+  rainOut: 'The rain puts it out',
   steam: 'Steam rises',
   charged: 'The water is charged',
   freeze: 'It freezes',
   mud: 'It turns to mud',
   rockslide: 'Rocks roll downhill',
+  rocksSplash: 'The water splashes up',
   vines: 'Shoots tangle up',
   mist: 'Mist forms',
   melt: 'The ice melts',
-  wetStops: 'The fire goes out',
-  rainOut: 'The fire goes out',
   bank: 'Earth piles up',
+  divert: 'The water runs around it',
+  floodRuns: 'The water runs downhill',
+  cover: 'It stays warmer underneath',
+  rockHeat: 'The rock gives its warmth back',
+  freezeHeat: 'The ice keeps the bud warm',
+  calm: 'The kin settles down',
+  ash: 'It burns down to ash',
+  drift: 'The cloud drifts along',
   fire: 'It catches fire',
   nothing: 'Nothing much',
 }
-const OTHER_OUTCOMES = ['steam', 'freeze', 'nothing', 'mud', 'mist', 'fire', 'charged']
+/** Wrong guesses that make sense beside a feature (a child could really think them), never the true ones. */
+const GUESSES: Record<FeatureKind, string[]> = {
+  puddle: ['steam', 'mud', 'charged', 'mist', 'freeze'],
+  river: ['steam', 'mud', 'charged', 'mist', 'freeze'],
+  leaves: ['spread', 'vines', 'mud', 'steam'],
+  plants: ['spread', 'vines', 'mud', 'steam'],
+  fog: ['drift', 'mist', 'steam'],
+  frost: ['melt', 'cover', 'freeze'],
+  slope: ['rockslide', 'mud', 'bank', 'floodRuns'],
+  sunRock: ['steam', 'rockHeat', 'mist'],
+  iron: ['charged', 'steam', 'mud'],
+}
+const FILL = ['steam', 'mist', 'mud', 'vines', 'charged']
 const VERB: Record<string, string> = {
   zap: 'zaps',
   ignite: 'heats',
@@ -102,19 +127,14 @@ const VERB: Record<string, string> = {
   bank: 'piles earth on',
   gust: 'blows on',
 }
-// True things that are not the reason, so a wrong choice never says something false.
-const IRRELEVANT = [
-  'Water is heavier than air.',
-  'Warm air rises.',
-  'Rocks are made of minerals.',
-  'Leaves are green because of chlorophyll.',
-  'Sound travels faster in water than in air.',
-  'The Sun is a star.',
-]
-
-interface Outcome {
+export interface Outcome {
+  /** The first reaction set off, or null. */
   reaction: string | null
+  /** Every reaction the move set off here (a true outcome is any of these, or a fire starting). */
+  reactions: string[]
   why: string | null
+  /** The one true sentence for each reaction. */
+  whys: Record<string, string>
   fire: boolean
 }
 /** What a move would do at a place, found by running it on a copy of the moment. */
@@ -124,39 +144,74 @@ export function previewOutcome(f: Moment, u: Unit, move: number, at: Point): Out
   copy.told = {}
   const effect = moveEffect(u.species, move)
   applyEffect(copy, effect, at, { by: u.key, flint: u.held === 'flint', wire: u.held === 'wire' })
-  let reaction: string | null = null,
-    why: string | null = null
-  for (const e of copy.events) if (e.kind === 'reaction' && !reaction) { reaction = e.id; why = e.why }
+  // The goal's own rules run too (a cover over a seedling, a bank against a rising river), as when the move really lands.
+  goalDef(copy).onEffect(copy, effect, at, copy.units.find((x) => x.key === u.key) ?? null)
+  const reactions: string[] = [],
+    whys: Record<string, string> = {}
+  for (const e of copy.events)
+    if (e.kind === 'reaction' && !reactions.includes(e.id)) {
+      reactions.push(e.id)
+      whys[e.id] = e.why
+    }
   const fire = copy.events.some((e) => e.kind === 'surface' && e.layer === 'ground' && e.to === 'fire')
-  return { reaction, why, fire }
+  return { reaction: reactions[0] ?? null, reactions, why: reactions.length ? whys[reactions[0]] : null, whys, fire }
 }
 
 interface Feeder {
   unit: Unit
   move: number
+  /** The reaction the question is about (the one that best serves the goal), or null for a boost. */
   reaction: string | null
+  /** Everything that really happens when it uses the move here. */
+  reactions: string[]
   why: string
   fire: boolean
 }
+/** The goal a moment is for, as the key of the goal-to-reaction table (a calm goes by its need). */
+const goalKey = (f: Moment): string => (f.goal.kind === 'calm' ? f.goal.need : f.goal.kind)
+
+/**
+ * Who can use a feature, and how. Each kin gives the move whose reaction serves the moment's goal best (bank or divert for
+ * a flood, cover for frost...), so the question is about what the scene is about. Best first.
+ */
 function feeders(f: Moment, ft: Feature): Feeder[] {
-  const out: Feeder[] = []
+  const out: (Feeder & { rank: number })[] = []
+  const key = goalKey(f)
   for (const u of f.units) {
     if (u.side !== 'ally' || u.downed) continue
+    let best: (Feeder & { rank: number }) | null = null
     for (let m = 0; m < u.moves; m++) {
       if (moveEffect(u.species, m) === 'none') continue
       const o = previewOutcome(f, u, m, ft.at)
-      if (o.reaction || o.fire) {
-        out.push({ unit: u, move: m, reaction: o.reaction, why: o.why ?? 'Dry leaves and grass catch fire easily.', fire: o.fire })
-        break
-      }
-      const b = boostFor(u.species, moveName(u.species, m), surr(f, ft.at))
-      if (b.factor >= 1.15 && (SOURCES[ft.kind] ?? []).includes(b.sourceKind) && b.why.length <= 110) {
-        out.push({ unit: u, move: m, reaction: null, why: b.why, fire: false })
-        break
+      if (!o.reaction && !o.fire) continue
+      let main = o.reaction,
+        rank = main ? rankFor(key, main) : 99
+      for (const r of o.reactions) if (rankFor(key, r) < rank) (main = r), (rank = rankFor(key, r))
+      if (!best || rank < best.rank) {
+        best = {
+          unit: u,
+          move: m,
+          reaction: main,
+          reactions: [...o.reactions],
+          why: (main ? o.whys[main] : null) ?? o.why ?? 'Dry leaves and grass catch fire easily.',
+          fire: o.fire,
+          rank,
+        }
       }
     }
+    if (!best) {
+      for (let m = 0; m < u.moves; m++) {
+        if (moveEffect(u.species, m) === 'none') continue
+        const b = boostFor(u.species, moveName(u.species, m), surr(f, ft.at))
+        if (b.factor >= 1.15 && (SOURCES[ft.kind] ?? []).includes(b.sourceKind) && b.why.length <= 110) {
+          best = { unit: u, move: m, reaction: null, reactions: [], why: b.why, fire: false, rank: 99 }
+          break
+        }
+      }
+    }
+    if (best) out.push(best)
   }
-  return out
+  return out.map((x, i) => ({ x, i })).sort((a, b) => a.x.rank - b.x.rank || a.i - b.i).map(({ x }) => x)
 }
 
 const nameOf = (id: string) => species[id as Id]?.name ?? 'The kin'
@@ -181,10 +236,27 @@ const shuffle = <T,>(f: Moment, a: T[]): T[] => {
   return r
 }
 
-function whyStep(f: Moment, correct: string): PuzzleStep & { right: string } {
-  const wrong = shuffle(f, IRRELEVANT.filter((x) => x !== correct)).slice(0, 2)
-  const opts = shuffle(f, [correct, ...wrong]).map((text, i) => ({ id: 'w' + i, text }))
-  return { prompt: 'Which of these explains it?', options: opts, right: opts.find((o) => o.text === correct)!.id }
+/** "Which of these explains it?": the true reason beside two ideas a child might hold. Null when no reaction is behind it. */
+function whyStep(f: Moment, reaction: string | null): (PuzzleStep & { right: string }) | null {
+  const t = reaction ? TEACH[reaction] : undefined
+  if (!t || t.wrong.length < 2) return null
+  const wrong = shuffle(f, t.wrong).slice(0, 2)
+  const all = shuffle(f, [{ text: t.right, counter: '' }, ...wrong.map((w) => ({ text: w.line, counter: w.counter }))]).map((o, i) => ({ id: 'w' + i, ...o }))
+  const counters: Record<string, string> = {}
+  for (const o of all) if (o.counter) counters[o.id] = o.counter
+  return { prompt: 'Which of these explains it?', options: all.map(({ id, text }) => ({ id, text })), counters, right: all.find((o) => o.text === t.right)!.id }
+}
+/** Whether the player has met a reaction (in a book, or in this moment). */
+const met = (f: Moment, id: string) => f.known.reactions.includes(id) || f.found.reactions.includes(id)
+
+/** Two wrong outcomes a child could guess, from the same scene, that do not really happen. */
+function wrongOutcomes(f: Moment, ft: Feature, truth: string[]): string[] {
+  const trueText = new Set(truth.map((k) => OUTCOME[k]))
+  const cold = f.sky.air <= 3
+  const ok = (k: string) => !trueText.has(OUTCOME[k]) && !truth.includes(k) && (k !== 'freeze' || cold)
+  const pool = shuffle(f, GUESSES[ft.kind].filter(ok))
+  for (const k of shuffle(f, FILL)) if (pool.length < 2 && ok(k) && !pool.includes(k)) pool.push(k)
+  return pool.slice(0, 2).map((k) => OUTCOME[k])
 }
 
 function make(f: Moment, kind: PuzzleKind, ft: Feature): Puzzle | null {
@@ -194,14 +266,17 @@ function make(f: Moment, kind: PuzzleKind, ft: Feature): Puzzle | null {
   const allies = f.units.filter((u) => u.side === 'ally' && !u.downed)
   if (kind === 'who') {
     if (!fe.length) return null
+    // "Who" is for after the player has met the reaction: the first question about a thing is "what will happen".
+    const n = f.noticing.right['feat:' + ft.kind] ?? 0
+    if (n < 1 && fe[0].reaction && !met(f, fe[0].reaction)) return null
     const options = allies.map((u) => ({ id: u.key, text: nameOf(u.key) }))
     const rightIds = fe.map((x) => x.unit.key)
-    const why = whyStep(f, fe[0].why)
+    const why = whyStep(f, fe[0].reaction)
     return {
       ...base,
-      steps: [{ prompt: `Who can use ${ft.label}?`, options }, { prompt: why.prompt, options: why.options }],
-      right: [rightIds.join(','), why.right],
-      reasons: [fe[0].why, fe[0].why],
+      steps: [{ prompt: `Who can use ${ft.label}?`, options }, ...(why ? [{ prompt: why.prompt, options: why.options, counters: why.counters }] : [])],
+      right: why ? [rightIds.join(','), why.right] : [rightIds.join(',')],
+      reasons: why ? [fe[0].why, fe[0].why] : [fe[0].why],
       dash: { who: fe[0].unit.key, move: fe[0].move },
     }
   }
@@ -210,11 +285,14 @@ function make(f: Moment, kind: PuzzleKind, ft: Feature): Puzzle | null {
     if (!x) return null
     const key = x.reaction ?? 'fire'
     const rightText = OUTCOME[key] ?? OUTCOME.nothing
-    const others = shuffle(f, OTHER_OUTCOMES.filter((k) => OUTCOME[k] !== rightText)).slice(0, 2)
-    const opts = shuffle(f, [rightText, ...others.map((k) => OUTCOME[k])]).map((text, i) => ({ id: 'o' + i, text }))
+    // Everything that really happens is true, so none of it is offered as a wrong answer.
+    const truth = [...x.reactions, ...(x.fire ? ['fire'] : [])]
+    const wrong = wrongOutcomes(f, ft, truth)
+    if (wrong.length < 2) return null
+    const opts = shuffle(f, [rightText, ...wrong]).map((text, i) => ({ id: 'o' + i, text }))
     return {
       ...base,
-      steps: [{ prompt: `If ${nameOf(x.unit.key)} ${VERB[moveEffect(x.unit.species, x.move)] ?? 'uses a move on'} ${ft.label}, what happens?`, options: opts }],
+      steps: [{ prompt: `If ${nameOf(x.unit.key)} ${VERB[moveEffect(x.unit.species, x.move)] ?? 'uses a move on'} ${ft.label}, what do you think will happen?`, options: opts }],
       right: [opts.find((o) => o.text === rightText)!.id],
       reasons: [x.why],
       dash: { who: x.unit.key, move: x.move },
@@ -275,7 +353,7 @@ export function openPuzzle(f: Moment, at: Point): Puzzle | null {
   const tries: { ft: Feature; kind: PuzzleKind; n: number }[] = []
   for (const ft of features) {
     const n = f.noticing.right['feat:' + ft.kind] ?? 0
-    const order: PuzzleKind[] = n === 0 ? ['who', 'what'] : n === 1 ? ['what', 'who'] : n === 2 ? ['which', 'find', 'what'] : ['find', 'which', 'what']
+    const order: PuzzleKind[] = n === 0 ? ['what', 'who'] : n === 1 ? ['who', 'what'] : n === 2 ? ['which', 'find', 'what'] : ['find', 'which', 'what']
     for (const kind of order) tries.push({ ft, kind, n })
   }
   tries.sort((a, b) => a.n - b.n)
@@ -305,12 +383,15 @@ export function answer(f: Moment, puzzleId: string, choice: string): AnswerResul
   if (!p || p.id !== puzzleId) return { right: false, reason: 'That question is closed.', next: null, done: true }
   const rightIds = p.right[p.step].split(',')
   const right = rightIds.includes(choice)
-  const reason = p.reasons[p.step]
+  let reason = p.reasons[p.step]
   const finish = () => {
     f.noticing.last = p.kind + ':' + p.feature.kind
     f.puzzle = null
   }
   if (!right) {
+    // A wrong idea is answered with what was on screen that does not fit it, then the true reason.
+    const counter = p.steps[p.step].counters?.[choice]
+    if (counter) reason = counter + ' ' + reason
     f.noticeWait = WAIT_AFTER_WRONG
     finish()
     return { right: false, reason, next: null, done: true }

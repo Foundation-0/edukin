@@ -193,7 +193,7 @@ export const REACTIONS: Record<string, ReactionInfo> = {
   },
   mist: {
     name: 'Mist',
-    why: 'The air is near its dew point, so a little more water vapour turns into mist.',
+    why: 'Damp air that cools a little cannot hold all its water, so the extra turns into tiny drops: mist.',
     hint: 'Water in damp air.',
   },
   melt: {
@@ -233,7 +233,7 @@ export const REACTIONS: Record<string, ReactionInfo> = {
   },
   calm: {
     name: 'Calming',
-    why: 'An animal settles when the thing that is wrong gets put right.',
+    why: 'An animal settles when what troubles it is fixed: cooled, warmed, cleared of fog, or given firm ground.',
     hint: 'Help a frightened kin.',
   },
   ash: {

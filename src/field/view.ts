@@ -5,13 +5,16 @@
  * and `top` to draw it inside the valley, and `update` every frame.
  */
 import { portrait } from '../art/icons'
-import { FIELD_XP, maxHp, shownEvolved, shownName, species, type Game, type Id, type Mon } from '../game'
-import { NEED_TEXT } from './goals'
+import { COMBOS } from '../clash/combos'
+import { maxHp, shownEvolved, shownName, species, type Game, type Id, type Mon } from '../game'
+import { NEED_TEXT, NEED_WANTS } from './goals'
 import { featuresNear, openPuzzle, answer, REACH_TO_NOTICE } from './notice'
 import {
-  GUIDE_CAP, GUIDE_REPEAT, GUIDE_RISE, GUIDE_STEPS, guideEndLines, guideHint, guidePuzzle, isGuided, isTaught, lessonFor, markTaught, plantGuide, skipTips,
-  type Taught,
+  GUIDE_CAP, GUIDE_REPEAT, GUIDE_RISE, GUIDE_STEPS, STEP, goTick, guideEndLines, guideGo, guideHint, guideKey, guideLine, guidePuzzle, isGuided, isTaught, lessonFor, markTaught,
+  plantGuide, skipTips, trialSpot, type Go, type Taught,
 } from './guide'
+import { effectOf } from './moves'
+import { explainStep, lineOf, rngFrom, type ExplainStep } from './teach'
 import {
   EFFECT_COLOR, EFFECT_ICON, drawIcon, iconURL, label, paintAir, paintArea, paintBadge, paintCalmBar, paintKin, paintPops, paintSeedling,
   paintSurfaces, paintWind, paintWindup, type IconName, type Pop, planIcon, kinSize,
@@ -19,8 +22,8 @@ import {
 import { REACTIONS, windToward } from './surfaces'
 import { drainEvents, finishMoment, isOver, quickFinish, startEvent, step } from './sim'
 import { brew, tickValley, type Brewing } from './valley'
-import { endWords, goalWords } from './words'
-import type { Command, FieldEvent, Moment, MomentResult, Point, Puzzle, PuzzleStep } from './types'
+import { causeLines, endWords, goalWords, leftWords } from './words'
+import type { Command, Effect, FieldEvent, Moment, MomentResult, Point, Puzzle, PuzzleStep } from './types'
 
 type Ctx = CanvasRenderingContext2D
 
@@ -82,12 +85,33 @@ interface Guided {
   /** Time of the last repeat (the line pulses for a moment). */
   again: number
   helper: string
+  /** The prediction question, kept while a wrong idea is tried on screen. */
+  puzzle: Puzzle | null
+  /** A wrong idea being tried: the helper goes and the calm bar stays where it was. */
+  trial: { until: number; hold: number } | null
+  /** What the helper does after the right idea, and whether its splash really landed. */
+  go: Go | null
+  splashed: boolean
 }
+
+/** The kin explains it back: the open question after a won moment. */
+interface Explaining {
+  step: ExplainStep
+  kin: string
+  wrong: string[]
+  counter: string
+  /** Set once the right idea is picked: when the end card comes. */
+  doneAt: number
+  line: string
+}
+const ICON_COLOR: Record<string, string> = { drop: '#4fb8ff', sun: '#ffb04a', rock: '#b08a5a', flame: '#ff8a3a', cloud: '#cfe6f0', wind: '#c9a8ff', bolt: '#ffe14d', wave: '#4a90e2', leaf: '#6ccf5c', bank: '#b08a5a', cover: '#e6d28a', heart: '#ff9fb0', star: '#ffd86c' }
 
 interface Toast {
   title: string
   text: string
   ms: number
+  /** A reaction banner: the name shows first and "why?" opens the line. */
+  why?: boolean
 }
 
 const NEED_DONE: Record<string, string> = {
@@ -111,7 +135,22 @@ export function createMomentView(h: MomentHooks) {
   let saveAt = 0
   let bias = 0
   let wildName = ''
-  let ended: { r: MomentResult; title: string; lines: string[]; chips: string[]; wild: Id | null } | null = null
+  let ended: { r: MomentResult; title: string; lines: string[]; chips: string[]; wild: Id | null; learned: { kin: string; line: string; icon: string } | null } | null = null
+  /** The kin asking "Why did that work?" (between the moment and its end card). */
+  let ex: Explaining | null = null
+  /** A new kin joining: it runs to the hero, bounces, and the end card waits for it. */
+  let joining: { t: number; from: Point; to: Point; id: string; bounced: boolean } | null = null
+  const bursts: { x: number; y: number; age: number }[] = []
+  const iconPops: { icon: string; x: number; y: number; age: number }[] = []
+  /** What the team did this moment, for the explain step: moves used, reactions seen, fixes that met a need. */
+  let teamMoves = 0
+  let lastTeamMove = -99
+  let lastEffect: { fx: Effect; at: number } | null = null
+  const helped: Effect[] = []
+  /** Reactions that came soon after one of the team's moves (the only ones the kin asks about). */
+  const teamCaused = new Set<string>()
+  /** The player has used a command in this moment (the command strip waits for that). */
+  let acted = false
   let reason: { text: string; right: boolean; until: number } | null = null
   const cmds: Command[] = []
   const looks = new Map<string, Look>()
@@ -139,7 +178,7 @@ export function createMomentView(h: MomentHooks) {
   root.setAttribute('aria-label', 'Kin moment')
   root.innerHTML = `<div class="km-cards"></div><div class="km-top"><div class="km-goal" aria-live="polite"></div><div class="km-guide" hidden role="group" aria-label="Guide"></div><div class="km-toast" hidden aria-live="polite"></div></div>
     <div class="km-strip" role="toolbar" aria-label="Commands"></div><div class="km-ask" hidden role="group" aria-label="Look closer"></div>
-    <div class="km-end" hidden role="group" aria-label="Moment finished"></div>`
+    <div class="km-end" hidden role="group" aria-label="Moment finished"></div><button type="button" class="km-leave" data-leave hidden>Leave</button>`
   h.parent.append(root)
   const $ = <T extends HTMLElement>(s: string) => root.querySelector<T>(s)!
   const cardsEl = $('.km-cards'),
@@ -148,7 +187,8 @@ export function createMomentView(h: MomentHooks) {
     toastEl = $('.km-toast'),
     stripEl = $('.km-strip'),
     askEl = $('.km-ask'),
-    endEl = $('.km-end')
+    endEl = $('.km-end'),
+    leaveEl = $<HTMLButtonElement>('.km-leave')
 
   const mon = (id: string) => g.team.find((m) => m.id === id)
   const nameOf = (id: string): string => {
@@ -166,15 +206,18 @@ export function createMomentView(h: MomentHooks) {
   function buildStrip() {
     const out = allies()
     const first = isTaught(g, 'first')
+    // On a touch screen there are no key caps: each button carries a word instead.
+    const WORD: Record<string, string> = { q: 'Come', r: 'Bold', f: 'Together', e: 'Look', space: 'Pause' }
     const btn = (key: string, icon: IconName, color: string, title: string, extra = '') =>
-      `<button type="button" class="km-btn ${extra}" data-km="${key}" title="${esc(title)}" aria-label="${esc(title)}"><img alt="" src="${iconURL(icon, 16, color)}"><kbd>${key === 'space' ? '␣' : key.toUpperCase()}</kbd></button>`
+      `<button type="button" class="km-btn${coarse ? ' word' : ''} ${extra}" data-km="${key}" title="${esc(title)}" aria-label="${esc(title)}"><img alt="" src="${iconURL(icon, 16, color)}">${coarse ? `<span>${WORD[key] ?? ''}</span>` : `<kbd>${key === 'space' ? '␣' : key.toUpperCase()}</kbd>`}</button>`
     // A control's button and key cap show only after the guide has taught it.
     stripEl.innerHTML =
-      (isTaught(g, 'pick') ? out.map((u, i) => `<button type="button" class="km-btn km-kin" data-km="${i + 1}" title="${esc('Pick ' + nameOf(u.key))}" aria-label="${esc('Pick ' + nameOf(u.key))}">${portrait(mon(u.key) ?? { id: u.key as Id })}<kbd>${i + 1}</kbd></button>`).join('') : '') +
+      (isTaught(g, 'pick') && !coarse ? out.map((u, i) => `<button type="button" class="km-btn km-kin" data-km="${i + 1}" title="${esc('Pick ' + nameOf(u.key))}" aria-label="${esc('Pick ' + nameOf(u.key))}">${portrait(mon(u.key) ?? { id: u.key as Id })}${coarse ? '' : `<kbd>${i + 1}</kbd>`}</button>`).join('') : '') +
       (isTaught(g, 'come') ? btn('q', 'come', '#fff1b8', 'Come to me') : '') +
       (isTaught(g, 'bold') ? btn('r', 'bold', '#fff1b8', 'Bolder or steadier') : '') +
       (isTaught(g, 'focus') ? btn('f', 'star', '#ffd86c', 'Everyone together') : '') +
-      (first ? btn('e', 'eye', '#fff1b8', 'Look closer') + btn('space', 'pause', '#fff1b8', 'Pause') : '')
+      // On a touch screen the kin cards pick, a tap on the glowing prompt looks closer, so only the three commands are here.
+      (first && !coarse ? btn('e', 'eye', '#fff1b8', 'Look closer') + btn('space', 'pause', '#fff1b8', 'Pause') : '')
     stripEl.dataset.n = String(stripEl.childElementCount)
   }
 
@@ -195,11 +238,16 @@ export function createMomentView(h: MomentHooks) {
   askEl.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-opt],[data-close]')
     if (!b) return
+    if (ex) return b.dataset.close !== undefined ? skipExplain() : explainWith(Number(b.dataset.opt))
     if (b.dataset.close !== undefined) return closeAsk()
     answerWith(Number(b.dataset.opt))
   })
   endEl.addEventListener('click', (e) => {
     if ((e.target as HTMLElement).closest('[data-done]')) closeEnd()
+  })
+  leaveEl.addEventListener('click', () => {
+    leave()
+    leaveEl.blur()
   })
 
   function renderCards() {
@@ -219,7 +267,7 @@ export function createMomentView(h: MomentHooks) {
           lowHp = u.hp < u.maxHp * 0.5 || u.downed,
           lowSta = u.stamina < u.maxStamina * 0.5
         return `<button type="button" class="km-card${picked ? ' on' : ''}${u.downed ? ' down' : ''}" data-card="${u.key}" aria-label="${esc(nameOf(u.key))}${p ? ', ' + p.word : ''}">
-          <span class="km-pic">${portrait(m ?? { id: u.key as Id })} ${numbers ? `<i>${i + 1}</i>` : ''}</span>
+          <span class="km-pic">${portrait(m ?? { id: u.key as Id })} ${numbers && !coarse ? `<i>${i + 1}</i>` : ''}</span>
           <span class="km-info"><b>${esc(nameOf(u.key))}</b>
             ${picked || lowSta ? `<span class="km-bar stamina" title="Stamina"><span style="width:${Math.round((u.stamina / u.maxStamina) * 100)}%"></span></span>` : ''}
             ${picked || lowHp ? `<span class="km-bar health" title="Health"><span style="width:${Math.round((u.hp / u.maxHp) * 100)}%"></span></span>` : ''}</span>
@@ -242,7 +290,7 @@ export function createMomentView(h: MomentHooks) {
       ;({ title, sub } = goalWords(goal, f.score))
       if (goal.kind === 'frost') frac = goal.seedlings.filter((s) => !s.lost).length / goal.seedlings.length
     }
-    goalEl.hidden = !!gd
+    goalEl.hidden = !!gd || !!ended
     const sig = title + sub + Math.round(frac * 50) + (paused ? 'p' : '')
     if (sig === goalEl.dataset.sig) return
     goalEl.dataset.sig = sig
@@ -260,8 +308,9 @@ export function createMomentView(h: MomentHooks) {
     if (gd) {
       const st = GUIDE_STEPS[gd.step]
       const again = time - gd.again < 2.2
-      sig = `g${gd.step}${gd.hint}${again ? 'a' : ''}${gd.wrong.length}`
-      html = `<p class="km-gl">${esc(st.line)}</p><span class="km-gs"><span class="km-dots" aria-hidden="true">${GUIDE_STEPS.map((_, i) => `<i class="${i < gd!.step ? 'done' : i === gd!.step ? 'now' : ''}"></i>`).join('')}</span>Step ${gd.step + 1} of ${GUIDE_STEPS.length}</span>
+      sig = `g${gd.step}${gd.hint}${again ? 'a' : ''}${gd.wrong.length}${gd.trial ? 't' : ''}`
+      const line = gd.trial ? `${nameOf(gd.helper)} tries it. Watch the calm bar.` : guideLine(st, coarse)
+      html = `<p class="km-gl">${esc(line)}</p><span class="km-gs"><span class="km-dots" aria-hidden="true">${GUIDE_STEPS.map((_, i) => `<i class="${i < gd!.step ? 'done' : i === gd!.step ? 'now' : ''}"></i>`).join('')}</span>Step ${gd.step + 1} of ${GUIDE_STEPS.length}</span>
         <span class="km-gb">${st.next ? '<button type="button" class="km-next" data-guide="next">Next</button>' : ''}<button type="button" class="km-skip" data-guide="skip">Skip tips</button></span>`
       guideEl.className = 'km-guide first' + (again ? ' again' : '')
     } else if (lesson) {
@@ -319,16 +368,18 @@ export function createMomentView(h: MomentHooks) {
     stripEl.querySelector('[data-km="space"]')?.classList.toggle('on', paused)
     stripEl.querySelector('[data-km="e"]')?.classList.toggle('hot', near.length > 0 && !f.puzzle)
     allies().forEach((u, i) => stripEl.querySelector(`[data-km="${i + 1}"]`)?.classList.toggle('on', f!.picked.includes(u.key as Id)))
-    stripEl.hidden = !!f.puzzle || !!reason || !!ended || !stripEl.childElementCount
+    // The strip waits until the player first does something (or a control is being taught); no need to show it before.
+    stripEl.hidden = !!f.puzzle || !!reason || !!ended || !stripEl.childElementCount || !(acted || !!lesson)
+    leaveEl.hidden = !!ended || !!gd
   }
 
   // ---------- toasts ----------
 
-  function say(title: string, text: string, ms = 5200) {
+  function say(title: string, text: string, ms = 5200, why = false) {
     // The guided moment says everything in the guide line and the end card.
     if (gd) return
     if (toasts.some((t) => t.text === text)) return
-    toasts.push({ title, text, ms })
+    toasts.push({ title, text, ms, why })
     if (toasts.length > 3) toasts.shift()
   }
   function runToasts(dt: number) {
@@ -341,21 +392,35 @@ export function createMomentView(h: MomentHooks) {
     }
     toastLeft = t.ms / 1000
     toastEl.hidden = false
-    toastEl.innerHTML = `${t.title ? `<b>${esc(t.title)}</b> ` : ''}${esc(t.text)}`
+    toastEl.dataset.why = t.why ? t.text : ''
+    toastEl.dataset.name = t.why ? t.title : ''
+    toastEl.innerHTML = t.why
+      ? `<b>${esc(t.title)}</b> <button type="button" class="km-why" data-why>why?</button>`
+      : `${t.title ? `<b>${esc(t.title)}</b> ` : ''}${esc(t.text)}`
   }
+  toastEl.addEventListener('click', (e) => {
+    if (!(e.target as HTMLElement).closest('[data-why]')) return
+    toastEl.innerHTML = `<b>${esc(toastEl.dataset.name ?? '')}</b> ${esc(toastEl.dataset.why ?? '')}`
+    toastLeft = Math.max(toastLeft, 7)
+  })
 
   // ---------- starting and ending ----------
 
   /** Begins a moment `m`: the kin gather round the hero and the wild one (if any) stands where it was met. */
   function begin(m: Moment, o: { wildAt?: Point } = {}) {
     const at = hero()
-    for (const u of m.units) {
-      if (u.side === 'ally') {
-        const x = at.x + (u.pos.x - m.centre.x),
-          y = at.y + (u.pos.y - m.centre.y)
-        u.pos = { x: Math.min(m.grid.origin.x + 376, Math.max(m.grid.origin.x + 8, x)), y: Math.min(m.grid.origin.y + 376, Math.max(m.grid.origin.y + 8, y)) }
-      } else if (o.wildAt) u.pos = { ...o.wildAt }
-    }
+    // The team stands in a small arc round the hero (36 to 48 units out), on the side of the event, so each kin is seen.
+    const crew = m.units.filter((u) => u.side === 'ally')
+    const toward = o.wildAt ?? m.centre
+    const base = dist(at, toward) > 8 ? Math.atan2(toward.y - at.y, toward.x - at.x) : Math.PI / 2
+    crew.forEach((u, i) => {
+      const a = base + (i - (crew.length - 1) / 2) * 0.95,
+        r = 36 + ((i * 5) % 13),
+        x = at.x + Math.cos(a) * r,
+        y = at.y + Math.sin(a) * r
+      u.pos = { x: Math.min(m.grid.origin.x + 376, Math.max(m.grid.origin.x + 8, x)), y: Math.min(m.grid.origin.y + 376, Math.max(m.grid.origin.y + 8, y)) }
+    })
+    if (o.wildAt) for (const u of m.units) if (u.side === 'wild') u.pos = { ...o.wildAt }
     if (isGuided(g, m)) {
       // Room to see everyone: the wild kin stays put, the hero stops a step short of it and the helper stands beside it.
       const w = m.units.find((u) => u.side === 'wild')
@@ -395,11 +460,24 @@ export function createMomentView(h: MomentHooks) {
     wildName = species[wild()?.species ?? 'pip']?.name ?? ''
     gd = null
     lesson = null
+    ex = null
+    joining = null
+    bursts.length = 0
+    iconPops.length = 0
+    teamMoves = 0
+    lastTeamMove = -99
+    lastEffect = null
+    helped.length = 0
+    teamCaused.clear()
+    acted = false
     guideEl.dataset.sig = ''
     if (isGuided(g, m)) {
       const w = m.units.find((u) => u.side === 'wild')
       const glow = restoring ? savedGlow(m) : null
-      gd = { step: 0, since: time, glow: glow ?? plantGuide(m, hero()), released: false, tried: 0, wrong: [], hint: '', again: -99, helper: m.units.find((u) => u.side === 'ally')?.key ?? '' }
+      gd = {
+        step: 0, since: time, glow: glow ?? plantGuide(m, hero()), released: false, tried: 0, wrong: [], hint: '', again: -99,
+        helper: m.units.find((u) => u.side === 'ally')?.key ?? '', puzzle: null, trial: null, go: null, splashed: false,
+      }
       void w
     } else if (!restoring) {
       // The one control this moment teaches. It counts as taught as soon as it is shown, so its button and key cap appear.
@@ -436,8 +514,8 @@ export function createMomentView(h: MomentHooks) {
     return best
   }
 
-  /** Writes the result back to the game and shows the end card. */
-  function conclude() {
+  /** Writes the result back to the game and shows the end card (after the new kin's welcome and the kin's question). */
+  function conclude(left = false) {
     if (!f || ended) return
     const m = f
     const hadCalmed = (g.calmed ?? []).slice()
@@ -446,15 +524,22 @@ export function createMomentView(h: MomentHooks) {
     const wildId = r.calmed ?? wildUnit?.species ?? null
     const lines: string[] = []
     const goal = m.goal
+    // Only reactions the team set off are explained to the kin: the world's own are not the child's doing.
+    const happened = [...teamCaused]
     let title = ''
     const allDown = allies().every((u) => u.downed)
-    if (goal.kind === 'calm') {
+    const newKin = goal.kind === 'calm' && r.won && !!wildUnit && !hadCalmed.includes(wildUnit.species)
+    if (left) {
+      title = 'You rested'
+      lines.push(goal.kind === 'calm' ? `You stepped away. ${species[wildUnit!.species].name} reached ${pct(m.score)}% calm.` : `You stepped away. ${goalWords(goal, m.score).title}.`)
+      lines.push(leftWords(goal.kind))
+    } else if (goal.kind === 'calm') {
       const n = species[wildUnit!.species].name
       if (r.won) {
         title = `${n} is calm and trusts you`
         if (gd) {
           // The guided first moment: what the player did, and the true reason it worked.
-          lines.push(...guideEndLines(nameOf(gd.helper), n))
+          lines.push(...guideEndLines(nameOf(gd.helper), n, gd.splashed))
           markTaught(g, 'first')
         }
         lines.push(hadCalmed.includes(wildUnit!.species) ? `${n} remembers you from last time.` : `${n} is now in your Kin book.`)
@@ -468,28 +553,162 @@ export function createMomentView(h: MomentHooks) {
       lines.push(w.line)
     }
     if (allDown) lines.push('Your kin were worn out. They are rested now.')
-    const chips = [...r.reactions.map((id) => REACTIONS[id]?.name).filter(Boolean), ...r.combos.map((id) => id)] as string[]
-    if (r.won && !lines.some((l) => /^You found the puddle/.test(l))) lines.push(`Every kin on the team gets +${FIELD_XP} xp.`)
+    const chips = [...r.reactions.map((id) => REACTIONS[id]?.name).filter(Boolean), ...r.combos.map((id) => COMBOS.find((c) => c.id === id)?.name ?? id)] as string[]
+    // The true cause, from what really happened (the kin's own words come in the question that follows).
+    const cause = !gd && r.won && !left ? causeLines(goal.kind, goal.kind === 'calm' ? goal.need : undefined, happened, helped, teamMoves > 0) : []
     // The first lesson is about cooling down: the reactions it stirred up are in the book, but not on its card.
-    ended = { r: gd ? { ...r, reactions: [], combos: [] } : r, title, lines, chips: gd ? [] : chips, wild: wildId }
+    ended = { r: gd ? { ...r, reactions: [], combos: [] } : r, title, lines, chips: gd ? [] : chips, wild: wildId, learned: null }
+    const step =
+      !gd && r.won && !left
+        ? explainStep({ goal: goal.kind, need: goal.kind === 'calm' ? goal.need : undefined, happened, helped: [...helped], teamActed: teamMoves > 0 }, rngFrom((m.seed ^ Math.floor(m.time * 1000) ^ (m.rng >>> 3)) >>> 0))
+        : null
+    const asker = allies().find((u) => u.key === g.lead) ?? allies()[0]
+    pending = { step: step && asker ? step : null, kin: asker?.key ?? '', cause }
     gd = null
     lesson = null
     guideEl.hidden = true
-    cardsEl.hidden = goalEl.hidden = toastEl.hidden = stripEl.hidden = true
+    cardsEl.hidden = goalEl.hidden = toastEl.hidden = stripEl.hidden = leaveEl.hidden = true
     toasts.length = 0
-    renderEnd()
     h.chime(r.won ? 'catch' : 'miss')
     h.persist()
+    if (newKin && wildUnit) beginJoin(wildUnit)
+    else afterConclude()
+  }
+  /** What follows the moment: the kin's question and the end card. */
+  let pending: { step: ExplainStep | null; kin: string; cause: string[] } = { step: null, kin: '', cause: [] }
+  function afterConclude() {
+    if (!ended) return
+    if (pending.step && pending.kin) {
+      ex = { step: pending.step, kin: pending.kin, wrong: [], counter: '', doneAt: 0, line: '' }
+      const l = looks.get(pending.kin)
+      const u = f?.units.find((x) => x.key === pending.kin)
+      if (u && l) pop('?', l.x, l.y - kinSize(u, formOf(u)).h - 20, '#ffd86c', 2.2, 24)
+      h.chime('tap')
+      renderExplain()
+      return
+    }
+    if (!ended.learned) for (const c of pending.cause) ended.lines.push(c)
+    renderEnd()
+  }
+
+  /** A new kin: it runs to the hero, bounces, its tune plays and motes burst. The end card waits for it. */
+  function beginJoin(u: Moment['units'][number]) {
+    const hp = hero()
+    const d = dist(u.pos, hp) || 1
+    const to = { x: hp.x + ((u.pos.x - hp.x) / d) * 26, y: hp.y + ((u.pos.y - hp.y) / d) * 26 }
+    joining = { t: 0, from: { ...u.pos }, to, id: u.key, bounced: false }
+    askEl.hidden = true
+    endEl.hidden = true
+    if (h.reduced()) {
+      u.pos = { ...to }
+      joinBurst(u)
+    }
+  }
+  function joinBurst(u: Moment['units'][number]) {
+    if (!joining) return
+    joining.bounced = true
+    const l = looks.get(u.key)
+    if (l) l.hop = { t: 0, dur: 0.5, from: { ...u.pos }, to: { ...u.pos } }
+    bursts.push({ x: u.pos.x, y: u.pos.y - 8, age: 0 })
+    pop(`${species[u.species].name}!`, u.pos.x, u.pos.y - kinSize(u, formOf(u)).h - 18, '#ffd86c', 2.2, 22)
+    h.chime('learn')
+  }
+  function runJoin(real: number) {
+    if (!joining || !f) return
+    const u = f.units.find((x) => x.key === joining!.id)
+    if (!u) {
+      joining = null
+      return afterConclude()
+    }
+    joining.t += real
+    const k = h.reduced() ? 1 : Math.min(1, joining.t / 1.2)
+    const e = k * k * (3 - 2 * k)
+    u.pos = { x: joining.from.x + (joining.to.x - joining.from.x) * e, y: joining.from.y + (joining.to.y - joining.from.y) * e }
+    if (k >= 1 && !joining.bounced) joinBurst(u)
+    if (joining.t > (h.reduced() ? 0.4 : 2.7)) {
+      joining = null
+      afterConclude()
+    }
+  }
+
+  // ---------- the kin asks "Why did that work?" ----------
+
+  function renderExplain() {
+    if (!ex || !ended) return
+    endEl.hidden = true
+    askEl.hidden = false
+    askEl.className = 'km-ask explain'
+    const kin = nameOf(ex.kin)
+    askEl.innerHTML = `<p class="km-q"><span class="km-what">${esc(kin)} tilts its head</span><b>Why did that work?</b></p>${ex.counter ? `<p class="km-hint">${esc(ex.counter)}</p>` : ''}
+      <div class="km-opts">${ex.step.options
+        .map((o, i) => `<button type="button" class="km-opt${ex!.wrong.includes(o.id) ? ' miss' : ''}" data-opt="${i}"${ex!.wrong.includes(o.id) ? ' disabled' : ''}>${coarse ? '' : `<kbd>${i + 1}</kbd>`}<span>${esc(o.text)}</span></button>`)
+        .join('')}</div><button type="button" class="km-x" data-close aria-label="Not now">Not now</button>`
+    askEl.querySelector<HTMLButtonElement>('.km-opt:not([disabled])')?.focus({ preventScroll: true })
+  }
+  function explainWith(i: number) {
+    if (!ex || !ended || ex.doneAt) return
+    const o = ex.step.options[i]
+    if (!o || ex.wrong.includes(o.id)) return
+    const kin = nameOf(ex.kin)
+    if (o.id !== ex.step.right) {
+      // The kin tries that idea and shows why it does not fit, then the child picks again.
+      h.chime('miss')
+      ex.wrong.push(o.id)
+      ex.counter = `${kin} tried that idea. ${ex.step.counters[o.id] ?? 'It does not fit what we saw.'}`
+      renderExplain()
+      return
+    }
+    // Right: the kin gets it. A learned icon pops over it, a sting plays, and it is written down in the child's words.
+    const line = lineOf(ex.step, o.id)
+    ex.line = line
+    ex.doneAt = time + 1.5
+    if (!(g.explained ??= []).some((x) => x.kin === ex!.kin && x.id === ex!.step.reaction && x.line === line)) g.explained.push({ kin: ex.kin, id: ex.step.reaction, line, t: g.living?.t ?? 0, ...(f ? { at: { x: Math.round(f.centre.x), y: Math.round(f.centre.y) } } : {}) })
+    if (g.explained.length > 200) g.explained.splice(0, g.explained.length - 200)
+    ended!.learned = { kin: ex.kin, line, icon: ex.step.icon }
+    const l = looks.get(ex.kin)
+    const u = f?.units.find((x) => x.key === ex!.kin)
+    if (u && l) {
+      iconPops.push({ icon: ex.step.icon, x: l.x, y: l.y - kinSize(u, formOf(u)).h - 22, age: 0 })
+      l.hop = { t: 0, dur: 0.5, from: { x: u.pos.x, y: u.pos.y }, to: { x: u.pos.x, y: u.pos.y } }
+    }
+    h.chime('catch')
+    askEl.className = 'km-ask reason right'
+    askEl.innerHTML = `<p class="km-q"><b>${esc(kin)} gets it!</b></p>`
+    h.persist()
+  }
+  function skipExplain() {
+    if (!ex || ex.doneAt) return
+    ex = null
+    askEl.hidden = true
+    if (ended) for (const c of pending.cause) ended.lines.push(c)
+    renderEnd()
+  }
+  function finishExplain() {
+    ex = null
+    askEl.hidden = true
+    renderEnd()
+  }
+
+  /** The Leave button: the moment ends as "rested", saying only what was reached so far. */
+  function leave() {
+    if (!f || ended || gd) return
+    if (f.puzzle) closeAsk()
+    if (!f.over) {
+      f.over = 'lost'
+    }
+    conclude(true)
   }
 
   function renderEnd() {
     if (!ended) return
     askEl.hidden = true
     endEl.hidden = false
+    const names = ended.r.combos.map((id) => COMBOS.find((c) => c.id === id)?.name ?? id)
     endEl.innerHTML = `<h2>${esc(ended.title)}</h2>${ended.lines.map((l) => `<p>${esc(l)}</p>`).join('')}
+      ${ended.learned ? `<p class="km-learned"><img alt="" src="${iconURL(ended.learned.icon as IconName, 28, ICON_COLOR[ended.learned.icon] ?? '#ffd86c')}"><span><b>${esc(nameOf(ended.learned.kin))} learned:</b> ${esc(ended.learned.line)}</span></p>` : ''}
       ${ended.r.reactions.length ? `<p class="km-found"><b>Reactions found</b> ${ended.r.reactions.map((id) => `<span>${esc(REACTIONS[id]?.name ?? id)}</span>`).join('')}</p>` : ''}
-      ${ended.r.combos.length ? `<p class="km-found"><b>Together moves</b> ${ended.r.combos.map((id) => `<span>${esc(id)}</span>`).join('')}</p>` : ''}
-      <button type="button" class="km-done" data-done>Done <kbd>E</kbd></button>`
+      ${names.length ? `<p class="km-found"><b>Together moves</b> ${names.map((n) => `<span>${esc(n)}</span>`).join('')}</p>` : ''}
+      <button type="button" class="km-done" data-done>Done${coarse ? '' : ' <kbd>E</kbd>'}</button>`
     $<HTMLButtonElement>('.km-done').focus({ preventScroll: true })
   }
 
@@ -497,9 +716,12 @@ export function createMomentView(h: MomentHooks) {
     if (!ended) return
     const wildId = f?.units.find((u) => u.side === 'wild')?.species
     ended = null
+    ex = null
+    joining = null
     f = undefined
     root.hidden = true
     endEl.hidden = true
+    leaveEl.hidden = true
     cardsEl.innerHTML = ''
     gd = null
     lesson = null
@@ -524,7 +746,10 @@ export function createMomentView(h: MomentHooks) {
     // A control the guide has not taught yet does nothing (its button is not on screen either).
     const need = KEY_LESSON[k]
     if (need && !isTaught(g, need) && !(k === 'e' && gd)) return
-    if (k !== 'space') lastAct = time
+    if (k !== 'space') {
+      lastAct = time
+      acted = true
+    }
     if (lesson && need === lesson.id) lesson = null
     if (k === '1' || k === '2' || k === '3') {
       const u = allies()[Number(k) - 1]
@@ -563,10 +788,10 @@ export function createMomentView(h: MomentHooks) {
     return true
   }
 
-  /** E in the guided moment: only the glowing puddle can be looked at, and only at step three. */
+  /** E in the guided moment: only the glowing puddle can be looked at, and only after the right idea is picked. */
   function guidedLook(): boolean {
     if (!f || !gd) return false
-    if (gd.step !== 2) return true
+    if (gd.step !== STEP.walk) return true
     if (dist(hero(), gd.glow) > REACH_TO_NOTICE) {
       // Too far from the glow: the line says itself again so the child sees where to go.
       gd.again = time
@@ -575,14 +800,57 @@ export function createMomentView(h: MomentHooks) {
       return true
     }
     lastAct = time
-    f.puzzle = guidePuzzle(f, gd.glow)
-    gd.wrong = []
+    acted = true
+    // The helper goes to the puddle and uses water on the wild kin (a real splash; see guide.ts).
+    gd.go = guideGo(f, gd.glow)
+    gd.released = true
+    const l = gd.go ? looks.get(gd.go.helper) : undefined
+    const u = gd.go ? f.units.find((x) => x.key === gd!.go!.helper) : undefined
+    if (l && u) {
+      l.dash = 1.6
+      pop('Dash!', u.pos.x, u.pos.y - kinSize(u, formOf(u)).h - 18, '#ffd86c', 1.1, 15)
+    }
+    h.chime('learn')
+    setStep(STEP.calms)
+    return true
+  }
+
+  /** The prediction: three pictures, asked before anything glows. */
+  function openPredict() {
+    if (!f || !gd) return
+    if (!gd.puzzle) gd.puzzle = guidePuzzle(f, gd.glow)
+    f.puzzle = gd.puzzle
     gd.hint = ''
     reason = null
-    setStep(3)
     renderAsk()
-    h.chime('tap')
-    return true
+  }
+  /** A wrong idea runs for a moment on screen: the helper goes there, the calm bar stays flat. */
+  function startTrial(key: string) {
+    if (!f || !gd || f.goal.kind !== 'calm') return
+    const helper = f.units.find((u) => u.key === gd!.helper)
+    gd.puzzle = f.puzzle
+    f.puzzle = null
+    askEl.hidden = true
+    gd.trial = { until: time + 2.2, hold: f.goal.calm }
+    if (helper && !helper.downed) {
+      helper.plan = { kind: 'move', to: trialSpot(f, hero(), key), until: f.time + 4 }
+      helper.thinkIn = 4
+    }
+    guideEl.dataset.sig = ''
+    renderGuide()
+  }
+  function endTrial() {
+    if (!f || !gd) return
+    const helper = f.units.find((u) => u.key === gd!.helper)
+    if (helper) {
+      helper.plan = { kind: 'idle', until: f.time + 1 }
+      helper.thinkIn = 0.5
+    }
+    gd.trial = null
+    f.puzzle = gd.puzzle
+    guideEl.dataset.sig = ''
+    renderGuide()
+    renderAsk()
   }
 
   // ---------- the noticing card ----------
@@ -594,24 +862,26 @@ export function createMomentView(h: MomentHooks) {
     askEl.hidden = false
     askEl.className = 'km-ask'
     const hint = gd?.hint ? `<p class="km-hint">${esc(gd.hint)}</p>` : ''
-    askEl.innerHTML = `<p class="km-q"><span class="km-what">Look closer · ${esc(p.feature.label)}</span><b>${esc(st.prompt)}</b></p>${hint}
+    const predict = !!gd && gd.step === STEP.predict
+    askEl.innerHTML = `<p class="km-q"><span class="km-what">${predict ? 'Think first' : 'Look closer · ' + esc(p.feature.label)}</span><b>${esc(st.prompt)}</b></p>${hint}
       <div class="km-opts">${st.options
-        .map((o, i) => `<button type="button" class="km-opt${gd?.wrong.includes(o.id) ? ' miss' : ''}" data-opt="${i}"${gd?.wrong.includes(o.id) ? ' disabled' : ''}><kbd>${i + 1}</kbd>${optionLabel(o)}</button>`)
-        .join('')}</div><button type="button" class="km-x" data-close aria-label="Not now">Not now</button>`
+        .map((o, i) => `<button type="button" class="km-opt${gd?.wrong.includes(o.id) ? ' miss' : ''}" data-opt="${i}"${gd?.wrong.includes(o.id) ? ' disabled' : ''}>${coarse ? '' : `<kbd>${i + 1}</kbd>`}${optionLabel(o)}</button>`)
+        .join('')}</div>${predict ? '' : '<button type="button" class="km-x" data-close aria-label="Not now">Not now</button>'}`
     askEl.querySelector<HTMLButtonElement>('.km-opt:not([disabled])')?.focus({ preventScroll: true })
   }
   function optionLabel(o: PuzzleStep['options'][number]) {
     const m = mon(o.id)
-    return `${m ? portrait(m) : ''}<span>${esc(o.text)}</span>`
+    const pic = o.icon ? `<img alt="" src="${iconURL(o.icon as IconName, 28, ICON_COLOR[o.icon] ?? '#fff1b8')}">` : m ? portrait(m) : ''
+    return `${pic}<span>${esc(o.text)}</span>`
   }
 
   function closeAsk() {
     if (!f) return
     if (f.puzzle) {
+      // The guided prediction cannot be put off: the moment waits for it.
+      if (gd && gd.step === STEP.predict) return
       f.puzzle = null
       f.noticeWait = 1
-      // Closing the guided question goes back to the walk to the glow.
-      if (gd && gd.step === 3) setStep(2)
     }
     askEl.hidden = true
   }
@@ -622,12 +892,26 @@ export function createMomentView(h: MomentHooks) {
     const o = p.steps[p.step].options[i]
     if (!o) return
     const doer = p.dash?.who
-    if (gd && p.concept === 'guide:cool' && p.right[0] !== o.id) {
-      // A kind hint and another try: the question stays open and the wrong answer is greyed out.
-      h.chime('miss')
-      gd.wrong.push(o.id)
-      gd.hint = guideHint(p, o.id)
-      renderAsk()
+    if (gd && p.concept === 'guide:cool') {
+      acted = true
+      if (p.right[0] !== o.id) {
+        // A wrong idea is tried on screen, then the question comes back with what was seen.
+        h.chime('miss')
+        gd.wrong.push(o.id)
+        gd.hint = guideHint(p, o.id, nameOf(gd.helper))
+        startTrial(guideKey(p, o.id))
+        return
+      }
+      // The right idea lights the puddle.
+      h.chime('learn')
+      f.puzzle = null
+      gd.puzzle = null
+      gd.hint = ''
+      setStep(STEP.walk)
+      reason = { text: 'Yes! Water carries heat away. See the glow?', right: true, until: time + 2.6 }
+      askEl.hidden = false
+      askEl.className = 'km-ask reason right'
+      askEl.innerHTML = `<p class="km-q"><b>${esc(reason.text)}</b></p>`
       return
     }
     const r = answer(f, p.id, o.id)
@@ -641,12 +925,6 @@ export function createMomentView(h: MomentHooks) {
         if (u) pop('Dash!', u.pos.x, u.pos.y - kinSize(u, formOf(u)).h - 18, '#ffd86c', 1.1, 15)
       }
     } else h.chime('miss')
-    if (gd && r.right) {
-      // The right answer: the kin goes to the puddle, the cap comes off and the wild kin settles.
-      gd.released = true
-      gd.hint = ''
-      setStep(4)
-    }
     if (r.next) {
       reason = { text: 'Yes! ' + r.reason, right: true, until: time + 3 }
       renderAsk()
@@ -699,14 +977,24 @@ export function createMomentView(h: MomentHooks) {
         const l = looks.get(e.who)
         if (e.success && l) l.hop = { t: 0, dur: 0.45, from: { ...e.from }, to: { ...e.to } }
       } else if (e.kind === 'move') {
-        if (gd && gd.step === 1 && !gd.tried && e.by !== 'wild') gd.tried = time
+        if (gd && gd.step === STEP.watch && !gd.tried && e.by !== 'wild') gd.tried = time
+        // The helper's splash landed (it only counts once the right idea was picked).
+        if (gd && gd.released && e.by === gd.helper) gd.splashed = true
+        if (f.units.some((u) => u.key === e.by && u.side === 'ally')) {
+          teamMoves++
+          lastTeamMove = f.time
+          lastEffect = { fx: e.name === 'Splash' ? 'drench' : effectOf(e.name), at: f.time }
+        }
       } else if (e.kind === 'reaction') {
         if (!gd && (mine || e.firstTime)) pop(`${e.name}!`, e.at.x, e.at.y - 12, '#fff1b8', 1.6, 20)
+        if (f.time - lastTeamMove < 6) teamCaused.add(e.id)
         if (e.firstTime) {
-          // It goes in the Reactions book at once.
+          // It goes in the Reactions book at once. The banner is only for what the player's team caused.
           g.reactions = [...new Set([...(g.reactions ?? []), e.id])]
-          say('New in your Reactions book: ' + e.name + '.', e.why, 7000)
-          h.chime('learn')
+          if (f.time - lastTeamMove < 2.5) {
+            say(`New: ${e.name}`, e.why, 3000, true)
+            h.chime('learn')
+          }
         }
       } else if (e.kind === 'combo') {
         if (!gd) pop(`${e.name}!`, e.to.x, e.to.y - 16, '#ffd86c', 1.8, 20)
@@ -720,7 +1008,11 @@ export function createMomentView(h: MomentHooks) {
           const p = headOf('wild')
           pop('Calmer!', p.x, p.y - 10, '#ffb36b', 1.4, 20)
         }
-        if (e.why) say('', e.why, 6200)
+        if (e.why) {
+          say('', e.why, 6200)
+          // The fix that met the need: what the explain step asks about.
+          if (lastEffect && f.time - lastEffect.at < 3 && f.goal.kind === 'calm' && NEED_WANTS[f.goal.need].includes(lastEffect.fx) && !helped.includes(lastEffect.fx)) helped.push(lastEffect.fx)
+        }
       } else if (e.kind === 'seedling') {
         if (e.why) say('', e.why, 6200)
         if (e.lost && f.goal.kind === 'frost') {
@@ -742,6 +1034,12 @@ export function createMomentView(h: MomentHooks) {
     time += real
     for (const p of pops) p.age += real
     for (let i = pops.length - 1; i >= 0; i--) if (pops[i].age >= pops[i].life) pops.splice(i, 1)
+    for (const b of bursts) b.age += real
+    for (let i = bursts.length - 1; i >= 0; i--) if (bursts[i].age > 1.2) bursts.splice(i, 1)
+    for (const b of iconPops) b.age += real
+    for (let i = iconPops.length - 1; i >= 0; i--) if (iconPops[i].age > 2) iconPops.splice(i, 1)
+    if (joining) runJoin(real)
+    if (ex && ex.doneAt && time > ex.doneAt) finishExplain()
     if (!f) {
       valley()
       return
@@ -762,6 +1060,7 @@ export function createMomentView(h: MomentHooks) {
         handle(drainEvents(f))
       }
       if (gd && f.goal.kind === 'calm') guideTick(f.goal, dt, real)
+      else if (gd) void real
       accum += real
       if (accum > 6) {
         accum = 0
@@ -805,7 +1104,7 @@ export function createMomentView(h: MomentHooks) {
     // What is in reach to look at (not every frame).
     if (time - nearAt > 0.25 && !ended) {
       nearAt = time
-      near = f.puzzle ? [] : gd ? (gd.step === 2 && dist(hero(), gd.glow) <= REACH_TO_NOTICE ? [{ kind: 'puddle', at: gd.glow, label: 'the puddle' }] : []) : featuresNear(f, hero())
+      near = f.puzzle ? [] : gd ? (gd.step === STEP.walk && dist(hero(), gd.glow) <= REACH_TO_NOTICE ? [{ kind: 'puddle', at: gd.glow, label: 'the puddle' }] : []) : featuresNear(f, hero())
     }
     if (time - hudAt > 0.2) {
       hudAt = time
@@ -826,12 +1125,22 @@ export function createMomentView(h: MomentHooks) {
 
   /** The guided calm between steps: the cap before the answer, the rise after it, and the step changes. */
   function guideTick(goal: Extract<Moment['goal'], { kind: 'calm' }>, dt: number, real: number) {
-    if (!gd) return
+    if (!gd || !f) return
     if (!gd.released) goal.calm = Math.min(goal.calm, GUIDE_CAP)
     else if (dt > 0) goal.calm = Math.min(100, goal.calm + GUIDE_RISE * dt)
-    if (gd.step === 1 && ((gd.tried && time - gd.tried > 2.5) || time - gd.since > 16)) setStep(2)
+    if (gd.trial) {
+      // A wrong idea changes nothing: the bar stays where it was until the trial is over.
+      goal.calm = Math.min(goal.calm, gd.trial.hold)
+      if (time > gd.trial.until) endTrial()
+    }
+    if (gd.go) goTick(f, gd.go)
+    // The kin has tried on its own: now the child thinks first.
+    if (gd.step === STEP.watch && ((gd.tried && time - gd.tried > 2.5) || time - gd.since > 16)) {
+      setStep(STEP.predict)
+      openPredict()
+    }
     // Wandered off for a minute: the guide says the step again and the glow pulses.
-    if (gd.step === 2 && time - gd.since > GUIDE_REPEAT) {
+    if (gd.step === STEP.walk && time - gd.since > GUIDE_REPEAT) {
       gd.since = time
       gd.again = time
       guideEl.dataset.sig = ''
@@ -983,7 +1292,7 @@ export function createMomentView(h: MomentHooks) {
     // Features shimmer softly, only when the player is within reach.
     prompt = null
     // In the guided moment only the one useful puddle glows, and it glows from afar so the child can see where to go.
-    const glows = gd ? (gd.step === 2 ? [{ kind: 'puddle' as const, at: gd.glow, label: 'the puddle' }] : []) : near
+    const glows = gd ? (gd.step === STEP.walk ? [{ kind: 'puddle' as const, at: gd.glow, label: 'the puddle' }] : []) : near
     if (!m.puzzle && !ended && glows.length) {
       const hp = hero()
       const reach = gd ? 22 : 14
@@ -1011,7 +1320,7 @@ export function createMomentView(h: MomentHooks) {
       const hp = hero()
       let best = near[0]
       for (const ft of near) if (dist(ft.at, hp) < dist(best.at, hp)) best = ft
-      const text = 'E · Look closer'
+      const text = coarse ? 'Tap · Look closer' : 'E · Look closer'
       ctx.save()
       ctx.font = '12px "Jersey 10", monospace'
       const w = Math.ceil(ctx.measureText(text).width) + 14
@@ -1045,6 +1354,29 @@ export function createMomentView(h: MomentHooks) {
       label(ctx, text, px, py + 0.5, 12, '#fff8dd')
       prompt = { x: px, y: py, w, h: 18 }
     }
+    for (const b of bursts) {
+      const k = b.age / 1.2
+      for (let i = 0; i < 14; i++) {
+        const a = (i / 14) * Math.PI * 2 + 0.3,
+          r = 6 + k * 46 * (0.7 + 0.3 * ((i * 7) % 5) / 4)
+        ctx.fillStyle = `rgba(${i % 2 ? '255,216,108' : '255,244,190'},${(1 - k).toFixed(2)})`
+        ctx.fillRect(Math.round(b.x + Math.cos(a) * r), Math.round(b.y + Math.sin(a) * r * 0.8 - k * 10), 3, 3)
+      }
+    }
+    for (const b of iconPops) {
+      const k = Math.min(1, b.age / 0.35)
+      ctx.save()
+      ctx.globalAlpha = b.age > 1.5 ? Math.max(0, 1 - (b.age - 1.5) / 0.5) : 1
+      ctx.fillStyle = 'rgba(22,32,58,0.85)'
+      ctx.beginPath()
+      ctx.arc(b.x, b.y - b.age * 8, 12 * k, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.restore()
+      ctx.save()
+      ctx.globalAlpha = b.age > 1.5 ? Math.max(0, 1 - (b.age - 1.5) / 0.5) : 1
+      drawIcon(ctx, b.icon as IconName, b.x, b.y - b.age * 8, 8.5 * k, ICON_COLOR[b.icon] ?? '#ffd86c')
+      ctx.restore()
+    }
     paintPops(ctx, pops, env.reduced, { x0: env.cam.x, x1: env.cam.x + env.w, y0: env.cam.y + 58 / env.css, y1: env.cam.y + env.h - 58 / env.css }, 8, prompt ? [{ x: prompt.x, y: prompt.y, w: prompt.w + 4, h: prompt.h + 4 }] : [])
   }
 
@@ -1059,6 +1391,13 @@ export function createMomentView(h: MomentHooks) {
   function key(k: string): boolean {
     if (!f) return false
     if (ended) {
+      // The kin's question: 1 to 3 pick, Escape puts it off. Nothing else closes the moment while it is asked.
+      if (ex) {
+        if (/^[1-9]$/.test(k)) explainWith(Number(k) - 1)
+        else if (k === 'escape') skipExplain()
+        return true
+      }
+      if (joining || endEl.hidden) return true
       if (k === 'e' || k === 'enter' || k === ' ') {
         closeEnd()
         return true
@@ -1079,7 +1418,8 @@ export function createMomentView(h: MomentHooks) {
     if (reason && (k === 'e' || k === 'enter')) {
       reason = null
       askEl.hidden = true
-      return true
+      // In the guide the same press goes on to act (the walk to the glow ends with E).
+      if (!gd) return true
     }
     // The first line of the guide is just reading: E, Enter or Space is "Next".
     if (gd && GUIDE_STEPS[gd.step].next && (k === 'e' || k === 'enter' || k === ' ')) {
@@ -1161,9 +1501,13 @@ export function createMomentView(h: MomentHooks) {
         reason: reason?.text ?? null,
         ended: !!ended,
         endTitle: ended?.title ?? null,
+        explain: ex ? { kin: ex.kin, options: ex.step.options.length, rightIndex: ex.step.options.findIndex((o) => o.id === ex!.step.right), wrong: [...ex.wrong], done: !!ex.doneAt, reaction: ex.step.reaction } : null,
+        joining: !!joining,
+        acted,
+        teamMoves,
         pending: g.valley?.brewing ? { kind: g.valley.brewing.kind, at: g.valley.brewing.at, line: g.valley.brewing.line } : null,
         picked: f ? [...f.picked] : [],
-        guide: gd ? { step: gd.step, id: GUIDE_STEPS[gd.step].id, glow: { ...gd.glow }, released: gd.released, wrong: [...gd.wrong] } : null,
+        guide: gd ? { step: gd.step, id: GUIDE_STEPS[gd.step].id, glow: { ...gd.glow }, released: gd.released, wrong: [...gd.wrong], trial: !!gd.trial, splashed: gd.splashed, go: gd.go ? gd.go.kind : null } : null,
         lesson: lesson ? lesson.id : null,
         taught: [...(g.taught ?? [])],
         near: near.length,
@@ -1177,6 +1521,7 @@ export function createMomentView(h: MomentHooks) {
     finish() {
       if (!f || ended) return null
       quickFinish(f)
+      handle(drainEvents(f))
       conclude()
       return ended
     },
@@ -1190,9 +1535,10 @@ export function createMomentView(h: MomentHooks) {
       if (f.over) conclude()
     },
     close: closeEnd,
-    /** For tests: the guide's "Next" and "Skip tips". */
+    /** For tests: the guide's "Next" and "Skip tips", and the Leave button. */
     nextStep,
     skip,
+    leave,
     /** For tests: the dark world around the moment, set by the page. */
     get env() {
       return lastEnv

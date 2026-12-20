@@ -4,10 +4,11 @@
  * F), then the guide stops. What has been taught is `Game.taught`. Pure: the view draws the lines and the buttons.
  */
 import { species, type Game, type Id, type Mon } from '../game'
-import { NEED_WHY, NEED_WANTS, needFor } from './goals'
-import { movesFor } from './moves'
+import { NEED_WANTS, hazard } from './goals'
+import { SLOT, movesFor } from './moves'
 import { startCalm } from './sim'
-import { cellAt, cellsWithin, cellCentre, setGround } from './surfaces'
+import { EFFECT_RADIUS, cellAt, cellsWithin, cellCentre, setGround } from './surfaces'
+import { CALM_TEACH } from './teach'
 import { TAUGHT_IDS } from './save'
 import type { Moment, Point, Puzzle } from './types'
 
@@ -40,11 +41,13 @@ export function lessonFor(g: Pick<Game, 'taught'>, allies: number, touch = false
     if (id === 'pick') {
       if (allies < 2) continue
       const keys = allies === 2 ? '1 or 2' : '1, 2 or 3'
-      return { id, line: `${NUMBER_WORD[Math.min(3, allies)]} kin came this time. ${press} ${keys} to choose who goes.` }
+      const came = `${NUMBER_WORD[Math.min(3, allies)]} kin came this time.`
+      return { id, line: touch ? `${came} Tap a kin to choose who goes.` : `${came} ${press} ${keys} to choose who goes.` }
     }
-    if (id === 'come') return { id, line: `${press} Q to call your kin back to you.` }
-    if (id === 'bold') return { id, line: `${press} R to make your kin bold or steady.` }
-    return { id, line: `${press} F to make your kin work together.` }
+    // On a touch screen the buttons carry words, so the line names the word on the button.
+    if (id === 'come') return { id, line: touch ? 'Tap Come to call your kin back to you.' : 'Press Q to call your kin back to you.' }
+    if (id === 'bold') return { id, line: touch ? 'Tap Bold to make your kin bold or steady.' : 'Press R to make your kin bold or steady.' }
+    return { id, line: touch ? 'Tap Together to make your kin work together.' : 'Press F to make your kin work together.' }
   }
   return null
 }
@@ -52,18 +55,23 @@ export function lessonFor(g: Pick<Game, 'taught'>, allies: number, touch = false
 // ---- The guided first moment ----------------------------------------------------------------------------------------
 
 export interface GuideStep {
-  id: 'calm' | 'watch' | 'walk' | 'ask' | 'calms'
+  id: 'calm' | 'watch' | 'predict' | 'walk' | 'calms'
   line: string
   /** A "Next" button ends the step (it is just reading). */
   next?: boolean
 }
+/** The steps' indexes, for the view. */
+export const STEP = { calm: 0, watch: 1, predict: 2, walk: 3, calms: 4 } as const
 export const GUIDE_STEPS: GuideStep[] = [
   { id: 'calm', line: 'That wild kin is too hot. The heart bar shows how calm it is.', next: true },
   { id: 'watch', line: 'Your kin will try to help on their own. Watch.' },
-  { id: 'walk', line: 'It helped a little, but not enough. You can help too. Something near here can cool it down. Walk to the glow and press E.' },
-  { id: 'ask', line: 'Pick the answer you think is right.' },
-  { id: 'calms', line: 'Yes! Watch your kin use it.' },
+  { id: 'predict', line: 'It helped a little, but not enough. Think first. What will cool it?' },
+  { id: 'walk', line: 'Yes! Water carries heat away. Walk to the glow and press E.' },
+  { id: 'calms', line: 'Watch your kin use it.' },
 ]
+/** A step's line; on a touch screen it says tap, because there is no E key. */
+export const guideLine = (st: GuideStep, touch: boolean): string => (touch ? st.line.replace('press E', 'tap it') : st.line)
+
 /** The guided calm cannot go past this until the player has answered. */
 export const GUIDE_CAP = 55
 /** How long the guide waits at a step before it says the line again, in seconds. */
@@ -93,7 +101,7 @@ export function startGuidedCalm(g: Game, wild: Mon, at: Point): Moment | null {
   if (m.goal.kind === 'calm') m.goal.limit = GUIDED_LIMIT
   const w = m.units.find((u) => u.side === 'wild')
   // A worried wild kin does things by accident; not on the first day.
-  if (w) w.cd[0] = 590
+  if (w) w.cd[0] = GUIDED_COOLDOWN
   // The first kin is gentle: it stays near and never frightens the wild one.
   for (const u of m.units) if (u.side === 'ally') u.temper = 'steady'
   return m
@@ -101,6 +109,8 @@ export function startGuidedCalm(g: Game, wild: Mon, at: Point): Moment | null {
 
 /** Whether this moment is the guided first one (a calm that has the guide's cap on it). */
 export const GUIDED_LIMIT = 900
+/** The wild kin's accident cooldown in the guided moment: longer than the moment can last, even if it counts down twice. */
+export const GUIDED_COOLDOWN = GUIDED_LIMIT * 2 + 200
 export const isGuided = (g: Pick<Game, 'taught'>, f: Moment | undefined) =>
   !!f && f.goal.kind === 'calm' && f.goal.limit === GUIDED_LIMIT && !isTaught(g, 'first')
 
@@ -136,22 +146,24 @@ const mix = (f: Moment) => {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296
 }
 
-/** What each wrong answer says: kind, and true. */
+/** What each wrong idea gets as a true line. */
 export const WRONG_HINT: Record<string, string> = {
-  sun: 'Not quite. The Sun adds heat, so waiting in it does not cool anyone down. Try again.',
-  rock: 'Not quite. A rock warmed by the Sun holds heat, so it does not cool anyone down. Try again.',
+  sun: 'The Sun adds heat, so waiting in it does not cool anyone.',
+  rock: 'A rock warmed by the Sun holds heat, so it does not cool anyone.',
 }
 const OPTIONS = [
-  { key: 'water', text: 'Splash water from the puddle' },
-  { key: 'sun', text: 'Wait in the Sun' },
-  { key: 'rock', text: 'Stand by a warm rock' },
+  { key: 'water', text: 'The puddle', icon: 'drop' },
+  { key: 'sun', text: 'The Sun', icon: 'sun' },
+  { key: 'rock', text: 'A warm rock', icon: 'rock' },
 ]
 
-/** The one question of the guided moment. The right answer sends the helper to the puddle. */
+/**
+ * The prediction, asked before anything glows: what will cool it? Three pictures. The right one lights the puddle; a
+ * wrong one is tried on screen for a moment (see `trialSpot`), then the question comes back.
+ */
 export function guidePuzzle(f: Moment, glow: Point): Puzzle {
-  const wildId = f.units.find((u) => u.side === 'wild')?.species
   const helper = f.units.find((u) => u.side === 'ally')
-  const order = OPTIONS.map((o) => ({ o, k: mix(f) })).sort((a, b) => a.k - b.k).map((x, i) => ({ id: 'g' + i, key: x.o.key, text: x.o.text }))
+  const order = OPTIONS.map((o) => ({ o, k: mix(f) })).sort((a, b) => a.k - b.k).map((x, i) => ({ id: 'g' + i, key: x.o.key, text: x.o.text, icon: x.o.icon }))
   const right = order.find((x) => x.key === 'water')!.id
   const slot = helper ? movesFor(helper.species, helper.moves, COOLING)[0] : undefined
   return {
@@ -160,20 +172,83 @@ export function guidePuzzle(f: Moment, glow: Point): Puzzle {
     concept: 'guide:cool',
     feature: { kind: 'puddle', at: { ...glow }, label: 'the puddle' },
     step: 0,
-    steps: [{ prompt: `${species[(wildId ?? 'ember') as Id].name} is too hot. What will help it cool down?`, options: order.map(({ id, text }) => ({ id, text })) }],
+    steps: [{ prompt: 'It is too hot. What do you think will cool it?', options: order.map(({ id, text, icon }) => ({ id, text, icon })) }],
     right: [right],
-    reasons: [NEED_WHY.hot],
+    reasons: [CALM_TEACH['hot:drench'].right],
     dash: helper && slot !== undefined ? { who: helper.key, move: slot } : null,
   }
 }
-/** Option id -> the key it stands for (to pick the right hint). */
-export function guideHint(p: Puzzle, choice: string): string {
+/** Option id -> the key it stands for ('water', 'sun' or 'rock'). */
+export function guideKey(p: Puzzle, choice: string): string {
   const text = p.steps[0].options.find((o) => o.id === choice)?.text
-  const key = OPTIONS.find((o) => o.text === text)?.key ?? 'sun'
-  return WRONG_HINT[key] ?? 'Not quite. Try again.'
+  return OPTIONS.find((o) => o.text === text)?.key ?? 'sun'
+}
+/** What a wrong guess shows: one plain line of what was seen, and the true reason. */
+export function guideHint(p: Puzzle, choice: string, helperName: string): string {
+  return `${helperName} tried it. The calm bar did not move. ${WRONG_HINT[guideKey(p, choice)] ?? 'That does not cool it.'}`
+}
+/** Where the helper goes to try a wrong idea: a spot beside the wild kin, a different side for each idea. */
+export function trialSpot(f: Moment, hero: Point, key: string): Point {
+  const w = f.units.find((u) => u.side === 'wild')
+  const from = w ? w.pos : f.centre
+  let dx = hero.x - from.x,
+    dy = hero.y - from.y
+  const d = Math.hypot(dx, dy) || 1
+  dx /= d
+  dy /= d
+  const side = key === 'rock' ? 1 : -1
+  const o = f.grid.origin
+  const x = from.x + (key === 'rock' ? -dy * side : dx) * 34,
+    y = from.y + (key === 'rock' ? dx * side : dy) * 34
+  return { x: Math.min(o.x + 24 * 16 - 8, Math.max(o.x + 8, x)), y: Math.min(o.y + 24 * 16 - 8, Math.max(o.y + 8, y)) }
 }
 
-/** The end card's lines for the guided moment: what the player did, and the true reason it worked. */
-export function guideEndLines(helperName: string, wildName: string): string[] {
-  return [`You found the puddle, and ${helperName} splashed water on ${wildName}.`, NEED_WHY.hot]
+// ---- The helper goes to the puddle ----------------------------------------------------------------------------------
+
+/**
+ * What the helper does after the right idea. A kin with a real cooling move dashes and uses it. A kin with none (the
+ * Spriglet) walks to the puddle and kicks water from it for this moment: the splash is a real windup that lands on the
+ * puddle and meets the same calming rule as any other move.
+ */
+export interface Go {
+  kind: 'dash' | 'lend'
+  helper: string
+  at: Point
+  /** Lend only: the splash has been thrown. */
+  cast: boolean
+}
+const REACH = 22
+
+export function guideGo(f: Moment, glow: Point): Go | null {
+  const u = f.units.find((x) => x.side === 'ally' && !x.downed)
+  if (!u) return null
+  const slot = movesFor(u.species, u.moves, COOLING)[0]
+  if (slot !== undefined) {
+    u.cd[slot] = 0
+    u.stamina = Math.max(u.stamina, SLOT[slot].cost)
+    u.plan = { kind: 'work', move: slot, to: { ...glow }, who: 'dash', until: f.time + 10 }
+    u.thinkIn = 10
+    return { kind: 'dash', helper: u.key, at: { ...glow }, cast: false }
+  }
+  u.plan = { kind: 'move', to: { ...glow }, until: f.time + 10 }
+  u.thinkIn = 10
+  return { kind: 'lend', helper: u.key, at: { ...glow }, cast: false }
+}
+/** Every frame after `guideGo`: a lent splash is thrown once the helper is at the puddle. True once it has been thrown. */
+export function goTick(f: Moment, go: Go): boolean {
+  if (go.kind !== 'lend' || go.cast) return go.cast
+  const u = f.units.find((x) => x.key === go.helper)
+  if (!u || u.downed) return false
+  if (Math.hypot(u.pos.x - go.at.x, u.pos.y - go.at.y) > REACH && f.time < (u.plan.until ?? 0)) return false
+  hazard(f, u.key, 'Splash', 'drench', u.pos, go.at, EFFECT_RADIUS.drench, 0, 0.8)
+  go.cast = true
+  u.plan = { kind: 'idle', until: f.time + 2 }
+  u.thinkIn = 2
+  return true
+}
+
+/** The end card's lines for the guided moment: what happened, and only what happened. */
+export function guideEndLines(helperName: string, wildName: string, splashed: boolean): string[] {
+  if (!splashed) return [`You found the puddle. ${wildName} settled down.`]
+  return [`You found the puddle, and ${helperName} splashed water on ${wildName}.`, CALM_TEACH['hot:drench'].right]
 }

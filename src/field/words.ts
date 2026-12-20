@@ -4,7 +4,8 @@
  * seed beds and seedlings), so the words follow what the goal protects.
  */
 import { CUTTINGS } from './places'
-import type { Goal } from './types'
+import { CALM_TEACH, GOAL_REACTIONS, TEACH } from './teach'
+import type { Effect, Goal, Need } from './types'
 
 const cuttings = (goal: Extract<Goal, { kind: 'frost' }>) => goal.seedlings.length > 0 && goal.seedlings[0].at.x === CUTTINGS[0].x && goal.seedlings[0].at.y === CUTTINGS[0].y
 
@@ -41,4 +42,30 @@ export function endWords(goal: Exclude<Goal, { kind: 'calm' }>, won: boolean, sc
     title: won ? (cuttings(goal) ? 'The cuttings made it through the night' : 'The seedlings made it through the night') : 'The frost was too hard',
     line: `${alive} of ${goal.seedlings.length} ${noun} saved.`,
   }
+}
+
+/** What the Leave button says about what is left behind (true for every goal: nothing more was done). */
+export function leftWords(kind: Goal['kind']): string {
+  if (kind === 'calm') return 'It went off to rest. You can help it another time.'
+  if (kind === 'fire') return 'Your kin are resting. The fire goes on without you.'
+  if (kind === 'flood') return 'Your kin are resting. The river goes on without you.'
+  return 'Your kin are resting. The night goes on without you.'
+}
+
+/**
+ * The true cause of a win, only from what really happened in the moment: the reaction the team set off that serves the
+ * goal (a calm by the fix that met its need). Nothing is said that was not seen. Frost can name several.
+ */
+export function causeLines(kind: Goal['kind'], need: Need | undefined, happened: string[], helped: Effect[], teamActed: boolean): string[] {
+  if (!teamActed) return []
+  if (kind === 'calm') {
+    for (const fx of helped) {
+      const t = need ? CALM_TEACH[need + ':' + fx] : undefined
+      if (t) return [t.right]
+    }
+    return []
+  }
+  const seen = new Set(happened)
+  const ids = (GOAL_REACTIONS[kind] ?? []).filter((id) => seen.has(id) && TEACH[id])
+  return ids.slice(0, kind === 'frost' ? 2 : 1).map((id) => TEACH[id].right)
 }

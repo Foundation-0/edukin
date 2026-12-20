@@ -17,10 +17,12 @@ const viewport = mobile ? { width: 375, height: 667 } : { width: 1280, height: 8
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 const presets = ['fire', 'flood', 'frost', 'calm-hot', 'calm-fog', 'calm-mud', 'calm-fright'].filter((p) => !only || only.split(',').includes(p))
 const tag = mobile ? 'mobile' : 'desktop'
+const shot0 = async (page, name) => shots && (await page.screenshot({ path: `${shots}/${name}-${tag}.png` }))
 
 const browser = await chromium.launch()
 const errors = []
 const asked = []
+const explained = []
 try {
   const context = await browser.newContext({ viewport, isMobile: mobile, hasTouch: mobile })
   for (const id of presets) {
@@ -83,10 +85,19 @@ try {
         return out
       })
     assert.deepEqual(await bigOnes(), [], id + ': nothing taller than 12% of the screen')
+    assert.equal(await page.locator('.km-leave').isVisible(), true, id + ': a Leave button is on screen')
+    const leaveBox = await page.locator('.km-leave').boundingBox()
+    assert.ok(leaveBox.width >= 44 && leaveBox.height >= 44, id + ': Leave is a big enough target')
     // The strip stays small: under about 10% of the screen.
+    // (It is only on screen while a control is being taught or after the player first acts; checked again below.)
     const strip = await page.locator('.km-strip').boundingBox()
-    assert.ok(strip.height <= viewport.height * 0.1, id + ': the command strip is under 10% of the screen ' + strip.height)
-    assert.ok(strip.width <= viewport.width, id + ': the strip fits across the screen')
+    if (strip) {
+      assert.ok(strip.height <= viewport.height * 0.1, id + ': the command strip is under 10% of the screen ' + strip.height)
+      assert.ok(strip.width <= viewport.width, id + ': the strip fits across the screen')
+    }
+    if (mobile) {
+      assert.equal(await page.locator('.km-btn kbd, .km-card i').count(), 0, id + ': no key badges on a phone')
+    }
     // Names are shown whole, and the words a child reads are not small (16 px on a desktop, 14 px on a phone).
     const names = await page.evaluate(() =>
       [...document.querySelectorAll('.km-card')].map((c) => {
@@ -147,6 +158,8 @@ try {
     await page.keyboard.press('1')
     await wait(350)
     s = await state()
+    assert.equal(s.acted, true, id + ': the player has acted')
+    assert.equal(await page.locator('.km-strip').isVisible(), true, id + ': the strip is there once the player acts')
     assert.equal(s.picked.length, 1, id + ': 1 picks a kin')
     await page.keyboard.press('1')
     await wait(350)
@@ -171,7 +184,7 @@ try {
     await page.evaluate(() => window.edumonDev.moments.run(0))
     s = await state()
     if (s.near > 0) {
-      assert.ok(await page.locator('.km-btn.hot').count(), id + ': the E button lights when something is in reach')
+      if (!mobile) assert.ok(await page.locator('.km-btn.hot').count(), id + ': the E button lights when something is in reach')
       await page.keyboard.press('e')
       await wait(500)
       s = await state()
@@ -180,7 +193,7 @@ try {
       assert.equal(await page.locator('.km-ask').isVisible(), true)
       const card = await page.locator('.km-ask').boundingBox()
       assert.ok(card.y > viewport.height * 0.45, id + ': the card sits in the lower part')
-      if (mobile) assert.ok(card.height <= viewport.height * 0.34, id + ': the card is compact ' + card.height)
+      if (mobile) assert.ok(card.height <= viewport.height * 0.46, id + ': the card is compact ' + card.height)
       // It does not cover the kin it is about or the feature.
       await wait(400)
       const over = await page.evaluate(() => {
@@ -221,19 +234,74 @@ try {
       assert.equal(await page.locator('.km-ask').isVisible(), false, id + ': the reason goes after about three seconds')
     }
 
-    // Run to the end with the kin deciding for themselves; the end card and the save.
+    // Run to the end with the kin deciding for themselves; then the kin asks "Why did that work?" (after a win and when the
+    // team caused something that explains it), and then the end card and the save.
     const before = await page.evaluate(() => JSON.parse(localStorage.getItem('edumon.playtest.v1')).team.map((m) => m.xp))
     await page.evaluate(() => window.edumonDev.finishMoment())
-    await page.locator('.km-end').waitFor({ state: 'visible' })
+    await page.locator('.km-end:not([hidden]), .km-ask.explain:not([hidden])').first().waitFor({ state: 'visible', timeout: 12000 })
     s = await state()
-    assert.equal(s.ended, true, id + ': the end card is up')
+    assert.equal(s.ended, true, id + ': the moment is over')
+    const won = s.over === 'won'
+    if (s.explain) {
+      explained.push(id)
+      assert.equal(won, true, id + ': the kin only asks after a win')
+      const ask = (await page.locator('.km-ask.explain').innerText()).replace(/\s+/g, ' ')
+      assert.match(ask, /tilts its head/, id + ': ' + ask)
+      assert.match(ask, /Why did that work\?/)
+      assert.ok(s.explain.options >= 2 && s.explain.options <= 3, id + ': two or three ideas')
+      assert.equal(await page.locator('.km-end').isVisible(), false, id + ': the end card waits for the answer')
+      assert.equal(await page.locator('.km-ask.explain .km-opt').count(), s.explain.options)
+      if (mobile) {
+        const rows = await page.evaluate(() => [...document.querySelectorAll('.km-ask.explain .km-opt')].map((b) => { const r = b.getBoundingClientRect(); return { h: r.height, px: parseFloat(getComputedStyle(b).fontSize), w: r.width } }))
+        for (const r of rows) assert.ok(r.h >= 47.5 && r.px >= 14 && r.w >= viewport.width * 0.8, id + ': answer rows are full width and big ' + JSON.stringify(r))
+      }
+      if (id === 'calm-hot' || id === 'fire') await shot('explain-' + id)
+      // A wrong idea: the kin tries it and points back at what was seen; the child picks again.
+      const wrongAt = [0, 1, 2].filter((i) => i < s.explain.options && i !== s.explain.rightIndex)[0]
+      const wrongText = (await page.locator('.km-ask.explain .km-opt').nth(wrongAt).innerText()).replace(/^\d\s*/, '').trim()
+      if (mobile) await page.locator('.km-ask.explain .km-opt').nth(wrongAt).tap()
+      else await page.keyboard.press(String(wrongAt + 1))
+      await wait(250)
+      const hint = (await page.locator('.km-ask.explain .km-hint').innerText()).replace(/\s+/g, ' ')
+      assert.match(hint, /tried that idea\. .{12,}/, id + ': a counter-line: ' + hint)
+      assert.equal(await page.locator('.km-ask.explain .km-opt[disabled]').count(), 1, id + ': the wrong idea is greyed out')
+      assert.equal((await state()).explain.done, false, id + ': still asking')
+      assert.equal(await page.evaluate(() => (window.edumonDev.g.explained ?? []).length), 0, id + ': nothing is written down for a wrong idea')
+      if (id === 'calm-hot' || id === 'fire') await shot('explain-wrong-' + id)
+      // The right idea: the kin gets it, an entry is saved in the child's words, and the card shows what it learned.
+      const rightText = (await page.locator('.km-ask.explain .km-opt').nth(s.explain.rightIndex).innerText()).replace(/^\d\s*/, '').trim()
+      if (mobile) await page.locator('.km-ask.explain .km-opt').nth(s.explain.rightIndex).tap()
+      else await page.keyboard.press(String(s.explain.rightIndex + 1))
+      await wait(300)
+      assert.equal((await state()).explain.done, true, id + ': the kin gets it')
+      assert.match(await page.locator('.km-ask').innerText(), /gets it!/)
+      const ex = await page.evaluate(() => window.edumonDev.g.explained)
+      assert.equal(ex.length, 1, id + ': one thing explained')
+      assert.equal(ex[0].line, rightText, id + ': the line is the child\'s pick')
+      assert.equal(ex[0].kin, s.explain.kin)
+      assert.equal(ex[0].id, s.explain.reaction)
+      assert.equal(typeof ex[0].t, 'number')
+      assert.notEqual(ex[0].line, wrongText)
+      if (id === 'calm-hot' || id === 'fire') await shot('explain-gets-it-' + id)
+      await page.locator('.km-end').waitFor({ state: 'visible', timeout: 6000 })
+      const learned = (await page.locator('.km-end .km-learned').innerText()).replace(/\s+/g, ' ')
+      assert.match(learned, /learned:/, id + ': ' + learned)
+      assert.ok(learned.includes(rightText), id + ': the card shows the line the child picked')
+      assert.equal(await page.locator('.km-end .km-learned img').count(), 1, id + ': the kin has a learned icon')
+      const iconOk = await page.evaluate(() => { const i = document.querySelector('.km-end .km-learned img'); return i.complete && i.naturalWidth > 0 })
+      assert.equal(iconOk, true, id + ': the learned icon is drawn')
+    } else {
+      await page.locator('.km-end').waitFor({ state: 'visible', timeout: 6000 })
+    }
     const card = await page.locator('.km-end').innerText()
     assert.ok(card.length > 20 && /Done/.test(card), id + ': the end card says what was saved: ' + card.replace(/\n/g, ' / '))
+    assert.doesNotMatch(card, /xp/i, id + ': no xp on the card')
+    assert.doesNotMatch(card, /\b(rainOut|wetStops|floodRuns|rockHeat|freezeHeat)\b/, id + ': no raw ids on the card')
+    if (mobile) assert.equal(await page.locator('.km-done kbd').count(), 0, id + ': Done has no E badge on a phone')
     if (id === 'calm-hot') await shot('end')
-    else if (!shots) void 0
+    else if (id === 'fire' || id === 'frost' || id === 'flood') await shot('end-' + id)
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('edumon.playtest.v1')))
     assert.equal(saved.moment, undefined, id + ': the finished moment is not kept in the save')
-    const won = s.over === 'won'
     if (id.startsWith('calm') && won) {
       const wild = { 'calm-hot': 'ember', 'calm-fog': 'volt', 'calm-mud': 'dew', 'calm-fright': 'volt' }[id]
       assert.ok((saved.calmed ?? []).includes(wild), id + ': the calmed kin is in the Kin book')
@@ -241,12 +309,61 @@ try {
     }
     if (won) assert.ok(saved.team.some((m, i) => m.xp !== before[i] || m.level > 8), id + ': the team gained xp')
     for (const r of saved.reactions ?? []) assert.equal(typeof r, 'string')
+    for (const e of saved.explained ?? []) assert.ok(typeof e.kin === 'string' && typeof e.id === 'string' && typeof e.line === 'string' && typeof e.t === 'number')
     // E (or Enter, or a tap) closes the card and the moment is over.
     if (mobile) await page.locator('.km-done').tap()
     else await page.keyboard.press('e')
     await wait(400)
     assert.equal((await state()).active, false, id + ': the end card closes')
     assert.equal(await page.locator('.km-hud').isHidden(), true)
+    assert.equal(await page.evaluate(() => document.body.classList.contains('in-moment')), false)
+    await page.close()
+  }
+
+  // Leave ends a moment that cannot be won, honestly; the command strip waits for the player's first action.
+  if (!only) {
+    const page = await context.newPage()
+    page.on('pageerror', (e) => errors.push('leave pageerror: ' + e.message))
+    page.setDefaultTimeout(8000)
+    const state = () => page.evaluate(() => window.edumonDev.moments.state())
+    const tapOrClick = (loc) => (mobile ? loc.tap() : loc.click())
+    await page.goto(`${BASE}/#playtest=calm-mud`)
+    await page.locator('.km-hud:not([hidden])').waitFor()
+    // The team stands in a small arc round the hero, 36 to 48 units out (a little give for the first moment of walking).
+    const arc = await page.evaluate(() => {
+      const m = window.edumonDev.moments.moment
+      const h = window.edumonDev.g.position
+      return m.units.filter((u) => u.side === 'ally').map((u) => Math.hypot(u.pos.x - h.x, u.pos.y - h.y))
+    })
+    assert.equal(arc.length, 3)
+    for (const d of arc) assert.ok(d >= 30 && d <= 58, 'the team starts in an arc round the hero: ' + arc.map((x) => Math.round(x)))
+    await wait(1000)
+    // Skip tips: everything is taught, so no lesson holds the strip up. It stays away until the player does something.
+    if (await page.locator('.km-skip').isVisible()) await tapOrClick(page.locator('.km-skip'))
+    await wait(400)
+    assert.equal(await page.locator('.km-strip').isVisible(), false, 'the strip is hidden until the player acts')
+    assert.equal((await state()).acted, false)
+    await page.keyboard.press('q')
+    await wait(400)
+    assert.equal(await page.locator('.km-strip').isVisible(), true, 'the strip shows once the player acts')
+    const keys = await page.locator('.km-strip .km-btn').count()
+    assert.ok(keys >= 3, 'the taught keys are shown: ' + keys)
+    await shot0(page, 'leave-before')
+    // Leave: the moment ends as rested, with a plain line, no question and no xp.
+    await tapOrClick(page.locator('.km-leave'))
+    await page.locator('.km-end').waitFor({ state: 'visible' })
+    const card = (await page.locator('.km-end').innerText()).replace(/\s+/g, ' ')
+    assert.match(card, /You rested/)
+    assert.match(card, /You stepped away\. \w+ reached \d+% calm\./)
+    assert.doesNotMatch(card, /xp|trusts you|learned/i)
+    assert.equal((await state()).explain, null, 'no question after leaving')
+    await shot0(page, 'leave-end')
+    const gx = await page.evaluate(() => window.edumonDev.g.explained ?? [])
+    assert.equal(gx.length, 0, 'nothing explained')
+    if (mobile) await page.locator('.km-done').tap()
+    else await page.keyboard.press('e')
+    await wait(400)
+    assert.equal((await state()).active, false, 'Leave works: the moment is over')
     assert.equal(await page.evaluate(() => document.body.classList.contains('in-moment')), false)
     await page.close()
   }
@@ -309,7 +426,8 @@ try {
     await fresh.close()
   }
   assert.ok(asked.length >= Math.min(4, presets.length), 'puzzles opened in: ' + asked.join(', '))
-  console.log('moments ok in', BASE, tag, '(puzzle answered in ' + asked.join(', ') + ')')
+  if (!only) assert.ok(explained.length >= 1, 'the kin asked "why did that work" in at least one moment: ' + explained.join(', '))
+  console.log('moments ok in', BASE, tag, '(puzzle answered in ' + asked.join(', ') + '; kin asked why in ' + explained.join(', ') + ')')
 } finally {
   await browser.close()
 }

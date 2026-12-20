@@ -1,0 +1,134 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { companion } from '../src/game'
+import { loadGame, saveGame } from '../src/game'
+import { CALM_TEACH, GOAL_REACTIONS, MAX_EXPLAINED, TEACH, explainStep, restoreExplained, rngFrom, type ExplainInput } from '../src/field/teach'
+import { REACTIONS } from '../src/field/surfaces'
+import { causeLines } from '../src/field/words'
+import { game } from './field-helpers'
+
+const BANNED = ['ion', 'equilibrium', 'mixture', 'mixtures', 'vapour', 'vapor', 'dew point', 'osmosis', 'momentum', 'conditioning']
+const all = [...Object.entries(TEACH), ...Object.entries(CALM_TEACH)]
+const words = (s: string): string[] => s.toLowerCase().match(/[a-z']+/g) ?? []
+
+test('every reaction has a teach entry: a right line and wrong ideas with counter-lines', () => {
+  for (const id of Object.keys(REACTIONS)) assert.ok(TEACH[id], 'teach entry for ' + id)
+  for (const id of Object.keys(TEACH)) assert.ok(REACTIONS[id], id + ' is a reaction')
+  for (const [k, t] of all) {
+    assert.ok(t.right.length > 10, k)
+    assert.ok(t.wrong.length >= 1, k + ' has a misconception')
+    for (const w of t.wrong) {
+      assert.ok(w.line.length > 10 && w.counter.length > 10, k)
+      assert.notEqual(w.line, t.right)
+    }
+  }
+  for (const key of Object.keys(CALM_TEACH)) assert.ok(/^(hot|coldwet|fog|mud|fright):[a-z]+$/.test(key), key)
+})
+
+test('the right answer is the longest in at most a third of the entries', () => {
+  let longest = 0
+  for (const [, t] of all) if (t.wrong.every((w) => t.right.length > w.line.length)) longest++
+  assert.ok(longest <= all.length / 3, `right is longest in ${longest} of ${all.length}`)
+  // And it is not always the longest across any one entry's shuffles of two wrong ideas.
+  let tell = 0
+  for (const [, t] of all) if (t.right.length >= Math.max(...t.wrong.map((w) => w.line.length)) + 20) tell++
+  assert.ok(tell <= 2, 'only a few are much longer: ' + tell)
+})
+
+test('plain words only: no jargon, no em dash, short lines', () => {
+  for (const [k, t] of all) {
+    const lines = [t.right, ...t.wrong.flatMap((w) => [w.line, w.counter])]
+    for (const l of lines) {
+      assert.ok(!/[—–]/.test(l), k + ': ' + l)
+      assert.ok(l.length <= 110, `${k} (${l.length}): ${l}`)
+      for (const b of BANNED) assert.ok(!(b.includes(' ') ? l.toLowerCase().includes(b) : words(l).includes(b)), `${k} uses "${b}": ${l}`)
+    }
+  }
+})
+
+const input = (o: Partial<ExplainInput>): ExplainInput => ({ goal: 'flood', happened: [], helped: [], teamActed: true, ...o })
+const rnd = () => rngFrom(5)
+
+test('a step is only offered for a reaction that really happened', () => {
+  assert.equal(explainStep(input({ happened: [] }), rnd()), null, 'nothing happened')
+  assert.equal(explainStep(input({ happened: ['steam', 'mud', 'ash'] }), rnd()), null, 'none of these explains a flood')
+  assert.equal(explainStep(input({ happened: ['bank'], teamActed: false }), rnd()), null, 'the team did nothing')
+  const s = explainStep(input({ happened: ['floodRuns', 'bank'] }), rnd())!
+  assert.equal(s.reaction, 'bank', 'the one that serves the goal best is first')
+  assert.ok(s.options.length >= 2 && s.options.length <= 3)
+  assert.equal(s.options.filter((o) => o.id === s.right).length, 1)
+  assert.equal(s.options.find((o) => o.id === s.right)!.text, TEACH.bank.right)
+  for (const o of s.options) if (o.id !== s.right) assert.ok(s.counters[o.id], 'a counter-line for each wrong idea')
+  // Frost: covering, when it happened.
+  assert.equal(explainStep(input({ goal: 'frost', happened: ['cover'] }), rnd())!.reaction, 'cover')
+  assert.equal(explainStep(input({ goal: 'frost', happened: ['steam'] }), rnd()), null)
+  for (const goal of ['fire', 'flood', 'frost'] as const) for (const id of GOAL_REACTIONS[goal]) assert.ok(TEACH[id])
+})
+
+test('a calm is explained by the fix that really met its need', () => {
+  assert.equal(explainStep(input({ goal: 'calm', need: 'hot', helped: [] }), rnd()), null)
+  assert.equal(explainStep(input({ goal: 'calm', need: 'hot', helped: ['soothe'] }), rnd()), null, 'no entry for a fix that does not fit the need')
+  const s = explainStep(input({ goal: 'calm', need: 'hot', helped: ['shade', 'drench'] }), rnd())!
+  assert.equal(s.key, 'hot:shade')
+  assert.equal(s.reaction, 'calm')
+  assert.equal(s.options.find((o) => o.id === s.right)!.text, CALM_TEACH['hot:shade'].right)
+  const mud = explainStep(input({ goal: 'calm', need: 'mud', helped: ['bank'] }), rnd())!
+  assert.equal(mud.key, 'mud:bank')
+})
+
+test('the right answer moves around', () => {
+  const at = new Set<number>()
+  for (let seed = 1; seed < 40; seed++) {
+    const s = explainStep(input({ happened: ['divert'] }), rngFrom(seed))!
+    at.add(s.options.findIndex((o) => o.id === s.right))
+  }
+  assert.ok(at.size >= 2)
+})
+
+test('cause lines say only what happened', () => {
+  assert.deepEqual(causeLines('frost', undefined, [], [], true), [], 'no covering, no claim')
+  assert.deepEqual(causeLines('frost', undefined, ['cover'], [], true), [TEACH.cover.right])
+  assert.deepEqual(causeLines('frost', undefined, ['cover'], [], false), [], 'the team did nothing')
+  assert.deepEqual(causeLines('fire', undefined, ['steam', 'wetStops'], [], true), [TEACH.wetStops.right])
+  assert.deepEqual(causeLines('calm', 'hot', [], ['drench'], true), [CALM_TEACH['hot:drench'].right])
+  assert.deepEqual(causeLines('calm', 'hot', [], [], true), [])
+})
+
+test('restoreExplained drops junk and caps its length', () => {
+  const good = { kin: 'pip', id: 'steam', line: 'Heat turns water into steam, and steam rises.', t: 540, at: { x: 1, y: 2 } }
+  assert.deepEqual(restoreExplained([good]), [good])
+  assert.deepEqual(restoreExplained('x'), [])
+  assert.deepEqual(restoreExplained(null), [])
+  assert.deepEqual(restoreExplained({ length: 3 }), [])
+  const junk = [
+    null, 7, 'a', [], {},
+    { ...good, kin: '' }, { ...good, kin: 5 }, { ...good, id: 'constructor' }, { ...good, id: 'nope' }, { ...good, id: '__proto__' },
+    { ...good, line: '' }, { ...good, line: 'x'.repeat(200) }, { ...good, t: NaN }, { ...good, t: '5' }, { ...good, t: Infinity },
+  ]
+  assert.deepEqual(restoreExplained([...junk, good, good]), [good], 'junk and repeats are dropped')
+  const noAt = restoreExplained([{ ...good, at: { x: 'a', y: 2 } }])
+  assert.equal(noAt.length, 1)
+  assert.equal(noAt[0].at, undefined, 'a bad place is dropped, the entry stays')
+  const many = Array.from({ length: MAX_EXPLAINED + 50 }, (_, i) => ({ ...good, line: good.line + ' ' + i, t: i }))
+  const out = restoreExplained(many)
+  assert.equal(out.length, MAX_EXPLAINED)
+  assert.equal(out[out.length - 1].t, MAX_EXPLAINED + 49, 'the newest are kept')
+})
+
+test('what the child explained survives a save', () => {
+  const store = () => {
+    const m = new Map<string, string>()
+    return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) }
+  }
+  const g = game(['dew', 'pip'])
+  g.explained = [{ kin: 'pip', id: 'bank', line: TEACH.bank.right, t: 600 }, { kin: 'pip', id: 'nope', line: 'x', t: 1 } as never]
+  const s = store()
+  assert.ok(saveGame(g, s as never))
+  const back = loadGame(s as never)!
+  assert.deepEqual(back.explained, [{ kin: 'pip', id: 'bank', line: TEACH.bank.right, t: 600 }])
+  const none = game(['dew'])
+  const s2 = store()
+  saveGame(none, s2 as never)
+  assert.equal(loadGame(s2 as never)?.explained, undefined)
+  void companion
+})

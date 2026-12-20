@@ -2,9 +2,14 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { loadGame, saveGame, companion, type Game } from '../src/game'
 import { restoreTaught } from '../src/field/save'
-import { GUIDE_CAP, guidePuzzle, isGuided, isTaught, lessonFor, markTaught, plantGuide, skipTips, startGuidedCalm } from '../src/field/guide'
+import {
+  GUIDED_COOLDOWN, GUIDED_LIMIT, GUIDE_CAP, GUIDE_STEPS, STEP, goTick, guideEndLines, guideGo, guideHelper, guideHint, guideLine, guidePuzzle, guideKey, isGuided, isTaught,
+  lessonFor, markTaught, plantGuide, skipTips, startGuidedCalm, trialSpot,
+} from '../src/field/guide'
 import { answer, openPuzzle } from '../src/field/notice'
-import { step } from '../src/field/sim'
+import { drainEvents, step } from '../src/field/sim'
+import { movesFor } from '../src/field/moves'
+import { NEED_WANTS } from '../src/field/goals'
 import { game } from './field-helpers'
 
 const store = () => {
@@ -73,4 +78,103 @@ test('the guided calm cannot be lost, has a glow, and a wrong answer leaves the 
   assert.ok(isTaught(g, 'first') && !isGuided(g, m))
   void GUIDE_CAP
   void openPuzzle
+})
+
+test('the guided moment asks first: a prediction with three pictures, a wrong idea is tried, the right one lights the puddle', () => {
+  const g = game(['dew', 'pip'])
+  const m = startGuidedCalm(g, companion('ember'), g.position)!
+  const glow = plantGuide(m, g.position)
+  const p = guidePuzzle(m, glow)
+  assert.equal(GUIDE_STEPS[STEP.predict].id, 'predict')
+  assert.equal(GUIDE_STEPS[STEP.walk].id, 'walk')
+  assert.match(p.steps[0].prompt, /It is too hot\. What do you think will cool it\?/)
+  const texts = p.steps[0].options.map((o) => o.text).sort()
+  assert.deepEqual(texts, ['A warm rock', 'The Sun', 'The puddle'])
+  assert.ok(p.steps[0].options.every((o) => o.icon), 'each answer has a picture')
+  assert.equal(guideKey(p, p.right[0]), 'water')
+  const wrong = p.steps[0].options.find((o) => o.id !== p.right[0])!
+  const hint = guideHint(p, wrong.id, 'Rillip')
+  assert.match(hint, /Rillip tried it\. The calm bar did not move\./)
+  assert.match(hint, /does not cool anyone/)
+  // The wrong idea is tried at a spot inside the grid, beside the wild kin, on a different side for each idea.
+  const hero = g.position
+  const sun = trialSpot(m, hero, 'sun'),
+    rock = trialSpot(m, hero, 'rock')
+  const w = m.units.find((u) => u.side === 'wild')!
+  for (const q of [sun, rock]) {
+    assert.ok(Math.hypot(q.x - w.pos.x, q.y - w.pos.y) <= 36)
+    assert.ok(q.x >= m.grid.origin.x && q.x <= m.grid.origin.x + 384 && q.y >= m.grid.origin.y && q.y <= m.grid.origin.y + 384)
+  }
+  assert.ok(Math.hypot(sun.x - rock.x, sun.y - rock.y) > 20)
+  assert.match(guideLine(GUIDE_STEPS[STEP.walk], false), /press E/)
+  assert.doesNotMatch(guideLine(GUIDE_STEPS[STEP.walk], true), /press E|Press E/)
+  assert.match(guideLine(GUIDE_STEPS[STEP.walk], true), /tap it/)
+})
+
+test('the guided accident cooldown outlasts the guided moment', () => {
+  const g = game(['dew', 'pip'])
+  const m = startGuidedCalm(g, companion('ember'), g.position)!
+  assert.ok(GUIDED_COOLDOWN > GUIDED_LIMIT * 2)
+  assert.equal(m.units.find((u) => u.side === 'wild')!.cd[0], GUIDED_COOLDOWN)
+  // Even counted down twice a second it never reaches zero inside the limit.
+  assert.ok(m.units.find((u) => u.side === 'wild')!.cd[0] - GUIDED_LIMIT * 2 > 0)
+})
+
+test('Spriglet has no cooling move, yet the guided helper still reaches the puddle and splashes', () => {
+  const g = game(['pip'])
+  // The fact behind the old blocker: none of its four moves is a cooling one.
+  assert.deepEqual(movesFor('pip', 4, NEED_WANTS.hot), [])
+  assert.equal(guideHelper(g)?.id, 'pip')
+  const m = startGuidedCalm(g, companion('ember'), g.position)!
+  const helper = m.units.find((u) => u.side === 'ally')!
+  assert.equal(helper.species, 'pip')
+  const glow = plantGuide(m, g.position)
+  assert.equal(guidePuzzle(m, glow).dash, null, 'no move to dash with')
+  // Hold the calm where the guide's cap leaves it, then send the helper.
+  const calm0 = (m.goal as { calm: number }).calm
+  const go = guideGo(m, glow)!
+  assert.equal(go.kind, 'lend')
+  assert.equal(go.helper, helper.key)
+  let castAt = -1
+  let near = Infinity
+  let landed = false
+  let calmed = false
+  for (let i = 0; i < 160; i++) {
+    step(m, 0.25)
+    if (goTick(m, go) && castAt < 0) {
+      castAt = i
+      near = Math.hypot(helper.pos.x - glow.x, helper.pos.y - glow.y)
+    }
+    for (const e of drainEvents(m)) {
+      if (e.kind === 'move' && e.by === helper.key) landed = true
+      if (e.kind === 'calm' && e.why) calmed = true
+    }
+    if (landed) break
+  }
+  assert.ok(castAt >= 0, 'the splash was thrown')
+  assert.ok(near <= 24, 'the helper stood at the puddle when it threw it: ' + near)
+  assert.ok(landed, 'the splash landed as a real move')
+  assert.ok(calmed, 'the splash met the wild kin need, so the calm rule fired')
+  assert.ok((m.goal as { calm: number }).calm > calm0, 'the calm rose because of it')
+  assert.equal(helper.downed, false)
+})
+
+test('a kin that can cool dashes with its own move', () => {
+  const g = game(['dew'])
+  const m = startGuidedCalm(g, companion('ember'), g.position)!
+  const glow = plantGuide(m, g.position)
+  assert.ok(guidePuzzle(m, glow).dash)
+  const go = guideGo(m, glow)!
+  assert.equal(go.kind, 'dash')
+  const helper = m.units.find((u) => u.side === 'ally')!
+  assert.equal(helper.plan.kind, 'work')
+})
+
+test('the end lines claim a splash only when one happened', () => {
+  const yes = guideEndLines('Spriglet', 'Cindrift', true)
+  assert.match(yes[0], /Spriglet splashed water on Cindrift/)
+  assert.ok(yes.some((l) => /heat/.test(l)))
+  assert.ok(!yes.some((l) => /shade/i.test(l)), 'shade is not what was used')
+  const no = guideEndLines('Spriglet', 'Cindrift', false)
+  assert.ok(no.every((l) => !/splash|water|shade/i.test(l)), no.join(' '))
 })

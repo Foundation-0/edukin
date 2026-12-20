@@ -335,6 +335,21 @@
   background: #f7de9d;
   border-radius: 5px;
 }
+.km-btn.word {
+  width: auto;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 12px 0 8px;
+  gap: 4px;
+  grid-auto-flow: column;
+  border-radius: 22px;
+  font-size: 15px;
+  white-space: nowrap;
+}
+.km-btn.word > img {
+  width: 20px;
+  height: 20px;
+}
 .km-btn.on {
   background: #4a5f94;
   box-shadow: inset 0 0 0 2px #ffd86c;
@@ -490,6 +505,80 @@
   font-size: 16px;
   opacity: 0.7;
 }
+/* Leave: always there, small, and never in the way of the kin cards or the question. */
+.km-leave {
+  right: 8px;
+  bottom: max(8px, env(safe-area-inset-bottom));
+  min-width: 64px;
+  min-height: 44px;
+  padding: 4px 14px;
+  font: inherit;
+  font-size: 16px;
+  color: #dfe6f6;
+  background: rgba(35, 48, 75, 0.92);
+  border: 2px solid #151c2e;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1px #f7de9d80;
+  cursor: pointer;
+}
+.km-leave:focus-visible,
+.km-why:focus-visible {
+  outline: 3px solid #ffd86c;
+  outline-offset: 2px;
+}
+.km-hud:has(.km-ask:not([hidden])) .km-leave {
+  display: none;
+}
+/* A reaction banner: its name, and "why?" opens the line. */
+.km-toast .km-why {
+  pointer-events: auto;
+  min-width: 44px;
+  min-height: 44px;
+  margin-left: 4px;
+  padding: 2px 10px;
+  font: inherit;
+  font-size: 16px;
+  color: #16203a;
+  background: #f7de9d;
+  border: 2px solid #151c2e;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.km-learned {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 8px 0 4px;
+  padding: 6px 10px;
+  text-align: left;
+  background: #34476f;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 2px #8fe08a;
+}
+.km-learned img {
+  width: 28px;
+  height: 28px;
+  flex: none;
+}
+.km-learned b {
+  display: block;
+  font-weight: 400;
+  color: #ffd86c;
+}
+.km-ask.explain .km-what {
+  color: #ffd86c;
+}
+.km-ask.explain .km-opt {
+  padding-left: 10px;
+}
+.km-ask.explain .km-opt kbd {
+  position: static;
+  flex: none;
+}
+.km-opt img {
+  flex: none;
+}
 /* While a moment is on, the usual toolbar stays out of the way. */
 body.in-moment #notice {
   display: none;
@@ -604,18 +693,57 @@ body.in-moment .playtest-badge b {
     gap: 3px;
   }
   .km-btn {
-    width: 40px;
-    height: 40px;
+    width: 44px;
+    height: 44px;
+  }
+  .km-btn.word {
+    width: auto;
   }
   .km-ask {
     bottom: 8px;
+    padding: 6px 8px 6px;
+  }
+  .km-q {
+    margin-bottom: 4px;
   }
   .km-q b {
     font-size: 17px;
   }
+  /* Answers stack as full-width rows a thumb can hit, with words a child can read. */
+  .km-opts {
+    flex-direction: column;
+    gap: 5px;
+  }
   .km-opt {
-    flex: 1 1 90px;
+    flex: none;
+    width: 100%;
+    min-height: 48px;
+    padding: 4px 12px;
     font-size: 16px;
+    justify-content: flex-start;
+    text-align: left;
+  }
+  .km-opt img {
+    width: 28px;
+    height: 28px;
+  }
+  /* "Not now" rides the top corner so it does not take a row. */
+  .km-ask:not(.reason) {
+    padding-top: 6px;
+  }
+  .km-ask .km-x {
+    position: absolute;
+    right: 6px;
+    top: 2px;
+    margin: 0;
+    min-height: 44px;
+    padding: 2px 8px;
+  }
+  .km-ask:not(.reason) .km-what {
+    max-width: calc(100% - 90px);
+  }
+  .km-leave {
+    right: 6px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

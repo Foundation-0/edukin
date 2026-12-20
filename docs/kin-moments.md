@@ -47,10 +47,20 @@ river boat races (the current is fastest on the outside of a bend), finding race
 gains an edge by noticing (pointing out a thermal, the fast side of the bend). Nobody gets hurt; winning earns
 standing and small rewards.
 
+## Explain it to your kin
+
+The Feynman step in the valley (src/field/teach.ts, wired in src/field/view.ts). After a won moment the lead kin tilts its head and asks "Why did that work?". The child picks from two or three ideas built from what was on screen.
+
+- It is only asked after a win, and only when the team used a move and something it caused explains the result. For an event the reaction is chosen from a goal table (`GOAL_REACTIONS`): fire by wet ground, an earth bank or rain; a flood by a bank, water turned aside or water running downhill; frost by covering, a warm rock or freezing spray. For a calm it is the fix that really met the need (water or shade or mist for a hot kin, a warm spot, wind for fog, stones or packed earth for mud, a friend or a bank for fright). It is built from the reactions told in the moment, so it never asks about something that did not happen. If nothing fits, the step is skipped. The guided first moment has its own prediction, so it has no extra question.
+- Each reaction has one true line and two ideas a child might hold ("Fire spreads to look for water to drink."), each with a true counter-line that points back at the evidence ("Then it would creep to the wet ground. It stops there."). Wrong ideas are the same topic, the same length and the same plain words as the right one; the right one is rarely the longest, and the order is shuffled. A test checks this, and that no line uses jargon.
+- A wrong pick: the kin tries that idea and says why it does not fit, the idea is greyed out and the child picks again. Nothing is written down.
+- A right pick: the kin gets it. A learned icon pops over it, a sting plays, and the line the child picked is saved in `Game.explained` (kin, reaction id, the plain sentence, game minute, and the place). The end card then shows the kin's change: the icon and "Spriglet learned: ...". "Not now" skips the question.
+- The same table feeds the noticing puzzles (E beside a feature). The first question about a thing is a prediction ("what do you think will happen?"); "who can use this" comes only after the player has answered one or met the reaction. The kin is chosen by the goal table, so a flood is not explained by steam. The "which of these explains it?" step uses the same wrong ideas, never loose facts. Every reaction a move can set off has words, and any true outcome is kept out of the wrong choices, so "Nothing much" is never marked right when something happens.
+
 ## Shared parts
 
 - **Team page**: up to three kin out, a temper each (bold, steady, curious), one held thing each, growth.
-- **Growth**: every moment gives experience; levels raise stamina, power and skill; evolution changes size and traits.
+- **Growth**: every moment gives experience; levels raise stamina, power and skill; evolution changes size and traits. The moment screen shows growth as the kin changing (what it learned), not as numbers.
 - **Books**: the Reactions book (every reaction found), the Kin book (wild kin calmed), the Together book (moves two kin
   made together).
 
