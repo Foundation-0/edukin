@@ -16,6 +16,7 @@
 // each run, and the hour is set to a calm sunny one so that a note brings a few answers and a ring brings many.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
+import { primeSave } from './lib/creator.mjs'
 
 const base = (process.env.BASE_URL || 'http://127.0.0.1:5173/valley/').replace(/#.*$/, '')
 const mobile = process.env.MOBILE === '1'
@@ -54,6 +55,7 @@ try {
     audioMade = () => page.evaluate(() => window.__audioMade)
     return page
   }
+  await primeSave(context, base, 0.42)
   let page = await open()
 
   /**

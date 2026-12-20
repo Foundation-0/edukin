@@ -14,6 +14,7 @@
 // oscillator that starts is written down with its pitch. Math.random is pinned so the weather is the same each run.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
+import { primeSave } from './lib/creator.mjs'
 import { keyOf } from '../src/music/mood.ts'
 import { midiOf, scalePitches } from '../src/music/theory.ts'
 
@@ -70,6 +71,7 @@ try {
     await page.locator('#hud .dial').waitFor()
     return page
   }
+  await primeSave(context, base, 0.42)
   let page = await open()
   const music = () =>
     page.evaluate(() => {

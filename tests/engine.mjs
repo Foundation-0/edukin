@@ -16,6 +16,7 @@
 // machine.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
+import { skipCreator } from './lib/creator.mjs'
 
 const base = (process.env.BASE_URL || 'http://127.0.0.1:5173/valley/').replace(/#.*$/, '')
 const mobile = process.env.MOBILE === '1'
@@ -48,6 +49,7 @@ try {
     Math.random = () => 0.42
   })
   await page.goto(base)
+  await skipCreator(page)
   await page.locator('#hud .dial').waitFor()
   const home = await page.evaluate(() => ({ ...window.edumonDev.g.position }))
 

@@ -15,6 +15,7 @@
 // where the ripe clocks stand. Math.random is pinned so the weather seed, and with it the wind, is the same each run.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
+import { skipCreator } from './lib/creator.mjs'
 import { skyAt } from '../src/living/almanac.ts'
 import { water } from '../src/land.ts'
 
@@ -43,6 +44,7 @@ try {
       Math.random = () => r
     }, RANDOM)
     await page.goto(base)
+    await skipCreator(page)
     await page.locator('#hud .dial').waitFor()
     return page
   }
