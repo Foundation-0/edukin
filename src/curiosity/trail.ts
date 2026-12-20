@@ -34,7 +34,7 @@ export const EVENT_QUESTION: Record<EventKind, string> = {
 /** One plain line under the question on the pill's card. */
 export const HINTS: Record<Question['step'], string> = {
   shy: 'Be still. Let the wind carry some seeds to it.',
-  water: 'Watch where a seed lands. The arrow points downwind to the river.',
+  water: 'Watch where a seed lands. The arrow points to the river.',
   event: 'The arrow points the way. Go and see for yourself.',
   'event-wait': 'Watch the sky. The valley is always changing.',
   pattern: 'Open the field book and look at Patterns.',

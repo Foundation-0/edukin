@@ -126,6 +126,24 @@ test('brewFirst rises nothing the rules reject, and keeps looking each hour when
   assert.ok(none > 0 && some > 0, `both happen: ${some} rose, ${none} held back`)
 })
 
+test('a join under two hours ago never uses the guarantee: brewFirst is not called, only the dice decide', () => {
+  let risenByGuarantee = 0
+  for (let seed = 1; seed <= 60; seed++) {
+    const joinAt = (90 + (seed % 40)) * 1440 + 600
+    const g = fixture(seed, joinAt, joinAt + 30)
+    resetValleyClock()
+    tickValley(g, hero, () => {})
+    g.living!.t = joinAt + 60 // one game hour after the join: under FIRST_AFTER
+    tickValley(g, hero, () => {})
+    const b = g.valley!.brewing
+    // Whatever rose must be what the dice give for this hour.
+    const dice = brew(fixture(seed, joinAt, joinAt + 60), hero, joinAt + 60)
+    if (b) risenByGuarantee += dice && dice.kind === b.kind ? 0 : 1
+    else assert.equal(dice, null, 'the dice would have raised one')
+  }
+  assert.equal(risenByGuarantee, 0)
+})
+
 test('the guarantee waits for the kin: no join, no event; a join under two hours ago uses only the dice; the save needs no new field', () => {
   const t = 150 * 1440 + 600
   const g = newGame(hero)
