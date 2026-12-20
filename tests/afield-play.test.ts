@@ -25,11 +25,15 @@ import { deck, footing, ground, riverSurface, SEA, waterOver } from '../src/afie
 import {
   facing,
   follow,
+  framing,
   GRAVITY,
+  holdFrame,
+  kinSlot,
   JUMP,
   newCamera,
   newHero,
   PACE,
+  SIDE,
   SINK,
   stepHero,
   viewOf,
@@ -38,6 +42,7 @@ import {
   type Terrain,
 } from '../src/afield/play'
 import { pots } from '../src/afield/rules'
+import { turn } from '../src/afield/gl/math'
 import { bridges, river, riverWidth } from '../src/land'
 
 const close = (a: number, b: number, by = 1e-6) => assert.ok(Math.abs(a - b) <= by, `${a} is not ${b}`)
@@ -435,4 +440,73 @@ test('pictures are packed on the sheet without touching', () => {
     }
   })
   assert.throws(() => pack([{ w: 2000, h: 4 }], 1024))
+})
+
+// ---- Seeing the exchange: the camera and where the kin stand ------------------------------------------
+
+test('a hug is framed from the side: the camera looks across the line between kin and target', () => {
+  const kin = { x: 0, z: 0 },
+    target = { x: 40, z: 0 }
+  for (const yaw of [0, 1, -1, 2.5, -2.5, 3.1]) {
+    const f = framing(kin, target, yaw),
+      line = Math.atan2(40, 0) // east
+    // The view is SIDE off the line, on whichever side is nearer to where the camera already looks.
+    close(Math.abs(turn(f.yaw, line)), SIDE, 1e-9)
+    const other = line + Math.sign(turn(line, f.yaw)) * -SIDE
+    assert.ok(Math.abs(turn(yaw, f.yaw)) <= Math.abs(turn(yaw, other)) + 1e-9, 'it chose the far side')
+    assert.deepEqual(f.mid, [20, 0])
+    close(f.span, 40)
+  }
+  // With the hero behind the camera's usual side, the other side is taken, so the hero is not in the way.
+  const hero = { x: 60, z: 0 }
+  for (const yaw of [0, 1.5, -1.5, 3]) {
+    const f = framing(kin, target, yaw, hero),
+      cameraAt = f.yaw + Math.PI,
+      heroAt = Math.atan2(hero.x - f.mid[0], f.mid[1] - hero.z)
+    assert.ok(Math.abs(turn(cameraAt, heroAt)) >= 1, `the hero stands in front of the camera (yaw ${yaw})`)
+    close(Math.abs(turn(f.yaw, Math.atan2(40, 0))), SIDE, 1e-9)
+  }
+  // On top of one another there is no line: the view is left as it is.
+  assert.equal(framing(kin, kin, 1.3).yaw, 1.3)
+})
+
+test('while a hug is held the camera eases round and looks at the middle; let go and it eases back', () => {
+  const cam = newCamera(),
+    h = newHero(0, 0, 0),
+    pair = { a: { x: 0, z: 0 }, b: { x: 30, z: 20 } }
+  for (let i = 0; i < 240; i++) holdFrame(cam, pair, false, 1 / 60)
+  assert.ok(cam.frame > 0.95)
+  close(Math.abs(turn(cam.yaw, Math.atan2(30, -20))), SIDE, 0.02)
+  const { target } = viewOf(cam, h, () => 0)
+  assert.ok(target[0] > 8 && target[2] > 5, 'the camera still looks at the hero alone')
+  // A player turning the camera by hand keeps their turn; a walking hero is not framed.
+  const hand = newCamera()
+  hand.idle = 0
+  holdFrame(hand, pair, false, 1)
+  assert.equal(hand.yaw, 0)
+  const walker = newCamera()
+  holdFrame(walker, pair, true, 1)
+  assert.equal(walker.frame, 0)
+  for (let i = 0; i < 400; i++) holdFrame(cam, undefined, false, 1 / 60)
+  assert.ok(cam.frame < 0.01)
+})
+
+test('kin stand beside the hero and a little ahead, never directly behind', () => {
+  for (const heading of [0, 1, 2, Math.PI, -2.2]) {
+    const h = { x: 10, z: -5, heading },
+      fx = Math.sin(heading),
+      fz = -Math.cos(heading)
+    const sides: number[] = []
+    for (let n = 0; n < 4; n++) {
+      const slot = kinSlot(h, n),
+        dx = slot.x - h.x,
+        dz = slot.z - h.z,
+        ahead = dx * fx + dz * fz,
+        side = dx * Math.cos(heading) + dz * Math.sin(heading)
+      assert.ok(ahead > 0, `kin ${n} stands behind the hero`)
+      assert.ok(Math.abs(side) > 20, `kin ${n} is not clear of the hero`)
+      sides.push(Math.sign(side))
+    }
+    assert.deepEqual(sides, [1, -1, 1, -1])
+  }
 })

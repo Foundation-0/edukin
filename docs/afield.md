@@ -1,8 +1,10 @@
 # Afield: the valley from the ground
 
 This is the design record for Afield, the experimental third-person version of the game. It is a different game from
-the classic one, with its own engine and its own rules, set in the same Sunleaf Valley. The site's front page lets the
-player pick either version and never picks for them.
+the classic one, with its own engine and its own rules, set in the same Sunleaf Valley. The site has one front door: a
+big "Play" card into the classic valley, and a smaller card called "Walk in close" (tagged "Early version") into
+Afield. The page marks the one played last. Inside Afield a "Home" button leads back to the front page; the game
+saves as the page closes, so leaving loses nothing.
 
 ## The idea
 
@@ -43,10 +45,19 @@ Nothing here is taken from the stories the brief named. What is kept is the thin
 
 There is no quest list. The loop is short and the player sets its order:
 
-1. **Wander.** Walk, look, jump. In the air, hold jump and a kite opens.
+0. **The first minute.** A new visit opens turned towards the fire, with the hero facing it, so the hearth sits near
+   the middle of the first picture. Cindrift stands beside the hero looking at the fire, and shivers for as long as it
+   is colder than the air. A soft ring pulses on the hearth until the first hug of it. Cindrift says that glow looks
+   warm. A first hug on a stone that is no warmer than the air gets an honest small answer ("Barely warm. This one is
+   cold too."), so a wrong try teaches. A short walking tip shows at the top and fades once the hero has walked.
+1. **Wander.** Walk, look, jump. In the air, hold jump and a kite opens. The kin stand beside the hero and a little
+   ahead, one on each side, never directly behind.
 2. **Act.** One button. What it does depends on who leads and what is in front of you: hug, fill, pour, spray, breathe
    warmth into the ground. The rules decide the direction. Warmth only ever runs from the warmer to the cooler.
-3. **The world answers.** Specks of warmth cross from rock to kin. Water steams off hot stone. The gauges move.
+3. **The world answers.** While a hug or pour is held, the camera eases round to a side three-quarter view that holds
+   the kin and what it touches together, and looks at the middle of the two. A stream of warm specks runs from the
+   warmer thing to the cooler one, thicker and bigger when the rules move more warmth that moment. The prompt names
+   both halves: "Hearth stones 47° to 44°" beside Cindrift's own gauge. Water steams off hot stone. The gauges move.
 4. **A kin wonders.** The first time something surprising happens, the kin that saw it says so and a "?" hangs over
    it. Nothing stops. The question waits as long as the player likes.
 5. **Look close.** The lens shows the bits: fast ones knocking slow ones, water bits leaving and taking the fastest
@@ -54,7 +65,10 @@ There is no quest list. The loop is short and the player sets its order:
 6. **Talk.** This is the Feynman technique turned round. The kin is the one being taught. It asks why, the player
    answers in plain words, and the kin tries each answer against what the two of them saw. An answer that does not fit
    is never marked wrong: the kin takes it seriously, finds what does not fit, says so, and the other answers stay.
-   When the story holds, the kin tells it back in its own words.
+   When the story holds, the kin tells it back in its own words. The wrong answers are written to be as tempting as
+   the right one: the same length and the same kind of words, each a real idea a child might hold (warmth is a
+   liquid that pours in, cold goes into things, light is painted by water). They are shuffled, and a unit test checks
+   that the answer that fits is the longest in no more than a third of the steps.
 7. **A knack.** The kin can now do something it could not, and that opens the next surprise.
 
 The notebook (Notes, or N) keeps each telling in the kin's words, with the knack that came of it. It keeps no score
@@ -128,6 +142,11 @@ The game saves in the browser every few seconds (`afield.save.v1`). Add `?fresh`
 | Talk | T | Talk, or tap the leading kin when it has a question |
 | Swap who leads | Q | Tap a kin |
 | Notes | N | Notes |
+| Back to the front page | | Home |
+
+On the screen: the kin chips, Notes, Sound and Home sit in a top bar (two rows on a phone), with the time as a plain
+label that cannot be tapped. All of them are at least 40 px tall with 14 px text. Sound says "Sound on" only once the
+browser has let sound start; before the first touch it says "Tap to hear the valley".
 
 ## The reward, and what was left out on purpose
 
@@ -140,13 +159,17 @@ waits for ever. The valley is the same when you come back.
 
 ## Checks
 
-- `npm test` includes 33 tests of Afield's rules and play: warmth and water add up, warmth never runs uphill, the
+- `npm test` includes tests of Afield's rules and play: warmth and water add up, warmth never runs uphill, the
   kite's sink and climb, the rainbow's geometry, and that every wonder has exactly one fitting answer at each step.
 - `npm run afield` (and `MOBILE=1 npm run afield`) plays a visit in a real browser against a dev server: walk, hug,
   talk with a wrong answer first, read the notebook, warm Rillip, fill, pour, fly the kite, look close, sound on and
   off, save and return.
-- `npm run site` checks the built site: the front page offers both versions, each one opens and draws, and nothing
-  asks the network for anything off the site.
+- `npm run site` checks the built site: the front page shows the big Play card and the small Afield card together
+  without scrolling (also on a phone), each one opens and draws, Home and the roadmap link work, and nothing asks
+  the network for anything off the site.
+- The Afield run also checks that the fire is near the middle of the first frame, that a hug shows both
+  temperatures, that the walking tip goes, that the first cold-stone hug gets its honest answer, that the clock
+  and every chip are fully on a 390 px screen, and that Home returns to the front page.
 
 ## Not built
 
@@ -156,5 +179,7 @@ Afield is an experiment with a thin slice of what it could be. As of this record
 - None of these has been made: spin and momentum (a top that keeps what you put into it), charge and lightning, light
   and shadow as something to carry, growth, sound, or a shrink-to-see-inside journey beyond the lens.
 - Kin walk through things. The camera can still sit awkwardly among trees. Rain is faint.
+- The explorer is still one fixed look, not the one made in the classic game's creator. There is no prediction
+  before the first hug, and no glimmer pointing at the next wonder nobody has asked about yet.
 - Performance on real phones is unmeasured. The checks run on a software renderer.
 - Nobody has yet watched a child play it. Whether the talks help someone explain the ideas later is not known.

@@ -104,6 +104,7 @@ main {
   display: flex;
   align-items: center;
   gap: 6px;
+  min-height: 44px;
   padding: 4px 10px 4px 4px;
   border: 2px solid var(--ink);
   border-radius: 12px;
@@ -143,7 +144,7 @@ main {
   background: linear-gradient(90deg, #409cd4 calc(var(--fill, 0) * 100%), #0000 0) #cfd8dc;
 }
 .chip span {
-  font-size: 12px;
+  font-size: 14px;
   vertical-align: middle;
 }
 .chip em {
@@ -164,34 +165,64 @@ main {
     transform: translateY(-3px) rotate(8deg);
   }
 }
-.sound,
-.book {
-  white-space: nowrap;
+.tools {
+  display: flex;
+  gap: 6px;
   margin-left: auto;
-  padding: 5px 9px;
+}
+.sound,
+.book,
+.home {
+  display: grid;
+  place-items: center;
+  min-height: 40px;
+  white-space: nowrap;
+  padding: 5px 12px;
   border: 2px solid var(--ink);
   border-radius: 12px;
-  background: #fff7dcb8;
+  background: #fff7dcd9;
   color: var(--ink);
-  font: 800 12px/1.2 var(--body);
+  font: 800 14px/1.2 var(--body);
+  text-decoration: none;
   cursor: pointer;
-}
-.book + .sound {
-  margin-left: 0;
 }
 .sound[aria-pressed='false'] {
   opacity: 0.7;
 }
+/* The time is only a label: it can shrink or wrap, and nothing happens when it is touched. */
 .clock {
-  padding: 5px 10px;
+  flex: 0 1 auto;
+  min-width: 0;
+  align-self: flex-start;
+  padding: 7px 10px;
   border: 2px solid var(--ink);
   border-radius: 12px;
   background: #fff7dce6;
   color: var(--ink);
-  font: 400 17px/1.1 var(--display);
+  font: 400 18px/1.1 var(--display);
   letter-spacing: 0.03em;
-  text-decoration: none;
-  white-space: nowrap;
+  white-space: normal;
+  pointer-events: none;
+}
+/* A short tip at the top that fades away once the player has walked. */
+.tip {
+  position: absolute;
+  top: calc(max(10px, env(safe-area-inset-top)) + 54px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(92vw, 480px);
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: #1d2941d9;
+  color: var(--paper);
+  font-size: 14px;
+  text-align: center;
+  transition: opacity 0.8s;
+  pointer-events: none !important;
+}
+.tip.gone {
+  opacity: 0;
 }
 .prompt,
 .say {
@@ -462,8 +493,43 @@ main {
   line-height: 1.3;
 }
 @media (max-width: 560px) {
+  /* Two rows: the kin, then the buttons with the time beside them. */
+  .top {
+    flex-wrap: wrap;
+  }
+  .chips {
+    flex: 1 1 100%;
+  }
+  .tools {
+    margin-left: 0;
+  }
+  .clock {
+    flex: 1 1 0;
+    text-align: right;
+    padding: 4px 4px;
+    border: 0;
+    background: none;
+    color: #fff7dc;
+    text-shadow: 0 1px 3px #0009;
+    font-size: 18px;
+    align-self: center;
+  }
+  .sound .more {
+    display: none;
+  }
+  .sound,
+  .book,
+  .home {
+    padding: 5px 10px;
+  }
+  .tip {
+    top: calc(max(10px, env(safe-area-inset-top)) + 100px);
+  }
+  .notes {
+    top: 110px;
+  }
   .lens {
-    top: 64px;
+    top: 110px;
     transform: none;
     width: 152px;
   }

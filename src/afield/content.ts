@@ -10,21 +10,9 @@
 
 export type KinId = 'ember' | 'dew'
 export type WonderId =
-  | 'warmth-moves'
-  | 'downhill'
-  | 'dark-warms'
-  | 'cold-slow'
-  | 'wet-cools'
-  | 'warm-air-rises'
-  | 'mist-bow'
+  'warmth-moves' | 'downhill' | 'dark-warms' | 'cold-slow' | 'wet-cools' | 'warm-air-rises' | 'mist-bow'
 export type KnackId =
-  | 'belly-hug'
-  | 'feel-first'
-  | 'soot-coat'
-  | 'sun-seeker'
-  | 'fine-mist'
-  | 'updraft'
-  | 'bow-sense'
+  'belly-hug' | 'feel-first' | 'soot-coat' | 'sun-seeker' | 'fine-mist' | 'updraft' | 'bow-sense'
 
 export interface Choice {
   say: string
@@ -113,17 +101,17 @@ export const WONDERS: Record<WonderId, Wonder> = {
         ask: 'I hugged the rock and now I am warm. Where did my warm come from?',
         choices: [
           {
-            say: 'Out of the rock. Its bits were jiggling fast, and they knocked yours faster.',
+            say: 'Out of the rock. Its fast bits knocked yours and sped them up.',
             fits: true,
             back: 'Knock, knock, knock. Every knock sped my bits up a little. That is what getting warm is!',
           },
           {
-            say: 'You made it yourself, by hugging hard.',
-            back: 'Then a hard hug should warm me anywhere. I hugged a stone in the shade as hard as I could and stayed cold. So it was not the hugging.',
+            say: 'Warmth is like a liquid in the air, and it poured into you when you stood still.',
+            back: 'I stood in that air all morning and stayed cold. The warm only came when I touched the rock.',
           },
           {
-            say: 'The Sun put it into you while you hugged.',
-            back: 'The Sun was on me all the way here and I was still shivering. It was the rock that did it. What did the rock have?',
+            say: 'Your own bits jiggled faster all by themselves, from the squeeze of the hug.',
+            back: 'Then a hard hug should warm me anywhere. I hugged a stone in the shade as hard as I could and stayed cold. So it was not the hugging.',
           },
         ],
       },
@@ -131,17 +119,17 @@ export const WONDERS: Record<WonderId, Wonder> = {
         ask: 'Then why did the rock go cooler?',
         choices: [
           {
-            say: 'Each knock that sped your bits up slowed the rock’s bits down. What you gained, it lost.',
+            say: 'Its bits knocked yours faster and slowed down themselves. What you gained, it lost.',
             fits: true,
             back: 'So nothing new was made. The jiggling just moved house, from the rock into me.',
           },
           {
-            say: 'Your cold went into it.',
+            say: 'Your cold went into the rock, and the cold is what made the rock cooler than before.',
             back: 'I tried to find my cold to give it away, and there is nothing there to give. Cold is just less jiggling. Something left the rock; nothing went in.',
           },
           {
-            say: 'It got tired of being warm.',
-            back: 'A rock in the Sun stays warm all day and never tires. It only cooled when I touched it. So it has to do with me.',
+            say: 'It was going to cool down anyway, and the hug just happened at the same time as that.',
+            back: 'A rock in the Sun stays warm all day. It only cooled while I was touching it, so it has to do with me.',
           },
         ],
       },
@@ -165,11 +153,11 @@ export const WONDERS: Record<WonderId, Wonder> = {
             back: 'The first rock was warmer than me, so I gained. This one was cooler than me, so I lost. It fits both!',
           },
           {
-            say: 'From big things into small things.',
+            say: 'It runs from the bigger thing into the smaller thing, every time it passes.',
             back: 'This stone is far bigger than me and it still took my warm. Size did not decide it.',
           },
           {
-            say: 'Dark rocks give warm and pale rocks take it.',
+            say: 'It runs out of the darker thing and into the paler thing, whichever it is.',
             back: 'If I were hotter than a dark rock, it would cool me just the same as a pale one. Colour cannot be what picks the way.',
           },
         ],
@@ -178,16 +166,16 @@ export const WONDERS: Record<WonderId, Wonder> = {
         ask: 'But why never from the cooler one to the warmer one?',
         choices: [
           {
-            say: 'A fast bit hitting a slow bit speeds it up. A slow bit cannot knock a fast one faster.',
+            say: 'Knock after knock, fast bits give some of their jiggle to slow bits. Over a whole crowd it never goes the other way round.',
             fits: true,
-            back: 'Like a rolling pebble hitting a still one. The still one never makes the roller go quicker.',
+            back: 'A crowd of fast pebbles hitting a crowd of still ones: the still ones speed up and the fast ones slow.',
           },
           {
-            say: 'Because warm is lighter than cold.',
+            say: 'Warm is lighter than cold, so it can only drift upward and never sink down into a cooler thing, whatever it touches.',
             back: 'I felt no weight change at all. And it runs sideways and downward too, wherever the touch is.',
           },
           {
-            say: 'Because cold things are greedy.',
+            say: 'Cold is a stuff that pulls at the warm, and the bigger pull wins, so the colder thing is always the one that takes it.',
             back: 'When I was the cold one I did not pull. I just sat there and got knocked.',
           },
         ],
@@ -201,11 +189,11 @@ export const WONDERS: Record<WonderId, Wonder> = {
             back: 'That is why a long hug ends up doing nothing. We are level.',
           },
           {
-            say: 'When the warm one runs out completely.',
+            say: 'When the warmer one has run out of warmth completely and has none left at all.',
             back: 'After a long hug the rock was still a bit warm, and so was I. Nobody ran out. We just matched.',
           },
           {
-            say: 'When you let go, and not before.',
+            say: 'When you let go, because the warm only flows while something is pressing it.',
             back: 'I held on and on, and the warm stopped coming all by itself.',
           },
         ],
@@ -225,16 +213,16 @@ export const WONDERS: Record<WonderId, Wonder> = {
         ask: 'Same Sun, same morning. Why is the dark rock so much warmer?',
         choices: [
           {
-            say: 'Sunlight lands on both. The dark rock soaks most of it up; the pale one bounces most of it away.',
+            say: 'The dark rock soaks up most of the sunlight. The pale rock bounces most of it away.',
             fits: true,
             back: 'Soaked-up light sets the bits jiggling. Bounced light just leaves.',
           },
           {
-            say: 'Dark rocks make their own warmth.',
+            say: 'Dark rocks are made of heavier stone, and heavy stone makes extra warmth all by itself.',
             back: 'Then the dark rock under the trees would be hot too. It was cool. It needs the Sun on it.',
           },
           {
-            say: 'The pale rock is a colder kind of stone.',
+            say: 'The pale rock is a colder kind of stone, so the same Sun just cannot warm it much.',
             back: 'Stones in deep shade all feel alike, dark or pale. They only differ once the Sun is on them.',
           },
         ],
@@ -243,17 +231,17 @@ export const WONDERS: Record<WonderId, Wonder> = {
         ask: 'How can we tell the pale one bounces the light away?',
         choices: [
           {
-            say: 'It looks bright. Bright is what bounced light looks like when it reaches our eyes.',
+            say: 'It looks bright, because bounced light is the light that reaches our eyes.',
             fits: true,
             back: 'So dark means the light went in and stayed. I can see where the warm is going!',
           },
           {
-            say: 'We cannot tell. Light is invisible.',
-            back: 'But I can see the rock, and seeing is light arriving. The pale one sends me much more.',
+            say: 'It feels smoother, and smooth things always bounce the sunlight right back.',
+            back: 'The rough pale stone was cool as well. Smooth did not decide it.',
           },
           {
-            say: 'Because it feels smooth.',
-            back: 'The rough pale stone was cool as well. Smooth did not decide it.',
+            say: 'We cannot tell, because light is invisible until it lands on something dark.',
+            back: 'But I can see the rock, and seeing is light arriving. The pale one sends me much more.',
           },
         ],
       },
@@ -272,17 +260,17 @@ export const WONDERS: Record<WonderId, Wonder> = {
         ask: 'Why was I so slow when I was cold?',
         choices: [
           {
-            say: 'Your body takes its warmth from outside. Cold bits jiggle slowly, and everything a body does runs on bits meeting.',
+            say: 'You run on the warmth around you. Cold bits jiggle slowly, so all of you does too.',
             fits: true,
             back: 'Slow jiggling, slow meeting, slow me. So that is why I sit on warm stones.',
           },
           {
-            say: 'You were just sleepy.',
-            back: 'I had slept all night! And one warm hug woke me faster than any sleep.',
+            say: 'You had run low on food, and a body with too little food always goes slow and stiff.',
+            back: 'I had breakfast! And one warm hug woke me faster than any food.',
           },
           {
-            say: 'The cold water was holding you down.',
-            back: 'I was out on the bank, and still stuck. It was me that was slow, not the water.',
+            say: 'The cold pressed down on you and held you still, like a heavy blanket on a bed.',
+            back: 'I was out on the bank where nothing was pressing, and still stuck. It was me that was slow.',
           },
         ],
       },
@@ -290,17 +278,17 @@ export const WONDERS: Record<WonderId, Wonder> = {
         ask: 'You are never slow like that. Why not?',
         choices: [
           {
-            say: 'I make my own warmth from the food I eat, all the time, and keep myself the same warmth inside.',
+            say: 'I make my own warmth from my food, all the time, and keep my inside the same.',
             fits: true,
             back: 'A little fire that never goes out! I have to borrow mine. That is why you eat so much.',
           },
           {
-            say: 'I am bigger.',
+            say: 'I am bigger, and big bodies simply never get cold the way small ones do.',
             back: 'The big river kin get just as slow as me on a cold morning.',
           },
           {
-            say: 'I wear a hat.',
-            back: 'A hat keeps warmth in, but there has to be some to keep. Where does yours come from?',
+            say: 'I wear clothes, and clothes put warmth into a body that has too little.',
+            back: 'Clothes keep warmth in, but there has to be some to keep. Where does yours come from?',
           },
         ],
       },
@@ -319,16 +307,16 @@ export const WONDERS: Record<WonderId, Wonder> = {
         ask: 'The water is gone from the rock already. Where did it go?',
         choices: [
           {
-            say: 'Into the air, bit by bit. The fastest water bits break free and fly off.',
+            say: 'Up into the air, bit by bit. The fastest water bits break free and fly off.',
             fits: true,
             back: 'Too small to see one, but I saw the wet patch shrink. That is drying!',
           },
           {
-            say: 'It soaked down into the stone.',
+            say: 'It soaked down into the stone, because stone drinks water like a sponge.',
             back: 'This stone is solid right through. And washing dries on a line with nothing under it at all.',
           },
           {
-            say: 'It stopped being anything.',
+            say: 'When water meets something very hot it is used up, and that is the end of it.',
             back: 'Nothing turns into nothing. A wisp went up from the rock, so the water must be up there somewhere.',
           },
         ],
@@ -337,16 +325,16 @@ export const WONDERS: Record<WonderId, Wonder> = {
         ask: 'But why does drying make the rock so cold?',
         choices: [
           {
-            say: 'The ones that fly off are the fastest. What stays behind is slower, and slower means cooler.',
+            say: 'The ones that fly off are the fastest, so what stays is slower. Slower means cooler.',
             fits: true,
             back: 'Each one that leaves carries a big share of jiggle away with it. No wonder I shiver when I climb out wet.',
           },
           {
-            say: 'Because the water was cold.',
+            say: 'The water was cold, so its cold went into the rock and made the rock cold too, and that was that.',
             back: 'The water warmed up on the rock in a moment, and the rock went on cooling long after that.',
           },
           {
-            say: 'The wind blew the warm away.',
+            say: 'The wind blew the warm off the rock, the way it blows steam off a cup of hot soup.',
             back: 'There was a dry rock right beside it in the same wind, and that one stayed hot.',
           },
         ],
@@ -366,17 +354,17 @@ export const WONDERS: Record<WonderId, Wonder> = {
         ask: 'The rock is hot and the air on top of it gets warmed. What does warming do to air?',
         choices: [
           {
-            say: 'Its bits fly faster and push each other further apart. The same puff takes up more room.',
+            say: 'Its bits fly faster and push apart. The same puff takes up more room.',
             fits: true,
             back: 'Same number of bits, bigger puff. So each handful of it has less in it, and weighs less.',
           },
           {
-            say: 'Warm is light, so it floats.',
-            back: 'Warm rock does not float. I do not float when I am hot. Something about air is different.',
+            say: 'Warmth is a light stuff that fills the air up, and the stuff has no weight at all.',
+            back: 'A warm rock is full of warmth too and it does not float. Something about air is different.',
           },
           {
-            say: 'The rock blows it upward.',
-            back: 'I put my ear on the rock: no blowing. And it works over warm ground with no rock at all.',
+            say: 'It gets heavier, because warmth piles up in it like sand piling up in a bucket.',
+            back: 'Then it would sink. But the fluff over the hot rock went up, not down.',
           },
         ],
       },
@@ -384,17 +372,17 @@ export const WONDERS: Record<WonderId, Wonder> = {
         ask: 'Why does a puff like that go up?',
         choices: [
           {
-            say: 'The cooler, heavier air all round slides in underneath and shoves it up, like a cork in water.',
+            say: 'Cooler, heavier air slides in underneath and shoves it up, like a cork in water.',
             fits: true,
             back: 'It is not pulled up, it is pushed up from below. And the cool air that slides in gets warmed next, so it keeps going!',
           },
           {
-            say: 'It wants to get back to the Sun.',
-            back: 'Warm air over a fire rises at night too, with no Sun anywhere.',
+            say: 'Warm air is lighter than everything, so it just floats up no matter what is round it.',
+            back: 'Thinner than what? It only rises if what is round it is heavier. In even warmer air it would sink.',
           },
           {
-            say: 'Because it is thinner, and thin things always rise.',
-            back: 'Thinner than what? It only rises if what is round it is heavier. In even warmer air it would sink.',
+            say: 'The Sun pulls warm things up toward it, so the warm air climbs up to the Sun.',
+            back: 'Warm air over a fire rises at night too, with no Sun anywhere.',
           },
         ],
       },
@@ -418,11 +406,11 @@ export const WONDERS: Record<WonderId, Wonder> = {
             back: 'So the colours were in the light the whole time, hiding in the mix.',
           },
           {
-            say: 'The water paints the light.',
+            say: 'The water paints the light as it goes through, a different colour in each drop.',
             back: 'My water is clear. I looked right through a drop and there was no paint in it.',
           },
           {
-            say: 'The colours are in the air behind the mist.',
+            say: 'The colours were stuck to the air behind the mist, waiting for the Sun to wake them.',
             back: 'When the mist drifted, the colours stayed put in front of us. They are not stuck to any place.',
           },
         ],
@@ -431,17 +419,17 @@ export const WONDERS: Record<WonderId, Wonder> = {
         ask: 'What does one drop do to the light?',
         choices: [
           {
-            say: 'Light bends going in, bounces off the back, and bends again coming out. Each colour bends a little differently, so they fan apart.',
+            say: 'It bends the light going in and out. Each colour bends a little differently, so they fan apart.',
             fits: true,
             back: 'Red out one way, blue out another. A million drops each send me one colour, by where they hang.',
           },
           {
-            say: 'It soaks the light up and glows.',
+            say: 'The drop soaks up the light and then glows with it, and each drop glows its own colour for a while.',
             back: 'Then the mist would glow from any side. From the other side there were no colours at all.',
           },
           {
-            say: 'It splits the light into wet and dry.',
-            back: 'I do not know what dry light would be! All I saw was white going in and colours coming out.',
+            say: 'It splits the light into a warm half and a cold half, and the cold half is the part that looks blue.',
+            back: 'I do not know what a cold half of light would be! All I saw was white going in and colours coming out.',
           },
         ],
       },
@@ -449,16 +437,16 @@ export const WONDERS: Record<WonderId, Wonder> = {
         ask: 'And why only with the Sun behind us?',
         choices: [
           {
-            say: 'The drops send the light back toward the Sun’s side, a bit off to one side. We have to stand on that side to catch it.',
+            say: 'The drops send the light back toward the Sun. We must stand with the Sun behind us to catch it.',
             fits: true,
             back: 'So the bow is always a ring round the spot straight opposite the Sun: round the shadow of my own head!',
           },
           {
-            say: 'Because the Sun is shy.',
+            say: 'The Sun only lights the mist when it shines from behind us, and from the front the drops stay dark.',
             back: 'It shone just as hard when we walked round. Only where we stood had changed.',
           },
           {
-            say: 'Because mist only works in the morning.',
+            say: 'Mist only makes colours in the morning, when the air is still cool and the drops are small.',
             back: 'We made mist at noon and found the colours low down, near the ground. The time changed where, not whether.',
           },
         ],
@@ -477,9 +465,10 @@ export const WONDERS: Record<WonderId, Wonder> = {
 export const REMARKS = {
   start: {
     kin: 'ember',
-    say: "Brr. I'm cold right through this morning. Is anything round here warm to lean on?",
+    say: "Brr. I'm cold right through this morning. That glow over there looks warm.",
   },
   someone: { kin: 'ember', say: 'Somebody small is down by the water. Look how still they are.' },
+  coldrock: { kin: 'ember', say: 'Barely warm. This one is cold too.' },
   spent: { kin: 'ember', say: "I've no warm to spare. I'd have to fetch some first." },
   dark: {
     kin: 'ember',
