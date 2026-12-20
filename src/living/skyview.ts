@@ -526,7 +526,7 @@ function whenText(now: Minutes, t: Minutes): string {
 }
 
 /** One sentence for people who cannot see the picture. */
-function spoken(sky: Sky): string {
+export function spokenSky(sky: Sky): string {
   const body = (name: string, b: Bearing) =>
     b.elevation > 0
       ? `The ${name} is ${degrees(b.elevation)} up in the ${compassName(b.azimuth)}.`
@@ -556,7 +556,7 @@ export function paintDial(canvas: HTMLCanvasElement, sky: Sky): void {
   clockFace(ctx, time, 48, 3, '#fff7dc')
   paintGlyph(ctx, 53, 16, lookOf(sky))
   canvas.setAttribute('role', 'img')
-  canvas.setAttribute('aria-label', spoken(sky))
+  canvas.setAttribute('aria-label', spokenSky(sky))
 }
 
 // ---------- the outlook ----------
@@ -896,7 +896,7 @@ export function openSky(panel: HTMLElement, g: Game, hooks: BookHooks): void {
     panel.innerHTML = `${head}<div class="panel-body">
       <p class="sv-now"><b>${clockText(living.t)}</b><span>${dateText(living.t)} · ${capital(sky.season)}</span></p>
       <figure class="sv-dome"><div class="sv-frame"><canvas width="${W}" height="${H}" role="img" aria-label="${esc(
-        `Sky dome. ${spoken(sky)}`,
+        `Sky dome. ${spokenSky(sky)}`,
       )}"></canvas><div class="sv-marks" aria-hidden="true"></div></div>
         <figcaption>${caption.filter(Boolean).join(' ')}</figcaption></figure>
       ${facts(g, living, sky)}
@@ -936,7 +936,15 @@ export function openSky(panel: HTMLElement, g: Game, hooks: BookHooks): void {
     paintMoon(face, 13, 13, 11, sky.moon.lit, limbAngle(sky.moon, sky.sun, true), '#46506e')
     shown = living.t
     panel.querySelector('.panel-body')!.scrollTop = scroll
-    if (focus) panel.querySelector<HTMLElement>(`[data-sv="${focus}"]`)?.focus({ preventScroll: true })
+    // Keep keyboard focus inside the modal after a redraw: the button that was focused, else the close
+    // button, else the panel itself. Never let focus fall to the page body behind the dialog.
+    const active = document.activeElement
+    const wasInside = active instanceof HTMLElement && panel.contains(active)
+    const target =
+      (focus ? panel.querySelector<HTMLElement>(`[data-sv="${focus}"]`) : null) ??
+      (wasInside && active instanceof HTMLElement ? active : null) ??
+      panel.querySelector<HTMLElement>('[data-sv="close"]')
+    if (target && document.activeElement !== target) target.focus({ preventScroll: true })
   }
   draw()
   // The clock can move while the panel is open. Follow it, and stop once the panel has gone.

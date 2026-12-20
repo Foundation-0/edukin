@@ -25,7 +25,7 @@ import { targetName, type Target } from './world'
 import { skyAt } from './living/almanac'
 import { pending } from './living/kit'
 import { progress } from './living/patterns'
-import { paintDial } from './living/skyview'
+import { paintDial, spokenSky } from './living/skyview'
 import { specimenName } from './living/specimens'
 import type { Specimen } from './living/types'
 import { SIGN_WORDS, newestSign, progressCount } from './curiosity/emergence'
@@ -79,7 +79,13 @@ const bookNews = (g: Game) =>
 /** Paints the HUD's sky dial for the minute on the game clock. */
 export function dial(g: Game) {
   const canvas = document.querySelector<HTMLCanvasElement>('#hud .dial canvas')
-  if (canvas && g.living) paintDial(canvas, skyAt(Math.floor(g.living.t), g.living.seed))
+  if (!canvas || !g.living) return
+  const sky = skyAt(Math.floor(g.living.t), g.living.seed)
+  paintDial(canvas, sky)
+  // The button carries the spoken time and weather in its own accessible name, so assistive tech
+  // announces them when the dial is reached. The canvas label alone is not announced.
+  const button = canvas.closest<HTMLButtonElement>('button.dial')
+  if (button) button.setAttribute('aria-label', `Open sky view. ${spokenSky(sky)}`)
 }
 /**
  * What the screen has earned. A new game shows the valley, the sky dial and little else: nothing on it is a job

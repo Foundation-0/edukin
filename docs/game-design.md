@@ -239,7 +239,7 @@ The birch polypore fact says it grows only on birch, yet the generator had put o
 Ten living test files hold 192 tests. The five rules files (almanac, investigations, patterns, specimens, taxa) hold the most, and the [curious tests](../tests/living-curious.test.ts) cover the wider valley.
 
 * The [almanac tests](../tests/living-almanac.test.ts) check the Sun at the equinox and solstices, the Moon’s phases, and that pressure falls before every rain.
-* A [checker in Python](../tools/verify-almanac.py) shares no code with the game. It recomputes the sky at 608 random moments and agrees on all 50 checks.
+* A [checker in Python](../tools/verify-almanac.py) shares no code with the game. It recomputes the sky at 600 random moments and 8 fixed anchor moments and agrees on all 50 checks.
 * The [taxa tests](../tests/living-taxa.test.ts) check that every kind has facts, a source and plausible traits.
 * The [specimen tests](../tests/living-specimens.test.ts) check each placement rule above. They also check that every creature, project site, the cottage door and the sign can still be reached.
 * The [investigation tests](../tests/living-investigations.test.ts) run all 23 on real specimens, including each refusal. The new ones are covered in [the wider valley tests](../tests/living-curious.test.ts) as well.

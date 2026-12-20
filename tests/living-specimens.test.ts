@@ -26,6 +26,7 @@ import { bridges, home, river, riverWidth, sign, Trails, water, wild } from '../
 import { sites } from '../src/sites'
 import { BOUNDS, LANDMARKS, heightAt, placeAt } from '../src/curiosity/geography'
 import { type Sky, type Specimen, type TreeId } from '../src/living/types'
+import { DAY, START } from '../src/living/types'
 
 const all = specimensOf('valley')
 const of = (taxonId: string) => all.filter((s) => s.taxon === taxonId)
@@ -466,7 +467,7 @@ test('state: fresh, restore, advance', () => {
     value: 12.5,
     unit: 'm',
     grade: 'close',
-    extra: { hour: 9 },
+    extra: { stickShadow: 1.2, treeShadow: 14.4 },
   })
   l.next = 2
   assert.deepEqual(restoreLiving(JSON.parse(JSON.stringify(l))), l)
@@ -719,5 +720,22 @@ test('the map sprite draws no blossom once the fruit is forming (unripe or later
       if (look.fruit === 'flower') assert.ok(look.flowering, `${id} day ${d}: flower state without blossom`)
     }
     assert.ok(unripe > 0, `${id} never unripe`)
+  }
+})
+
+test('each shrub flowers as a state for only its first days, and the map agrees', () => {
+  for (const id of ['bramble', 'bilberry', 'dogrose']) {
+    const s = of(id)[0]
+    let flowerState = 0
+    let inFlowerDays = 0
+    for (let d = 0; d < 365; d++) {
+      if (fruitState(s, d) === 'flower') flowerState++
+      if (inFlower(s, d)) inFlowerDays++
+      const sky = skyAt(d * DAY + 720, 7)
+      const look = lookOf(s, sky, 0.5)
+      assert.equal(look.flowering, look.fruit === 'flower', `${id} day ${d}`)
+    }
+    assert.equal(flowerState, 10, `${id} blossom state days`)
+    assert.ok(inFlowerDays > flowerState, `${id} season runs past the drawn blossom`)
   }
 })

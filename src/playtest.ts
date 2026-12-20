@@ -48,7 +48,7 @@ export const PRESETS: Preset[] = [
   { id: 'summit', about: 'Wind and rock moves on the summit', at: { x: -260, y: -860 }, t: 720, foe: 'volt' },
   { id: 'lodestone', about: 'Lodestone Pull: spark and earth by the magnet rock', at: { x: -470, y: -40 }, t: 720, foe: 'dew' },
   { id: 'coast', about: 'Moon Tide on the coast path', at: { x: 420, y: 880 }, t: 210, foe: 'volt' },
-  { id: 'storm', about: 'A thunderstorm with the river running high', at: { x: 129, y: 0 }, t: 172590, foe: 'stone' },
+  { id: 'storm', about: 'A thunderstorm with the river running high', at: { x: 129, y: 0 }, t: 156390, foe: 'stone' },
   { id: 'night', about: 'Frost Lace: a clear cold night with the Moon up', at: { x: 129, y: 0 }, t: 240, foe: 'stone' },
   // Kin moments. Each minute is a real one of the playtest valley (seed 7): its sky allows the moment by the same rules
   // as the main game, at the event's own place (see field/places).
@@ -59,7 +59,7 @@ export const PRESETS: Preset[] = [
   { id: 'calm-hot', about: 'Calm a Cindrift that is overheated in the Sun', at: { x: 129, y: 0 }, t: 252900, foe: 'ember', moment: { kind: 'calm', need: 'hot', wild: 'ember', team: ['dew', 'pip', 'luna'] } },
   { id: 'calm-fog', about: 'Calm a Zipfinch lost in the fog', at: { x: 129, y: 0 }, t: 7740, foe: 'volt', moment: { kind: 'calm', need: 'fog', wild: 'volt', team: ['luna', 'pip', 'stone'] } },
   { id: 'calm-mud', about: 'Calm a Rillip stuck in the mud', at: { x: 129, y: 0 }, t: 13700, foe: 'dew', moment: { kind: 'calm', need: 'mud', wild: 'dew', team: ['stone', 'pip', 'ember'] } },
-  { id: 'calm-fright', about: 'Calm a Zipfinch frightened by the thunder', at: { x: 129, y: 0 }, t: 172590, foe: 'volt', moment: { kind: 'calm', need: 'fright', wild: 'volt', team: ['luna', 'stone', 'pip'] } },
+  { id: 'calm-fright', about: 'Calm a Zipfinch frightened by the thunder', at: { x: 129, y: 0 }, t: 156390, foe: 'volt', moment: { kind: 'calm', need: 'fright', wild: 'volt', team: ['luna', 'stone', 'pip'] } },
 ]
 
 export interface Playtest {

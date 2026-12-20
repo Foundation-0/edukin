@@ -24,7 +24,7 @@ const MILL: Point = { x: 300, y: 570 }
 const COAST: Point = { x: 420, y: 880 }
 const MORNING = 540 // 09:00 on day 0, the Sun is low
 const NIGHT = 120 // 02:00 on day 0, clear and cold
-const STORM = 172590 // a thunderstorm with the river running high
+const STORM = 156390 // a thunderstorm with the river running high (seed 7, after the almanac fixes)
 const NOON_JULY = 134640 // the Sun is high
 
 function setup(team: Id[], foe: Id, t: number, at: Point = RIVER, foeAt?: Point, mastery = 3): Game {

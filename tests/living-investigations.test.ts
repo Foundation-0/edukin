@@ -402,10 +402,11 @@ test('rock-look names every rock; rock-scratch brackets every rock; rock-acid ma
     const s = first((x) => x.taxon === id)
     const r = taxon(id).rock!
     const look = plan('rock-look', s, l)
-    assert.equal(look.steps.length, 4)
-    assert.equal(look.result.extra!.family, r.family)
-    // marble and quartz look alike, so only a test on the rock names them
+    // marble and quartz look alike, so only a test on the rock names them, and the family
+    // question (which would be a guess by elimination) is asked only once that test is in the log
     const alike = id === 'marble' || id === 'quartz'
+    assert.equal(look.steps.length, alike ? 3 : 4, id)
+    assert.equal(look.result.extra!.family, alike ? undefined : r.family, id)
     assert.equal(look.identifies, !alike, id)
     assert.equal(look.steps[0].scene.params.texture, r.texture)
     if (alike) {
@@ -421,7 +422,10 @@ test('rock-look names every rock; rock-scratch brackets every rock; rock-acid ma
         unit: 'fizz',
         grade: 'exact',
       })
-      assert.equal(plan('rock-look', s, tested).identifies, true, id)
+      const retested = plan('rock-look', s, tested)
+      assert.equal(retested.identifies, true, id)
+      assert.equal(retested.steps.length, 4, id)
+      assert.equal(retested.result.extra!.family, r.family, id)
     }
     // the texture and the fossil answers never contradict the picture
     const tex = look.steps[0],
@@ -431,7 +435,7 @@ test('rock-look names every rock; rock-scratch brackets every rock; rock-acid ma
         fos.choices[fos.answer] === 'Yes, one whole shell' || fos.choices[fos.answer] === 'No whole shell',
       )
     const fam = look.steps[3]
-    assert.ok(fam.type === 'choice' && /: |single mineral/.test(fam.choices[fam.answer]))
+    if (fam) assert.ok(fam.type === 'choice' && /: |single mineral/.test(fam.choices[fam.answer]))
     assert.equal(look.steps[0].scene.params.fossil, s.rock!.hasFossil ? 1 : 0)
     const scratch = plan('rock-scratch', s, l)
     const { low, high } = scratch.result.extra as { low: number; high: number }

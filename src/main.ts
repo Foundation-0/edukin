@@ -379,6 +379,7 @@ const field = world(canvas, g, {
     else toast(PLACES[id].name, 2500)
   },
 })
+const mod = (a: number, n: number) => ((a % n) + n) % n
 /** Moves the game clock on to `t` and brings the dial, the world and the save up to date with it. */
 function clock(t: number) {
   const before = g.living.t
@@ -1546,8 +1547,10 @@ function dispatch(cmd: string, source?: HTMLElement) {
       effects('heal')
       music.event('settle')
       const healed = rest(g)
-      // A night's sleep: the clock moves on to the next 06:00.
-      clock((Math.floor((g.living.t - 360) / DAY) + 1) * DAY + 360)
+      // A night's sleep: the clock moves on to the next 06:00. Rested at exactly 06:00, the night is
+      // already over, so the rest ends then instead of sleeping a full extra day.
+      const restUntil = (Math.floor((g.living.t - 360) / DAY) + 1) * DAY + 360
+      clock(mod(g.living.t, DAY) === 360 ? g.living.t : restUntil)
       resume()
       toast(
         `${healed} You slept until ${clockText(g.living.t)} on ${dateText(g.living.t).split(',')[0]}.`,

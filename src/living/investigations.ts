@@ -853,15 +853,9 @@ function planShrubFruit(s: Specimen, sky: Sky, living: Living): Procedure {
   const sc = sceneOf('shrub', s, { state, count, season: sky.season, dayOfYear: sky.dayOfYear })
   // The picture uses the same leaf rule: no leaves while the shrub is out of leaf, nor on hazel while its catkins are out.
   const leafless = !inLeaf(s.taxon, sky.dayOfYear, s.seed) || (s.taxon === 'hazel' && state === 'flower')
-  const hints: Record<string, string> = {
-    bare: leafless
-      ? 'Bare branches have no leaves, flowers or fruit.'
-      : 'Look for flowers or fruit among the leaves. If there are none, only leaves are showing.',
-    flower: 'Flowers come before the fruit does.',
-    unripe: 'Green or hard fruit is not ripe yet.',
-    ripe: 'Ripe fruit is fully coloured and soft.',
-    picked: 'Someone has already taken the ripe fruit.',
-  }
+  // One hint for every stage, whichever the right answer is. A hint picked by the true stage would name it.
+  const stageHint =
+    'Look at the branch again: bare twigs, open flowers, green fruit still growing, ripe fruit ready, or empty stalks where ripe fruit was picked.'
   const stages = [
     leafless ? 'Bare branches, no leaves' : 'Leaves only, no flowers or fruit',
     'In flower',
@@ -913,7 +907,7 @@ function planShrubFruit(s: Specimen, sky: Sky, living: Living): Procedure {
     prompt: 'What stage is this bush in?',
     choices: stages,
     answer: STAGE_OF[state],
-    hint: hints[state] ?? 'Look at the branch again.',
+    hint: stageHint,
     label: 'Stage',
   })
   if (state === 'ripe')
@@ -1259,6 +1253,24 @@ function planRockLook(s: Specimen, living: Living): Procedure {
     (x) => x.specimen === s.id && (x.investigation === 'rock-scratch' || x.investigation === 'rock-acid'),
   )
   const decisive = sameLook.length === 0 || tested
+  // For a look-alike the family is not guessed by elimination. Marble fizzes and quartz does not, so an
+  // acid reading on this rock settles it. Without one, the family question is not asked and no family is
+  // logged, so the rock-families pattern cannot fill a slot from a guess.
+  const acid = living.readings.find((x) => x.specimen === s.id && x.investigation === 'rock-acid')
+  const familyKnown = decisive && (sameLook.length === 0 || acid !== undefined)
+  const familySteps = familyKnown
+    ? [
+        {
+          type: 'choice' as const,
+          scene: sc,
+          prompt: 'Which family does it belong to?',
+          choices: q4.choices,
+          answer: q4.answer,
+          hint: 'Igneous rocks cool from melt. Sedimentary rocks are laid-down grains. Metamorphic rocks are changed by heat and pressure. A mineral is one pure substance.',
+          label: 'Family',
+        },
+      ]
+    : []
   return {
     investigation: 'rock-look',
     specimen: s.id,
@@ -1290,21 +1302,15 @@ function planRockLook(s: Specimen, living: Living): Procedure {
         hint: 'A fossil shell is one clear fan shape with ridges. Small broken bits are not a whole shell.',
         label: 'Fossils',
       },
-      {
-        type: 'choice',
-        scene: sc,
-        prompt: 'Which family does it belong to?',
-        choices: q4.choices,
-        answer: q4.answer,
-        hint: 'Igneous rocks cool from melt. Sedimentary rocks are laid-down grains. Metamorphic rocks are changed by heat and pressure. A mineral is one pure substance.',
-        label: 'Family',
-      },
+      ...familySteps,
     ],
     result: {
       value: decisive ? 1 : 0,
       unit: 'identified',
       text: decisive ? tx.common : `A ${r.family} rock, ${look}`,
-      extra: { family: r.family, texture: decisive ? r.texture : look },
+      extra: familyKnown
+        ? { family: r.family, texture: decisive ? r.texture : look }
+        : { texture: decisive ? r.texture : look },
     },
     meaning: decisive
       ? `${tx.common}. ${r.origin}${s.taxon === 'magnetite' ? ' It is magnetic, so bring a compass close and see what the needle does.' : ''}${s.taxon === 'flowstone' ? ' It is made of calcite, like limestone, so try the vinegar.' : ''}`

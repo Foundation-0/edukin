@@ -151,8 +151,10 @@ export function lookOf(s: Specimen, sky: Sky, moisture: number, living?: Living,
   }
   if (s.kind === 'shrub' || s.taxon === 'apple') {
     look.fruit = fruitState(s, sky.dayOfYear, living?.picked[s.id], sky.day)
-    // Once the fruit is forming (unripe or later) the bush draws no blossom, so the map agrees with the close-up.
-    look.flowering = inFlower(s, sky.dayOfYear) && (look.fruit === 'flower' || look.fruit === 'bare')
+    // Blossom is drawn only while the bush is still in its flower stage (the first ten days or so).
+    // Once fruit sets, the single-stage close-up grades unripe, so the map must not promise blossom.
+    // Remarks and insect visits still follow the season.
+    look.flowering = look.fruit === 'flower'
   } else if (s.kind === 'flower') look.flowering = inFlower(s, sky.dayOfYear)
   else if (s.kind === 'fungus') look.fruiting = fruiting(s, moisture, sky.dayOfYear)
   return look

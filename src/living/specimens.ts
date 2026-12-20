@@ -287,6 +287,11 @@ export function inFlower(s: Specimen, dayOfYear: number): boolean {
   return r !== null && inRange(dayOfYear, r)
 }
 
+/** True when this taxon's pollen travels by wind, so its flowers offer insects no nectar. */
+export function windPollinated(s: Specimen): boolean {
+  return taxon(s.taxon).shrub?.pollination === 'wind'
+}
+
 /**
  * `pickedDay` is the whole-day number (`sky.day`) when the fruit was picked and `today` the whole-day number
  * now. Fruit stays "picked" until the ripe season ends. When `today` is left out, `pickedDay` is read as a
@@ -346,7 +351,8 @@ export function ripeCount(s: Specimen, dayOfYear: number): number {
  * Larger patches draw more visitors. No random noise: the same patch, sky and temperature always agree.
  */
 export function visitorsIn30s(s: Specimen, sky: Sky, temperature: number): number {
-  if (!s.patch || !inFlower(s, sky.dayOfYear) || !sky.daylight) return 0
+  // Wind-pollinated shrubs (hazel catkins) offer no nectar, so insects do not visit them for pollen.
+  if (!s.patch || windPollinated(s) || !inFlower(s, sky.dayOfYear) || !sky.daylight) return 0
   const w = sky.weather
   const light = sky.sunny
     ? 1

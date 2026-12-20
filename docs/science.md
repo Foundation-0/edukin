@@ -58,7 +58,7 @@ Sunleaf Valley sits at 45 degrees north. One second of walking is one valley min
 
 The [almanac](../src/living/almanac.ts) works out the sky from the clock and a seed saved with the game, so the same moment always gives the same sky. Each tree, rock and river bank is a [specimen](../src/living/specimens.ts) with its own numbers.
 
-A [checker in Python](../tools/verify-almanac.py) shares no code with the game. It recomputes the Sun, the Moon, sunrise and sunset, the tide, shadows, the calendar and the pressure curve at 608 random moments across three years. All 50 checks pass in three Python modes, and the largest difference in any angle is 1.4e-13 degrees.
+A [checker in Python](../tools/verify-almanac.py) shares no code with the game. It recomputes the Sun, the Moon, sunrise and sunset, the tide, shadows, the calendar and the pressure curve at 600 random moments and 8 fixed anchor moments across three years. All 50 checks pass in three Python modes, and the largest difference in any angle is 1.4e-13 degrees.
 
 That shows the code follows the formulas below. Each model then says where the formulas part from nature and which numbers have no opened source.
 
@@ -113,9 +113,11 @@ Weather follows one smooth pressure curve: `1013 + 9 sin(2πt / 5.3) + 6 sin(2π
 | 1011 to 1018 hPa | Fair | Cumulus | None |
 | 1005 to 1011 hPa | Overcast | Stratus | None |
 | Below 1005 hPa | Rain | Nimbostratus | 0.3 to 1.5 mm an hour, a little different each hour |
-| Below 1001 hPa with sea-level air above 12 °C, in a burst of 20 to 60 minutes | Storm | Cumulonimbus | 5 to 12 mm an hour |
+| Below 1001 hPa with sea-level air above 12 °C, in a burst window of 20 to 60 minutes | Storm | Cumulonimbus | 5 to 10.8 mm an hour |
 
-Rain starts only when the curve drops below 1005 hPa, so a falling barometer always comes first. A thunderstorm is one short burst inside such a spell, found by a hash of the hour, and more likely in the afternoon. Between bursts it is ordinary rain.
+Rain starts only when the curve drops below 1005 hPa, so a falling barometer always comes first. A thunderstorm is one short burst inside such a spell. The burst is latched on gate-held minutes, so a brief blink of the pressure gate cannot end it early, and it runs toward its full 20 to 60 minutes inside the low spell that holds it. A low spell that holds the gate for only a few minutes can still cut a burst short, which is why most bursts run their full length and a few at the edge of a spell do not. Bursts favour the afternoon. Between bursts it is ordinary rain.
+
+Rain totals come from hourly buckets that sample the rain rate four times an hour, so a 48 or 72 hour total can differ from minute-by-minute addition of the displayed rate by a few millimetres. Soil moisture, the river, the dew point, the fog rule and the patterns all read the same buckets, so comparisons stay fair.
 
 Over a year with three seeds, about 1,035 to 1,066 mm of rain fell, the wettest day held under 50 mm and the longest storm lasted under an hour. That is in the range of a wet temperate valley, which gets very roughly 600 to 1,200 mm. Wind speed is `1 + 11 × min(1, change)` m/s, where `change` is the size of the pressure change in hPa an hour over the last three hours.
 
@@ -132,7 +134,7 @@ Soil moisture is `0.1 + 0.9w / (w + 8)`, where `w` is the rain of the last 72 ho
 Simplified or unsourced:
 
 * The valley is one place with one curve. There are no fronts. Wind, cloud and rain are all read from the same pressure.
-* Cloud cover jumps where one sky meets the next, so air temperature can step by up to about 0.7 °C there.
+* Cloud cover jumps where one sky meets the next, but the air temperature follows the eased cover over the last half hour, so it steps by at most about 0.2 °C in a minute there.
 * The storm test uses the air before rain cools it.
 * Snow does not settle. It falls and melts, and the ground shows no cover. The snow line is a single 1 °C test on the air at the player's height.
 * The three-day outlook reads the same curve, so it is never wrong. A real forecast can be.
@@ -182,7 +184,7 @@ Simplified or unsourced:
 
 Flowering and fruiting months come from the sources in the table below. Fruit sets ten days after blossom opens. The number of ripe fruits on a bush rises and falls through its season from the bush’s own seed.
 
-An apple tree blossoms from 21 April to 21 May and carries ripe fruit from 8 September to 28 October. Fly agaric shows caps from 19 August to 17 November when soil moisture is 0.5 or more. Birch polypore shows from 20 July to 1 May.
+An apple tree blossoms from 21 April to 21 May and carries ripe fruit from 8 September to 28 October. Bramble, bilberry and dogrose flower for months in nature and fruit while still flowering; the game grades one stage at a time, so the blossom drawn on the map gives way to forming fruit ten days after blossom opens, while remarks and insect visits still follow the season. Hazel catkins are wind-pollinated and make no nectar, so insects do not visit them. Fly agaric shows caps from 19 August to 17 November when soil moisture is 0.5 or more. Birch polypore's bracket can be seen all year.
 
 Insect visits to a flower patch in 30 seconds rise with warmth, from none at 8 °C to a full count at 26 °C. A larger patch draws more. Direct Sun counts in full, fair cloud half and overcast about a third. Rain, storm, fog and night give none. Wind above 8 m/s halves the count. The same patch, sky and temperature always give the same number.
 
@@ -453,9 +455,9 @@ What is changed for play:
 * Snow is drawn falling when the air at that height is at or below 1 °C, and it does not settle on the ground.
 * Alder turns a dull olive in autumn and bilberry keeps green twigs in winter, after Trees for Life on [alder](https://treesforlife.org.uk/into-the-forest/trees-plants-animals/trees/alder/alder-facts/) and [bilberry](https://treesforlife.org.uk/into-the-forest/trees-plants-animals/plants/blaeberry/).
 * Grass takes one tint a season across the whole valley.
-* Leaves open and fall over weeks. Each species has a day of the year, shifted a week either way by the tree's seed: willow about 29 March, birch 6 April, apple 12 April, alder and beech 15 April, oak 18 April. Leaves open over about 21 days in each species, and the tree's seed shifts its dates by up to a week either way.
+* Leaves open and fall over weeks. Each species has a day of the year, shifted a week either way by the tree's seed: willow about 29 March, hazel 26 March, birch 6 April, apple 12 April, alder and beech 15 April, oak 18 April. Leaves open over about 21 days in each species, and the tree's seed shifts its dates by up to a week either way.
 
-  Colour starts between 29 September (birch) and 27 October (alder), leaves begin to fall 15 days later and are gone in 30 more. These dates are estimates in the ranges Nature's Calendar reports for Britain, not measurements for this valley. Evergreens keep their needles, and the specimen art draws crown and colour from the leaf fraction the almanac gives.
+  Colour starts between 30 September (birch) and 23 October (alder) on an average tree, leaves begin to fall 15 days later and are gone in 30 more. These dates are estimates in the ranges Nature's Calendar reports for Britain, not measurements for this valley. Evergreens keep their needles, and the specimen art draws crown and colour from the leaf fraction the almanac gives.
 * Light is one tint for the whole view, and fog is a veil round the player.
 * In the close-ups, shadow edges are crisp and a tree’s shadow ends in a straight line. Tapes and thermometers are read through a magnified inset.
 * The sky view looks south, with east on the left. The Moon is a flat symbol and the North Star sits exactly on the pole. The OpenStax chapter above says the pole’s height equals the latitude and that the star is close to the pole.

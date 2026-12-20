@@ -179,7 +179,7 @@ const windText = (speed: number) =>
   `${speed < 3 ? 'light wind' : speed <= 8 ? 'breezy' : 'strong wind'}, ${speed.toFixed(1)} m/s`
 const listOf = (items: string[]) =>
   items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
-const capital = (text: string) => text[0].toUpperCase() + text.slice(1)
+const capital = (text: string) => (text ? text[0].toUpperCase() + text.slice(1) : text)
 
 // ---------- what the player knows ----------
 
