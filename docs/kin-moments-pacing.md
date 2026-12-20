@@ -22,24 +22,47 @@ This doc says how we answer that. It builds on `kin-moments.md`.
 
 ## The first moment is guided
 
-The first kin moment in a save is always a calm, not an event: a wild kin that is too hot, with one of the player's kin beside them. A short line at the top speaks one step at a time and waits for the player.
+The first kin moment in a save is always a calm, not an event: a wild kin that is too hot, with one of the player's kin beside them. A short line at the top speaks one step at a time and waits for the player. The child thinks first, then acts.
 
 1. "That wild kin is too hot. The heart bar shows how calm it is." The calm bar is the only bar on screen.
 2. "Your kin will try to help on their own. Watch." The kin walks over and tries. It helps a little, not enough.
-3. "You can help too. Something near here can cool it down. Walk to the glow and press E." Only the one feature glows. The E prompt is the only control on screen.
-4. The question opens. A right answer sends the kin to use the thing. A wrong answer gets a kind hint and another try.
-5. The kin calms. The end card says what the player did and the true reason it worked.
+3. The prediction. Nothing glows yet. The card asks "It is too hot. What do you think will cool it?" with three pictures: the puddle, the Sun, a warm rock. It cannot be put off.
+   - A wrong idea is tried on screen for about two seconds: the helper goes to a spot beside the wild kin, and the calm bar stays where it was. Then the question comes back with one line of what was seen ("Spriglet tried it. The calm bar did not move.") and the true reason the idea fails.
+   - The right idea lights the puddle.
+4. "Yes! Water carries heat away. Walk to the glow and press E." (On a touch screen: "tap it".) Only the one puddle glows. The E prompt is the only control on screen.
+5. The helper goes to the puddle and uses water on the wild kin, and the kin calms.
+
+The helper always has a real way to cool. A kin with a cooling move (Rillip) dashes to the puddle and uses it. A kin with none (Spriglet, the default starter, whose moves are Tail Sweep, Sun Sip, Twin Leaves and Sugar Rush) walks to the puddle and kicks water from it. That splash is a real wind-up that lands on the puddle and meets the same calming rule as any move. The end card says "You found the puddle, and Spriglet splashed water on Cindrift" only because a splash landed, and gives the reason that is true: water takes heat off a hot kin and carries it away as it dries. It never says shade, because shade was not used. If no splash landed the card only says the kin settled down. The wild kin's accident cooldown is set above the longest the guided moment can last, so it cannot scorch the puddle by accident.
+
+When the wild kin is new to the player it joins with a welcome before the card: it runs to the hero, bounces, its tune plays and motes burst. The card waits for it.
 
 Later moments teach one more control each, then stop teaching:
 
 | Moment | New control | Line |
 | --- | --- | --- |
-| 2nd | 1, 2, 3 (pick a kin) | "Two kin came this time. Press 1 or 2 to choose who goes." |
-| 3rd | Q (call them back) | "Press Q to call your kin back to you." |
-| 4th | R (bold or steady) | "Press R to make your kin bold or steady." |
-| 5th | F (act together) | "Press F to make your kin work together." |
+| 2nd | 1, 2, 3 (pick a kin) | "Two kin came this time. Press 1 or 2 to choose who goes." (touch: "Tap a kin to choose who goes.") |
+| 3rd | Q (call them back) | "Press Q to call your kin back to you." (touch: "Tap Come ...") |
+| 4th | R (bold or steady) | "Press R to make your kin bold or steady." (touch: "Tap Bold ...") |
+| 5th | F (act together) | "Press F to make your kin work together." (touch: "Tap Together ...") |
 
 The guide remembers what it has taught (a save field). Key caps for a control show only after its lesson. A "Skip tips" button sits under the guide line.
+
+On a touch screen there are no key badges anywhere in a moment. The command buttons carry a word instead (Come, Bold, Together), the kin cards pick a kin, and the glowing prompt reads "Tap · Look closer".
+
+## The rest of a moment
+
+- The command strip stays away until the player first does something (or a control is being taught), and shows only the controls taught so far.
+- The team starts in a small arc round the hero, 36 to 48 units out, on the side of the event, so each kin is seen.
+- A "Leave" button is always there (not in the guided moment). Some moments cannot be won, so Leave ends it as "You rested" with an honest line: what was reached so far, and that the kin are resting. No question follows.
+- A "New: <reaction>" banner shows for 3 seconds, only when the player's team caused the reaction, with a "why?" button that opens the line. Reactions the world caused are still written in the Reactions book, quietly.
+
+## After a win: explain it to your kin
+
+When a moment is won and the team did something that explains it, the lead kin tilts its head (a "?" over it) and asks "Why did that work?" before the end card. See `kin-moments.md`, section "Explain it to your kin".
+
+## The end card
+
+It says what was saved and the true cause (only what was seen to happen), and then the change in the kin: the new learned icon and "Spriglet learned: <the line the child picked>". It no longer says "+3 xp". Together moves are printed by name. Reactions found are listed once.
 
 ## Events across the valley
 
@@ -68,6 +91,7 @@ Built spots (src/field/places.ts): the beehives stand at (-970, -122) on the hea
 - `#playtest=first` starts a fresh save at the guided first moment.
 - The event links start the player about 350 units from the spot, with the sign up and the arrow on, so the tester walks in the way a player would.
 - The calm links start the player a short walk from the wild kin.
+- `tests/first-moment.mjs` plays the guided moment twice: with Rillip beside Spriglet, and with Spriglet alone.
 
 ## Flood water
 
