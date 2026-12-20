@@ -21,5 +21,5 @@ Before the first kin the pill stays away for the first 60 seconds after the page
 - The dice are the stated chance: `CHANCE` (0.2) per game hour, per kind the real weather allows. (`hash()` in `paint.ts` used to return -0.5 to 0.5, so about 70% of eligible hours brewed. It now returns 0 to 1 and a test checks the spread.)
 - The kinds are looked at in an order that turns each hour, so fire does not always win.
 - **The first event is guaranteed.** When no event has ever risen (`valley.day === -1`) and the first kin joined at least two game hours ago (`FIRST_AFTER`), the dice are skipped. The first kind the real weather allows at that hour rises. If the weather allows none, the game looks again the next hour. It never makes one up, and there is no new save field.
-- In the test fixtures (120 seeds, five start hours) the first event rose within 3 game hours of the join in 74% of runs; in the rest the weather allowed none in that window and the next hour tries again.
+- In the test fixtures (120 seeds, five start hours) the first event rose within 3 game hours of the join in 74% of runs. In the rest the weather allowed none in that window and the next hour tries again.
 - When an event passes by itself, its one line names what the weather really did: rain only with rain, fog is not called rain, and nothing "warmed" unless it did.
