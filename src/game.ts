@@ -32,6 +32,7 @@ import { restoreLook, type Look } from './look'
 import { restoreCalmed, restoreMoment, restoreNoticing, restoreParty, restoreReactions, restoreTaught, restoreValley } from './field/save'
 import type { Play } from './play/types'
 import { restorePlay } from './play/save'
+import { restoreLinked, restoreSightings, type Sighting } from './patterns/save'
 
 export type Id = 'pip' | 'ember' | 'dew' | 'volt' | 'stone' | 'luna'
 export const ids: Id[] = ['pip', 'ember', 'dew', 'volt', 'stone', 'luna']
@@ -161,6 +162,10 @@ export type Game = {
    * list is still shown in its old form, glowing, until the player taps it and watches it grow. Strictly restored.
    */
   evolutionsSeen?: Id[]
+  /** Where the player has met each shared pattern (src/patterns). Strictly restored: unknown or mismatched entries are dropped. */
+  sightings?: Sighting[]
+  /** Shared patterns the player has worked out are the same in two places (pattern ids from src/patterns/tags). Strictly restored. */
+  linked?: string[]
 }
 
 /** The companion travelling with the player. Only call it when the team is not empty (see `hasCompanion`). */
@@ -223,15 +228,17 @@ export function join(g: Game, id: Id, t = 0): Mon {
 }
 
 /**
- * Evolves every companion that is ready by the understanding rule (`canEvolve`: three lessons and a pattern
- * found in its domain). Returns the ones that changed, with a message each.
+ * Evolves every companion that is ready by the understanding rule (`canEvolve`: explained two things to it and linked a
+ * pattern, or three lessons and a pattern found in its domain). Returns the ones that changed, with a message each.
  */
 export function evolveReady(g: Game): { mon: Mon; message: string }[] {
   const changed: { mon: Mon; message: string }[] = []
   for (const m of g.team) {
-    if (evolved(m) || m.mastery < 3 || !canEvolve(g, m.id).ok) continue
+    if (evolved(m) || !canEvolve(g, m.id).ok) continue
     const oldName = nameOf(m),
       oldMax = maxHp(m)
+    // Evolving by understanding does not wait for the lessons: they count as learned.
+    m.mastery = 3
     m.evolved = true
     if (m.hp > 0) m.hp += maxHp(m) - oldMax
     changed.push({ mon: m, message: oldName + ' evolved into ' + nameOf(m) + '!' })
@@ -762,6 +769,14 @@ export function loadGame(store?: Store): Game | null {
       const earned = Array.isArray(g.contracts) ? g.contracts : []
       g.contracts = []
       for (const job of jobIds) if (earned.includes(job) && qualified(g, job)) g.contracts.push(job)
+    }
+    if (g.sightings !== undefined) {
+      g.sightings = restoreSightings(g.sightings)
+      if (!g.sightings.length) delete g.sightings
+    }
+    if (g.linked !== undefined) {
+      g.linked = restoreLinked(g.linked)
+      if (!g.linked.length) delete g.linked
     }
     g.evolutionsSeen = restoreSeen(g)
     return g

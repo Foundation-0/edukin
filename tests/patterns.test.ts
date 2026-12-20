@@ -1,0 +1,211 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { loadGame, newGame, saveGame, type Game } from '../src/game'
+import { freshLiving } from '../src/living/state'
+import { REACTIONS } from '../src/field/surfaces'
+import { FIRSTS } from '../src/play/firsts'
+import { WONDERS } from '../src/curiosity/wonders'
+import { patterns as living } from '../src/living/patterns'
+import { KINDS } from '../src/field/places'
+import {
+  EVENT_TAGS,
+  FIELD_NAMES,
+  FIRST_TAGS,
+  LIVING_TAGS,
+  NEED_TAGS,
+  PATTERNS,
+  PATTERN_KEYS,
+  REACTION_TAGS,
+  WONDER_TAGS,
+  allTags,
+  fieldLens,
+  fieldsOf,
+  isPattern,
+  patternInvariant,
+  patternInvariants,
+  tagOf,
+} from '../src/patterns/tags'
+import { EDUMON_INVARIANT_IDS, getFeynmanTeachBackTriggerForEvent, listEdumonFeynmanTeachBackTriggers } from '../src/backend/edumon-bridge'
+import { restoreLinked, restoreSightings } from '../src/patterns/save'
+import { byField, choicesFor, link, readyPair, recordSightings, sightingsOf } from '../src/patterns/sightings'
+import { ids as companionIds } from '../src/game'
+import { lessons } from '../src/lessons'
+import { origins } from '../src/origin-rules'
+
+const keysOf = (o: object) => Object.keys(o).sort()
+
+test('every reaction, first time, wonder, living pattern, calm need and valley event has a tag', () => {
+  assert.deepEqual(keysOf(REACTION_TAGS), keysOf(REACTIONS))
+  assert.deepEqual(keysOf(FIRST_TAGS), keysOf(FIRSTS))
+  assert.deepEqual(keysOf(WONDER_TAGS), keysOf(WONDERS))
+  assert.deepEqual(keysOf(LIVING_TAGS), keysOf(living))
+  assert.deepEqual(keysOf(NEED_TAGS), ['coldwet', 'fog', 'fright', 'hot', 'mud'])
+  assert.deepEqual(keysOf(EVENT_TAGS), [...KINDS].sort())
+  for (const { tag } of allTags()) {
+    assert.ok(isPattern(tag.pattern), tag.pattern)
+    assert.ok(Object.hasOwn(FIELD_NAMES, tag.field), tag.field)
+  }
+  // Inherited keys are not tags.
+  assert.equal(tagOf('first', 'constructor'), null)
+})
+
+test('every pattern shows up in at least two fields', () => {
+  for (const p of PATTERN_KEYS) assert.ok(fieldsOf(p).length >= 2, `${p}: ${fieldsOf(p)}`)
+})
+
+test('every pattern has a real invariant with a projection into each field it is seen in', () => {
+  const nodes = patternInvariants()
+  assert.equal(new Set(nodes.map((n) => n.id)).size, PATTERN_KEYS.length)
+  const existing = new Set<string>(Object.values(EDUMON_INVARIANT_IDS))
+  for (const p of PATTERN_KEYS) {
+    const node = patternInvariant(p),
+      lenses = new Set((node.projections ?? []).map((x) => x.lens))
+    assert.equal(node.kind, 'invariant')
+    assert.ok(node.structuralStatement.length > 10)
+    for (const f of fieldsOf(p)) assert.ok(lenses.has(fieldLens(f)), `${p} has no projection into ${f}`)
+    // Each projection says what in the game it is, and every one of those is a tagged source.
+    for (const proj of node.projections ?? []) assert.ok(proj.observables.length > 0)
+    const related = PATTERNS[p].relatedInvariantId
+    if (related) assert.ok(existing.has(related), `${p} names an invariant the bridge does not have`)
+  }
+})
+
+function fixture(): Game {
+  const g = newGame()
+  g.living = freshLiving(1)
+  g.living.t = 600
+  return g
+}
+
+test('sightings are recorded once, from what the game already saves, with the hero\'s place', () => {
+  const g = fixture()
+  g.play = { blown: {}, sown: [], firsts: { 'first-puff': 100, bogus: 5 }, tally: {} }
+  g.reactions = ['drift', 'nope']
+  g.curiosity!.wonders = { rainbow: [300, 400] }
+  assert.equal(recordSightings(g, 'Sunleaf Meadow'), true)
+  assert.deepEqual(
+    g.sightings!.map((s) => s.source).sort(),
+    ['first:first-puff', 'reaction:drift', 'wonder:rainbow'],
+  )
+  const puff = g.sightings!.find((s) => s.source === 'first:first-puff')!
+  assert.deepEqual(puff, { pattern: 'wind-carries', field: 'plants', source: 'first:first-puff', place: 'Sunleaf Meadow', t: 100 })
+  assert.equal(g.sightings!.find((s) => s.source === 'wonder:rainbow')!.t, 300)
+  // Nothing new: nothing added, and the place of the old ones does not change.
+  assert.equal(recordSightings(g, 'Willow Banks'), false)
+  assert.equal(g.sightings!.length, 3)
+  g.reactions.push('mist')
+  assert.equal(recordSightings(g, 'Willow Banks'), true)
+  assert.equal(g.sightings!.find((s) => s.source === 'reaction:mist')!.place, 'Willow Banks')
+})
+
+test('a kin explained a reaction: it counts as a sighting, read structurally', () => {
+  const g = fixture()
+  ;(g as { explained?: unknown }).explained = [
+    { kin: 'pip', id: 'steam', line: 'Fire boils water.', t: 50 },
+    { kin: 'pip', id: 'not-a-thing', line: 'x', t: 51 },
+    { kin: 'Bad Kin', id: 'steam', line: 'x', t: 52 },
+  ]
+  recordSightings(g, 'Reed Pond')
+  assert.deepEqual(g.sightings!.map((s) => s.source), ['told:pip:steam'])
+  assert.equal(g.sightings![0].pattern, 'states-change')
+})
+
+test('a pattern seen in a second field is ready; the same field twice is not', () => {
+  const g = fixture()
+  g.reactions = ['floodRuns', 'divert']
+  recordSightings(g, 'Willow Banks')
+  assert.equal(readyPair(g), null, 'two water sightings are one field')
+  g.reactions.push('rockslide')
+  recordSightings(g, 'Starfall Ridge')
+  const pair = readyPair(g)!
+  assert.equal(pair.pattern, 'heavy-settles')
+  assert.notEqual(pair.a.field, pair.b.field)
+  assert.deepEqual(byField(g, 'heavy-settles').map((s) => s.field), ['water', 'rock'])
+  assert.equal(sightingsOf(g, 'heavy-settles').length, 3)
+  assert.equal(readyPair(g, new Set(['heavy-settles'])), null, 'set aside for later')
+})
+
+test('the question has one right answer and two surface likenesses, in a pattern-dependent order', () => {
+  const orders = new Set<number>()
+  for (const p of PATTERN_KEYS) {
+    const c = choicesFor(p)
+    assert.equal(c.length, 3)
+    assert.equal(c.filter((x) => x.right).length, 1)
+    assert.equal(new Set(c.map((x) => x.text)).size, 3)
+    orders.add(c.findIndex((x) => x.right))
+  }
+  assert.ok(orders.size > 1, 'the right answer is not always in the same place')
+})
+
+test('a right answer links the pattern once, and the pair is not offered again', () => {
+  const g = fixture()
+  g.play = { blown: {}, sown: [], firsts: { 'first-puff': 100 }, tally: {} }
+  g.reactions = ['drift']
+  recordSightings(g, 'Sunleaf Meadow')
+  const pair = readyPair(g)!
+  assert.equal(pair.pattern, 'wind-carries')
+  assert.equal(link(g, pair.pattern), true)
+  assert.equal(link(g, pair.pattern), false)
+  assert.deepEqual(g.linked, ['wind-carries'])
+  assert.equal(readyPair(g), null)
+  assert.equal(link(g, 'constructor' as never), false)
+})
+
+test('sightings and links survive a save and load, and damaged ones are dropped', () => {
+  const g = fixture()
+  g.team.push({ id: 'pip', level: 5, xp: 0, hp: 20, mastery: 0, battles: 0 })
+  g.play = { blown: {}, sown: [], firsts: { 'first-puff': 100 }, tally: {} }
+  g.reactions = ['drift']
+  recordSightings(g, 'Sunleaf Meadow')
+  link(g, 'wind-carries')
+  const store = new Map<string, string>()
+  const s = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) }
+  assert.equal(saveGame(g, s), true)
+  const back = loadGame(s)!
+  assert.deepEqual(back.sightings, g.sightings)
+  assert.deepEqual(back.linked, ['wind-carries'])
+  // Damage: wrong pattern for a source, unknown field, unknown source, an inherited key, a duplicate.
+  const bad = restoreSightings([
+    { pattern: 'wind-carries', field: 'plants', source: 'first:first-puff', place: 'Here', t: 1 },
+    { pattern: 'wind-carries', field: 'plants', source: 'first:first-puff', place: 'Again', t: 2 },
+    { pattern: 'heavy-settles', field: 'plants', source: 'first:first-puff', place: 'Here', t: 1 },
+    { pattern: 'wind-carries', field: 'air', source: 'reaction:drift', place: 'Here', t: -4 },
+    { pattern: 'wind-carries', field: 'air', source: 'reaction:constructor', place: 'Here', t: 4 },
+    { pattern: 'x', field: 'y', source: 'z', place: 'Here', t: 4 },
+    null,
+    7,
+  ])
+  assert.equal(bad.length, 1)
+  assert.equal(bad[0].place, 'Here')
+  assert.deepEqual(restoreLinked(['wind-carries', 'wind-carries', 'constructor', 5]), ['wind-carries'])
+  assert.deepEqual(restoreSightings('nope'), [])
+  // A save with junk in both fields still loads.
+  const junk = JSON.parse(JSON.stringify(g)) as Game
+  ;(junk as { sightings: unknown }).sightings = [{ pattern: 1 }]
+  ;(junk as { linked: unknown }).linked = 'all'
+  store.clear()
+  assert.equal(saveGame(junk, s), true)
+  const clean = loadGame(s)!
+  assert.equal(clean.sightings, undefined)
+  assert.equal(clean.linked, undefined)
+})
+
+// ---- Plain words in every prompt the player can see -----------------------------------------------------------------
+
+const JARGON = ['ion', 'ions', 'equilibrium', 'mixture', 'mixtures', 'hoop', 'co-current', 'coordinates', 'rescaled', 'nash', 'payoff', 'payoffs', 'preconditioning', 'conditioning', 'osmosis', 'entropy', 'duality', 'catalysis', 'resonance', 'momentum']
+const hasWord = (text: string, word: string) => new RegExp(`(^|[^a-z])${word}([^a-z]|$)`, 'i').test(text)
+
+test('every teach-back prompt a player can see is plain: no banned jargon token, none of the known jargon words', () => {
+  const triggers = [...listEdumonFeynmanTeachBackTriggers()]
+  for (const id of companionIds)
+    for (let i = 0; i < lessons[id].length; i++)
+      triggers.push(getFeynmanTeachBackTriggerForEvent({ type: 'lesson_answered', companionId: id, lessonIndex: i, choiceIndex: lessons[id][i].answer })!)
+  triggers.push(getFeynmanTeachBackTriggerForEvent({ type: 'battle_completed', participantIds: ['pip'] } as never)!)
+  assert.ok(triggers.length >= 6)
+  for (const t of triggers) {
+    assert.ok(t.prompt.length > 20)
+    for (const word of [...t.bannedJargonTokens, ...JARGON])
+      assert.ok(!hasWord(t.prompt, word), `"${word}" in: ${t.prompt}`)
+  }
+  assert.ok(Object.keys(origins).length > 0)
+})
