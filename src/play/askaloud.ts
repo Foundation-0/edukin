@@ -19,10 +19,14 @@ export interface AskOptions {
   go?: { label: string; run(): void }
   /** The top of the kin's head on screen, now. */
   head(): ScreenPoint
+  /** The middle of the child's own explorer on screen, now, which the bubble leaves in sight. */
+  hero(): ScreenPoint
   /** False when something else has the screen: the bubble hides until it is free. */
   free(): boolean
   /** False once the child has walked away from it. */
   near(): boolean
+  /** True until the child takes a step: after that E is for whatever they walked up to. */
+  still(): boolean
   /** The question was let go without being tried. */
   later(from: ScreenPoint): void
 }
@@ -33,6 +37,8 @@ const WAIT_MS = 60000
 const GUARD_MS = 350
 /** Room kept clear at the top for the place name and the buttons. */
 const TOP = 172
+/** And at the bottom, for the kin's card. */
+const LOW = 150
 const EDGE = 10
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
@@ -72,11 +78,11 @@ export function askAloud(host: HTMLElement, o: AskOptions): void {
     end()
     o.go.run()
   }
-  // E asked the kin, so E follows it too. Escape puts it away. Everything else (walking) goes on to the world.
+  // E asked the kin, so E follows it too, until the child walks on. Escape puts it away. Everything else (walking) goes on to the world.
   const key = (e: KeyboardEvent) => {
     if (el.hidden || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
     const k = e.key.toLowerCase()
-    if (k !== 'e' && k !== 'escape') return
+    if (k !== 'escape' && !(k === 'e' && o.still())) return
     e.preventDefault()
     e.stopImmediatePropagation()
     if (performance.now() - born < GUARD_MS) return
@@ -97,9 +103,15 @@ export function askAloud(host: HTMLElement, o: AskOptions): void {
       w = el.offsetWidth,
       h = el.offsetHeight
     const x = Math.max(EDGE + w / 2, Math.min(window.innerWidth - EDGE - w / 2, head.x))
-    // Over its head when there is room, else under its feet, so it never hides who is talking.
-    const over = head.y - h - 12 >= Math.min(TOP, window.innerHeight * 0.22)
-    const y = over ? head.y - h - 12 : head.y + 58
+    // Over its head when there is room, else under its feet, so it never hides who is talking. Under too when over its
+    // head would hide the child's own explorer, and there is room below.
+    const above = head.y - h - 12,
+      below = head.y + 58,
+      me = o.hero()
+    const hides = (top: number) => Math.abs(me.x - x) < w / 2 + 14 && me.y > top - 26 && me.y < top + h + 26
+    const fits = below + h < window.innerHeight - LOW
+    const over = above >= Math.min(TOP, window.innerHeight * 0.22) && !(hides(above) && fits && !hides(below))
+    const y = over ? above : below
     el.classList.toggle('is-under', !over)
     el.style.left = Math.round(x) + 'px'
     el.style.top = Math.round(y) + 'px'

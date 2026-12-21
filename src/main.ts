@@ -835,8 +835,10 @@ function askInWorld(key: AskKey, mate: Mon) {
       const p = field.partnerAt
       return field.toScreen({ x: p.x, y: p.y - 30 })
     },
+    hero: () => field.toScreen({ x: g.position.x, y: g.position.y - 12 }),
     free: () => !busy() && !document.body.classList.contains('celebrating'),
     near: () => distance(g.position, start) < 170,
+    still: () => distance(g.position, start) < 8,
     later: (from) => void toBook(sketchArt('question').toDataURL(), from),
   })
 }

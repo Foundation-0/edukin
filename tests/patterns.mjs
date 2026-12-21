@@ -174,6 +174,18 @@ try {
   const bookContext = await newContext()
   page = await open(bookContext, { fixture })
   await page.waitForFunction((key) => JSON.parse(localStorage.getItem(key)).sightings?.length > 1, saveKey)
+  // The pill that asks "Where have you seen this before?" goes straight to the two pictures.
+  await page.evaluate(() => {
+    const { g, render } = window.edumonDev
+    g.play.firsts['first-water'] = 5
+    g.valley = { day: 100, brewing: null }
+    render()
+  })
+  const pill = page.locator('#hud [data-do="quest"]')
+  await pill.filter({ hasText: 'Where have you seen this before?' }).waitFor()
+  await press(page, pill)
+  await page.locator('.seen').waitFor()
+  await press(page, page.locator('.seen-later'))
   await press(page, page.locator('#hud .book-link'))
   const ready = page.locator('#fb-pg-wind-carries')
   await ready.waitFor()

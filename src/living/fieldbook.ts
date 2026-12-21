@@ -412,7 +412,11 @@ export function openFieldbook(panel: HTMLElement, g: Game, hooks: BookHooks, tab
     const text = (r: Reading) => ownText(r, book)
     let two: [Reading, Reading] | undefined
     for (const b of mine) {
-      const a = mine.find((r) => r !== b && r.n < b.n && r.investigation === b.investigation && r.value !== b.value)
+      // The newest, beside the earlier one that is most unlike it. Two that nearly agree leave nothing to ask about.
+      const gap = (r: Reading) => Math.abs(r.value - b.value) / Math.max(Math.abs(r.value), Math.abs(b.value), 1e-9)
+      const a = mine
+        .filter((r) => r.n < b.n && r.investigation === b.investigation && gap(r) > 0.05)
+        .sort((x, y) => gap(y) - gap(x))[0]
       if (a) {
         two = [a, b]
         break

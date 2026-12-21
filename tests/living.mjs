@@ -308,6 +308,12 @@ try {
   assert.doesNotMatch(guideText, /\d+ of \d+/, 'no N of M counter')
   assert.match(guideText, /\d+ kinds out here\./, 'the kinds not found are one line')
   assert.doesNotMatch(guideText, /Undefined/)
+  // A reading is not lost: the page of the kind it was taken on keeps the child's own number.
+  await tools(alpha).press(alpha.locator('.fb-tile:not(.unknown)', { hasText: commonName }).first())
+  const mine = alpha.locator('.fb-mine')
+  await mine.waitFor()
+  assert.match(await mine.innerText(), /What you found out/)
+  assert.match(await mine.innerText(), /\d m\b/, 'the height is on its page')
   await tools(alpha).press(alpha.locator('#fb-tab-reactions'))
   // Reactions opens; with none found yet it holds one line, not a wall of grey slots.
   await alpha.locator('.fb-page .fb-lead').first().waitFor()
