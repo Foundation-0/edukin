@@ -221,7 +221,17 @@ try {
   // The place name opens the map from the start. It used to carry "?" silhouettes for unmet companions.
   await page.keyboard.press('m')
   await page.locator('.paper').waitFor()
-  assert.deepEqual(await t.questionMarks(), [], 'no "?" in Map')
+  // The map now asks whole questions about its pencil marks. A "?" standing in for something is still never shown.
+  const asked = await page.locator('.paper').innerText()
+  assert.doesNotMatch(asked, /(^|\s)\?/, 'no lone "?" in Map')
+  assert.doesNotMatch(asked, /Spriglet|Cindrift|Rillip|Shardle|Zipfinch|Horolune/, 'and no kin named before it is met')
+  const marks = page.locator('.map-sign')
+  assert.ok((await marks.count()) <= 3, 'three pencil marks at most')
+  if (await marks.count()) {
+    assert.equal((await marks.first().innerText()).trim(), '', 'a mark is a drawing, with no word or "?" on it')
+    await t.press(marks.first())
+    await page.locator('.map-note [data-do^="edge:"]').waitFor()
+  }
   assert.equal(await page.locator('.map-area [aria-label="Walk to Meadow Cottage"]').count(), 1, 'the way home')
   await t.press(page.locator('.paper [data-do="close"], .paper button[aria-label="Close"]').first())
   await page.locator('.paper').waitFor({ state: 'detached' })
