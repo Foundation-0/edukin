@@ -461,3 +461,4 @@ What is changed for play:
 * Light is one tint for the whole view, and fog is a veil round the player.
 * In the close-ups, shadow edges are crisp and a tree’s shadow ends in a straight line. Tapes and thermometers are read through a magnified inset.
 * The sky view looks south, with east on the left. The Moon is a flat symbol and the North Star sits exactly on the pole. The OpenStax chapter above says the pole’s height equals the latitude and that the star is close to the pole.
+* Pulling the Sun in the sky view shows the real Sun of that minute today, with the cloud taken away. The stick's shadow is worked out the same way as every other shadow in the valley. The words round it: "short" is under 0.8 of the stick's height, "about as long as the stick" is up to 1.5, and "long" is more.

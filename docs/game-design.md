@@ -356,6 +356,8 @@ Reaching the very top of the ridge gives a short line and a slow pan across the 
 
 The stepping stones open only after a dry week at low water. Echo Cave opens once the lantern is in the kit. The [science notes](science.md) give the numbers.
 
+In the alpha the map button's own map shows only visited places and pencil marks for what lies just past the walked ground ([play.md](play.md) has the rules).
+
 In the alpha the field book has four tabs: Sketches, Patterns, Guide (only what has been found) and Reactions.
 
 The older full book, behind `#full`, has eight: Guide, Readings, Patterns, Kit, Map, Wonderings, Wonders and Companions. The Map page keeps fog over what the player has not walked. It adds a name for each place visited, a dot for each thing examined and a diamond for each wonder seen. It also draws a north arrow and a 100 m bar.
