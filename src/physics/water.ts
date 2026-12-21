@@ -49,8 +49,13 @@ export function bendK(c: number): number {
   return Math.sign(c) * clamp((Math.abs(c) - BEND_START) / BEND_SPAN, 0, 1) || 0
 }
 
-/** Relative bed shape across the channel: 0 at both banks, deeper toward the outside of a bend. Never below 0. */
+/**
+ * Relative bed shape across the channel: 0 at both banks, deeper toward the outside of a bend. Never below 0.
+ * Beyond a bank (|n| >= 1) there is no bed, so the shape is 0 there. Without this the two factors of the
+ * formula both turn negative past n = 1.25 on a full bend and their product would read as water on dry land.
+ */
 export function shape(n: number, k: number): number {
+  if (!(Math.abs(n) < 1)) return 0
   return Math.max(0, (1 - n * n) * (1 - LEAN * k * n))
 }
 

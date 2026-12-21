@@ -251,3 +251,55 @@ test('water: the mill wheel reaches 63 percent of a step change after 1.2 second
   // One big step and many small ones land in the same place.
   near(wheelStep(0, 12, 0.5), [...Array(30)].reduce((o: number) => wheelStep(o, 12, 0.5 / 30), 0), 1e-12, 'step size')
 })
+
+test('water: beyond a bank there is no bed, no speed and no depth', () => {
+  // Past n = 1.25 on a full bend both factors of the bed formula are negative. Their product must not read as water.
+  for (const k of [-1, -0.5, 0, 0.5, 1])
+    for (const n of [-3, -1.5, -1.26, -1, 1, 1.26, 1.5, 3, NaN, Infinity]) {
+      assert.equal(shape(n, k), 0, `shape(${n}, ${k})`)
+      assert.equal(laneSpeed(n, k, 1), 0, `laneSpeed(${n}, ${k})`)
+    }
+  for (const c of [-0.01, 0, 0.003, 0.01]) for (const n of [-2, -1.3, 1.3, 2]) assert.equal(depthAt(n, c), 0)
+})
+
+test('water: on a slanted reach the speed is the lane speed and a bend adds only the small cross drift', () => {
+  // The centre line runs 3 east for every 4 south, so the tangent is (0.6, 0.8).
+  const slant = (c: number): RiverGeom => ({ centre: (y) => 0.75 * y, half: () => 20, curvature: () => c, runs: () => true })
+  for (const n of [-0.7, 0, 0.4]) {
+    const y = 50
+    const cur = currentAt(slant(0), 0.75 * y + n * 20, y, 1.3)!
+    near(cur.v.x, 0.6 * laneSpeed(n, 0, 1.3), 1e-12, 'x on the straight slant')
+    near(cur.v.y, 0.8 * laneSpeed(n, 0, 1.3), 1e-12, 'y on the straight slant')
+    for (const c of [0.003, 0.006, -0.006]) {
+      const k = bendK(c)
+      const b = currentAt(slant(c), 0.75 * y + n * 20, y, 1.3)!
+      const u = laneSpeed(n, k, 1.3)
+      const along = b.v.x * 0.6 + b.v.y * 0.8
+      const east = b.v.x * 0.8 - b.v.y * 0.6
+      near(along, u, 1e-12, 'speed along the channel')
+      // Toward the outer bank: west (minus) when the channel curls east.
+      near(east, -0.05 * u * k, 1e-12, 'cross drift')
+      // Depth does not change with how full the river is.
+      near(b.depth, currentAt(slant(c), 0.75 * y + n * 20, y, 0.4)!.depth, 0, 'depth and factor')
+    }
+  }
+})
+
+test('water: the mill wheel follows the exact law at any step size', () => {
+  const target = (9 * 2 * Math.PI) / 60
+  for (const steps of [1, 2, 72, 144]) {
+    let o = 2
+    for (let i = 0; i < steps; i++) o = wheelStep(o, 9, 1.2 / steps)
+    near(o, target + (2 - target) * Math.exp(-1), 1e-12, `${steps} steps`)
+  }
+  // Two steps of H are one step of 2H.
+  near(wheelStep(wheelStep(0.3, 20, H), 20, H), wheelStep(0.3, 20, 2 * H), 1e-14, 'two steps')
+  assert.equal(wheelStep(1.5, 20, 0), 1.5)
+})
+
+test('water: the same question always gets the same answer', () => {
+  const a = currentAt(real, river(400) + 3, 400, 1.1)
+  const b = currentAt(real, river(400) + 3, 400, 1.1)
+  assert.deepEqual(a, b)
+  assert.ok(a)
+})
