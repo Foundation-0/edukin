@@ -387,3 +387,29 @@ test('"who" is not the first question about a thing, and waits for a reaction th
   const who = openPuzzle(g, g.centre)
   assert.ok(who && who.kind !== 'who')
 })
+
+test('in an event the first question is about the event, and its right answer does not repeat the question', () => {
+  const plain = new Set(['the', 'it', 'in', 'on', 'of', 'to', 'and', 'a', 'if', 'what', 'will', 'happen', 'do', 'there', 'who', 'can', 'here', 'is', 'its', 'when', 'gets', 'this', 'that', 'over', 'beside'])
+  const words = (s: string) => s.toLowerCase().replace(/[^a-z ]/g, '').split(' ').filter((w) => w && !plain.has(w)).map((w) => w.replace(/(es|s)$/, ''))
+  let asked = 0
+  for (const kind of ['fire', 'flood', 'frost'] as const)
+    for (let salt = 0; salt < 12; salt++) {
+      const f = eventMoment(['dew', 'ember', 'stone'], kind, { salt, ...(kind === 'frost' ? { sky: { air: -4, night: true, cover: 0.1 } } : {}) }, kind === 'frost' ? NIGHT : MORNING)
+      const p = openPuzzle(f, f.centre)
+      if (!p) continue
+      asked++
+      for (const st of p.steps) assert.ok(!(kind === 'fire' && /flame|warms|breathes fire/i.test(st.prompt) && p.kind === 'what' && p.dash?.who === 'ember'), 'nobody is asked to light more fire: ' + st.prompt)
+      if (p.kind !== 'what') continue
+      const right = p.steps[0].options.find((o) => o.id === p.right[0])!.text
+      const both = words(right).filter((w) => words(p.steps[0].prompt).includes(w))
+      assert.deepEqual(both, [], `"${p.steps[0].prompt}" and its answer "${right}" share a word`)
+    }
+  assert.ok(asked >= 12, 'questions were asked: ' + asked)
+})
+
+test('in a fire nobody is asked what a puddle does when earth is piled beside it', () => {
+  const f = eventMoment(['stone'], 'fire')
+  set(f, at(f, 18, 0), 'puddle')
+  const p = openPuzzle(f, f.player)
+  assert.ok(!p || !/puddle/.test(p.steps[0].prompt), p?.steps[0].prompt)
+})

@@ -143,7 +143,8 @@ try {
     const hero = () => page.evaluate(() => ({ ...window.edumonWorld.stage.hero }))
     const h0 = await hero()
     let walked = 0
-    for (const key of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']) {
+    // Two rounds: flames now send the hero back a step, so in a fire the first way tried can be the way out of them.
+    for (const key of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowDown']) {
       const a = await hero()
       await page.keyboard.down(key)
       await wait(450)
@@ -161,8 +162,24 @@ try {
     assert.equal(s.acted, true, id + ': the player has acted')
     assert.equal(await page.locator('.km-strip').isVisible(), true, id + ': the strip is there once the player acts')
     assert.equal(s.picked.length, 1, id + ': 1 picks a kin')
+    // The same key again sends it to where the player stands (before, it only let go of the kin and sent nobody
+    // anywhere). Escape lets go.
+    const goes = s.units.filter((u) => u.side === 'ally')[0].key
     await page.keyboard.press('1')
-    await wait(350)
+    // (Read from what the moment tells the screen: a kin that is already beside the player arrives in one tick.)
+    await page.waitForFunction((k) => window.edumonDev.moments.state().lastSent?.who === k, goes, { timeout: 4000 })
+    // In a fire or a flood the flames or the water may have closed the way, and then the kin says so instead.
+    if (id !== 'fire' && id !== 'flood') assert.equal((await state()).lastSent.ok, true, id + ': it can go there')
+    assert.equal((await state()).picked.length, 0, id + ': a sent kin is let go of')
+    await page.keyboard.press('2')
+    await wait(200)
+    assert.equal((await state()).picked.length, 1)
+    if (id === 'fire') await shot('picked-' + id)
+    await page.keyboard.press('Escape')
+    await wait(200)
+    assert.equal((await state()).picked.length, 0, id + ': Escape lets go')
+    // The lead kin is out in the moment, so it does not also follow the hero.
+    assert.ok(await page.evaluate(() => window.edumonDev.moments.hides(window.edumonDev.g.lead)), id + ': the lead kin is in one place only')
     await page.keyboard.press('q')
     await wait(200)
     s = await state()
@@ -170,7 +187,9 @@ try {
     await page.keyboard.press('f')
     await wait(250)
     s = await state()
-    assert.ok(s.units.filter((u) => u.side === 'ally').every((u) => u.plan === 'focus'), id + ': F gathers everyone')
+    // A kin in the middle of a move, or on its way to a place it was sent to, finishes that first.
+    const gathered = s.units.filter((u) => u.side === 'ally')
+    assert.ok(gathered.every((u) => u.plan === 'focus' || u.busy || u.who === 'sent') && gathered.some((u) => u.plan === 'focus'), id + ': F gathers everyone who is free ' + JSON.stringify(gathered))
     // The strip's buttons work by tap or click too, and Space pauses.
     await page.keyboard.press(' ')
     await wait(200)
@@ -269,7 +288,9 @@ try {
       else await page.keyboard.press(String(wrongAt + 1))
       await wait(250)
       const hint = (await page.locator('.km-ask.explain .km-hint').innerText()).replace(/\s+/g, ' ')
-      assert.match(hint, /tried that idea\. .{12,}/, id + ': a counter-line: ' + hint)
+      // The kin really does run to where it happened, when that is on the screen, so the line says so (it used to claim
+      // that it "tried that idea" while standing still).
+      assert.match(hint, /(runs to look|thinks back)\. .{12,}/, id + ': a counter-line: ' + hint)
       assert.equal(await page.locator('.km-ask.explain .km-opt[disabled]').count(), 1, id + ': the wrong idea is greyed out')
       assert.equal((await state()).explain.done, false, id + ': still asking')
       assert.equal(await page.evaluate(() => (window.edumonDev.g.explained ?? []).length), 0, id + ': nothing is written down for a wrong idea')
@@ -323,6 +344,11 @@ try {
     assert.equal((await state()).active, false, id + ': the end card closes')
     assert.equal(await page.locator('.km-hud').isHidden(), true)
     assert.equal(await page.evaluate(() => document.body.classList.contains('in-moment')), false)
+    // The moment fades for a breath, and then the lead kin follows on from where it stood.
+    await page.waitForFunction(() => !window.edumonDev.moments.state().fading, null, { timeout: 6000 })
+    assert.equal(await page.evaluate(() => window.edumonDev.moments.shown), false, id + ': nothing of the moment is left')
+    // What burned or was under water stays on the ground for a while.
+    if (id === 'fire' || id === 'flood') assert.equal(await page.evaluate(() => window.edumonDev.g.valley?.traces?.[0]?.kind), id, id + ': the ground remembers')
     await page.close()
   }
 

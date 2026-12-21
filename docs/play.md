@@ -224,7 +224,8 @@ The alpha joins seven pieces of work on top of the play layer. Each has its own 
 - **The airship waits.** The airship's call and the Skybound button come after the first pattern page is linked, and
   the call steps away after half a minute.
 - **Explain it to your kin.** After a won moment the kin tilts its head and asks why it worked. The choices are built
-  from what the team really did. A wrong idea is tried and shown not to fit, and the child picks again. A right one
+  from what the team really did. For a wrong idea the kin runs to where it happened,
+  looks, and shakes its head, and the child picks again. A right one
   is written in the sketchbook.
 - **Seen this before.** Reactions, first times, wonders and events are tagged with a shared mechanism. When the same
   mechanism turns up in a second field and in another place (or at least an hour later), a small note at the top

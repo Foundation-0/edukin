@@ -8,6 +8,7 @@
  */
 import { surroundingsAt, DEFAULT_SEED, DEFAULT_T } from '../clash/surroundings'
 import { rainSince } from '../living/almanac'
+import { explainedTo } from '../curiosity/emergence'
 import type { Game } from '../game'
 import { FIRE_SETUP, FROST_COLD } from './goals'
 import { EVENT_WANTS, canHelp, coldPool, eventPossible, guestFor, weatherReason } from './sim'
@@ -90,14 +91,23 @@ export function lasts(g: Game, kind: EventKind, at: Point): boolean {
  * The guaranteed first event: no dice. It rises the first kind the real weather allows at this hour, and nothing
  * when the weather allows none (the next hour looks again). Never made up: it asks the same rules as brew().
  */
-export function brewFirst(g: Game, hero: Point, minute: number): Brewing | null {
-  for (const i of order(minute)) {
-    const kind = KINDS[i]
+export function brewFirst(g: Game, hero: Point, minute: number, after?: EventKind): Brewing | null {
+  const kinds = order(minute).map((i) => KINDS[i])
+  // After an event, one of another kind comes first: something new to work out.
+  for (const kind of [...kinds.filter((k) => k !== after), ...kinds.filter((k) => k === after)]) {
     if (!lasts(g, kind, eventSpot(g, kind))) continue
     return rise(g, kind, hero, minute)
   }
   return null
 }
+
+/** Game minutes after an event before the next one may come sooner than the dice (see `wondering`). */
+export const NEXT_AFTER = 300
+/**
+ * Whether a kin of the team understands one idea and could soon understand a second. Two different ideas are what help
+ * it grow, so the next event does not wait for another day: the first weather that allows one is taken.
+ */
+export const wondering = (g: Game) => g.team.some((m) => m.hp > 0 && explainedTo(g, m.id).length === 1) && !g.team.some((m) => explainedTo(g, m.id).length > 1)
 
 /** One hourly check: the event the real weather allows right now, if the dice also say so. */
 export function brew(g: Game, hero: Point, minute: number): Brewing | null {
@@ -161,20 +171,22 @@ export function tickValley(g: Game, hero: Point, say: (line: string, ms: number)
   if (hour !== hourSeen) {
     const first = hourSeen < 0
     hourSeen = hour
+    const soon = !!state.last && t - state.last.t >= NEXT_AFTER && wondering(g)
     if (b && !eventPossible(g, b.kind, b.at)) {
       // Still allowed: it goes on.
     } else if (b) {
       say(passLine(g, b), 7000)
       state.brewing = null
-    } else if (!first && day !== state.day && g.team.some((m) => m.hp > 0)) {
+    } else if (!first && (day !== state.day || soon) && g.team.some((m) => m.hp > 0)) {
       // The first event ever is not left to the dice: once the first kin has been here a while, the weather's own
       // chance is taken the first hour it is there.
       const joined = joinedAt(g)
       const due = state.day === -1 && joined !== null && t - joined >= FIRST_AFTER
-      const n = due ? brewFirst(g, hero, t) : brew(g, hero, t)
+      const n = due ? brewFirst(g, hero, t) : soon ? brewFirst(g, hero, t, state.last?.kind) : brew(g, hero, t)
       if (n) {
         state.brewing = n
         state.day = day
+        state.last = { kind: n.kind, t }
         say(n.line, 8000)
       }
     }

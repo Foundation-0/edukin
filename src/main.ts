@@ -292,6 +292,7 @@ const moments = createMomentView({
   reduced: () => quiet,
   hideWild: (id, seconds) => field.hideWild(id, seconds),
   openSpot: (p) => field.openSpot(p),
+  follower: { at: () => field.partnerAt(), place: (p) => field.placePartner(p) },
   changed: () => render(),
 })
 // The valley's events seen from afar: signs, the arrow at the screen's edge, the things they protect.
