@@ -515,6 +515,13 @@ export function newestSign(g: Game): { id: Id; stage: Stage; at: Point; place: P
   return { id: best.id, stage: best.stage, at: { x: at.x, y: at.y }, place: placeAt(at) }
 }
 
+/** The order kin are looked for when no sign is out: the river is nearest, and the star can only come at night. */
+const CALL_ORDER: Id[] = ['pip', 'dew', 'stone', 'ember', 'volt', 'luna']
+/** The one kin still in hiding that the child is led to next: the newest sign, else the first in order. */
+export function calledKin(g: Game): Id | undefined {
+  return newestSign(g)?.id ?? CALL_ORDER.find((id) => !isEmerged(g, id))
+}
+
 const lower = (id: TaxonId) => taxa[id].common.toLowerCase()
 /**
  * The first line of the reveal card, true to where the companion came out. Undefined when the lore's own
@@ -560,7 +567,17 @@ function explainedTo(g: Game, id: Id): string[] {
  * this kin, and has worked out that some pattern is the same in two places (`g.linked`).
  */
 export function understoodBy(g: Game, id: Id): boolean {
-  return !!g.team.find((x) => x.id === id) && explainedTo(g, id).length >= 2 && (g.linked?.length ?? 0) >= 1
+  const { told, linked } = growthOf(g, id)
+  return !!g.team.find((x) => x.id === id) && told >= TOLD_TO_GROW && linked
+}
+/** How many different things a kin must be told before it can grow by understanding. */
+export const TOLD_TO_GROW = 2
+/**
+ * How far the child has come toward growing this kin by understanding. The rule above and the words on the kin page
+ * both read this, so the page can never ask for something the rule does not.
+ */
+export function growthOf(g: Game, id: Id): { told: number; linked: boolean } {
+  return { told: explainedTo(g, id).length, linked: (g.linked?.length ?? 0) >= 1 }
 }
 
 /**

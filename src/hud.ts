@@ -172,7 +172,7 @@ export function hud(g: Game, root: HTMLElement, near?: Target, spec?: Specimen, 
   root.classList.toggle('new-game', !has.friend)
   const buttons = (
     [
-      ['team', 'Team', 'T'],
+      ['team', ALPHA ? 'Kin' : 'Team', 'T'],
       ['bag', 'Bag', 'B'],
       ['guide', 'Journal', 'J'],
       ...(ORIGINS_ON ? [['origins', 'Origins', 'O'] as const] : []),
@@ -180,7 +180,8 @@ export function hud(g: Game, root: HTMLElement, near?: Target, spec?: Specimen, 
     ] as const
   ).filter(([id]) => {
     if (!ALPHA) return has.friend
-    return id === 'guide' ? show.journal : id === 'origins' ? has.friend : show[id as Piece]
+    // The alpha has one page about friends (Kin), so the old Journal has no button of its own.
+    return id === 'origins' ? has.friend : id !== 'guide' && show[id as Piece]
   })
   const touch = isTouch()
   const announcing = Date.now() < announceUntil
@@ -191,7 +192,7 @@ export function hud(g: Game, root: HTMLElement, near?: Target, spec?: Specimen, 
       ${buttons
         .map(
           ([id, name, key]) =>
-            `<button class="frame shortcut${id === 'guide' && !ALPHA && readyProjects(g).length ? ' has-work' : ''}${pop(id === 'guide' ? 'journal' : (id as Piece))}" title="${name}${touch ? '' : ' (' + key + ')'}" data-do="${id}">${id === 'origins' ? '<img class="pixel" alt="" src="' + hatchling('egg') + '">' : icon(id)}<span>${name}</span></button>`,
+            `<button class="frame shortcut${id === 'guide' && !ALPHA && readyProjects(g).length ? ' has-work' : ''}${pop(id as Piece)}" title="${name}${touch ? '' : ' (' + key + ')'}" data-do="${id}">${id === 'origins' ? '<img class="pixel" alt="" src="' + hatchling('egg') + '">' : icon(id)}<span>${name}</span></button>`,
         )
         .join('')}
     </nav>`

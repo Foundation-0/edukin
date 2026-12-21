@@ -89,6 +89,11 @@ try {
       d.g.lead = id
       d.g.curiosity.emerged[id] ??= 0
       d.evolve(id)
+      // What this child told the kin: the card says it back in the same words.
+      d.g.explained = [
+        { kin: id, id: 'test:one', line: 'Water soaked up the heat.', t: 1 },
+        { kin: id, id: 'test:two', line: 'The warmth moved into the stone.', t: 2 },
+      ]
       d.persist()
     }, id)
     await page.reload()
@@ -144,7 +149,11 @@ try {
     assert.match(text, /You worked out/i)
     // The alpha shows the kin changing, not numbers: no health or power counts on the card.
     assert.doesNotMatch(text, /Max HP|Power/)
-    assert.match(text, /New look/i)
+    // It used to end with a row "New look". The card now says what the child told this kin, and how it is different.
+    assert.match(text, new RegExp(`You told ${oldName}`, 'i'))
+    assert.match(text, /Water soaked up the heat\./)
+    assert.match(text, /The warmth moved into the stone\./)
+    assert.doesNotMatch(text, /New look/i)
     assert.equal(await card.locator('.evo-forms img').count(), 2, 'both forms side by side')
     await wait(2200)
     await shot(`${id}-07-card-done`)
