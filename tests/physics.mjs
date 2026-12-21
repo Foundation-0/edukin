@@ -5,7 +5,9 @@
 //      each second on the wall clock, and no drawn frame ever runs more than 3 steps;
 //   2. the fields answer for the real valley: a point in the river has a current that runs downstream and some
 //      depth, open meadow is grass with no current, and the hero's own ground has a grip;
-//   3. nothing that only lasts a moment (a velocity) is written into the game that gets saved.
+//   3. a seed let go over the river comes down on the water, floats, and the current carries it downstream; the
+//      seeds in the air and on the water are counted in the physics state, and what happened is in the log;
+//   4. nothing that only lasts a moment (a velocity) is written into the game that gets saved.
 //
 // Nothing is forced through a dev hook: the page's dev handle is only read.
 import assert from 'node:assert/strict'
@@ -118,7 +120,52 @@ try {
   assert.ok(Array.isArray(await page.evaluate(() => window.edumonDev.physics.log())), 'the measured log reads as a list')
   console.log(`ok 2: the river runs at ${inRiver.current.y.toFixed(2)} m/s and is ${inRiver.depth.toFixed(2)} m deep; the meadow is ${onGrass.ground.kind}`)
 
-  // ---- 3. nothing passing is kept ----
+  // ---- 3. a seed on the river ----
+  // Let go just upwind of the middle of the river, so the wind sets it down on the water.
+  const gap = riverWidth(wet.y)
+  assert.ok(gap > 12, 'the river is wide enough there to aim at: ' + gap)
+  const breeze = await page.evaluate((p) => window.edumonDev.physics.field(p.x, p.y, 0.4).wind, wet)
+  const before = await page.evaluate(() => window.edumonDev.play.seeds().map((q) => q.n))
+  // A seed let go from the check's height (2 to 6 units) is in the air for a second or so; 7 units a second for
+  // each m/s of wind.
+  await page.evaluate((p) => window.edumonDev.play.dropSeed(p.x, p.y), { x: wet.x - breeze.x * 7, y: wet.y - breeze.y * 7 })
+  const mine = (await page.evaluate(() => window.edumonDev.play.seeds())).find((q) => q.by === 'hero' && !before.includes(q.n))
+  assert.ok(mine, 'the seed is in the air')
+  const inAir = await page.evaluate(() => window.edumonDev.physics.state().pools)
+  assert.ok(inAir.seeds >= 1, 'the physics state counts the seeds in the air: ' + inAir.seeds)
+  assert.equal(inAir.seeds, await page.evaluate(() => window.edumonDev.play.state().seeds), 'and it is the same count the play view gives')
+  const afloat = async () => (await page.evaluate(() => window.edumonDev.play.floating())).find((f) => f.n === mine.n)
+  let f0
+  for (let i = 0; i < 80 && !f0; i++) {
+    f0 = await afloat()
+    if (!f0) await page.waitForTimeout(100)
+  }
+  assert.ok(f0, 'the seed came down on the river and floats')
+  const onWater = await page.evaluate(() => window.edumonDev.physics.state().pools)
+  assert.ok(onWater.floaters >= 1, 'the physics state counts the floaters: ' + onWater.floaters)
+  await page.waitForTimeout(1000)
+  const f1 = await afloat()
+  assert.ok(f1, 'it is still afloat a second later')
+  assert.ok(f1.age - f0.age > 0.5, 'a second of floating went by: ' + (f1.age - f0.age))
+  // The river runs at 0.3 m/s or more here (checked above), which is 6.6 units a second on the water.
+  assert.ok(f1.y - f0.y > 2, `the current carries it downstream (south): ${f0.y.toFixed(1)} to ${f1.y.toFixed(1)}`)
+  const facts = await page.evaluate(() => window.edumonDev.physics.log())
+  const landed = facts.find((f) => f.kind === 'landed' && f.id === mine.n)
+  assert.ok(landed, 'its landing was written down')
+  assert.equal(landed.ground, 'water', 'on water')
+  assert.equal(landed.by, 'hero')
+  assert.ok(landed.aloft > 0 && landed.far >= 0 && landed.wind >= 0 && landed.from, 'with how long it flew, how far, and the wind: ' + JSON.stringify(landed))
+  let ended
+  for (let i = 0; i < 80 && !ended; i++) {
+    ended = (await page.evaluate(() => window.edumonDev.physics.log())).find((f) => (f.kind === 'soaked' || f.kind === 'beached') && f.id === mine.n)
+    if (!ended) await page.waitForTimeout(100)
+  }
+  assert.ok(ended, 'and how its float ended was written down too')
+  assert.equal(await afloat(), undefined, 'it is gone from the water')
+  console.log(`ok 3: a seed floated ${(f1.y - f0.y).toFixed(1)} units downstream in a second and then ${ended.kind === 'soaked' ? 'soaked through' : 'reached the bank'}`)
+
+  // ---- 4. nothing passing is kept ----
+
   // Walk a little so anything that moves has moved, then look at the game that gets saved.
   if (!mobile) {
     await page.keyboard.down('ArrowLeft')
@@ -133,7 +180,7 @@ try {
   assert.ok(kept.g.length > 100, 'the game reads as JSON')
   for (const word of ['"vx"', '"vy"', '"vz"', '"vh"'])
     for (const [name, text] of Object.entries(kept)) assert.equal(text.includes(word), false, `no ${word} in the ${name === 'g' ? 'game' : 'save'}`)
-  console.log('ok 3: no velocity is written into the game or its save')
+  console.log('ok 4: no velocity is written into the game or its save')
 
   assert.deepEqual(errors, [], 'no errors on the page')
   console.log(`Passed: the physics clock and fields (${mobile ? 'touch' : 'mouse and keys'}).`)

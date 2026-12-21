@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { downwind } from '../src/play/wind'
+import { skyAt } from '../src/living/almanac'
+import { NEW_GAME_START } from '../src/living/state'
+import { fineStart } from '../src/play/morning'
+import { STALK, headShed } from '../src/play/seeds'
+import { airAt, type Front } from '../src/physics/air'
+import { HEAD_SEEDS } from '../src/physics/heads'
+import { AIR, H } from '../src/physics/units'
 import { REGROW, chooseGust, gustStamp, headOf, type Air } from '../src/play/clocks'
 import { FIRSTS, FIRST_ORDER, isFirst } from '../src/play/firsts'
 import { FLOAT_LIFE, FLOAT_SEEN, RIVER_PACE, stepFloaters, type Floater } from '../src/play/floats'
@@ -44,9 +51,10 @@ const sitting = (trust: number, hero = { x: 24, y: 0 }): Shy => ({
 // ---------- a seed on water floats and drifts ----------
 
 test('a seed on the river floats and is carried downstream for a few seconds, then goes', () => {
+  // The air a floater reads is now the water's own current in metres a second (22 drawn units for 1 m/s).
+  const pace = RIVER_PACE / 22
   const air = {
-    inRiver: () => true,
-    bend: () => 0,
+    current: () => ({ x: 0, y: pace }),
     wind: () => ({ x: 0, y: 0 }),
     water: () => true,
   }
@@ -55,25 +63,40 @@ test('a seed on the river floats and is carried downstream for a few seconds, th
     gone = 0,
     t = 0
   const start = { ...list[0] }
-  let midY = 0
+  let midY = 0,
+    earlyV = NaN,
+    midV = NaN
   for (; t < 8 && list.length; t += 1 / 60) {
     const r = stepFloaters(list, 1 / 60, air)
     seen += r.seen.length
     gone += r.gone.length
-    if (Math.abs(t - 2) < 1 / 120) midY = list[0].y
+    // `t` is the time before this step, so the floater's own age is the time to read it by.
+    const f = list[0]
+    if (f && Math.abs(f.age - 0.1) < 1 / 120) earlyV = f.vy!
+    if (f && Math.abs(f.age - 2) < 1 / 120) {
+      midY = f.y
+      midV = f.vy!
+    }
   }
   assert.equal(seen, 1, 'it counts as floated away once')
   assert.equal(gone, 1)
   assert.ok(t > FLOAT_LIFE - 0.1 && t < FLOAT_LIFE + 0.1, 'afloat about ' + FLOAT_LIFE + ' s: ' + t)
   assert.ok(FLOAT_SEEN < FLOAT_LIFE)
-  assert.ok(midY - start.y > RIVER_PACE * 1.8, 'it was moving downstream, not sinking where it fell')
+  // Was "more than RIVER_PACE * 1.8 in 2 s". The water now takes about a third of a second to pick a seed up
+  // (it starts at rest and is dragged up to the current's speed), so in its first 2 s it covers about 0.3 s
+  // less water than the current itself: 1.7 times the pace, not 2. The line is 1.6.
+  assert.ok(midY - start.y > RIVER_PACE * 1.6, 'it was moving downstream, not sinking where it fell: ' + (midY - start.y))
+  // Drag takes time: a tenth of a second in, it has under half the water's speed.
+  assert.ok(earlyV > 0 && earlyV < RIVER_PACE / 2, 'the water has only begun to take it at 0.1 s: ' + earlyV)
+  // And after 2 s it rides at the water's own speed, to within 2 percent.
+  assert.ok(Math.abs(midV - RIVER_PACE) < RIVER_PACE * 0.02, 'at 2 s it goes as fast as the water: ' + midV)
 })
 
 test('a floating seed that drifts off the water is gone at the bank', () => {
   const list: Floater[] = [{ x: 0, y: 0, age: 0, by: 'gust', n: 2 }]
+  // Still water (no current) with a wind over it, in metres a second: the wind alone nudges it to the bank.
   const r = stepFloaters(list, 0.5, {
-    inRiver: () => false,
-    bend: () => 0,
+    current: () => null,
     wind: () => ({ x: 20, y: 0 }),
     water: (x) => x < 1,
   })
@@ -113,6 +136,84 @@ test('the opening gust lifts a real ripe clock upwind of the den, or nothing at 
   assert.equal(chooseGust([{ key: 'w:near', x: 210, y: 100 }], { ...o, hero }), undefined)
   // Later gusts may lift any ripe clock in view.
   assert.ok(chooseGust([downwindClock], { ...o, opening: false }))
+})
+
+test('on a fine first morning a gust front by itself frees most of a head, so the helped opening is only a guarantee', () => {
+  // The opening gust of a new game is helped: its chosen head lets six seeds go when the front arrives, whatever
+  // their holds. This sweep shows the help is a guarantee and not the usual cause. For the first 20 fine first
+  // mornings, a front like the opening one (25 units upwind, 70 across, 0.8 of the mean wind on top, 9 s long)
+  // passes over heads all about the meadow, and each seed lets go only when the air beats its own hold.
+  const starts: number[] = []
+  for (let base = 1; starts.length < 20; base++) {
+    const s = fineStart(base, NEW_GAME_START)
+    if (!starts.includes(s)) starts.push(s)
+  }
+  const z = STALK / AIR
+  const bits = (mask: number) => {
+    let n = 0
+    for (let m = mask; m; m &= m - 1) n++
+    return n
+  }
+  let heads = 0,
+    most = 0
+  for (const seed of starts) {
+    const breeze = skyAt(NEW_GAME_START, seed).weather,
+      d = downwind(breeze.windFrom)
+    let freed = 0,
+      spots = 0
+    // Where a head stands decides which part of a gust is over it when the front comes, so many spots are tried.
+    for (let p = 0; p < 24; p++) {
+      const x = ((p * 137) % 500) - 250,
+        y = ((p * 71) % 300) - 150,
+        key = `w:${p}:${seed % 7}`,
+        born = 4.2,
+        fronts: Front[] = [{ x: x - d.x * 25, y: y - d.y * 25, r: 70, gain: 0.8, born, life: 9 }]
+      let mask = 0
+      for (let t = born; t <= born + 9; t += H) {
+        const w = airAt({ breeze, t, fronts }, x, y, z)
+        for (const i of headShed(key, mask, Math.hypot(w.x, w.y), breeze.windSpeed)) mask |= 1 << i
+      }
+      freed += bits(mask)
+      spots++
+      heads++
+      if (bits(mask) >= 6) most++
+    }
+    assert.ok(
+      freed / spots >= 6,
+      `seed ${seed}: the front frees at least 6 of ${HEAD_SEEDS} seeds a head: ${(freed / spots).toFixed(1)}`,
+    )
+  }
+  // Not every head: one that the front reaches in a lull keeps most of its seeds. That is what the help is for.
+  assert.ok(most / heads > 0.6, `most heads lose 6 seeds or more to the front alone: ${most} of ${heads}`)
+  assert.ok(most < heads, 'and some do not, which is why the opening is helped')
+})
+
+test('an ordinary gust thins a head by a few seeds and hardly ever strips it', () => {
+  // With no front, only the loosest seeds go: a seed holds against the wind it has already stood.
+  const breeze = { windFrom: 250, windSpeed: 4 }
+  let total = 0,
+    heads = 0,
+    stripped = 0
+  for (let cx = -6; cx < 6; cx++)
+    for (let cy = -2; cy < 2; cy++) {
+      const x = cx * 64,
+        y = cy * 64
+      let mask = 0
+      for (let t = 0; t <= 60; t += H) {
+        const w = airAt({ breeze, t }, x, y, STALK / AIR)
+        for (const i of headShed(`w:${cx}:${cy}`, mask, Math.hypot(w.x, w.y), breeze.windSpeed)) mask |= 1 << i
+      }
+      let n = 0
+      for (let m = mask; m; m &= m - 1) n++
+      heads++
+      total += n
+      // Seven gone is the line at which a head is drawn bare (the picture rule).
+      if (n >= 7) stripped++
+    }
+  assert.ok(total / heads >= 1 && total / heads <= 4, 'one to three seeds a head, more or less: ' + total / heads)
+  assert.ok(stripped <= heads / 10, `ordinary gusts strip a head only now and then: ${stripped} of ${heads}`)
+  // Air slower than the loosest hold takes none.
+  assert.deepEqual(headShed('w:1:1', 0, 0.5, 4), [])
 })
 
 // ---------- the save ----------

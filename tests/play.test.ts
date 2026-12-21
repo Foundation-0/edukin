@@ -127,11 +127,60 @@ test('rising air keeps a seed up, and every seed comes down in the end', () => {
     mean(lifted.map((d) => d.x)) > mean(flat.map((d) => d.x)) * 2,
     'air rising at most of its sinking speed more than doubles the trip',
   )
-  // Even over ground that lifts harder than a seed sinks, it is let down after a while.
+  // Was: "even over ground that lifts harder than a seed sinks, it is let down after 13 s". That rule was not
+  // physics. Rising air is a plume with an edge and a top: a seed is carried up inside it, and once the wind has
+  // taken it past the edge it sinks again and lands, beyond the patch.
+  const patch: SeedAir = {
+    wind: () => ({ x: 3, y: 0 }),
+    // Twice the fall speed, for x from 20 to 80 and below a height of 50 drawn units (z is in metres).
+    lift: (x, _y, z = 0) => (x >= 20 && x <= 80 && z * DRIFT < 50 ? FALL * 2 : 0),
+    ground: () => 'grass',
+  }
+  const over = release({ x: 0, y: 0 }, STALK, 20, 'hero', dice())
+  let lost = 0
+  const landed: { x: number }[] = []
+  for (let i = 0; i < 4000 && over.length; i++) landed.push(...stepSeeds(over, 1 / 60, patch, () => lost++))
+  assert.equal(over.length, 0, 'none is left in the air for ever')
+  assert.equal(landed.length, 20, 'every seed that crossed the patch came down')
+  assert.equal(lost, 0)
+  assert.ok(
+    landed.every((d) => d.x > 80),
+    'and each came down beyond the patch: ' + Math.min(...landed.map((d) => d.x)),
+  )
+  const plain = mean(flat.map((d) => d.x))
+  assert.ok(mean(landed.map((d) => d.x)) > plain * 1.5, 'the patch carried them farther than flat air does')
+  // Under lift that is everywhere and stronger than the fall speed, nothing ever brings a seed down. It climbs
+  // out of the meadow and is handed on as gone. It is never reported as a landing: it did not land.
   const soaring = release({ x: 0, y: 0 }, STALK, 20, 'hero', dice())
-  const down = fly(soaring, steady({ x: 3, y: 0 }, FALL * 2))
-  assert.equal(soaring.length, 0, 'none is left in the air for ever')
-  assert.equal(down.length, 20)
+  const away: Seed[] = []
+  const down: unknown[] = []
+  for (let i = 0; i < 4000 && soaring.length; i++)
+    down.push(...stepSeeds(soaring, 1 / 60, steady({ x: 3, y: 0 }, FALL * 2), (s) => away.push(s)))
+  assert.equal(down.length, 0, 'none is reported as a landing')
+  assert.equal(soaring.length, 0, 'none is left in the list')
+  assert.equal(away.length, 20, 'all were handed on as gone')
+  assert.ok(
+    away.every((s) => s.h > 80 && s.up! > 60),
+    'each had climbed high above where it started',
+  )
+})
+
+test('a seed takes up the speed of the wind almost at once', () => {
+  // A seed weighs almost nothing: with a fall speed of 0.49 m/s its response time is 0.49 / 9.81, about a
+  // twentieth of a second. So within a quarter of a second it moves at 95 percent of the wind or more.
+  const s: Seed = { x: 0, y: 0, h: 60, vx: 0, vy: 0, age: 0, n: 3, by: 'hero' }
+  const list = [s]
+  for (let i = 0; i < 6; i++) stepSeeds(list, 1 / 60, steady({ x: 4, y: 0 }))
+  assert.ok(
+    s.vx < 4 * DRIFT * 0.95,
+    'not at once: it has to be dragged up to speed (' + s.vx + ' after 0.1 s)',
+  )
+  for (let i = 6; i < 15; i++) stepSeeds(list, 1 / 60, steady({ x: 4, y: 0 }))
+  assert.ok(s.age <= 0.25 + 1e-9)
+  assert.ok(s.vx >= 4 * DRIFT * 0.95, 'at 95 percent of the wind within 0.25 s: ' + s.vx + ' of ' + 4 * DRIFT)
+  assert.ok(s.vx <= 4 * DRIFT + 1e-9, 'and never faster than the air that carries it')
+  // It sinks at its steady fall speed by then too.
+  assert.ok(Math.abs(s.vh! + FALL) < FALL * 0.02, 'sinking at the fall speed: ' + s.vh)
 })
 
 test('a seed reports what it landed on', () => {

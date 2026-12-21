@@ -469,16 +469,28 @@ try {
     await pg.waitForTimeout(300)
     // A seed of the player's lets go over the middle of the river, well out of the kin's sight.
     await pg.evaluate((p) => window.edumonDev.play.dropSeed(p.x, p.y), { x: river(330) - wind.x * 24, y: 330 - wind.y * 24 })
+    // CHANGED for a physical reason: the wind now pulls seeds off the heads that stand near the bank, each seed
+    // when the air beats its own hold, and some of those come down on the river too. So the water is not empty
+    // but for the player's seed, and "no floaters at all" is no longer what happens. The checks are the same ones,
+    // made of the player's own seed: it floats, it is carried downstream, and it is gone after a few seconds.
+    const mine = async () => (await pg.evaluate(() => window.edumonDev.play.floating())).find((f) => f.by === 'hero')
+    const untilMine = async (what, test, ms) => {
+      for (const end = Date.now() + ms; Date.now() < end; await pg.waitForTimeout(100)) {
+        const f = await mine()
+        if (test(f)) return f
+      }
+      assert.fail(what + ` (waited ${ms / 1000} s)`)
+    }
     const floating = await wait(pg, 'a seed floats on the water', (r) => r.floaters > 0, 8000)
     assert.ok(floating.floaters >= 1)
-    const f0 = (await pg.evaluate(() => window.edumonDev.play.floating()))[0]
+    const f0 = await untilMine('the player seed floats on the water', (f) => !!f, 8000)
     await pg.waitForTimeout(1500)
-    const f1 = (await pg.evaluate(() => window.edumonDev.play.floating()))[0]
-    assert.ok(f0 && f1 && f1.age > f0.age, 'it is still afloat a moment later')
+    const f1 = await mine()
+    assert.ok(f0 && f1 && f1.n === f0.n && f1.age > f0.age, 'it is still afloat a moment later')
     assert.ok(f1.y - f0.y > 8, 'carried downstream, not gone where it fell: ' + (f1.y - f0.y).toFixed(1))
     const done = await wait(pg, 'the seed has floated away and it is written down', (r) => r.firsts.includes('first-water'), 8000)
     assert.ok(done.floaters === 0 || done.firsts.includes('first-water'))
-    await wait(pg, 'and it is gone after a few seconds', (r) => r.floaters === 0, 8000)
+    await untilMine('and it is gone after a few seconds', (f) => !f, 8000)
     // The streaks near the hero, and their speed against the wind (the kin has come over by now; they are not its business).
     const ratios = []
     for (let k = 0; k < 8; k++) {

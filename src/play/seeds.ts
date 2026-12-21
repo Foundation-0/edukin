@@ -2,9 +2,13 @@
  * A dandelion seed in the air.
  *
  * What is true, and what the player can find out by playing:
- * - A seed falls slowly, at a steady speed of about a third of a metre a second, because the air has to squeeze
- *   through its parachute of hairs. Source: Cummins et al., "A separated vortex ring underlies the flight of the
- *   dandelion", Nature 562, 414-418 (2018).
+ * - A seed falls slowly, at a steady speed, because the air has to squeeze through its parachute of hairs. Here
+ *   that speed is 0.49 m/s at the `AIR` scale (`FALL` = 3.4 drawn units a second). Cummins et al. measured about
+ *   0.39 m/s for a real dandelion seed, so ours falls a little fast; the difference is stated, not hidden.
+ *   Source: Cummins et al., "A separated vortex ring underlies the flight of the dandelion", Nature 562,
+ *   414-418 (2018).
+ * - It weighs almost nothing, so it takes up the speed of the air round it almost at once: with a steady fall
+ *   speed `wt` its response time is `wt / g`, about a twentieth of a second.
  * - While it falls the wind carries it along. So how far it goes is the wind's speed times the time it stays up:
  *   a seed let go from higher up, or in a stronger wind, lands farther away, always downwind.
  * - Rising air keeps a seed up for longer. Bare ground and rock in sunshine warm the air above them, and that air
@@ -15,6 +19,11 @@
  * Drawn large (see `DRIFT` in wind.ts): a real seed released at grass height mostly lands within a few metres.
  */
 import type { Point } from '../land'
+import { profile } from '../physics/air'
+import { AWAY_AGE, AWAY_H } from '../physics/bodies'
+import { HEAD_SEEDS, lettingGo } from '../physics/heads'
+import { relax } from '../physics/num'
+import { AIR, G } from '../physics/units'
 import type { Ground, Landing, Seed } from './types'
 import { DRIFT } from './wind'
 
@@ -23,16 +32,16 @@ export const FALL = 3.4
 /** Height a seed leaves a clock on its stalk, and one held up in the hand. */
 export const STALK = 9
 export const HAND = 16
-/** No seed climbs above this, however strong the lift. */
-const CEILING = 44
-/** After this many seconds the air lets a seed down, whatever is under it. */
-const TIRED = 13
+/** Seconds a seed takes to pick up the speed of the air round it: its fall speed over gravity. */
+const TAU = FALL / (G * AIR)
+/** Drawn units a second of the slow side to side weave. Decoration: it stands for eddies too small for the gusts. */
+const WEAVE = 5
 
 export interface SeedAir {
-  /** The wind at a spot now, in metres a second. */
-  wind: (x: number, y: number) => Point
-  /** Rising air at a spot, in drawn units a second (0 over cool ground). */
-  lift: (x: number, y: number) => number
+  /** The wind at a spot now, in metres a second, `z` metres above the ground when a height is given. */
+  wind: (x: number, y: number, z?: number) => Point
+  /** Rising air at a spot, in drawn units a second (0 over cool ground), `z` metres up when a height is given. */
+  lift: (x: number, y: number, z?: number) => number
   /** What lies under a spot. */
   ground: (x: number, y: number) => Ground
 }
@@ -56,36 +65,79 @@ export function release(
     age: -rand() * 0.25,
     n: counter++,
     by,
+    ox: at.x,
+    oy: at.y,
   }))
 }
 
+const num = (v: number) => (Number.isFinite(v) ? v : 0)
+
 /**
  * Moves every seed on by `dt` seconds. Seeds that reach the ground are taken out of the list and returned with
- * where they landed and on what.
+ * where they landed and on what. A seed that climbs out of the meadow (above `AWAY_H`) or stays up longer than
+ * `AWAY_AGE` is taken out too and handed to `gone`. It did not land, so it is never returned as a landing.
  */
-export function stepSeeds(seeds: Seed[], dt: number, air: SeedAir): Landing[] {
+export function stepSeeds(seeds: Seed[], dt: number, air: SeedAir, gone?: (s: Seed) => void): Landing[] {
   const down: Landing[] = []
+  if (!(dt > 0)) return down
   for (let i = seeds.length - 1; i >= 0; i--) {
     const s = seeds[i]
-    s.age += dt
-    if (s.age < 0) continue
-    const w = air.wind(s.x, s.y),
-      // A seed weighs almost nothing, so it takes up the air's speed in a fraction of a second.
-      k = Math.min(1, dt * 3.5),
+    if (s.age < 0) {
+      // Not let go yet. If it lets go inside this step, it flies for what is left of the step.
+      s.age += dt
+      if (s.age <= 0) continue
+    } else s.age += dt
+    const h = Math.min(dt, s.age)
+    s.ox ??= s.x
+    s.oy ??= s.y
+    s.lo ??= s.h
+    const z = s.h / AIR,
+      w = air.wind(s.x, s.y, z),
+      wx = num(w.x),
+      wy = num(w.y),
+      speed = Math.hypot(wx, wy),
+      len = speed || 1,
       // It never flies quite straight: each has its own slow weave across the wind.
-      weave = Math.sin(s.age * 1.9 + s.n * 2.4) * 5,
-      len = Math.hypot(w.x, w.y) || 1
-    s.vx += (w.x * DRIFT + (-w.y / len) * weave - s.vx) * k
-    s.vy += (w.y * DRIFT + (w.x / len) * weave - s.vy) * k
-    s.x += s.vx * dt
-    s.y += s.vy * dt
-    const lift = s.age > TIRED ? 0 : air.lift(s.x, s.y),
-      bob = Math.sin(s.age * 2.7 + s.n) * 1.6
-    s.h = Math.min(CEILING, s.h + (lift - FALL + bob) * dt)
+      weave = Math.sin(s.age * 1.9 + s.n * 2.4) * WEAVE,
+      tx = wx * DRIFT + (-wy / len) * weave,
+      ty = wy * DRIFT + (wx / len) * weave,
+      // Still air lets it sink at its steady fall speed. Rising air takes that much off, or carries it up.
+      th = num(air.lift(s.x, s.y, z)) - FALL,
+      x0 = s.x,
+      y0 = s.y,
+      h0 = s.h,
+      vh0 = s.vh ?? 0
+    // Drag pulls each part of its velocity toward the air round it, exactly for the step. The place moves by
+    // the exact integral of that velocity, so a seed lands in the same spot whatever the size of the step.
+    const vx = relax(s.vx, tx, TAU, h),
+      vy = relax(s.vy, ty, TAU, h),
+      vh = relax(vh0, th, TAU, h)
+    s.x += tx * h + (s.vx - vx) * TAU
+    s.y += ty * h + (s.vy - vy) * TAU
+    s.h += th * h + (vh0 - vh) * TAU
+    s.vx = vx
+    s.vy = vy
+    s.vh = vh
+    s.sum = (s.sum ?? 0) + speed * h
     if (s.h <= 0) {
+      if (h0 > 0) {
+        // It went a little under the ground inside this step: wind back to the moment it touched.
+        const over = s.h / (s.h - h0)
+        s.x -= (s.x - x0) * over
+        s.y -= (s.y - y0) * over
+        s.age -= h * over
+      }
       s.h = 0
+      s.lo = 0
       seeds.splice(i, 1)
       down.push({ seed: s, x: s.x, y: s.y, on: air.ground(s.x, s.y) })
+      continue
+    }
+    if (s.h < s.lo) s.lo = s.h
+    if (s.h - s.lo > (s.up ?? 0)) s.up = s.h - s.lo
+    if (s.h > AWAY_H || s.age > AWAY_AGE) {
+      seeds.splice(i, 1)
+      gone?.(s)
     }
   }
   return down
@@ -93,9 +145,20 @@ export function stepSeeds(seeds: Seed[], dt: number, air: SeedAir): Landing[] {
 
 /**
  * Where a seed let go at `from` and height `h` would come down in a steady wind with no lift: the rule a player
- * can work out. Used by the kin to guess where to run, and by the tests.
+ * can work out. Used by the kin to guess where to run, and by the tests. The wind is slower near the ground, so
+ * a caller with the head-height wind passes it times `meanProfile(h / AIR)`.
  */
 export function landingGuess(from: Point, h: number, wind: Point): Point {
   const time = h / FALL
   return { x: from.x + wind.x * DRIFT * time, y: from.y + wind.y * DRIFT * time }
+}
+
+/**
+ * Which seeds of a head on its stalk let go now, as a list of their numbers. `mask` has a bit set for each seed
+ * already gone, `felt` is the air speed at the head in m/s, and `hourWind` is the almanac's mean wind (given at
+ * head height for a person, 2 m). A seed's hold is set by the wind it has already stood, and a head on its stalk
+ * stands lower, in slower air. So the mean is brought down to stalk height before the two are compared.
+ */
+export function headShed(key: string, mask: number, felt: number, hourWind: number): number[] {
+  return lettingGo(key, mask, HEAD_SEEDS, felt, hourWind * profile(STALK / AIR))
 }

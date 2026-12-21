@@ -63,6 +63,28 @@ export interface Seed extends Point {
   n: number
   /** Who set it flying. Only the player's seeds win a shy kin's trust. */
   by: 'hero' | 'gust' | 'kin'
+  /** What follows is only for the flight and is never saved. Its speed up or down, drawn units a second. */
+  vh?: number
+  /** Where it was let go. */
+  ox?: number
+  oy?: number
+  /** The lowest it has been, and the most height it has gained above that. */
+  lo?: number
+  up?: number
+  /** It has been seen to rise (the view sets this once it has written that down). */
+  rose?: boolean
+  /** The wind speed it has felt, m/s, summed over time. Over `age` it is the mean of the flight. */
+  sum?: number
+}
+
+/** A seed lying on the water. Its speed over the water is only for the float and is never saved. */
+export interface Floater extends Point {
+  age: number
+  by: 'hero' | 'gust' | 'kin'
+  n: number
+  /** Drawn units a second. */
+  vx?: number
+  vy?: number
 }
 
 /** Where a seed came down. */

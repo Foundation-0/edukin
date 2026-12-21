@@ -6,8 +6,7 @@
  * and blown, seeds that ride the real wind and take root where they land, the shy meadow Spriglet, and the lead
  * kin's own play once it has joined.
  */
-import { distance, onBridge, river, riverWidth, water, type Point } from '../land'
-import { RIVER_HEAD } from '../curiosity/geography'
+import { distance, onBridge, water, type Point } from '../land'
 import type { Game, Id } from '../game'
 import type { Living, Sky, Specimen } from '../living/types'
 import { specimensOf, trailDistance } from '../living/specimens'
@@ -20,13 +19,16 @@ import type { PlaySound } from '../audio'
 import { BRUSH, GROWS, chooseGust, gustStamp, hash, headOf, sownClock, takesRoot, tidyBlown, wildClocks, type Air } from './clocks'
 import { FIRSTS, type FirstId } from './firsts'
 import { FLOAT_LIFE, stepFloaters, type Floater } from './floats'
-import { FALL, HAND, STALK, landingGuess, release, stepSeeds, type SeedAir } from './seeds'
+import { HAND, STALK, headShed, landingGuess, release, stepSeeds, type SeedAir } from './seeds'
 import { BOLD, FETCH_AFTER, FOLLOW, freshShy, pet, stepShy, type Emote, type Shy } from './shy'
 import type { Clock, Ground, Head, Play, Seed } from './types'
 import { DRIFT, downwind, gustAt, windAt } from './wind'
 import { scatter, stir } from '../stir'
 import type { Fields } from '../physics/types'
-import type { EventLog } from '../physics/log'
+import type { EventLog, FactBy } from '../physics/log'
+import { FRONT_MAX, meanProfile, type Front } from '../physics/air'
+import { HEAD_BARE_AT, HEAD_SEEDS } from '../physics/heads'
+import { AIR, WATER } from '../physics/units'
 
 export interface PlayHooks {
   game: Game & { living: Living; play: Play }
@@ -53,8 +55,8 @@ export interface PlayEnv {
   wall: number
   /** Seconds on the physics clock: whole fixed steps. Everything the wind moves or leans reads this one. */
   sim: number
-  /** The air, the rising air, the water and the ground, for bodies to read. */
-  fields: Fields
+  /** The air, the rising air, the water and the ground, for bodies to read. Gust fronts are added to `fronts`. */
+  fields: Fields & { fronts?: Front[] }
   /** What bodies measured as it happened. */
   log: EventLog
   cam: Point
@@ -105,13 +107,26 @@ interface Streak extends Point {
   near?: boolean
   id: number
 }
-const RAD = Math.PI / 180
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 /** How near the hero must stand to pick a clock by hand, and how near a tap must land on one. */
 const PICK = 26
 const TAP = 11
-/** Seeds in one head (a real one has a hundred or more; a dozen is what the eye can follow). */
-const HEAD_SEEDS = 11
+/** How far from the hero standing heads are watched for seeds the wind pulls off, and how many are looked at a step. */
+const SHED_REACH = 420
+const SHED_EACH = 8
+/** Height above the ground, in metres, of a head on its stalk and of the air a floating seed feels. */
+const STALK_Z = STALK / AIR
+const FLOAT_Z = 0.1
+/** A gust front travels at this share of the drift speed, the same as the gust bands (src/physics/air.ts). */
+const FRONT_PACE = 0.8
+/** A seed has risen once it is this far above the lowest point of its flight, drawn units. */
+const ROSE_AT = 5
+const bitsOf = (mask: number) => {
+  let n = 0
+  for (let m = mask; m; m &= m - 1) n++
+  return n
+}
+const factBy = (by: Seed['by']): FactBy => (by === 'gust' ? 'wind' : by)
 
 export function createPlayView(hooks: PlayHooks) {
   const g = hooks.game
@@ -138,7 +153,10 @@ export function createPlayView(hooks: PlayHooks) {
   const shaken = new Map<string, number>()
   /** Sown seeds already seen to have come up. */
   const risen = new Set<string>()
-  const rocks = specimensOf('valley').filter((s) => s.kind === 'rock')
+  /** Seeds the wind has pulled off each standing head: a bit for each one gone. Never saved; dropped when the head is bare. */
+  const shed = new Map<string, number>()
+  /** The ripe heads near the hero that are watched for shedding. */
+  const watched: Clock[] = []
   const plants = specimensOf('valley')
   let shy: Shy | undefined,
     shyChecked = false,
@@ -164,6 +182,10 @@ export function createPlayView(hooks: PlayHooks) {
     nearWait = 0,
     pointed: Clock | undefined,
     gustWait = 4.2,
+    /** The clock the opening gust is on its way to, and the sim second its front gets there. */
+    helped: { clock: Clock; at: number } | undefined,
+    shedWait = 0,
+    shedTurn = 0,
     saveWait = 0,
     dirty = false,
     catchRun = 0,
@@ -209,25 +231,34 @@ export function createPlayView(hooks: PlayHooks) {
         : env.open(x, y)
           ? 'grass'
           : 'hard'
-  /**
-   * Rising air: bare ground and rock in sunshine heat the air above them, and warm air rises. Nothing rises under
-   * cloud or at night, and the lift is strongest with the Sun high.
-   */
-  const liftAt = (env: PlayEnv, x: number, y: number) => {
-    if (!env.sky.sunny) return 0
-    const sun = clamp(Math.sin(env.sky.sun.elevation * RAD), 0, 1)
-    let up = trailDistance(x, y, 30) < 24 ? FALL * 0.55 : 0
-    for (const r of rocks) {
-      const d = Math.hypot(r.x - x, (r.y - y) * 1.6)
-      if (d < 34) up = Math.max(up, FALL * 1.5 * (1 - d / 34))
-    }
-    return up * sun
-  }
+  /** The air a seed flies in: the valley's own wind and rising air at the seed's height (src/physics/fields.ts). */
   const seedAir = (env: PlayEnv): SeedAir => ({
-    wind: (x, y) => windAt(env.sky.weather, x, y, env.sim),
-    lift: (x, y) => liftAt(env, x, y),
+    wind: (x, y, z = STALK_Z) => env.fields.wind(x, y, z),
+    lift: (x, y, z = STALK_Z) => env.fields.rise(x, y, z) * AIR,
     ground: (x, y) => groundAt(env, x, y),
   })
+  /** The kind of ground a seed ended on, for the log. A bridge deck over the river counts as path. */
+  const groundKind = (env: PlayEnv, x: number, y: number, on: Ground): string => {
+    if (on === 'water') return 'water'
+    const kind = env.fields.ground(x, y).kind
+    return kind === 'water' ? 'path' : kind
+  }
+  /** Writes down that seeds were let go: the wind felt there, and the open wind of the hour to compare it with. */
+  const logRelease = (env: PlayEnv, at: Point, z: number, by: Seed['by'], count: number) => {
+    const w = env.fields.wind(at.x, at.y, z)
+    env.log.push({
+      kind: 'released',
+      t: env.sim,
+      id: 0,
+      what: 'seed',
+      by: factBy(by),
+      x: at.x,
+      y: at.y,
+      wind: Math.hypot(w.x, w.y),
+      open: env.sky.weather.windSpeed,
+      count,
+    })
+  }
   /** A head as it is now: a clock in the hero's hand, or in the kin's mouth, is off its stalk. */
   const headNow = (c: Clock, t: number, a: Air): Head =>
     c.key === heldKey || c.key === carried ? 'bare' : headOf(c, play, t, a)
@@ -269,7 +300,11 @@ export function createPlayView(hooks: PlayHooks) {
     // A gust takes only some of the seeds, so that head grows back sooner than one blown bare by hand.
     play.blown[c.key] = by === 'gust' ? gustStamp(minute()) : minute()
     dirty = true
+    // Seeds the wind has already pulled off this head are not there to fly again.
+    count = Math.min(count, HEAD_SEEDS - bitsOf(shed.get(c.key) ?? 0))
+    shed.delete(c.key)
     seeds.push(...release({ x: c.x, y: c.y }, STALK, count, by, rand))
+    logRelease(env, c, STALK_Z, by, count)
     for (let i = 0; i < 9; i++)
       mote('fluff', c.x + (rand() - 0.5) * 8, c.y, {
         vx: (rand() - 0.5) * 34,
@@ -298,14 +333,14 @@ export function createPlayView(hooks: PlayHooks) {
     if (c.patch) shaken.set(c.patch, env.wall)
     first('first-damp', c)
   }
-  const ripeNear = (env: PlayEnv, p: Point, within: number, atLeast = 0) => {
+  const ripeNear = (env: PlayEnv, p: Point, within: number, atLeast = 0, fit?: (c: Clock) => boolean) => {
     let best: Clock | undefined,
       near = within
     const a = air(env),
       t = minute()
     each(env, (c) => {
       const d = Math.hypot(c.x - p.x, c.y - p.y)
-      if (d < near && d >= atLeast && headNow(c, t, a) === 'clock') {
+      if (d < near && d >= atLeast && headNow(c, t, a) === 'clock' && (!fit || fit(c))) {
         near = d
         best = c
       }
@@ -330,7 +365,10 @@ export function createPlayView(hooks: PlayHooks) {
   function blow(env: PlayEnv) {
     if (!held) return
     held = false
-    if (heldKey) play.blown[heldKey] = minute()
+    if (heldKey) {
+      play.blown[heldKey] = minute()
+      shed.delete(heldKey)
+    }
     heldKey = undefined
     delete play.held
     dirty = true
@@ -338,6 +376,7 @@ export function createPlayView(hooks: PlayHooks) {
       push = { x: f === 'left' ? -16 : f === 'right' ? 16 : 0, y: f === 'up' ? -12 : f === 'down' ? 12 : 0 }
     const from = hand(env)
     seeds.push(...release(from, HAND, HEAD_SEEDS + 2, 'hero', rand, push))
+    logRelease(env, from, HAND / AIR, 'hero', HEAD_SEEDS + 2)
     for (let i = 0; i < 12; i++)
       mote('fluff', from.x, from.y, {
         vx: push.x * 1.6 + (rand() - 0.5) * 40,
@@ -551,7 +590,22 @@ export function createPlayView(hooks: PlayHooks) {
     if ((nearWait -= dt) <= 0) {
       nearWait = 0.25
       // A clock a few steps off, so that turning to look at it shows; one right at the hero's feet only if none else.
-      near = held ? undefined : (ripeNear(env, env.hero, 150, 30) ?? ripeNear(env, env.hero, 150))
+      // The wind strips whole patches of heads now and then, so the nearest ripe clock is not always one the kin
+      // can get to. It asks for one it has a straight open run to, if there is one.
+      const from = shy,
+        run = from
+          ? (c: Clock) => {
+              const n = Math.ceil(distance(from, c) / 8)
+              for (let i = 1; i <= n; i++)
+                if (!env.open(from.x + ((c.x - from.x) * i) / n, from.y + ((c.y - from.y) * i) / n)) return false
+              return true
+            }
+          : undefined
+      near = held
+        ? undefined
+        : ((run && (ripeNear(env, env.hero, 150, 30, run) ?? ripeNear(env, env.hero, 150, 0, run))) ??
+          ripeNear(env, env.hero, 150, 30) ??
+          ripeNear(env, env.hero, 150))
     }
     return near && !held ? near : undefined
   }
@@ -599,7 +653,9 @@ export function createPlayView(hooks: PlayHooks) {
     const from = hand(env),
       w = windAt(env.sky.weather, env.hero.x, env.hero.y, env.sim),
       speed = Math.hypot(w.x, w.y) || 1,
-      reach = clamp(distance(from, landingGuess(from, HAND, w)) * 0.5, 46, 118)
+      // The wind is slower near the ground, so the guess uses its mean over the fall from the hand.
+      slow = meanProfile(HAND / AIR),
+      reach = clamp(distance(from, landingGuess(from, HAND, { x: w.x * slow, y: w.y * slow })) * 0.5, 46, 118)
     // As far downwind as open ground goes, up to where the first seeds would dip low enough to catch.
     let to: Point | undefined
     for (let r = 30; r <= reach; r += 8) {
@@ -757,6 +813,13 @@ export function createPlayView(hooks: PlayHooks) {
         gustWait = 16 + rand() * 22
         strayGust(env, a)
       }
+      // The opening gust has reached its clock (see `strayGust`).
+      if (helped && env.sim >= helped.at) {
+        const c = helped.clock
+        helped = undefined
+        if (headNow(c, t, a) === 'clock') puff(c, 'gust', env, 6)
+      }
+      shedHeads(env, a, t)
       pointed = undefined
       tendShy(dt, env)
       tendPal(dt, env)
@@ -767,11 +830,59 @@ export function createPlayView(hooks: PlayHooks) {
     }
 
     // Seeds fly on, and come down.
-    for (const s of seeds)
-      if (s.age >= 0 && s.h > STALK + 6 && liftAt(env, s.x, s.y) > FALL && s.by === 'hero' && inView(env, s))
-        first('first-lift', s)
-    const down = stepSeeds(seeds, dt, seedAir(env))
+    const down = stepSeeds(seeds, dt, seedAir(env), (s) => {
+      // It climbed out of the meadow, or stayed up too long to follow. It did not land.
+      env.log.push({
+        kind: 'left',
+        t: env.sim,
+        id: s.n,
+        what: 'seed',
+        by: factBy(s.by),
+        x: s.x,
+        y: s.y,
+        from: { x: s.ox ?? s.x, y: s.oy ?? s.y },
+        aloft: s.age,
+        far: Math.hypot(s.x - (s.ox ?? s.x), s.y - (s.oy ?? s.y)),
+        wind: s.age > 0 ? (s.sum ?? 0) / s.age : 0,
+        up: s.up ?? 0,
+      })
+    })
+    for (const s of seeds) {
+      // A seed that has climbed above the lowest point of its flight was lifted by rising air: written down once.
+      if (!s.rose && (s.up ?? 0) >= ROSE_AT) {
+        s.rose = true
+        env.log.push({
+          kind: 'rose',
+          t: env.sim,
+          id: s.n,
+          what: 'seed',
+          by: factBy(s.by),
+          x: s.x,
+          y: s.y,
+          from: { x: s.ox ?? s.x, y: s.oy ?? s.y },
+          aloft: s.age,
+          up: s.up,
+        })
+      }
+      if (s.rose && s.by === 'hero' && play.firsts['first-lift'] === undefined && inView(env, s)) first('first-lift', s)
+    }
     for (const d of down) {
+      const from = { x: d.seed.ox ?? d.x, y: d.seed.oy ?? d.y }
+      env.log.push({
+        kind: 'landed',
+        t: env.sim,
+        id: d.seed.n,
+        what: 'seed',
+        by: factBy(d.seed.by),
+        x: d.x,
+        y: d.y,
+        from,
+        aloft: d.seed.age,
+        far: distance(d, from),
+        wind: d.seed.age > 0 ? (d.seed.sum ?? 0) / d.seed.age : 0,
+        up: d.seed.up ?? 0,
+        ground: groundKind(env, d.x, d.y, d.on),
+      })
       if (d.on === 'water') {
         // It does not sink: it floats, and the water carries it on for a few seconds before it is gone.
         mote('ring', d.x, d.y, { life: 0.7, c: '#e9fbff' })
@@ -813,16 +924,31 @@ export function createPlayView(hooks: PlayHooks) {
     }
     // Seeds on the water ride it downstream for a few seconds before they are gone.
     const afloat = stepFloaters(floaters, dt, {
-      inRiver: (x, y) => y >= RIVER_HEAD.y && Math.abs(x - river(y)) < riverWidth(y),
-      bend: (y) => (river(y + 6) - river(y)) / 6,
-      wind: (x, y) => {
-        const w = windAt(env.sky.weather, x, y, env.sim)
-        return { x: w.x * DRIFT, y: w.y * DRIFT }
-      },
+      current: (x, y) => env.fields.current(x, y),
+      wind: (x, y) => env.fields.wind(x, y, FLOAT_Z),
       water: (x, y) => water(x, y),
     })
-    for (const f of afloat.seen) if (f.by === 'hero' && inView(env, f)) first('first-water', f)
-    for (const f of afloat.gone) mote('ring', f.x, f.y, { life: 0.6, c: '#e9fbff' })
+    const floatFact = (f: Floater, kind: 'floated' | 'soaked' | 'beached') =>
+      env.log.push({
+        kind,
+        t: env.sim,
+        id: f.n,
+        what: 'seed',
+        by: factBy(f.by),
+        x: f.x,
+        y: f.y,
+        aloft: f.age,
+        speed: Math.hypot(f.vx ?? 0, f.vy ?? 0) / WATER,
+      })
+    for (const f of afloat.seen) {
+      floatFact(f, 'floated')
+      if (f.by === 'hero' && inView(env, f)) first('first-water', f)
+    }
+    for (const f of afloat.gone) {
+      // It soaked through after its few seconds, or it came to the bank first.
+      floatFact(f, f.age >= FLOAT_LIFE ? 'soaked' : 'beached')
+      mote('ring', f.x, f.y, { life: 0.6, c: '#e9fbff' })
+    }
     for (const f of floaters) if (f.age % 0.9 < dt) mote('ring', f.x, f.y, { life: 0.55, c: '#e9fbff' })
     // Seeds that have lain long enough come up, with a glint for anyone watching.
     if ((sproutWait -= dt) <= 0) {
@@ -906,12 +1032,64 @@ export function createPlayView(hooks: PlayHooks) {
     } else streaks.length = 0
   }
 
-  /** A gust lifts a few seeds off a ripe clock, upwind of whoever would enjoy them if it can. */
+  /**
+   * The wind pulls seeds off standing heads. Each seed has its own hold, and lets go when the air the head feels
+   * beats it (src/physics/heads.ts). A few ripe, dry heads near the hero are looked at each step, in turn.
+   */
+  function shedHeads(env: PlayEnv, a: Air, t: number) {
+    if (a.damp) return
+    if (--shedWait <= 0) {
+      shedWait = 30
+      watched.length = 0
+      each(env, (c) => {
+        if (distance(c, env.hero) <= SHED_REACH && headNow(c, t, a) === 'clock') watched.push(c)
+      })
+    }
+    for (let i = Math.min(SHED_EACH, watched.length); i > 0; i--) {
+      const c = watched[(shedTurn = (shedTurn + 1) % watched.length)]
+      if (headNow(c, t, a) !== 'clock') continue
+      const w = env.fields.wind(c.x, c.y, STALK_Z),
+        mask = shed.get(c.key) ?? 0,
+        going = headShed(c.key, mask, Math.hypot(w.x, w.y), env.sky.weather.windSpeed)
+      if (going.length === 0) continue
+      let now = mask
+      for (const k of going) now |= 1 << k
+      const gone = bitsOf(now)
+      shed.set(c.key, now)
+      if (gone >= HEAD_BARE_AT) {
+        // Picture rule: there is no drawing of a head with a few seeds left, so the rest go together.
+        shed.set(c.key, mask)
+        puff(c, 'gust', env)
+      } else {
+        seeds.push(...release({ x: c.x, y: c.y }, STALK, going.length, 'gust', rand))
+        logRelease(env, c, STALK_Z, 'gust', going.length)
+      }
+      env.log.push({
+        kind: 'stripped',
+        t: env.sim,
+        id: 0,
+        what: 'head',
+        by: 'wind',
+        x: c.x,
+        y: c.y,
+        wind: Math.hypot(w.x, w.y),
+        open: env.sky.weather.windSpeed,
+        count: gone >= HEAD_BARE_AT ? HEAD_SEEDS - bitsOf(mask) : going.length,
+      })
+    }
+  }
+
+  /** A gust front sets off upwind of a ripe clock, upwind of whoever would enjoy its seeds if it can. */
   function strayGust(env: PlayEnv, a: Air) {
     const audience = shy && awake(env) ? shy : env.lead === 'pip' ? env.partner : undefined
     const d = downwind(env.sky.weather.windFrom),
       t = minute()
     if (a.damp || env.sky.weather.windSpeed < 1) return
+    // GAME RULE, not physics: once the kin is bold enough to sit by the child and ask for a seed, no gust front is
+    // sent its way. A front strips every head it passes over, and the heads upwind of the kin are the very ones
+    // it can run to, so a front would leave it nothing to point at or to fetch. The wind still thins heads by
+    // itself (`shedHeads`), so there are still seeds for it to chase.
+    if (shy && audience === shy && shy.trust >= BOLD && distance(shy, env.hero) < 230) return
     // The opening of a new game: the wind lifts a real clock upwind of the den, so its seeds come past the kin.
     // With no such clock near, nothing happens: seeds never come out of thin air.
     const opening = !!shy && audience === shy && play.firsts['first-catch'] === undefined && shy.caught === 0
@@ -920,8 +1098,21 @@ export function createPlayView(hooks: PlayHooks) {
       if (headNow(c, t, a) === 'clock' && (opening || inView(env, c, 80))) cands.push(c)
     })
     const best = chooseGust(cands, { audience, dir: d, opening, hero: env.hero, rand })
-    if (best) puff(best, 'gust', env, opening ? 6 : 4)
-    else if (opening) gustWait = 5
+    if (!best) {
+      if (opening) gustWait = 5
+      return
+    }
+    // A patch of faster air starts upwind of the clock and travels over it. What it pulls off is up to each
+    // seed's hold (`shedHeads`).
+    const lead = opening ? 25 : 60,
+      fronts = env.fields.fronts
+    if (fronts && fronts.length < FRONT_MAX)
+      fronts.push({ x: best.x - d.x * lead, y: best.y - d.y * lead, r: 70, gain: 0.8, born: env.sim, life: 9 })
+    // HELPED, and said so (docs: game choices): at the opening of a new game the chosen head lets six seeds go
+    // when the middle of the front reaches it, whatever their holds. The front would free most of them anyway;
+    // this makes sure the shy kin's first seeds come.
+    if (opening)
+      helped = { clock: best, at: env.sim + lead / (env.sky.weather.windSpeed * DRIFT * FRONT_PACE) }
   }
 
   // ---------- what the hands do ----------
@@ -1360,7 +1551,7 @@ export function createPlayView(hooks: PlayHooks) {
         return out
       },
       seeds: () => seeds.map((s) => ({ n: s.n, x: s.x, y: s.y, h: s.h, by: s.by })),
-      floating: () => floaters.map((f) => ({ x: f.x, y: f.y, age: f.age })),
+      floating: () => floaters.map((f) => ({ n: f.n, by: f.by, x: f.x, y: f.y, age: f.age })),
       streaksNow: () => streaks.map((q) => ({ id: q.id, x: q.x, y: q.y, near: !!q.near })),
       /** For the checks: a seed of the player's own let go over a spot, to watch where it comes down. */
       dropSeed: (x: number, y: number) => seeds.push(...release({ x, y }, 2, 1, 'hero', rand)),
