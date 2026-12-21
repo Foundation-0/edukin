@@ -357,7 +357,10 @@ test('everything is a pure function: the same question gets the same answer, in 
   const spots: [number, number, number, number][] = []
   for (let i = 0; i < 200; i++) spots.push([3 + i / 60, (i * 37) % 160, (i * 53) % 190, (i % 9) * 0.3])
   const first = spots.map((s) => ask(...s))
-  const again = [...spots].reverse().map((s) => ask(...s)).reverse()
+  const again = [...spots]
+    .reverse()
+    .map((s) => ask(...s))
+    .reverse()
   assert.deepEqual(again, first)
   for (const v of first) assert.ok(Number.isFinite(v.x) && Number.isFinite(v.y))
   // The inputs are left as they were.
