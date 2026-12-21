@@ -18,7 +18,7 @@ import { river, riverWidth } from '../land'
 import type { Game } from '../game'
 import { needFor } from './goals'
 import { CUTTINGS, FROST_SPOT, HIVE_SKEPS, NEST_TREES, type EventKind } from './places'
-import { nextQuestion, noteSeeds, pillShown, type Question } from '../curiosity/trail'
+import { arrowShown, hushTrail, nextQuestion, noteSeeds, pillShown, type Question } from '../curiosity/trail'
 import { hash, paintPlant } from './paint'
 import { windToward } from './surfaces'
 import { FROZE, traceStage, type Trace, type TraceStage } from './traces'
@@ -37,7 +37,7 @@ const KIND_ICON: Record<EventKind, string> = {
 }
 const KIND_WORD: Record<EventKind, string> = { fire: 'Smoke', flood: 'High water', frost: 'Frost' }
 /** The trail's arrow: a short word for where it points, and a plain pointing hand for its badge. */
-const STEP_WORD: Partial<Record<Question['step'], string>> = { shy: 'Shy kin', water: 'River', event: 'Look' }
+const STEP_WORD: Partial<Record<Question['step'], string>> = { shy: 'Shy kin', water: 'River', event: 'Look', grown: 'Look' }
 const STEP_ICON = '<path d="M5 12h13M13 6l6 6-6 6"/>'
 
 export interface Thing {
@@ -280,7 +280,7 @@ export function createBeacons(h: BeaconHooks) {
   let skyAt = { minute: -1, wind: { x: 1, y: 0 }, speed: 0 }
   /** Whether a box on screen has nothing but the world under it (no button, chip or card). */
   function clear(x: number, y: number, w: number, hh: number): boolean {
-    for (const [px, py] of [[x + 3, y + 3], [x + w - 3, y + 3], [x + 3, y + hh - 3], [x + w - 3, y + hh - 3], [x + w / 2, y + hh / 2]])
+    for (const [px, py] of [[x + 3, y + 3], [x + w - 3, y + 3], [x + 3, y + hh - 3], [x + w - 3, y + hh - 3], [x + w / 2, y + hh / 2], ...[0.25, 0.5, 0.75].flatMap((k) => [[x + w * k, y + 3], [x + w * k, y + hh - 3]])])
       for (const el of document.elementsFromPoint(px, py)) if (el !== arrow && el !== h.canvas && !PLAIN.has(el.tagName)) return false
     return true
   }
@@ -408,16 +408,18 @@ export function createBeacons(h: BeaconHooks) {
   function update(env: ViewEnv) {
     const tick = performance.now()
     noteSeeds(g, tick)
+    const welcome = document.body.classList.contains('celebrating')
+    if (welcome) hushTrail(tick)
     const q = question(tick)
     pill(tick, q)
     const b = brewing()
-    const trail = !b && pillShown(g, tick) && q.target ? q : null
+    const trail = !b && arrowShown(g, tick) && q.target ? q : null
     const aim: { at: Point; key: string; word: string; icon: string } | null = b
       ? { at: b.at, key: b.kind, word: KIND_WORD[b.kind], icon: KIND_ICON[b.kind] }
       : trail
-        ? { at: trail.target!, key: 'trail-' + trail.step, word: STEP_WORD[trail.step] ?? 'Go', icon: STEP_ICON }
+        ? { at: trail.target!, key: 'trail-' + trail.step, word: trail.word ?? STEP_WORD[trail.step] ?? 'Go', icon: STEP_ICON }
         : null
-    if (!aim || moment() || document.body.classList.contains('in-moment')) {
+    if (!aim || welcome || moment() || document.body.classList.contains('in-moment')) {
       arrow.hidden = true
       placed = null
       return

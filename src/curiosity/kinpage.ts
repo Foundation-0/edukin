@@ -5,7 +5,8 @@ import { evolved, shownEvolved, shownName, species, type Game, type Id, type Mon
 import { dateText, skyAt } from '../living/almanac'
 import type { Minutes } from '../living/types'
 import { mood } from '../screen'
-import { RULES, TOLD_TO_GROW, calledKin, growthOf, isEmerged, signAnchor, spotsFor, stageOf } from './emergence'
+import { kinCall } from './calls'
+import { RULES, TOLD_TO_GROW, growthOf, isEmerged, signAnchor, spotsFor, stageOf } from './emergence'
 import { LORE } from './lore'
 import type { Point } from './types'
 
@@ -49,11 +50,16 @@ export function metOn(g: Game, id: Id): string {
   return t ? dateText(t).split(',')[0] : ''
 }
 
-/** Kin still hiding that the page speaks of: the one the child is led to, and any whose sign the child has seen. */
+/**
+ * Kin still hiding that the page speaks of: the one the goal pill is leading to, any whose sign the child has seen, and
+ * any that has only to wait for the right weather to come out.
+ */
 export function hidingKin(g: Game): Id[] {
-  const called = calledKin(g)
-  const seen = (Object.keys(g.curiosity?.signs ?? {}) as Id[]).filter((id) => RULES[id] && id !== called && !isEmerged(g, id))
-  return called ? [called, ...seen] : []
+  const called = kinCall(g)?.id
+  if (!called) return []
+  const met = Object.keys(g.curiosity?.signs ?? {}),
+    others = (Object.keys(RULES) as Id[]).filter((id) => id !== called && !isEmerged(g, id) && (met.includes(id) || stageOf(g, id) === 'ready'))
+  return [called, ...others]
 }
 
 /** One kin in hiding: a shadow, something true about it, and a way to go and look. Its name stays a secret. */
@@ -62,6 +68,8 @@ function hidingCard(g: Game, id: Id, now: Minutes, picture: (id: Id) => string):
     { where, ask } = HIDING[id],
     stage = stageOf(g, id),
     seenAt = g.curiosity?.signs[id]
+  const call = kinCall(g),
+    help = call?.id === id && call.target ? call.hint : undefined
   const dark = skyAt(Math.floor(now), g.living?.seed ?? 7).sun.elevation < -6
   const title = stage === 'ready' ? `Someone is about to come out ${where}` : `Someone is hiding ${where}`
   const lines =
@@ -72,6 +80,8 @@ function hidingCard(g: Game, id: Id, now: Minutes, picture: (id: Id) => string):
         : stage === 'stirring'
           ? [`Look for ${lower(lore.sign)}`, ask]
           : [ask]
+  // The kin the pill leads to: the same first step, in the same words.
+  if (help && stage !== 'ready') lines.push(help)
   if (id === 'luna' && !dark && stage !== 'ready') lines.push('It only comes when it is dark.')
   return `<article class="kin-hiding"><span class="kin-shadow" aria-hidden="true">${picture(id)}</span>
     <div><h2>${esc(title)}</h2>${lines.map((l) => `<p>${esc(l)}</p>`).join('')}
