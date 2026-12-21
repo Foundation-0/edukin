@@ -4,10 +4,12 @@
 // The site has one front door: a big Play card into the valley, and a smaller card into Afield. This checks that
 // each of them opens and runs from the built files, with nothing asked of any other site:
 //   1. the front page shows both cards with their pictures, plain words and no jargon, both on the screen at once
-//      (also on a phone, with no scrolling), and marks the one played last;
+//      (also on a phone, with no scrolling), and marks the one played last,
+//      and its dandelion clock lets go of its seeds;
 //   2. the big card opens the classic game, which draws its world;
 //   3. the small card opens Afield, which draws the valley, shows who is with you, and opens the close look;
 //   4. Afield's Home button leads back to the front page, and the roadmap link opens the roadmap.
+// Every page goes by the one name, Edukin, in what it shows and what it says to a screen reader.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 
@@ -33,6 +35,15 @@ try {
       elsewhere.push(u)
   })
   page.on('response', (r) => r.status() >= 400 && errors.push(`${r.status()} ${r.url()}`))
+  /** One name on every page: the storage keys and addresses keep the old one, but nobody sees or hears those. */
+  const oneName = async () => {
+    const said = await page.evaluate(() =>
+      [document.title, document.body.innerText, document.querySelector('meta[name="description"]')?.content]
+        .concat([...document.querySelectorAll('[aria-label], [title], [alt]')].flatMap((e) => ['aria-label', 'title', 'alt'].map((a) => e.getAttribute(a))))
+        .join(' | '),
+    )
+    assert.doesNotMatch(said, /edumon/i, 'the old name is still on ' + page.url())
+  }
   /** How many different colours a picture of the page holds: a blank or broken canvas has a handful. */
   const colours = async (selector) => {
     const png = await page.locator(selector).screenshot()
@@ -50,6 +61,7 @@ try {
 
   // ---- 1. The front page ----
   await page.goto(base)
+  await oneName()
   const cards = page.locator('a.card')
   assert.equal(await cards.count(), 2)
   for (const img of await page.locator('a.card img').all())
@@ -74,6 +86,22 @@ try {
     await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1),
     'the page scrolls',
   )
+  // The dandelion clock: a tap lets every seed go, and nothing opens or scrolls for it.
+  const flying = () =>
+    page.evaluate(() => {
+      const c = document.querySelector('#sky')
+      return c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some((v) => v)
+    })
+  const clock = page.getByRole('button', { name: 'A dandelion clock' })
+  assert.equal(await flying(), false, 'the air is empty at first')
+  const clockBox = await clock.boundingBox()
+  assert.ok(clockBox.width >= 44 && clockBox.height >= 44, 'the clock is big enough for a finger')
+  assert.ok(clockBox.y + 1 >= sb.y + sb.height, 'the clock stands clear of the cards')
+  if (mobile) await clock.tap()
+  else await clock.click()
+  await page.waitForTimeout(1500)
+  assert.equal(await flying(), true, 'its seeds fly')
+  assert.ok(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1), 'and the page still fits')
   const front = await page.locator('main').textContent()
   assert.ok(!/field journal|afield/i.test(front), 'the front page still uses jargon')
   assert.match(await page.locator('footer a').getAttribute('href'), /roadmap\/index\.html$/)
@@ -82,6 +110,7 @@ try {
   await cards.nth(0).click()
   await page.waitForURL(/valley\/index\.html/)
   await page.waitForSelector('#world')
+  await oneName()
   await page.waitForTimeout(4000)
   assert.ok((await colours('#world')) > 100, 'the classic world was not drawn')
   await page.goBack()
@@ -113,6 +142,7 @@ try {
   await page.locator('footer a').click()
   await page.waitForURL(/roadmap\/index\.html/)
   await page.waitForLoadState('load')
+  await oneName()
 
   assert.deepEqual(errors, [])
   assert.deepEqual(elsewhere, [], 'the site asked another site for something')

@@ -27,6 +27,7 @@
   display: none !important;
 }
 body {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-height: 100vh;
@@ -61,7 +62,8 @@ a {
   color: inherit;
   touch-action: manipulation;
 }
-a:focus-visible {
+a:focus-visible,
+.clock:focus-visible {
   outline: 4px solid #ffb828;
   outline-offset: 4px;
 }
@@ -200,8 +202,58 @@ h2 {
 }
 
 footer {
-  padding-top: var(--margin);
-  text-align: center;
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  /* Tall enough for the dandelion, so it never grows up over a card. */
+  min-height: 96px;
+}
+/* The air the seeds fly in lies over the title and under the cards. */
+#sky {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  image-rendering: pixelated;
+}
+.choices {
+  position: relative;
+}
+body {
+  overflow-x: hidden;
+}
+/* A dandelion clock, rooted at the bottom left. It sways a little, and a tap lets its seeds go. */
+.clock {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.clock canvas {
+  display: block;
+  width: 51px;
+  height: 84px;
+  image-rendering: pixelated;
+  transform-origin: 50% 100%;
+  animation: clock-sway 4.6s ease-in-out infinite;
+}
+.clock:hover canvas {
+  animation-duration: 1.6s;
+}
+@keyframes clock-sway {
+  0%,
+  100% {
+    transform: rotate(-1.5deg);
+  }
+  50% {
+    transform: rotate(3deg);
+  }
 }
 footer a {
   display: inline-block;
@@ -248,9 +300,6 @@ footer a {
   header {
     margin-bottom: 14px;
   }
-  footer {
-    padding-top: 8px;
-  }
   .card.big .words {
     padding: 10px 10px 8px;
   }
@@ -262,6 +311,9 @@ footer a {
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .clock canvas {
+    animation: none;
+  }
   .preview .then {
     animation: none;
     opacity: 0;
