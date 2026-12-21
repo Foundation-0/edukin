@@ -10,7 +10,12 @@ try {
   const page = await browser.newPage({ viewport, isMobile: mobile, hasTouch: mobile })
   page.setDefaultTimeout(6500)
   const errors = []
-  page.on('pageerror', (error) => errors.push(error.message))
+  // While the old save is being set up, the page still running has had its curiosity data taken away under it. If a
+  // wonder shows in that moment it throws, and that is this test's doing. Everything before and after counts.
+  let settingUp = false
+  page.on('pageerror', (error) => {
+    if (!settingUp) errors.push(error.message)
+  })
   const press = async (selector) => {
     const control = page.locator(selector)
     if (mobile) await control.tap()
@@ -154,6 +159,8 @@ try {
   // The airship is a feature old saves keep, so this journey starts from one: Spriglet on the team and no
   // curiosity data, set up in the dev build (window.edumonDev) and loaded as an old save.
   await page.waitForFunction(() => window.edumonDev)
+  settingUp = true
+  page.once('framenavigated', () => (settingUp = false)) // the reload, before the new page runs anything
   await page.evaluate(() => {
     const { g, persist } = window.edumonDev
     delete g.curiosity
