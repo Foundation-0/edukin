@@ -569,6 +569,18 @@
   background: #405679;
   border: 1px solid #91b2e1;
 }
+/* These two boxes hold buttons and are not buttons. They keep still under the mouse (.frame lifts, in game.css, and
+   its transform would undo the centring). */
+#skybound .sk-board:hover,
+#skybound .sk-board:active {
+  transform: translateX(-50%);
+  background: #23304b;
+}
+#skybound .sk-switch:hover,
+#skybound .sk-switch:active {
+  transform: none;
+  background: #23304b;
+}
 .sk-reading {
   font: 760 15px/1.35 var(--body);
 }
@@ -856,9 +868,9 @@
   text-align: center;
   padding: 16px 30px 18px;
   max-width: min(92vw, 720px);
-  border: 4px solid #f7db9e;
+  border: 4px solid #ffe076;
   border-radius: 18px;
-  background: #162445e6;
+  background: #3a2a63f0;
   box-shadow: 0 6px #101b3f66;
   animation: vy-land 0.6s cubic-bezier(0.2, 1.4, 0.4, 1) both;
 }
@@ -870,22 +882,6 @@
 .vy-banner span {
   font-size: 30px;
   line-height: 1.1;
-}
-.vy-good {
-  border-color: #9efcaf;
-}
-.vy-good b {
-  color: #b8ffc7;
-}
-.vy-new {
-  border-color: #ffe076;
-  background: #3a2a63f0;
-}
-.vy-guardian {
-  width: 96px;
-  height: 96px;
-  object-fit: contain;
-  filter: brightness(0.12) drop-shadow(0 0 6px #ffe69399);
 }
 .vy-title {
   margin-top: -6%;
@@ -922,8 +918,6 @@
   bottom: calc(max(var(--safe), env(safe-area-inset-bottom)) + 88px);
   transform: translateX(-50%);
   max-width: 92vw;
-  pointer-events: auto;
-  cursor: pointer;
   display: flex;
   align-items: baseline;
   gap: 10px;
@@ -956,26 +950,17 @@
     transform: translateX(-50%) translateY(26px);
   }
 }
-.vy-boost {
-  position: absolute;
-  left: 50%;
-  bottom: calc(max(var(--safe), env(safe-area-inset-bottom)) + 84px);
-  transform: translateX(-50%);
-  padding: 7px 16px;
-  border-radius: 999px;
-  background: #2a7f5ee8;
-  border: 3px solid #bffbd0;
-  font-size: 22px;
-  white-space: nowrap;
-}
-.vy-boost[hidden] {
-  display: none;
-}
 .vy-chip-slot {
   position: absolute;
   left: 50%;
   top: calc(max(var(--safe), env(safe-area-inset-top)) + 130px);
   transform: translateX(-50%);
+  width: max-content;
+  max-width: 92vw;
+}
+/* A scene, a duel or the lens has the screen: the invitation waits. */
+.sk-hud[hidden] ~ .vy .vy-chip-slot {
+  display: none;
 }
 .vy-chip {
   min-height: 60px;
@@ -993,6 +978,49 @@
   50% {
     box-shadow: 0 5px #1c263a80, 0 0 22px 6px #ffe69399;
   }
+}
+/* The one thing the child can do next, at the foot of a scene. */
+.vy-go {
+  position: absolute;
+  left: 50%;
+  bottom: calc(max(var(--safe), env(safe-area-inset-bottom)) + 26px);
+  transform: translateX(-50%);
+  min-height: 64px;
+  width: max-content;
+  max-width: 92vw;
+  padding: 10px 34px 13px;
+  border: 4px solid var(--ink);
+  border-radius: 14px;
+  background: var(--gold);
+  color: var(--ink);
+  font: 400 36px/1.05 var(--display);
+  text-shadow: none;
+  box-shadow:
+    inset 0 -5px #e8a647,
+    0 5px #101b3f80;
+  cursor: pointer;
+  animation: vy-go 0.5s ease-out both;
+}
+.vy-go:active {
+  translate: 0 3px;
+}
+@keyframes vy-go {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 24px);
+  }
+}
+/* The first flight opens on the sky and one line about how to fly. The rest comes when the ship has been steered. */
+.sk-goal,
+.sk-dials,
+.sk-bar {
+  transition: opacity 0.7s ease-out;
+}
+.sk-first .sk-goal,
+.sk-first .sk-dials,
+.sk-first .sk-bar {
+  opacity: 0;
+  visibility: hidden;
 }
 .vy-skip {
   position: absolute;
@@ -1118,6 +1146,7 @@
 .vy-still,
 .vy-still.vy-banner,
 .vy-still.vy-title,
+.vy-still.vy-go,
 .vy-still.vy-chip {
   animation: vy-fade 0.6s ease-out both;
 }
@@ -1125,21 +1154,6 @@
   from {
     opacity: 0;
   }
-}
-.sk-prompt:has(.sk-guide) {
-  width: min(94vw, 460px);
-  white-space: normal;
-  text-align: center;
-}
-.sk-prompt .sk-guide {
-  display: block;
-  background: #1f6a56e8;
-  border: 3px solid #bffbd0;
-  color: #fff9db;
-}
-.sk-guide.warn {
-  background: #8a4a22ea;
-  border-color: #ffd49a;
 }
 @media (max-width: 650px) {
   .vy-stage {
@@ -1154,10 +1168,6 @@
   .vy-banner span {
     font-size: 23px;
   }
-  .vy-guardian {
-    width: 72px;
-    height: 72px;
-  }
   .vy-title b {
     font-size: 44px;
   }
@@ -1169,18 +1179,21 @@
   }
   .vy-log {
     font-size: 17px;
-    bottom: calc(max(var(--safe), env(safe-area-inset-bottom)) + 150px);
+    bottom: calc(max(var(--safe), env(safe-area-inset-bottom)) + 205px);
   }
   .vy-log b {
     font-size: 21px;
   }
-  .vy-boost {
-    bottom: calc(max(var(--safe), env(safe-area-inset-bottom)) + 160px);
-    font-size: 19px;
-  }
   .vy-chip {
     font-size: 25px;
     padding: 8px 18px;
+  }
+  .vy-go {
+    font-size: 30px;
+  }
+  /* With the buttons still away, the hint has the foot of the screen and covers no island's name. */
+  .sk-first .sk-prompt {
+    bottom: calc(var(--bottom) + 34px);
   }
   .vy-card h2 {
     font-size: 32px;
@@ -1199,9 +1212,6 @@
   .vy-banner b,
   .vy-title b {
     font-size: 40px;
-  }
-  .vy-guardian {
-    display: none;
   }
   .vy-log {
     bottom: calc(max(var(--safe), env(safe-area-inset-bottom)) + 10px);

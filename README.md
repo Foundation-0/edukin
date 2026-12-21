@@ -29,7 +29,7 @@ The design is in [docs/kin-moments.md](docs/kin-moments.md). Crossings, friendly
 
 ### Above the valley
 
-Press **K** or board the airship. Fly with the arrow keys, tap an island or use the chart. Your lead kin rides at the bow with a dandelion clock: tap the ship or press **B** and it blows the seeds, which go wherever the air is going. Watch where they climb. Fix the windmill, balance the bell pools and restore the festival lights in any order, then bring them to Stormcrown.
+Press **K** or board the airship. Fly with the arrow keys, tap an island or use the chart. Your lead kin rides at the bow with a dandelion clock: tap the ship or press **B** and it blows the seeds, which go wherever the air is going. Watch where they climb. Fix the windmill, balance the bell pools and restore the festival lights in any order, and see each island come to life. Then take what you learned to Stormcrown and light its lighthouse.
 
 ### The wider valley
 

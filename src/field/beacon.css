@@ -19,6 +19,10 @@
 .in-moment .valley-arrow {
   display: none;
 }
+/* The airship is up. #skybound is in the page only while it flies, and the arrow points at places in the valley. */
+body:has(#skybound) .valley-arrow {
+  display: none;
+}
 /* A full panel or card is open (field book, journal, kin card, a wonder card, "Seen this before"): the pointer waits.
    The world is paused behind a panel, so this is a rule of the page and not something the frame loop could do. */
 body:has(#overlay:not([hidden])) .valley-arrow,

@@ -25,6 +25,8 @@ export interface Seen {
   arrived: number[]
   unlocked: number[]
   log: string[]
+  /** The child has steered for long enough to know how. Absent in older saves. */
+  steered?: boolean
 }
 export const freshSeen = (): Seen => ({ boarded: false, arrived: [], unlocked: [], log: [] })
 
@@ -113,6 +115,7 @@ export function restoreSeen(raw: unknown, sky: Pick<Sky, 'solved' | 'crew' | 'po
   seen.log = Array.isArray(known?.log)
     ? [...new Set((known!.log as unknown[]).filter((id): id is string => typeof id === 'string' && logIds.includes(id as LogId)))]
     : []
+  if (known?.steered === true) seen.steered = true
   for (const i of sky.solved) if (!seen.arrived.includes(i)) seen.arrived.push(i)
   if (sky.crew.includes(3) || [0, 1, 2].every((i) => sky.crew.includes(i))) {
     // Either the lighthouse was relit, or the three guardians are aboard and Stormcrown is open already.
