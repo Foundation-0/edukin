@@ -90,18 +90,25 @@ try {
     }
     const tapAt = (p) => (mobile ? page.touchscreen.tap(p.x, p.y) : page.mouse.click(p.x, p.y))
     const tapWorld = async (wx, wy) => tapAt(await screen(wx, wy))
-    /** Taps a specimen where a tap really picks it: a taller plant drawn in front can cover its middle. */
+    /**
+     * Taps a specimen where a tap really picks it: a taller plant drawn in front can cover its middle. A finger lands
+     * a fraction of a pixel off, so a spot with the same plant all round it comes before one between two petals.
+     * (A flower's name used to catch such a miss. It now waits while blown seeds fly, so the tap has to be good.)
+     */
     const tapSpecimen = async (s) => {
       const spot = await page.evaluate(
         ({ s }) => {
-          const world = window.edumonWorld
+          const on = (x, y) => window.edumonWorld.pickAt(x, y) === s.id
+          let edge = null
           for (let r = 0; r <= 16; r += 2)
             for (let a = 0; a < 360; a += 30) {
               const x = s.x + r * Math.cos((a * Math.PI) / 180),
                 y = s.y - 4 + r * Math.sin((a * Math.PI) / 180)
-              if (world.pickAt(x, y) === s.id) return { x, y }
+              if (!on(x, y)) continue
+              if (on(x - 1, y) && on(x + 1, y) && on(x, y - 1) && on(x, y + 1)) return { x, y }
+              edge ??= { x, y }
             }
-          return null
+          return edge
         },
         { s: { id: s.id, x: s.x, y: s.y } },
       )
@@ -366,7 +373,8 @@ try {
   // The Map tab is one of the older field-book tabs: #full brings it back.
   page = await open({ fixture: standAt(before, grove.x, grove.y), hash: '#full' })
   t = tools(page)
-  await page.locator('#notice', { hasText: 'Crystal Grove' }).waitFor()
+  // A wide screen says the place in a line. On a phone the pin at the top opens with it instead, so it is not said twice.
+  await page.locator(mobile ? '#hud .place #region' : '#notice', { hasText: 'Crystal Grove' }).waitFor()
   await t.press(page.locator('#hud [data-do="fieldbook"]').first())
   await page.locator('.paper.fieldbook').waitFor()
   await t.press(page.locator('#fb-tab-map'))

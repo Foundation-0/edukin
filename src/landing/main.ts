@@ -1,5 +1,7 @@
-// The landing page's only code. It remembers which version was opened last and marks that card. It never sends the
-// player anywhere by itself, and it takes nothing from the game, so the page stays small.
+// The landing page's code. It remembers which version was opened last and marks that card, and it wakes the dandelion
+// clock. It never sends the player anywhere by itself, and it takes nothing from the game, so the page stays small.
+import { dandelion } from './clock'
+
 const KEY = 'edukin.version'
 const cards = [...document.querySelectorAll<HTMLAnchorElement>('a.card[data-version]')]
 
@@ -33,4 +35,8 @@ mark()
 // The Back button can bring this page back just as it was left, so mark the cards again whenever it is shown.
 window.addEventListener('pageshow', mark)
 
-export {}
+dandelion(
+  document.querySelector<HTMLButtonElement>('.clock')!,
+  document.querySelector<HTMLCanvasElement>('#sky')!,
+  document.querySelector<HTMLElement>('.card.big')!,
+)

@@ -343,14 +343,30 @@ kbd {
 .mobile {
   display: none;
 }
-#notice {
+/* Everything said over the valley has one home, above the buttons and the prompt: the line at the bottom, and the
+   chips to tap stacked on top of it. They share one column, so none of them can lie over another. */
+#says {
+  --floor: 124px;
   position: absolute;
-  bottom: 22%;
   left: 50%;
+  bottom: calc(var(--bottom) + var(--floor));
   transform: translateX(-50%);
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 10px;
+  width: min(92%, 680px);
+  pointer-events: none;
+  z-index: 9;
+}
+#says button {
+  pointer-events: auto;
+}
+#notice {
   text-align: center;
   width: max-content;
-  max-width: 92%;
+  max-width: 100%;
+  text-wrap: balance;
   background: var(--ink);
   border: 3px solid #f7db9e;
   color: var(--paper);
@@ -359,7 +375,6 @@ kbd {
   border-radius: 10px;
   pointer-events: none;
   box-shadow: 0 4px 0 #1c263a70;
-  z-index: 9;
 }
 #notice:empty {
   display: none;
@@ -562,13 +577,14 @@ kbd {
     padding: 7px 12px;
     min-height: 44px;
   }
-  /* Below the hero's feet, short, and a tap puts it away. */
+  /* Between the hero's feet and the kin plate, short, and a tap puts it away. */
+  #says {
+    --floor: 222px;
+  }
   #notice {
-    bottom: auto;
-    top: calc(50% + 70px);
     font-size: 20px;
     padding: 8px 14px;
-    max-width: 80%;
+    max-width: 94%;
     pointer-events: auto;
   }
 }
@@ -582,6 +598,9 @@ kbd {
   .goal,
   .tools {
     zoom: 0.8;
+  }
+  #says {
+    --floor: 92px;
   }
   #keys {
     bottom: 17px;
@@ -610,6 +629,9 @@ kbd {
 @media (max-height: 690px) and (max-width: 610px) {
   .lead {
     zoom: 0.86;
+  }
+  #says {
+    --floor: 180px;
   }
   .controls {
     display: none;
@@ -904,12 +926,7 @@ kbd {
   background: #ffecac;
 }
 .wonder-chip {
-  position: absolute;
-  bottom: 31%;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 8;
-  max-width: 92%;
+  max-width: 100%;
   min-height: 52px;
   padding: 10px 22px;
   border: 3px solid #f7db9e;
@@ -939,26 +956,20 @@ kbd {
 @keyframes chip-in {
   from {
     opacity: 0;
-    transform: translateX(-50%) translateY(14px);
+    translate: 0 14px;
   }
 }
 @media (max-width: 640px) {
   .wonder-chip {
     font-size: 20px;
     padding: 9px 16px;
-    bottom: 34%;
   }
 }
 
 /* ---------- the evolution moment ---------- */
 .evolve-chip {
-  position: absolute;
-  bottom: 20%;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 9;
   width: max-content;
-  max-width: 92%;
+  max-width: 100%;
   min-height: 64px;
   padding: 12px 28px;
   border: 4px solid #fff3b0;
@@ -990,15 +1001,13 @@ kbd {
 }
 @media (max-width: 640px) {
   .evolve-chip {
-    width: 92%;
     font-size: 23px;
     padding: 10px 18px;
-    bottom: 24%;
   }
 }
 /* While a companion changes the screen belongs to it: the controls step back. */
 body.evolving #hud,
-body.evolving #notice {
+body.evolving #says {
   opacity: 0;
   transition: opacity 0.5s ease;
   pointer-events: none;
@@ -1230,6 +1239,10 @@ body.evolving #notice {
   }
 }
 .airship-chip {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 8;
   /* Up under the top bar, clear of the hero, the other chips and the notice. */
   top: calc(var(--top, 12px) + 100px);
   bottom: auto;
@@ -1526,11 +1539,12 @@ main:has(#overlay:not([hidden])) #keys {
 @media (max-width: 610px) {
   /* The sky dial is a small face under the tools, not a wide card. */
   #hud .dial {
-    padding: 3px 4px;
+    padding: 2px 3px;
   }
+  /* One dot of the picture to one of the screen, so the numbers of the clock keep their shape. */
   .dial canvas {
-    width: 72px;
-    height: 36px;
+    width: 78px;
+    height: 38px;
   }
   /* The place name shows in full for two seconds, then shrinks to the pin. */
   .place #region {
@@ -1563,5 +1577,61 @@ main:has(#overlay:not([hidden])) #keys {
   }
   .lead-name {
     font-size: 24px;
+  }
+}
+
+/* The calm screen has no Roadmap button, so the way to Skybound sits next to the tools and not a button's width off. */
+@media (min-width: 961px) {
+  #hud.alpha .sky-link {
+    right: calc(var(--margin) + 54px * 2 + 12px * 2);
+  }
+}
+/* Fingers: nothing along the top is smaller than 44 px, whatever the shape of the screen. */
+@media (pointer: coarse) {
+  #hud .tool,
+  #hud .place,
+  #hud .goal,
+  #hud .book-link,
+  #hud .sky-link {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+@media (pointer: coarse) and (max-height: 600px) and (min-width: 611px) {
+  /* A phone on its side: smaller words, not smaller buttons. */
+  .place,
+  .goal,
+  .tools {
+    zoom: 1;
+  }
+  #hud .tool {
+    width: 44px;
+    height: 44px;
+  }
+  #hud .place {
+    font-size: 23px;
+    padding: 4px 13px 4px 9px;
+  }
+  #hud .goal {
+    font-size: 17px;
+    padding: 4px 11px;
+  }
+  #hud .sky-link {
+    top: calc(var(--top) + 52px);
+  }
+}
+/* A tablet or a small window: the keys sit above the kin plate there, so the line sits above the keys. */
+@media (min-width: 611px) and (max-width: 1180px) and (min-height: 601px) {
+  #says {
+    --floor: 180px;
+  }
+}
+/* A short phone has no room to spare: while a line is being said, the arrow and the chips wait until it is read. */
+@media (max-height: 690px) {
+  #notice:not(:empty) ~ button {
+    display: none;
+  }
+  main:has(#notice:not(:empty)) .valley-arrow {
+    visibility: hidden;
   }
 }

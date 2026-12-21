@@ -75,8 +75,14 @@ export async function floatQuestion(text: string, at: ScreenPoint, o: { ms?: num
   const w = Math.min(window.innerWidth * 0.86, 560)
   el.style.maxWidth = w + 'px'
   el.style.left = Math.round(Math.min(window.innerWidth - w / 2 - 8, Math.max(w / 2 + 8, at.x))) + 'px'
-  el.style.top = Math.round(Math.max(90, Math.min(window.innerHeight * 0.36, at.y - 120))) + 'px'
   layer().append(el)
+  // Held by its foot, well above the hands that let the seeds go: a line that wraps grows up into the sky and never
+  // down onto the hero. It stays under the buttons along the top.
+  const tall = el.offsetHeight,
+    foot = Math.min(window.innerHeight * 0.4, at.y - 72)
+  el.style.top = Math.round(Math.max(90, foot - tall)) + 'px'
+  // While it is asked, nothing else on the screen has words: no name labels, no prompt.
+  document.body.classList.add('asking')
   const up = o.reduced ? 0 : -26
   await el
     .animate(
@@ -90,6 +96,7 @@ export async function floatQuestion(text: string, at: ScreenPoint, o: { ms?: num
     )
     .finished.catch(() => undefined)
   el.remove()
+  document.body.classList.remove('asking')
 }
 
 export interface JoinOptions {
@@ -174,6 +181,70 @@ export async function joinCelebration(o: JoinOptions): Promise<void> {
     active = false
     document.body.classList.remove('celebrating')
   }
+}
+
+/**
+ * A kin is given a berry: it flies from the bag to the kin's picture, the kin takes two bites, crumbs fall, and it
+ * purrs. `eaten` runs as the berry lands, so what the page says about the kin changes with the bite.
+ */
+export function feedKin(o: {
+  /** The berry's picture, as HTML. */
+  berry: string
+  from: Element | null | undefined
+  /** Looked up when it is needed: the page may have been redrawn while the berry was in the air. */
+  kin: () => Element | null | undefined
+  reduced: boolean
+  sound: (s: 'pick' | 'purr') => void
+  eaten: () => void
+}) {
+  o.sound('pick')
+  const middle = (el: Element) => {
+    const r = el.getBoundingClientRect()
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+  }
+  const land = () => {
+    o.eaten()
+    const kin = o.kin()
+    if (!kin) return
+    o.sound('purr')
+    if (o.reduced) return
+    const at = middle(kin)
+    burst(at.x, at.y + 6, { count: 7, colours: ['#ffd24a', '#f2874a', '#fff0b0'] })
+    // Two bites: it dips, and springs back, twice.
+    kin.animate(
+      [
+        { transform: 'none' },
+        { transform: 'translateY(4px) scale(1.14, 0.82)', offset: 0.2 },
+        { transform: 'translateY(-3px) scale(0.95, 1.08)', offset: 0.42 },
+        { transform: 'translateY(3px) scale(1.1, 0.88)', offset: 0.65 },
+        { transform: 'none' },
+      ],
+      { duration: 480, easing: 'ease-in-out' },
+    )
+  }
+  const kin = o.kin()
+  if (o.reduced || !o.from || !kin) return land()
+  const a = middle(o.from),
+    b = middle(kin),
+    el = document.createElement('span')
+  el.className = 'celebrate-berry'
+  el.innerHTML = o.berry
+  el.style.left = a.x + 'px'
+  el.style.top = a.y + 'px'
+  layer().append(el)
+  const dx = b.x - a.x,
+    dy = b.y - a.y
+  el.animate(
+    [
+      { transform: 'translate(-50%, -50%) scale(1)' },
+      { transform: `translate(calc(-50% + ${dx / 2}px), calc(-50% + ${dy / 2 - 34}px)) scale(1.15) rotate(20deg)`, offset: 0.5 },
+      { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(0.55) rotate(50deg)` },
+    ],
+    { duration: 300, easing: 'ease-in', fill: 'forwards' },
+  ).finished.catch(() => undefined).then(() => {
+    el.remove()
+    land()
+  })
 }
 
 /**

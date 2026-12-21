@@ -36,6 +36,7 @@ import {
   newGame,
   rest,
   saveGame,
+  saveNews,
   species,
   switchLead,
   withoutEvolution,
@@ -50,8 +51,11 @@ import { ALPHA, ORIGINS_ON, OVERWORLD_BATTLES } from './flags'
 import { isTouch, mood } from './screen'
 import { lessons } from './lessons'
 import { formPicture, icon, portrait, portraitSrc, type Icon } from './art/icons'
-import { chime, evolveTick, horn, playMotif, playSound, setSoundOn } from './audio'
-import { airshipOpen, announceRegion, back, check, closeIcon, dial, forward, goal, health, hud, proximity, roadmapUrl } from './hud'
+import { chime, evolveTick, footsteps, horn, playMotif, playSound, setSoundOn } from './audio'
+import { airshipOpen, announceRegion, back, check, closeIcon, dial, forward, goal, health, hearts, hud, proximity, roadmapUrl } from './hud'
+import { gone, leave } from './closing'
+import { morph } from './morph'
+import { createSays, type SayKind } from './says'
 import { distance, halfH, halfW, region } from './land'
 import { openPair, patternsTick } from './patterns/seen'
 import { PATTERNS, WONDER_TAGS } from './patterns/tags'
@@ -111,7 +115,7 @@ import { SUMMIT_LINE, chipMayShow, chipText, createCardQueue, recordSighting } f
 import type { Curiosity, WonderId } from './curiosity/types'
 import { createPlayView } from './play/view'
 import { askAloud, hushAsk } from './play/askaloud'
-import { burst, flyToBook, floatQuestion, holdSketch, joinCelebration } from './play/celebrate'
+import { burst, feedKin, flyToBook, floatQuestion, holdSketch, joinCelebration } from './play/celebrate'
 import { freshPlay } from './play/save'
 import { fineStart } from './play/morning'
 import { FIRSTS, type FirstId } from './play/firsts'
@@ -124,8 +128,6 @@ const canvas = find<HTMLCanvasElement>('#world'),
   stage = find('#stage'),
   overlay = find('#overlay'),
   notice = find('#notice')
-// A tap on a message puts it away.
-notice.addEventListener('click', () => (notice.textContent = ''))
 find<HTMLLinkElement>('link[rel="icon"]').href = portraitSrc({ id: 'pip' })
 // A playtest link (#playtest=river and the like) starts a separate game under its own storage key: the real save is
 // never read, written or touched while it is on.
@@ -134,7 +136,7 @@ if (playtest) enterPlaytest()
 const loaded = playtest ? null : loadGame()
 const saved = playtest ? playtestGame(playtest) : (loaded ?? newGame())
 // A brand new game starts by choosing how the explorer looks.
-const choosing = !playtest && !loaded
+let choosing = !playtest && !loaded
 wear(saved.look)
 // A save from before the living world, and a new one, get a clock and weather of their own here.
 let greet = !saved.living
@@ -198,7 +200,6 @@ try {
 } catch {}
 document.documentElement.classList.toggle('quiet', quiet)
 let notified = false,
-  timer = 0,
   closeAction: () => void = resume
 const effects = (sound: Parameters<typeof chime>[0]) => {
   // The music follows how it is going (docs/music.md): a right answer lifts it, and a miss only makes it wait.
@@ -233,21 +234,25 @@ document.addEventListener(
   },
   true,
 )
-/** A line on screen is given at least this long before a newer one takes its place, so both can be read. */
-const TOAST_READ_MS = 2500
-let toastAt = -Infinity
-function toast(message: string, ms = 2700) {
+/** The line at the bottom of the screen, one at a time, each for as long as it takes to read (says.ts). */
+const says = createSays(notice, { quiet: () => quiet, asked: () => g.audio && playSound('pick') })
+function toast(message: string, ms = 2700, kind: SayKind = 'news') {
   // The battle panel owns the bottom of the screen: no toasts over it while a ring is up.
   if (inField() || moments.active) return
-  const shown = performance.now() - toastAt
-  if (notice.textContent && notice.textContent !== message && shown < TOAST_READ_MS) {
-    window.setTimeout(() => toast(message, ms), TOAST_READ_MS - shown)
-    return
-  }
-  notice.textContent = message
-  toastAt = performance.now()
-  clearTimeout(timer)
-  timer = window.setTimeout(() => (notice.textContent = ''), ms)
+  says.say(message, ms, kind)
+}
+/** One plain line when the save was not what it should be (rescue.ts). Said once, when the child can see it. */
+function tellSave() {
+  const news = playtest ? undefined : saveNews()
+  if (!news) return
+  toast(
+    {
+      lost: 'Your old valley could not be opened. A copy is kept safe.',
+      older: 'Your last visit could not be opened. This is your valley from the visit before.',
+      mended: 'Part of your valley could not be opened. The rest is here, and a copy is kept safe.',
+    }[news],
+    9000,
+  )
 }
 function persist() {
   let wrote = false
@@ -273,7 +278,9 @@ const cards = createCardQueue()
 let greetHold = 0,
   quietUntil = 0
 const wonderChips: WonderId[] = []
-let chipEl: HTMLButtonElement | undefined, chipTimer = 0
+/** How long a postcard chip waits to be tapped, and how much of that is left for the one showing. */
+const CHIP_MS = 20000
+let chipEl: HTMLButtonElement | undefined, chipLeft = 0
 let ceremonyOn = false
 const busy = () => inFlight || !!g.battle || !overlay.hidden || ceremonyOn || moments.active
 /** A battle in the valley itself (the ring on the ground) rather than the old battle screen. */
@@ -294,7 +301,7 @@ const moments = createMomentView({
   parent: find('main'),
   persist,
   chime: (s) => effects(s),
-  toast: (m, ms) => toast(m, ms),
+  toast: (m, ms) => toast(m, ms, 'answer'),
   blocked: () => !overlay.hidden || inFlight || ceremonyOn,
   reduced: () => quiet,
   hideWild: (id, seconds) => field.hideWild(id, seconds),
@@ -332,6 +339,7 @@ const playView = createPlayView({
     music.shyKin(now.shy ? 'pip' : undefined, now.shy?.trust, now.shy?.close)
   },
 })
+const steps = footsteps()
 const field = world(canvas, g, {
   paused: () => inFlight || (!!g.battle && !inField()) || !overlay.hidden,
   battle: battleView,
@@ -340,7 +348,7 @@ const field = world(canvas, g, {
   play: playView,
   moved: persist,
   interact,
-  message: toast,
+  message: (m) => toast(m, undefined, 'answer'),
   changeLocation: (label) => {
     const el = find('#region')
     if (el) el.textContent = label
@@ -376,7 +384,7 @@ const field = world(canvas, g, {
   },
   sign: (id) => {
     effects('tap')
-    toast(LORE[id].signHint, 7000)
+    toast(LORE[id].signHint, 7000, 'answer')
   },
   revealed: (id, line) => reveal(id, line),
   wonder: (id, strength, at) => sawWonder(id, strength, at),
@@ -388,6 +396,8 @@ const field = world(canvas, g, {
   },
   light: (k) => music.light(k),
   frame: (walking, seconds, walk, hopping) => {
+    // The music plays the footfalls when it is on. With only the sounds on, the ground still answers the feet.
+    if (g.audio && g.music === false) steps(walking, seconds, walk?.ground)
     music.walking(walking, seconds, walk)
     music.hopping(hopping)
   },
@@ -399,7 +409,9 @@ const field = world(canvas, g, {
     persist()
     quietUntil = performance.now() + 4000
     if (id === 'ridge-summit') toast(PLACES[id].name + '. ' + SUMMIT_LINE, 9000)
-    else toast(PLACES[id].name, 2500)
+    // Where a new game begins is not news. On a phone the pin at the top opens with the same name (hud.ts), so it is
+    // not said twice.
+    else if (c.places.length > 1 && !matchMedia('(max-width: 610px)').matches) toast(PLACES[id].name, 2500, 'place')
   },
 })
 const mod = (a: number, n: number) => ((a % n) + n) % n
@@ -415,7 +427,7 @@ function clock(t: number) {
 function render() {
   stage.replaceChildren()
   const classic = !!g.battle && !inField()
-  if (inField()) notice.textContent = ''
+  if (inField() || moments.active) says.clear()
   toolbar.hidden = !!g.battle || moments.active
   canvas.inert = classic
   stage.hidden = !classic
@@ -425,7 +437,10 @@ function render() {
     field.draw()
   }
 }
+/** The HUD button the keyboard opened a panel from. Its focus goes back there when the panel closes. */
+let opener: HTMLElement | undefined
 function resume() {
+  leave(overlay, { quiet, toward: overlay.querySelector('.creator [data-cc-done]') && choosing ? field.toScreen({ x: g.position.x, y: g.position.y - 14 }) : undefined })
   overlay.replaceChildren()
   overlay.hidden = true
   stage.inert = toolbar.inert = false
@@ -433,7 +448,8 @@ function resume() {
   canvas.inert = !!g.battle && !inField()
   persist()
   render()
-  if (!g.battle) canvas.focus({ preventScroll: true })
+  if (!g.battle) (opener?.isConnected ? opener : canvas).focus({ preventScroll: true })
+  opener = undefined
   if (!g.battle && !inFlight && evolveReady(g).length) persist()
 }
 /** The pattern a player worked out in a companion's part of the world, with one plain sentence of what it says. */
@@ -722,7 +738,13 @@ function wonderChip() {
   const may = chipMayShow(now, { greeting: greet || now < greetHold, quietUntil, busy: busy() })
   // One chip at a time: while a postcard chip is up, the stylesheet keeps the airship's invitation out of sight.
   if (chipEl) {
-    chipEl.hidden = busy()
+    const aside = busy() || (!!evolveChipEl && !evolveChipEl.hidden)
+    chipEl.hidden = aside
+    // Only time on the screen counts: behind a card, or while a kin asks to be watched, it waits.
+    if (!aside && (chipLeft -= PUMP_MS) <= 0) {
+      chipEl.remove()
+      chipEl = undefined
+    }
     return
   }
   if (!may || !wonderChips.length) return
@@ -738,19 +760,15 @@ function wonderChip() {
   el.type = 'button'
   el.classList.add('postcard-chip')
   el.textContent = chipText(WONDERS[id].name)
-  const done = () => {
-    clearTimeout(chipTimer)
+  el.onclick = () => {
     el.remove()
     if (chipEl === el) chipEl = undefined
-  }
-  el.onclick = () => {
-    done()
     effects('tap')
     music.event('answer')
     showCard('wonder:' + id, () => wonderCard(id))
   }
   // Unread, it stays in the field book. The chip itself does not nag.
-  chipTimer = window.setTimeout(done, 20000)
+  chipLeft = CHIP_MS
   notice.after(el)
 }
 /**
@@ -793,8 +811,10 @@ function airshipChip() {
     shipChip = undefined
     board()
   }
-  notice.after(el)
+  // It has the top of the screen to itself, away from the line and the chips below.
+  find('main').append(el)
 }
+const PUMP_MS = 400
 /** What waits for a free screen: queued cards first, then the next wonder chip. */
 function pump() {
   patternsTick(g, { busy: busy(), here: region(g.position), persist, openBook: fieldbook })
@@ -805,7 +825,7 @@ function pump() {
   else wonderChip()
   airshipChip()
 }
-window.setInterval(pump, 400)
+window.setInterval(pump, PUMP_MS)
 /** The companion asks a question aloud: a speech card with its portrait, in the style of its lens remarks. */
 function wonderingCard(key: string, extra?: { companion?: Id; specimen?: string }) {
   // The companion asks: the music asks with it.
@@ -819,7 +839,7 @@ function wonderingCard(key: string, extra?: { companion?: Id; specimen?: string 
   persist()
   if (!q) return
   if (!mate) {
-    toast(q.ask + ' (Saved in your field book.)', 8000)
+    toast(q.ask + ' (Saved in your field book.)', 8000, 'answer')
     return
   }
   effects('tap')
@@ -850,7 +870,7 @@ function askInWorld(key: AskKey, mate: Mon) {
           ? { label: "Let's find it", run: () => field.walkTo(plan.spot) }
           : undefined,
     head: () => {
-      const p = field.partnerAt
+      const p = field.partnerAt()
       return field.toScreen({ x: p.x, y: p.y - 30 })
     },
     hero: () => field.toScreen({ x: g.position.x, y: g.position.y - 12 }),
@@ -878,7 +898,7 @@ function toBook(src: string, from: Point) {
 function found(id: InstrumentId) {
   const r = findInstrument(g, id)
   if (r.kind !== 'ask') {
-    toast(r.message, r.kind === 'refused' ? 6000 : undefined)
+    toast(r.message, r.kind === 'refused' ? 6000 : undefined, 'answer')
     return
   }
   effects('learn')
@@ -924,7 +944,13 @@ function calibrate(id: InstrumentId) {
 }
 function modal(className: string, onClose = resume) {
   field.stop()
-  notice.textContent = ''
+  says.clear()
+  gone()
+  if (overlay.hidden) {
+    // A mouse or a finger goes on to walk, so only the keyboard's place is kept.
+    const from = document.activeElement
+    opener = from instanceof HTMLElement && from.matches('#hud [data-do]:focus-visible') ? from : undefined
+  }
   closeAction = onClose
   overlay.hidden = false
   stage.inert = toolbar.inert = canvas.inert = true
@@ -946,6 +972,15 @@ function panel(title: string, symbol: Icon, content: string, extra = '', prev?: 
   <div class="panel-body">${content}</div>`
   return p
 }
+/**
+ * A panel that is already open says something new: only what differs changes, so the keyboard, the scroll and the
+ * finger stay where they are. False when that panel is not the one open.
+ */
+function again(kind: string, content: string) {
+  const body = overlay.querySelector(`.paper.${kind} .panel-body`)
+  if (body) morph(body, content)
+  return !!body
+}
 function action(key: string, name: string, extra = '', disabled = false) {
   return `<button class="action ${extra}" data-do="${key}" ${disabled ? 'disabled' : ''}>${name}</button>`
 }
@@ -953,13 +988,13 @@ function board() {
   if (inFlight || g.battle || ceremonyOn) return
   if (!hasCompanion(g)) {
     if (g.sky) g.sky.aboard = false
-    toast('The airship waits for you to travel with a companion. Look closely around the valley first.', 5000)
+    toast('The airship waits for you to travel with a companion. Look closely around the valley first.', 5000, 'answer')
     return
   }
   if (!airshipOpen(g)) {
     // The alpha keeps the first steps in the valley: every way aboard waits for the first linked pattern page.
     if (g.sky) g.sky.aboard = false
-    toast('The airship is not ready yet. There is more to find in the valley first.', 5000)
+    toast('The airship is not ready yet. There is more to find in the valley first.', 5000, 'answer')
     return
   }
   field.stop()
@@ -968,7 +1003,7 @@ function board() {
   overlay.replaceChildren()
   toolbar.inert = canvas.inert = true
   toolbar.hidden = true
-  notice.textContent = ''
+  says.clear()
   expedition(g, {
     persist,
     storageOff: () => notified,
@@ -985,7 +1020,7 @@ function board() {
 }
 const chimes = { tap: 'tap', right: 'learn', wrong: 'miss', win: 'catch' } as const
 const bookHooks: BookHooks = {
-  close: () => closeAction(),
+  close: () => closePanel(),
   persist,
   chime: (sound) => effects(chimes[sound]),
   reduced: () => quiet,
@@ -1065,7 +1100,7 @@ function interact(t: Target) {
   if (t.id === 'beans') {
     // With nobody to read them with yet, the beds are only something to look at: a line in passing, not a card
     // that says to come back later (docs/play.md).
-    if (!g.team.some((m) => m.id === 'pip')) toast('Two little beds of bean seedlings, side by side. They look like a fair race.', 4200)
+    if (!g.team.some((m) => m.id === 'pip')) toast('Two little beds of bean seedlings, side by side. They look like a fair race.', 4200, 'answer')
     else openBeanBeds(modal('paper valley-lab'), g)
     return
   }
@@ -1098,9 +1133,9 @@ function interact(t: Target) {
       ${action('map', 'Open the map')}${action('examine:signpost', 'Examine the signpost', 'secondary')}`,
     )
   } else if (!hasCompanion(g)) {
-    toast('It looks at you, then away. Wild ones meet you once a companion travels with you.', 5000)
+    toast('It looks at you, then away. Wild ones meet you once a companion travels with you.', 5000, 'answer')
   } else if (!canEncounter(g, t.id)) {
-    toast('Something is there, but you cannot quite see it yet. Keep learning about the valley.', 5000)
+    toast('Something is there, but you cannot quite see it yet. Keep learning about the valley.', 5000, 'answer')
   } else calmWild(t.id as Id, { x: t.x, y: t.y })
 }
 /**
@@ -1110,7 +1145,7 @@ function interact(t: Target) {
 function calmWild(id: Id, at: Point) {
   if (moments.active || g.moment) return
   if (!g.team.some((m) => m.hp > 0)) {
-    toast('Your kin need a rest before they can help.', 4000)
+    toast('Your kin need a rest before they can help.', 4000, 'answer')
     return
   }
   const mid = { x: (g.position.x + at.x) / 2, y: (g.position.y + at.y) / 2 }
@@ -1118,7 +1153,7 @@ function calmWild(id: Id, at: Point) {
   // The first moment in a save is a guided calm, one step at a time (see field/guide.ts).
   if (m && !isTaught(g, 'first')) m = startGuidedCalm(g, companion(id), mid) ?? m
   if (!m) {
-    toast(species[id].name + ' looks at you, then wanders off.', 4000)
+    toast(species[id].name + ' looks at you, then wanders off.', 4000, 'answer')
     field.hideWild(id, 40)
     return
   }
@@ -1270,7 +1305,7 @@ function battleAction(command: string, trail?: Trail) {
 function listMon(m: Mon, cmd: string, info: string, disabled = false) {
   // The alpha shows no level: a heart-word says how the kin is.
   return `<button class="party-row" data-do="${cmd}" ${disabled ? 'disabled' : ''}>${portrait(m)}
-    <div><strong>${shownName(m)}${ALPHA ? '' : ` <small>Lv. ${m.level}</small>`}</strong>${ALPHA ? `<small>Feeling ${mood(m).label.toLowerCase()}</small>` : health(m)}</div>
+    <div><strong>${shownName(m)}${ALPHA ? '' : ` <small>Lv. ${m.level}</small>`}</strong>${ALPHA ? `<small>Feeling ${mood(m).label.toLowerCase()}</small>${hearts(m)}` : health(m)}</div>
     <span>${info}</span>${forward}</button>`
 }
 /** The alpha's one page about friends: who walks with you, and who is still hiding (src/curiosity/kinpage.ts). */
@@ -1318,18 +1353,15 @@ function team() {
     'party',
   )
 }
-function details(m: Mon, from = 'team') {
+function details(m: Mon, from = 'team', stay = false) {
   const s = species[m.id],
     available = moves(m, null, g),
     suggested = nextSite(g, m.id)
-  panel(
-    shownName(m),
-    'team',
-    `
+  const content = `
     <div class="bio">${portrait(m)}
     ${
       ALPHA
-        ? `<div><strong>${s.element}</strong><span style="display:block;margin-top:4px">${feeling(m)}</span></div>`
+        ? `<div><strong>${s.element}</strong><span class="feeling">${feeling(m)}</span>${hearts(m)}</div>`
         : `<div><strong>${s.element} · Lv. ${m.level}</strong>${health(m)}<span>${m.xp} / ${xpNeeded(m)} XP</span></div>`
     }</div>
     ${ALPHA ? kinAbout(g, m) : ''}
@@ -1356,10 +1388,8 @@ function details(m: Mon, from = 'team') {
     ${available.map((a) => `<p><b>${a.name}</b> · ${a.damage} damage · ${a.hint}</p>`).join('')}</details>`
     }
     ${m.id !== g.lead ? action('lead:' + m.id, 'Travel with ' + shownName(m), '', !m.hp) : ''}
-    ${m.hp < maxHp(m) && g.bag.berries ? action('berry:' + m.id, 'Give berry (' + g.bag.berries + ' left)', 'secondary') : ''}`,
-    '',
-    from,
-  )
+    ${m.hp < maxHp(m) && g.bag.berries ? action('berry:' + m.id, 'Give berry (' + g.bag.berries + ' left)', 'secondary') : ''}`
+  if (!stay || !again('kin', content)) panel(shownName(m), 'team', content, 'kin', from)
 }
 /** The old Field journal, with its counts and lessons. The alpha has the kin page instead. */
 function journal() {
@@ -1482,13 +1512,45 @@ function runProject(site: Site, first?: number) {
   }
 }
 function bag() {
-  panel(
-    'Bag',
-    'bag',
-    `<div class="item">${icon('berry')}<div><b>Sunberries ×${g.bag.berries}</b><p>Give a berry to restore up to ${berryHealing(g)} HP.</p></div></div>
-  <div class="rows">${g.team.map((m) => listMon(m, 'berry:' + m.id, m.hp === maxHp(m) ? 'Full HP' : 'Heal', !g.bag.berries || m.hp === maxHp(m))).join('')}</div>
-  ${action('goto:home', 'Visit cottage to restock', 'secondary')}`,
-  )
+  const full = (m: Mon) => m.hp === maxHp(m)
+  // The alpha feeds a kin and shows how it feels. The numbers belong to the old game behind #full.
+  const content = `<div class="item">${icon('berry')}<div><b>Sunberries ×${g.bag.berries}</b><p>${ALPHA ? 'Food gives a tired kin energy.' : `Give a berry to restore up to ${berryHealing(g)} HP.`}</p></div></div>
+  <div class="rows">${g.team.map((m) => listMon(m, 'berry:' + m.id, ALPHA ? (full(m) ? 'Not hungry' : 'Feed') : full(m) ? 'Full HP' : 'Heal', !g.bag.berries || full(m))).join('')}</div>
+  ${action('goto:home', ALPHA ? 'Go to the cottage for more' : 'Visit cottage to restock', 'secondary')}`
+  if (!again('bag', content)) panel('Bag', 'bag', content, 'bag')
+}
+/** A berry flies from the bag to the kin, which eats it. The panel stays as it is and only the kin changes. */
+function feed(m: Mon, source?: HTMLElement) {
+  if (!g.bag.berries || m.hp === maxHp(m)) return
+  const before = mood(m).hearts
+  berry(g, m.id)
+  persist()
+  const inBag = !!source?.closest('.bag')
+  const kin = () => overlay.querySelector<HTMLElement>(inBag ? `[data-do="berry:${m.id}"]` : '.kin .bio')
+  const count = overlay.querySelector('.bag .item b')
+  if (count) count.textContent = 'Sunberries ×' + g.bag.berries
+  const from = overlay.querySelector('.bag .item img') ?? source
+  feedKin({
+    berry: icon('berry'),
+    from,
+    kin: () => kin()?.querySelector('img'),
+    reduced: quiet,
+    sound: (s) => g.audio && playSound(s),
+    eaten: () => {
+      // The panel may have been closed, or changed, while the berry was in the air.
+      if (!kin()) return
+      if (inBag) bag()
+      else details(m, undefined, true)
+      const on = [...(kin()?.querySelectorAll<HTMLElement>('.mood .on') ?? [])].slice(before)
+      if (!quiet)
+        on.forEach((heart, i) =>
+          heart.animate([{ scale: 0 }, { scale: 1.5, offset: 0.6 }, { scale: 1 }], { duration: 320, delay: i * 180, fill: 'backwards', easing: 'ease-out' }),
+        )
+      // A kin that has had enough cannot be fed again, so the keyboard moves on to what can still be pressed.
+      if (!document.activeElement || document.activeElement === document.body || document.activeElement.matches(':disabled'))
+        (overlay.querySelector<HTMLElement>('.panel-body button:enabled') ?? (overlay.firstElementChild as HTMLElement | null))?.focus({ preventScroll: true })
+    },
+  })
 }
 function map(showSites = false) {
   if (ALPHA) showSites = false
@@ -1583,6 +1645,11 @@ function quest() {
   const go = q.opens === 'book' ? 'fieldbook:patterns' : q.opens === 'kin' && hasCompanion(g) ? 'companion' : q.target ? 'showme' : 'close'
   panel('Next question', 'star', `<h2>${q.text}</h2><p>${HINTS[q.step]}</p>${action(go, go === 'close' ? 'OK' : 'Show me')}`)
 }
+/** The child puts a panel away: the X, Escape, a tap outside and "Keep exploring" all sound and look the same. */
+function closePanel() {
+  effects('shut')
+  closeAction()
+}
 /** "Show me": the card closes, and the arrow at the screen's edge (or the place itself, when it is on screen) flashes. */
 function showMe() {
   closeAction()
@@ -1593,7 +1660,7 @@ function showMe() {
     arrow.classList.add('flash')
     return
   }
-  toast('It is close by. Look around you.', 4000)
+  toast('It is close by. Look around you.', 4000, 'answer')
 }
 /** The character creator. On a new game it comes first; from Settings it changes the look of a game in progress. */
 function lookCreator(first: boolean) {
@@ -1601,19 +1668,24 @@ function lookCreator(first: boolean) {
     g.look = look
     wear(look)
     resume()
+    if (!first) return
+    // The explorer the child has just made lands in the valley, and is glad to be there.
+    choosing = false
+    if (!quiet) window.setTimeout(() => field.hop(), 330)
+    tellSave()
   }
   // Closing a new game's creator keeps the look so far; closing it from Settings changes nothing.
   const p = modal('paper', () => (first ? finish(editing) : settings()))
-  const editing = renderCreator(p, g.look ?? classicLook, { first, reduced: () => quiet, done: finish })
+  const editing = renderCreator(p, g.look ?? classicLook, { first, reduced: () => quiet, play: (s) => g.audio && playSound(s), done: finish })
 }
+/** An on or off choice in Settings: its name on the left, how it stands on the right. */
+const toggle = (key: string, name: string, on: boolean) =>
+  `<button class="action secondary toggle" role="switch" aria-checked="${on}" aria-label="${name}" data-do="${key}"><span>${name}</span><b>${on ? 'On' : 'Off'}</b></button>`
 function settings() {
-  panel(
-    'Settings',
-    'sun',
-    `
-    ${action('audio', 'Sound · ' + (g.audio ? 'On' : 'Off'), 'secondary')}
-    ${action('music', 'Music · ' + (g.music !== false ? 'On' : 'Off'), 'secondary')}
-    ${action('motion', 'Reduced motion · ' + (quiet ? 'On' : 'Off'), 'secondary')}
+  const content = `
+    ${toggle('audio', 'Sound', g.audio)}
+    ${toggle('music', 'Music', g.music !== false)}
+    ${toggle('motion', 'Less movement', quiet)}
     ${action('look', 'Change your look', 'secondary')}
     <h2>How to play</h2>
     <p>${isTouch() ? 'Tap the ground to walk. Tap a creature, plant, rock or sign to look closer.' : 'Click the ground to walk, or use WASD or the arrow keys. Press E or Space, or click, to look closer.'}</p>
@@ -1637,15 +1709,14 @@ function settings() {
             .join(', ')}. Escape closes a menu.</p>`
     }
     <p class="saved">${notified ? 'Storage unavailable. This session lasts until you close the page.' : 'Progress saves automatically in this browser.'}</p>
-    ${ALPHA ? '' : `${action('quest', 'View field goals')}<a class="action secondary" href="${roadmapUrl}">Adventure roadmap</a>`}`,
-    'settings',
-  )
+    ${ALPHA ? '' : `${action('quest', 'View field goals')}<a class="action secondary" href="${roadmapUrl}">Adventure roadmap</a>`}`
+  if (!again('settings', content)) panel('Settings', 'sun', content, 'settings')
 }
 function dispatch(cmd: string, source?: HTMLElement) {
   const [key, id, n, from] = cmd.split(':')
   const m = g.team.find((m) => m.id === id)
   const site = sites.find((s) => s.project.id === (key === 'prepare' ? n : id))
-  if (key !== 'audio' && key !== 'rest') effects('tap')
+  if (!['audio', 'rest', 'close', 'berry'].includes(key)) effects('tap')
   switch (key) {
     case 'notes':
     case 'note': {
@@ -1686,7 +1757,7 @@ function dispatch(cmd: string, source?: HTMLElement) {
       connections()
       break
     case 'close':
-      closeAction()
+      closePanel()
       break
     case 'interact':
       field.interact()
@@ -1721,7 +1792,7 @@ function dispatch(cmd: string, source?: HTMLElement) {
       break
     case 'lead':
       if (m) {
-        toast(switchLead(g, m.id))
+        toast(switchLead(g, m.id), undefined, 'answer')
         resume()
       }
       break
@@ -1729,7 +1800,9 @@ function dispatch(cmd: string, source?: HTMLElement) {
       bag()
       break
     case 'berry':
-      if (m) {
+      if (m && ALPHA && !g.battle) feed(m, source)
+      else if (m) {
+        effects('tap')
         const msg = berry(g, m.id)
         persist()
         bag()
@@ -1857,7 +1930,7 @@ function dispatch(cmd: string, source?: HTMLElement) {
 }
 document.addEventListener('click', (e) => {
   if (e.target === overlay) {
-    closeAction()
+    closePanel()
     return
   }
   const target = e.target as HTMLElement
@@ -1878,7 +1951,7 @@ document.addEventListener('keydown', (e) => {
   if (!overlay.hidden) {
     if (k === 'escape') {
       e.preventDefault()
-      closeAction()
+      closePanel()
     }
     if (k === 'tab') {
       const all = overlay.querySelectorAll<HTMLElement>(
@@ -2003,6 +2076,7 @@ document.addEventListener('hud-again', () => {
   if (overlay.hidden && !g.battle && !moments.active) render()
 })
 if (choosing && overlay.hidden && !g.battle && !inFlight) lookCreator(true)
+else tellSave()
 if (playtest) {
   // A wild one about 100 units from the hero, ready to tap. The badge says this is not the real game.
   if (playtest.moment) {
@@ -2050,7 +2124,9 @@ if (import.meta.env.DEV)
         render()
         return !!awaitingEvolution(g)
       },
-      sign: (id: Id) => toast(LORE[id].signHint, 7000),
+      sign: (id: Id) => toast(LORE[id].signHint, 7000, 'answer'),
+      /** Says a line the way the game would: `answer`, `news` or `place`. */
+      say: toast,
       /** Starts a battle in the valley with wild `id`: the hero stands at `at`, the wild one `foe` away from it. */
       startBattle(id: Id, at?: { x: number; y: number }, foe?: { x: number; y: number }) {
         if (g.battle) return 'busy'

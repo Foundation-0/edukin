@@ -401,9 +401,12 @@ export function createPlayView(hooks: PlayHooks) {
     hooks.persist()
     hooks.sound('pick')
   }
+  /** When a head was last blown from the hand, on the world's own clock. */
+  let blownAt = -Infinity
   function blow(env: PlayEnv) {
     if (!held) return
     held = false
+    blownAt = env.wall
     if (heldKey) {
       play.blown[heldKey] = minute()
       shed.delete(heldKey)
@@ -1550,6 +1553,8 @@ export function createPlayView(hooks: PlayHooks) {
       const k = pal ?? scout
       return k ? { x: k.x, y: k.y, hop: k.hop, face: k.face } : undefined
     },
+    /** Seconds since the last breath, for the world: names wait while the child watches the seeds go. */
+    sinceBlow: (wall: number) => wall - blownAt,
     get holding() {
       return held
     },

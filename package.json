@@ -33,6 +33,7 @@
     "evolution": "node tests/evolution.mjs",
     "afield": "node tests/afield.mjs",
     "site": "node tests/site.mjs",
+    "frame": "node tests/frame.mjs",
     "patterns": "node --import tsx tests/patterns.mjs",
     "trail": "node --import tsx tests/trail.mjs"
   },

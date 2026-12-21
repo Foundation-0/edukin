@@ -1,12 +1,12 @@
-# Edumon
+# Edukin
 
-[Play Edumon](https://foundation-0.github.io/edumon/) · [Explore the roadmap](https://foundation-0.github.io/edumon/roadmap/)
+[Play Edukin](https://foundation-0.github.io/edumon/) · [Explore the roadmap](https://foundation-0.github.io/edumon/roadmap/)
 
-Edumon is a game about being curious, for a child of about nine. You start alone in Sunleaf Valley. Nothing tells you what to do, but the world asks questions, and you answer them by trying things with your hands. Companions called kin come out of what you learn. Nothing is caught, and nobody fights.
+Edukin is a game about being curious, for a child of about nine. You start alone in Sunleaf Valley. Nothing tells you what to do, but the world asks questions, and you answer them by trying things with your hands. Companions called kin come out of what you learn. Nothing is caught, and nobody fights.
 
 This is the alpha. The site opens on one big **Play** card that takes you into the valley, at `valley/` under the site's address. A smaller card, **Walk in close**, opens Afield, an early third-person version at `afield/`. A save from before keeps working: the browser keeps it for the whole site.
 
-For offline play, download [Edumon.html](https://foundation-0.github.io/edumon/Edumon.html) and open it in a browser. The roadmap needs a connection. Saves stay in the current browser profile, so switching from the development server to the file, clearing storage or changing browsers can start a separate save.
+For offline play, download [the game in one file](https://foundation-0.github.io/edumon/Edumon.html) and open it in a browser. The file, the address and the save keep the old name, Edumon, so that nobody loses their game. The roadmap needs a connection. Saves stay in the current browser profile, so switching from the development server to the file, clearing storage or changing browsers can start a separate save.
 
 ## What a child does
 
@@ -90,6 +90,8 @@ The browser tests use Chromium. Start Vite on port 5173 for journey, roadmap, sk
 npx playwright install chromium
 npm run play
 MOBILE=1 npm run play
+npm run frame
+MOBILE=1 npm run frame
 npm run voyage
 MOBILE=1 npm run voyage
 npm run journey
@@ -121,7 +123,7 @@ npm run curiosity
 npm run evolution
 ```
 
-`moments`, `first-moment`, `patterns`, `trail`, `living`, `curiosity` and `evolution` need a dev server: set `BASE_URL` to the game's address (`http://127.0.0.1:5173/valley/`).
+`frame`, `moments`, `first-moment`, `patterns`, `trail`, `living`, `curiosity` and `evolution` need a dev server: set `BASE_URL` to the game's address (`http://127.0.0.1:5173/valley/`).
 
 ## Playtest links
 

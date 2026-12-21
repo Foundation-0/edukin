@@ -1,6 +1,7 @@
 import { level } from './skills'
 import { ALPHA, ORIGINS_ON, airshipOpen } from './flags'
 import { chime } from './audio'
+import { morph } from './morph'
 import { REACTIONS } from './field/surfaces'
 import { PIECES, earnedPieces, isTouch, learnedIcons, mood, newPieces, type Explained, type Piece } from './screen'
 import { explorer } from './art/village'
@@ -114,6 +115,8 @@ let announceUntil = Date.now() + 2000
 /** The place name is shown in full for two seconds after it changes; on a phone it then shrinks to the pin. */
 export function announceRegion() {
   announceUntil = Date.now() + 2000
+  // The pin opens now, with the name already in it, and not at the next redraw, which may be the one that shuts it.
+  document.querySelector('#hud .place')?.classList.add('announce')
   later(2050)
 }
 /** Which pieces to draw now, and which of them just arrived. */
@@ -142,6 +145,11 @@ function reveal(g: Game, hereName: string) {
   }
   return { show: got, fresh: first }
 }
+/** How a kin is, as three hearts: on the kin plate, and in the bag beside its picture. */
+export function hearts(m: Mon) {
+  const feel = mood(m)
+  return `<div class="mood mood-${feel.mood}" title="${feel.label}" aria-hidden="true">${[1, 2, 3].map((n) => `<span class="${n <= feel.hearts ? 'on' : ''}">${svg(Heart, 16)}</span>`).join('')}</div>`
+}
 /**
  * The kin plate: its name, a heart for how it is, and little icons for what it has learned. No levels or numbers.
  * Before the first kin comes over there is no plate: the meadow is the invitation.
@@ -149,7 +157,6 @@ function reveal(g: Game, hereName: string) {
 function leadCard(g: Game) {
   if (!g.team.length) return ''
   const lead = active(g)
-  const feel = mood(lead)
   const explained = (g as { explained?: Explained[] }).explained ?? []
   const learned = learnedIcons(explained, lead.id)
     .map((id) => {
@@ -161,7 +168,7 @@ function leadCard(g: Game) {
       <span class="medallion">${portrait(lead)}</span>
       <div class="lead-info">
         <div class="lead-name">${shownName(lead)}</div>
-        <div class="mood mood-${feel.mood}" title="${feel.label}" aria-hidden="true">${[1, 2, 3].map((n) => `<span class="${n <= feel.hearts ? 'on' : ''}">${svg(Heart, 16)}</span>`).join('')}</div>
+        ${hearts(lead)}
         ${learned ? `<div class="learned-row">${learned}</div>` : ''}
       </div>
     </button>`
@@ -173,6 +180,7 @@ export function hud(g: Game, root: HTMLElement, near?: Target, spec?: Specimen, 
   const { show, fresh } = reveal(g, here)
   const pop = (id: Piece) => (fresh === id ? ' pop' : '')
   root.classList.toggle('new-game', !has.friend)
+  root.classList.toggle('alpha', ALPHA)
   const buttons = (
     [
       ['team', ALPHA ? 'Kin' : 'Team', 'T'],
@@ -204,7 +212,9 @@ export function hud(g: Game, root: HTMLElement, near?: Target, spec?: Specimen, 
     !ALPHA && has.friend
       ? `<button class="skill-link" data-do="skills" aria-label="Skill tree" title="Skill tree${touch ? '' : ' (P)'}"><img class="pixel" src="${explorer('down', 0).toDataURL()}" alt=""><span class="lv">Lv. </span>${level(g)} · Skills</button>`
       : ''
-  root.innerHTML = `
+  morph(
+    root,
+    `
     <div class="location">
       <div class="here">
         <button class="frame place${announcing ? ' announce' : ''}" data-do="map" aria-label="Open valley map">
@@ -226,7 +236,8 @@ export function hud(g: Game, root: HTMLElement, near?: Target, spec?: Specimen, 
     </div>
     ${lead.replace('class="frame lead"', 'class="frame lead' + pop('kin') + '"')}
     ${dock}
-    <div id="keys"></div>`
+    <div id="keys" data-own></div>`,
+  )
   dial(g)
   proximity(g, near, spec, touched)
 }
@@ -248,12 +259,15 @@ export function proximity(g: Game, t?: Target, s?: Specimen, touched = true) {
   if (!keys) return
   const verb = (s && !touched && TOUCH[s.kind]) || 'Examine'
   const name = t ? targetName(t) : s && g.living ? `${verb} · ${specimenName(g.living, s)}` : ''
-  keys.innerHTML = name
+  morph(
+    keys,
+    name
     ? `<button class="prompt" data-do="interact">${isTouch() ? '<b class="tap">Tap</b>' : '<kbd>E</kbd>'} ${name} ${forward}</button>`
     : isTouch()
       ? // The touch hint is for the very start: once the first kin has joined, the child knows how to move.
         g.team.length
         ? ''
         : `<div class="controls"><div class="mobile">Tap to walk or look closer</div></div>`
-      : `<div class="controls"><div class="desktop"><div class="wasd"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div> Move <i></i><kbd>E</kbd> Interact</div><div class="mobile">Tap to walk or interact</div></div>`
+      : `<div class="controls"><div class="desktop"><div class="wasd"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div> Move <i></i><kbd>E</kbd> Interact</div><div class="mobile">Tap to walk or interact</div></div>`,
+  )
 }

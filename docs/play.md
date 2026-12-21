@@ -139,8 +139,38 @@ again. The card of facts is only for a child who taps the postcard chip. It is n
 the airship's invitation: while it is up the invitation waits behind it, and the invitation has its own big green style. Before the first kin, a sighting is still written
 in the field book but nothing more is said.
 
+Everything said over the valley has one place, low in the middle, above the buttons (`#says`): one line, with any chip
+to tap stacked on top of it, so none can cover another. One line shows at a time (`src/says.ts`):
+
+- A line stays at least as long as it takes a child to read it: 1.4 seconds and a third of a second for each word, up
+  to nine.
+- What the child asked for (a sign read, a thing touched) shows at once. News that comes by itself waits its turn, and
+  no more than two lines wait. The name of a place just walked into is never worth interrupting for, so it is dropped if
+  something is being read. On a phone it is not said at all: the pin at the top opens with it.
+- One chip asks to be tapped at a time. On a short screen a chip and the arrow wait until the line has been read.
+- While the first question floats over the meadow nothing else on the screen has words, and for four seconds after a
+  breath the plant does not say its name: the seeds are what there is to look at.
+
+Panels belong to the same calm. A panel closes in 140 ms, and the game is free from the first of them. A switch in
+Settings and a berry in the Bag change only themselves: the panel does not blink, scroll or lose the keyboard's place.
+A berry flies to the kin, which takes two bites, and its hearts fill one by one. How it feels is never a number.
+
 A new game also wakes to a dry, breezy morning. The weather seed is chosen so that the first six hours have no rain,
 fog or dew and a steady wind. After that the weather is the almanac's own.
+
+### The way in
+
+The first page has one toy: a dandelion clock by the Roadmap link. A tap lets its seeds go, up past the title and away
+on a breeze, and one or two come to rest on top of the Play card. The creator shows hair, outfits and hats as
+pictures, every choice makes the explorer hop, and now and then two leaf ears look up out of the grass beside them.
+None of this is explained. The ears are the first kin's, and the child will meet them in the meadow.
+
+### A game is never lost
+
+A save with a bad value in it is put right when it is loaded (`src/rescue.ts`): only the part that is wrong is mended or
+left out, and a save cut short keeps everything before the cut. Whatever could not be read is kept beside the save, in
+`edumon.save.v1.rescue`, and one plain line tells the child so. Every visit also starts by keeping a copy of the last
+good save (`edumon.save.v1.last`), which is opened if the save itself cannot be.
 
 ### The airship: a kin at the bow
 
@@ -193,6 +223,10 @@ Two things were taken away so the sky can be looked at:
 | `src/play/celebrate.ts`, `celebrate.css` | Bursts, the first question floating up, the join celebration, a paper flying to the book. |
 | `src/play/sketchbook.ts` | The Sketches page: what the kin wondered, then sketches and postcards, the newest first. |
 | `src/play/askaloud.ts`, `askaloud.css` | A kin's question, over its head in the valley. |
+| `src/says.ts` | The one line the game may say at a time, and how long it stays. The rules are pure. |
+| `src/closing.ts`, `src/morph.ts` | A panel going away, and a redraw that changes only what differs. |
+| `src/rescue.ts` | Mends a damaged save. Pure. |
+| `src/landing/breeze.ts`, `clock.ts` | The first page's dandelion: how its seeds fly (pure), and its pictures. |
 | `src/art/play.ts` | The pictures. |
 | `src/sky/tufts.ts` | Seeds let go from the airship: what the air is doing at a point, and a seed's flight in it. Pure. |
 | `src/sky/cine.ts` | When each thing happens in the airship's scenes. Pure. |
@@ -200,7 +234,8 @@ Two things were taken away so the sky can be looked at:
 | `src/sky/greet.ts` | Draws a guardian looking out for the ship, and what it wants. |
 
 The world calls the view through one optional `play` entry, the same way it calls battles and moments. Rules have unit
-tests in `tests/play.test.ts` and `tests/meadow.test.ts`. `tests/play.mjs` plays the opening in a browser, then a second game for
+tests in `tests/play.test.ts` and `tests/meadow.test.ts`. `tests/frame.mjs` checks the lines, chips, buttons and
+panels. `tests/play.mjs` plays the opening in a browser, then a second game for
 the kin that asks, hops, and fetches a clock, and for seeds that float. The airship's seeds are drawn by
 `src/sky/airfx.ts` and stepped by `src/sky/flight.ts`. Their rules are tested in `tests/sky-tufts.test.ts`, and
 `tests/voyage.mjs` blows a clock in a warm column and in open air.

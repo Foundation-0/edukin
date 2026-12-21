@@ -24,6 +24,24 @@
     opacity: 1;
   }
 }
+/* A panel on its way out (src/closing.ts): it stands where it stood, over a valley that is already awake. */
+#closing {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  overflow: hidden;
+  pointer-events: none;
+  background: #0f1c36a1;
+}
+#closing:has(.evolve-card) {
+  background: transparent;
+}
+#closing,
+#closing * {
+  animation: none !important;
+}
 .lesson-shell {
   width: min(540px, calc(100vw - 24px));
   overflow: auto;
@@ -137,6 +155,23 @@
 .settings h2 {
   margin-top: 4px;
 }
+/* An on or off choice: the name on the left, how it stands on the right. */
+.toggle {
+  justify-content: space-between;
+  padding-left: 16px;
+}
+.toggle b {
+  min-width: 58px;
+  padding: 6px 10px;
+  border-radius: 99px;
+  border: 2px solid var(--ink);
+  background: #cfc3a4;
+  font: 400 22px/1 var(--display);
+}
+.toggle[aria-checked='true'] b {
+  background: #306f57;
+  color: #fffcea;
+}
 .saved {
   color: #31735c;
 }
@@ -168,8 +203,25 @@
   align-items: baseline;
 }
 .party-row small {
-  font-size: 0.75em;
+  font-size: max(14px, 0.75em);
   color: #655a70;
+}
+.party-row .mood,
+.bio .mood {
+  margin: 4px 0 0;
+}
+.paper .mood span {
+  color: #cdbf9f;
+}
+.paper .mood span.on {
+  color: #e8556c;
+}
+.paper .mood-tired span.on {
+  color: #d58a1c;
+}
+.bio .feeling {
+  display: block;
+  margin-top: 4px;
 }
 .paper .health {
   max-width: 200px;
@@ -199,7 +251,7 @@
   min-width: 155px;
   margin: 8px 0;
 }
-.bio span:not(.health span) {
+.bio span:not(.health span, .mood span) {
   font-size: 14px;
   color: #5d5a63;
 }
