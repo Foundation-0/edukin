@@ -1471,7 +1471,7 @@ export function stoneRing(): StoneRing {
 }
 
 /**
- * What the game calls a specimen. Living things and rocks are "Unidentified" until the player has worked
+ * What the game calls a specimen. Living things and rocks are "Unknown" until the player has worked
  * out their kind. The river and the built things are plain to see. The standing stones get their names once
  * the player has found what they mark.
  */

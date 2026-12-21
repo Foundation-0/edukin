@@ -63,7 +63,7 @@ try {
   const fixture = {
     ...fresh,
     reactions: ['drift'],
-    play: { ...fresh.play, firsts: { ...fresh.play.firsts, 'first-puff': t - 30 } },
+    play: { ...fresh.play, firsts: { ...fresh.play.firsts, 'first-puff': t - 90 } },
     explained: [{ kin: 'pip', id: 'steam', line: 'Fire made the water so hot it turned to steam.', t: t - 10 }],
     // The card waits for the first friend (before it the valley stays quiet), so the Spriglet has joined.
     team: [{ id: 'pip', level: 5, mastery: 0, xp: 0, hp: 33, battles: 0 }],
@@ -74,8 +74,17 @@ try {
   // ---- 1. seen this before ----
   const context = await newContext()
   let page = await open(context, { fixture })
+  // First a small note at the top, which never blocks the world; tapping it opens the card.
+  const peek = page.locator('.seen-peek')
+  await peek.waitFor({ timeout: 40000 })
+  assert.match(await peek.innerText(), /Seen this before!/)
+  const box = await peek.boundingBox()
+  const view = page.viewportSize()
+  assert.ok(box.height < view.height * 0.12, 'the note is small: ' + box.height)
+  await shot(page, 'seen-peek')
+  await press(page, peek)
   const card = page.locator('.seen')
-  await card.waitFor({ timeout: 40000 })
+  await card.waitFor({ timeout: 5000 })
   assert.match(await card.innerText(), /Seen this before!/)
   assert.equal(await card.locator('.seen-pair figure').count(), 2, 'two sketches side by side')
   assert.equal(await card.locator('.seen-pair img').count(), 2)
@@ -87,10 +96,10 @@ try {
   await shot(page, 'seen-before')
 
   // ---- 2. a wrong answer says why, keeps the pictures, and asks again ----
-  const wrong = card.locator('.seen-choices button', { hasText: 'Both of them happen outside.' })
+  const wrong = card.locator('.seen-choices button', { hasText: 'Light things have no weight at all.' })
   await press(page, wrong)
-  assert.match(await card.locator('.seen-why').innerText(), /not why/)
-  assert.match(await card.locator('.seen-why').innerText(), /Moving air carries light things/, 'it names the real mechanism')
+  assert.match(await card.locator('.seen-why').innerText(), /does not fit/)
+  assert.doesNotMatch(await card.locator('.seen-why').innerText(), /Moving air carries light things/, 'the answer is not given away')
   assert.equal(await wrong.isDisabled(), true)
   assert.equal(await card.locator('.seen-pair img').count(), 2, 'the pictures stay')
   assert.equal((await save(page)).linked, undefined, 'nothing is linked by a wrong answer')
@@ -131,17 +140,17 @@ try {
   assert.match(sketches, /Seeds on the wind/)
   await shot(page, 'sketches-page')
   await press(page, page.locator('#fb-tab-reactions'))
-  const total = Object.keys(REACTIONS).length
-  assert.equal(await page.locator('.rx-card').count(), total)
-  assert.equal(await page.locator('.rx-card.faint').count(), total - 1, 'one found, the rest are shadows')
+  // The alpha book holds only what was found: no wall of grey slots for what is left.
+  assert.equal(await page.locator('.rx-card').count(), 1)
+  assert.equal(await page.locator('.rx-card.faint').count(), 0, 'no shadows of what is not found')
   const rx = await page.locator('.rx-card:not(.faint)').innerText()
   assert.match(rx, /Drifting/)
   assert.match(rx, /Wind carries steam and mist along/)
-  assert.match(await page.locator('.rx-card.faint').first().innerText(), /\?/)
+  void REACTIONS
   await shot(page, 'reactions-page')
   await press(page, page.locator('#fb-tab-guide'))
   assert.match(await page.locator('.fb-page').innerText(), /kinds out here\./, 'the Guide collapses what is not found yet')
-  assert.doesNotMatch(await page.locator('.fb-page').innerText(), /Unidentified/)
+  assert.doesNotMatch(await page.locator('.fb-page').innerText(), /Unknown/)
   await shot(page, 'guide-page')
   await press(page, page.locator('.fieldbook [data-act="close"]'))
   // It is not asked again.

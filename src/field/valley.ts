@@ -72,6 +72,20 @@ export function joinedAt(g: Game): number | null {
   return stamps.length ? Math.min(...stamps) : -Infinity
 }
 
+/** Game minutes ahead the weather must still allow an event when it rises, so a child has time to walk there. */
+export const HOLDS = 120
+/**
+ * Whether the real weather allows this event now and still will over the next two game hours (checked each hour).
+ * An event that would pass before a child could walk to it does not rise.
+ */
+export function lasts(g: Game, kind: EventKind, at: Point): boolean {
+  if (eventPossible(g, kind, at)) return false
+  const t = g.living?.t
+  if (!g.living || t === undefined) return true
+  for (let dt = 60; dt <= HOLDS; dt += 60) if (weatherReason({ ...g, living: { ...g.living, t: t + dt } }, kind, at)) return false
+  return true
+}
+
 /**
  * The guaranteed first event: no dice. It rises the first kind the real weather allows at this hour, and nothing
  * when the weather allows none (the next hour looks again). Never made up: it asks the same rules as brew().
@@ -79,7 +93,7 @@ export function joinedAt(g: Game): number | null {
 export function brewFirst(g: Game, hero: Point, minute: number): Brewing | null {
   for (const i of order(minute)) {
     const kind = KINDS[i]
-    if (eventPossible(g, kind, eventSpot(g, kind))) continue
+    if (!lasts(g, kind, eventSpot(g, kind))) continue
     return rise(g, kind, hero, minute)
   }
   return null
@@ -90,8 +104,8 @@ export function brew(g: Game, hero: Point, minute: number): Brewing | null {
   const seed = g.living?.seed ?? DEFAULT_SEED
   for (const i of order(minute)) {
     const kind = KINDS[i]
-    if (eventPossible(g, kind, eventSpot(g, kind))) continue
     if (hash(seed + Math.floor(minute / 60) * 31, i + 5) >= CHANCE) continue
+    if (!lasts(g, kind, eventSpot(g, kind))) continue
     return rise(g, kind, hero, minute)
   }
   return null

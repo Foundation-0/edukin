@@ -19,4 +19,4 @@ export function badgeFor(steps: { type: string }[], grade: 'exact' | 'close', mi
 }
 /** A rock whose family is not settled yet (a look-alike with no test): never "Undefined rock". */
 export const untestedRock = (family: unknown) =>
-  typeof family === 'string' && family ? `${family[0].toUpperCase()}${family.slice(1)} rock` : 'Unidentified rock'
+  typeof family === 'string' && family ? `${family[0].toUpperCase()}${family.slice(1)} rock` : 'Unknown rock'

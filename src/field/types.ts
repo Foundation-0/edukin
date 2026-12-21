@@ -316,6 +316,8 @@ export interface Moment {
   over: 'won' | 'lost' | null
   /** 0..1 of what was saved (the calm reached, the share of the orchard unburnt, beds dry, seedlings alive). */
   score: number
+  /** A wild kin of the place that came to help, when nobody on the team knew a move for this event. Not on the team. */
+  guest?: Id
 }
 
 export interface MomentResult {

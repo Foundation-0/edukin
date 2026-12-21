@@ -43,7 +43,7 @@ export interface PatternDef {
   name: string
   /** The one line that names the shared mechanism. */
   line: string
-  /** The question's wrong answers: real things both sightings have in common that are not the mechanism. */
+  /** The question's wrong answers: ideas a child might really hold about both sightings, which the pictures do not fit. */
   wrong: [string, string]
   /** A backend invariant this pattern is the same idea as, where one already exists (a test checks the id is real). */
   relatedInvariantId?: string
@@ -58,7 +58,7 @@ export const PATTERNS: Record<PatternKey, PatternDef> = {
     id: 'difference-moves',
     name: 'A difference makes things move',
     line: 'Things move when one place has more than another, like water high up and low down.',
-    wrong: ['Both of them happen outside.', 'Both of them can happen in water.'],
+    wrong: ['Things move by themselves, for no reason.', 'Big things always move faster than small ones.'],
     structural: 'flux = conductance * (potential_high - potential_low), and flux stops when the difference is zero',
     rule: 'flow follows a difference',
   },
@@ -66,7 +66,7 @@ export const PATTERNS: Record<PatternKey, PatternDef> = {
     id: 'heavy-settles',
     name: 'Heavy things settle low',
     line: 'Heavy things run downhill and settle low. Water does, cold air does, and so do loose rocks.',
-    wrong: ['Both of them happen outside.', 'Both of them can happen when it rains.'],
+    wrong: ['Low places pull things toward them.', 'Only water can run downhill.'],
     structural: 'dx/dt = -k * grad(height) for dense material, so it collects at local minima',
     rule: 'dense things pool in the lowest place',
   },
@@ -74,7 +74,7 @@ export const PATTERNS: Record<PatternKey, PatternDef> = {
     id: 'wind-carries',
     name: 'Wind carries light things',
     line: 'Moving air carries light things along with it, like seeds, smoke, steam and mist.',
-    wrong: ['Both of them happen outside.', 'Both of them can be seen on a sunny day.'],
+    wrong: ['Light things have no weight at all.', 'Seeds and smoke fly by themselves.'],
     relatedInvariantId: 'edumon.inv.thermal-transport-mechanisms',
     structural: 'velocity of a light particle = velocity of the air + a small fall speed',
     rule: 'light things go where the air goes',
@@ -83,7 +83,7 @@ export const PATTERNS: Record<PatternKey, PatternDef> = {
     id: 'heat-hot-to-cold',
     name: 'Heat goes from hot to cold',
     line: 'Heat always moves from the hotter thing to the colder thing, until they match.',
-    wrong: ['Both of them happen outside.', 'Both of them can happen at night.'],
+    wrong: ['Cold moves into the warm thing.', 'Things warm up if you just wait.'],
     relatedInvariantId: 'edumon.inv.thermal-transport-mechanisms',
     structural: 'q = -k * grad(T): heat flows from high T to low T',
     rule: 'heat flows down a temperature difference',
@@ -92,7 +92,7 @@ export const PATTERNS: Record<PatternKey, PatternDef> = {
     id: 'fire-needs-three',
     name: 'Fire needs three things',
     line: 'A fire needs heat, something to burn and air. Take one away and it stops.',
-    wrong: ['Both of them happen outside.', 'Both of them can happen on a dry day.'],
+    wrong: ['Fire only needs something to burn.', 'Fire only needs to be hot.'],
     structural: 'combustion requires heat, fuel and oxidiser together; removing any one stops it',
     rule: 'three needs, and one missing stops it',
   },
@@ -100,16 +100,16 @@ export const PATTERNS: Record<PatternKey, PatternDef> = {
     id: 'states-change',
     name: 'Heat and cold change things',
     line: 'Heat and cold can turn a thing into another state: ice to water, water to steam, steam to mist.',
-    wrong: ['Both of them happen outside.', 'Both of them can be seen in the morning.'],
+    wrong: ['Water that turns to steam is gone.', 'Ice and water are not the same stuff.'],
     relatedInvariantId: 'edumon.inv.phase-change-mass-conservation',
     structural: 'state = f(temperature, pressure), and the amount of matter stays the same across a change',
     rule: 'matter changes state but is not lost',
   },
   'needs-met': {
     id: 'needs-met',
-    name: 'Living things go where their needs are',
+    name: 'Living things stay where their needs are met',
     line: 'Plants and animals grow, gather and settle where what they need is: water, warmth, food and safety.',
-    wrong: ['Both of them happen outside.', 'Both of them have living things in them.'],
+    wrong: ['They end up there just by luck.', 'They stay where it looks nice.'],
     relatedInvariantId: 'edumon.inv.energy-conversion-limiting-rate',
     structural: 'growth rate = min over needs of what each need supplies',
     rule: 'the scarcest need sets the pace',
@@ -118,7 +118,7 @@ export const PATTERNS: Record<PatternKey, PatternDef> = {
     id: 'sun-keeps-time',
     name: 'The Sun keeps the clock',
     line: 'The Sun comes back the same way each day and each year, so shadows, seasons and living things keep time with it.',
-    wrong: ['Both of them happen outside.', 'Both of them can be seen from the meadow.'],
+    wrong: ['Living things just guess the time.', 'The Sun moves faster in summer.'],
     structural: 'a periodic driver with period P makes every response repeat with period P',
     rule: 'one steady cycle sets many rhythms',
   },
@@ -126,7 +126,7 @@ export const PATTERNS: Record<PatternKey, PatternDef> = {
     id: 'light-travels',
     name: 'Light goes straight',
     line: 'Light travels in straight lines, so things make shadows. Water and ice can bend it. Light is far faster than sound.',
-    wrong: ['Both of them happen outside.', 'Both of them can be bright.'],
+    wrong: ['Light bends round corners.', 'Shadows are made of dark stuff.'],
     structural: 'rays are straight in one material and bend where the material changes; c is far greater than the speed of sound',
     rule: 'light goes in lines and bends at edges',
   },

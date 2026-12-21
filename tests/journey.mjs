@@ -35,7 +35,8 @@ const oak = JSON.parse(
 )
 const WONDERS = ['rainbow', 'river-mist', 'dew-webs', 'hoar-frost', 'meteor-shower', 'moon-halo', 'fairy-ring', 'frogspawn', 'dawn-chorus', 'glow-worms', 'swallows', 'bluebells', 'mayfly-swarm']
 const base = (process.env.BASE_URL || 'http://127.0.0.1:5173/valley/').replace(/#.*$/, '')
-const pinned = base + '#t=283080&seed=7'
+// The lessons, battles and skill rows this journey plays are hidden in the alpha: #full brings them back.
+const pinned = base + '#t=283080&seed=7&full'
 
 const browser = await chromium.launch()
 try {
@@ -162,13 +163,13 @@ try {
   await see('Try another prediction.')
   assert.ok(await button('The leaf in the shade').isDisabled())
   await see('Mastery 0/3')
-  await answer('The leaf in the sunshine', 'You learned: Leaf Kitchen')
+  await answer('The leaf in the sunshine', 'Sun Sip learned!')
   assert.ok(await button(/Sugar Slows Down/).isDisabled())
   await click(/Garden Fair Test/)
-  await answer('Same water, different light', 'You learned: Garden Fair Test')
+  await answer('Same water, different light', 'Twin Leaves learned!')
   await click(/Sugar Slows Down/)
   await see('Mastery 2/3')
-  await answer('Carbon dioxide', 'You learned: Sugar Slows Down')
+  await answer('Carbon dioxide', 'Sugar Rush learned!')
   await see('3/3 mastered')
   assert.equal(await page.locator('.evolution').count(), 0, 'three lessons alone do not evolve Spriglet')
   assert.ok(!(await save()).team.find((m) => m.id === 'pip').evolved)

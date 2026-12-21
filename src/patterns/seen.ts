@@ -7,7 +7,7 @@ import './seen.css'
 import type { Game } from '../game'
 import { chime } from '../audio'
 import { sightingPicture } from './pictures'
-import { PATTERNS, FIELD_NAMES, type PatternKey } from './tags'
+import { FIELD_NAMES, type PatternKey } from './tags'
 import { choicesFor, link, readyPair, recordSightings, sightingTitle, type Pair, type Sighting } from './sightings'
 
 export interface TickOptions {
@@ -62,8 +62,34 @@ function close() {
   card = null
 }
 
+/** How long the small "Seen this before" note waits at the top before it tucks itself away for later. */
+const PEEK_MS = 25000
+
+/**
+ * First a small note at the top of the screen, which never covers the hero or blocks a tap on the world. Tapping it
+ * opens the card with the two sketches and the question.
+ */
+function peek(g: Game, pair: Pair, opts: TickOptions) {
+  const el = document.createElement('button')
+  el.type = 'button'
+  el.className = 'seen-peek'
+  el.innerHTML = `<img class="pixel" alt="" src="${sightingPicture(pair.a.source, pair.a.field)}"><span><b>Seen this before!</b><small>Tap to look</small></span><img class="pixel" alt="" src="${sightingPicture(pair.b.source, pair.b.field)}">`
+  const timer = window.setTimeout(() => {
+    if (card !== el) return
+    later.set(pair.pattern, performance.now() + LATER_MS)
+    close()
+  }, PEEK_MS)
+  el.addEventListener('click', () => {
+    window.clearTimeout(timer)
+    close()
+    show(g, pair, opts)
+  })
+  document.body.append(el)
+  card = el
+  chime('tap')
+}
+
 function show(g: Game, pair: Pair, opts: TickOptions) {
-  const def = PATTERNS[pair.pattern]
   const el = document.createElement('section')
   el.className = 'seen'
   el.setAttribute('role', 'dialog')
@@ -97,14 +123,16 @@ function show(g: Game, pair: Pair, opts: TickOptions) {
       opts.openBook('patterns')
       return
     }
-    // A wrong answer is true about both, so say that, and point back at the two pictures.
+    // A wrong idea does not fit the pictures: point back at them, and let the child pick again (no answer given away).
     chime('miss')
     button.disabled = true
-    why.textContent = `That is true of both, but it is not why. Look at the two pictures again. ${def.line}`
+    why.textContent = 'That idea does not fit both pictures. Look at them again. What made each one happen?'
   })
   document.body.append(el)
   card = el
-  el.querySelector<HTMLButtonElement>('[data-i]')?.focus({ preventScroll: true })
+  // Focus the card, not an answer, so Enter never picks one by accident.
+  el.tabIndex = -1
+  el.focus({ preventScroll: true })
 }
 
 /**
@@ -123,7 +151,8 @@ export function patternsTick(g: Game, opts: TickOptions): void {
     lastAt = { x: g.position.x, y: g.position.y }
     stillSince = now
   }
-  if (opts.busy) {
+  // The join's celebration (and any other) is the child's moment: nothing is put on top of it.
+  if (opts.busy || document.body.classList.contains('celebrating')) {
     // Something else has the screen (a card, a moment, a ceremony): step aside, and come back later.
     if (card) close()
     quietUntil = Math.max(quietUntil, now + BUSY_MS)
@@ -135,7 +164,7 @@ export function patternsTick(g: Game, opts: TickOptions): void {
   if (!g.team.length) return
   const skip = new Set([...later].filter(([, until]) => until > now).map(([id]) => id))
   const pair = readyPair(g, skip)
-  if (pair) show(g, pair, opts)
+  if (pair) peek(g, pair, opts)
 }
 
 export type { PatternKey }

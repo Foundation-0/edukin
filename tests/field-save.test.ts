@@ -115,3 +115,16 @@ test('every kind of moment restores, and damaged ones are dropped without costin
   const stripped = game(['dew'])
   assert.equal(restoreMoment(JSON.parse(JSON.stringify(other.moment)), stripped), undefined)
 })
+
+test('a valley event with a wild helper of the place survives a reload, and the helper never joins the team', () => {
+  const g = game(['volt'], undefined, undefined, 0)
+  const m = eventMoment(['volt'], 'flood', { guest: 'stone' })
+  assert.equal(m.guest, 'stone')
+  const back = restoreMoment(JSON.parse(JSON.stringify(m)), { ...g, team: g.team })!
+  assert.ok(back, 'restored')
+  assert.equal(back.guest, 'stone')
+  assert.ok(back.units.some((u) => u.side === 'ally' && u.key === 'stone'))
+  // A record that names a helper which is not in its units, or a team kin as a helper, keeps no helper.
+  const odd = restoreMoment({ ...JSON.parse(JSON.stringify(m)), guest: 'volt' }, g)
+  assert.equal(odd, undefined, 'a stone ally with no matching helper or team kin is refused')
+})

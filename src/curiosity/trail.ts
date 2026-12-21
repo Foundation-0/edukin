@@ -35,7 +35,7 @@ export const EVENT_QUESTION: Record<EventKind, string> = {
 /** One plain line under the question on the pill's card. */
 export const HINTS: Record<Question['step'], string> = {
   shy: 'Be still. Let the wind carry some seeds to it.',
-  water: 'Watch where a seed lands. The arrow points to the river.',
+  water: 'Go to the river. Blow seeds where the wind blows over the water.',
   event: 'The arrow points the way. Go and see for yourself.',
   'event-wait': 'Watch the sky. The valley is always changing.',
   pattern: 'Open the field book and look at Patterns.',
@@ -79,11 +79,11 @@ export function nextQuestion(g: Game, hero: Point = g.position): Question {
     return { step: 'water', text: 'Where do the wind seeds go?', target: riverDownwind(g, hero) }
   const seenEvent = (g.valley?.day ?? -1) >= 0
   const linkable = linkedCount(g) === 0 && hasSomethingToLink(g)
-  // An event only starts when the weather allows it and a kin on the team can help (a lone Spriglet only knows how to
-  // help with frost). Wait for one for a few hours after the guarantee could have fired, then move on to the next step.
+  // An event only starts when the real weather allows it (a calm, settled spell allows none). Wait for one for a few
+  // hours after the guarantee could have fired, then move on to the next step rather than wait for ever.
   const since = joinedAt(g)
   const waitedLong = since !== null && (g.living?.t ?? DEFAULT_T) - since > EVENT_PATIENCE
-  if (!seenEvent && !(waitedLong && linkable)) return { step: 'event-wait', text: 'What will the sky do next?' }
+  if (!seenEvent && !waitedLong) return { step: 'event-wait', text: 'What will the sky do next?' }
   if (linkable) return { step: 'pattern', text: 'Where have you seen this before?', opens: 'book' }
   return { step: 'more', text: 'What else is out there?' }
 }

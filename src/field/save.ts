@@ -4,6 +4,7 @@
  * save. Old saves lack all of these and load unchanged.
  */
 import { ids, maxHp, type Game, type Id } from '../game'
+import { guestMon } from './sim'
 import { REACTIONS, SIZE } from './surfaces'
 import {
   AIRS, GROUNDS, ITEMS, SOILS, TEMPERS, COLS, ROWS, MAX_OUT,
@@ -109,12 +110,13 @@ function restoreGoal(raw: unknown): Goal | undefined {
   return undefined
 }
 
-function restoreUnit(raw: unknown, g: Pick<Game, 'team'>): Unit | undefined {
+function restoreUnit(raw: unknown, g: Pick<Game, 'team'>, guest?: Id): Unit | undefined {
   if (typeof raw !== 'object' || raw === null) return undefined
   const u = raw as Record<string, unknown>
   if (!ids.includes(u.species as Id) || (u.side !== 'ally' && u.side !== 'wild')) return undefined
   if (u.side === 'ally') {
-    const m = g.team.find((x) => x.id === u.species)
+    // The wild helper of the place is not on the team: it is checked against a fresh young kin of its kind.
+    const m = g.team.find((x) => x.id === u.species) ?? (guest && u.species === guest ? guestMon(guest) : undefined)
     if (!m || u.key !== u.species) return undefined
     if (!num(u.hp, 0, maxHp(m)) || u.maxHp !== maxHp(m)) return undefined
   } else if (u.key !== 'wild') return undefined
@@ -151,7 +153,8 @@ export function restoreMoment(raw: unknown, g: Game): Moment | undefined {
   for (const k of ['sunElevation', 'sunAzimuth', 'cover', 'rain', 'windSpeed', 'windFrom', 'air', 'dewGap', 'moonLit', 'moonAzimuth']) if (!num(sky[k], -1e4, 1e4)) return undefined
   for (const k of ['sunny', 'thunder', 'fog', 'night', 'moonUp']) if (typeof sky[k] !== 'boolean') return undefined
   if (!Array.isArray(r.units) || r.units.length < 1 || r.units.length > 4) return undefined
-  const units = r.units.map((u) => restoreUnit(u, g))
+  const guest = ids.includes(r.guest as Id) && !g.team.some((m) => m.id === r.guest) ? (r.guest as Id) : undefined
+  const units = r.units.map((u) => restoreUnit(u, g, guest))
   if (units.some((u) => !u)) return undefined
   // No more than three of the team come out; extra allies in a damaged record are dropped.
   let seen = 0
@@ -194,6 +197,7 @@ export function restoreMoment(raw: unknown, g: Game): Moment | undefined {
     centre: pt(r.centre),
     sky: { ...(sky as unknown as Moment['sky']) },
     units: us,
+    ...(guest && us.some((u) => u.key === guest) ? { guest } : {}),
     grid: {
       origin: pt(gr.origin),
       ground: [...(gr.ground as never[])], timer: [...(gr.timer as number[])], charge: [...(gr.charge as number[])],

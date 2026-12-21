@@ -204,17 +204,23 @@ The alpha joins seven pieces of work on top of the play layer. Each has its own 
 - **Always a next question.** One pill asks a question about the world, and an arrow at the screen edge points where to
   go: the shy kin, then where the wind seeds go, then the first valley event, then a pattern, then a kin that is
   ready to change. The first event is promised about two game hours after the join, chosen from what the real
-  weather allows and only if a kin on the team can help. A lone Spriglet can only help with frost, so if no event
-  can come, the pill moves on to patterns after a few more hours.
+  weather allows and will still allow for the next two hours, so a child has time to walk there. When nobody on the
+  team knows a move for it, a wild kin of that place comes to help (a Rillip for a fire or a frost, a Shardle for a
+  flood) and the moment says so. On a calm spell with no event, the pill moves on after a few more hours. Tapping the
+  pill opens the question with one hint, and "Show me" makes the edge arrow pulse.
+- **The airship waits.** The airship's call and the Skybound button come after the first pattern page is linked, and
+  the call steps away after half a minute.
 - **Explain it to your kin.** After a won moment the kin tilts its head and asks why it worked. The choices are built
   from what the team really did. A wrong idea is tried and shown not to fit, and the child picks again. A right one
   is written in the sketchbook.
 - **Seen this before.** Reactions, first times, wonders and events are tagged with a shared mechanism. When the same
-  mechanism turns up in a second field, a card shows both sketches and asks what is the same. It waits until the
-  first friend has joined and the hero is standing still.
+  mechanism turns up in a second field and in another place (or at least an hour later), a small note at the top
+  says "Seen this before!". Tapping it opens both sketches and asks what is the same. The wrong answers are ideas a
+  child might really hold, and a wrong pick points back at the pictures without giving the answer away. It waits
+  until the first friend has joined, never covers the join's celebration, and tucks itself away if not tapped.
 - **Evolving by understanding.** Two things explained to a kin and one pattern linked is enough to evolve it in one
   session.
-- **Truth fixes.** Events start only when the weather allows them and a kin can help, every line about a passing
+- **Truth fixes.** Events start only when the weather allows them and someone can help, every line about a passing
   event matches the real weather, and the airship drifts honestly in a crosswind it cannot beat.
 
 ## What this does not do yet

@@ -75,15 +75,30 @@ export interface Pair {
   a: Sighting
   b: Sighting
 }
-/** The pattern, not yet linked and not set aside, that has just been seen in two different fields. Oldest second field first. */
+/** Game minutes apart two sightings must be to count as "before", when the place of one of them is not known. */
+export const APART = 60
+/**
+ * Whether the second sighting was really somewhere else, or at least another time: two names of places that differ,
+ * or, when one place is not known (saved before this visit), an hour or more apart. Two sketches from the same spot
+ * and the same minute are one thing seen, not "seen before".
+ */
+export const elsewhere = (a: Sighting, b: Sighting) => (a.place && b.place ? a.place !== b.place : Math.abs(b.t - a.t) >= APART)
+
+/**
+ * The pattern, not yet linked and not set aside, that has just been seen in two different fields and in two
+ * different places (or times). Oldest second sighting first.
+ */
 export function readyPair(g: Game, skip: ReadonlySet<string> = new Set()): Pair | null {
   const linked = new Set(g.linked ?? [])
   let best: Pair | null = null
   for (const p of Object.keys(PATTERNS) as PatternKey[]) {
     if (linked.has(p) || skip.has(p)) continue
-    const f = byField(g, p)
-    if (f.length < 2) continue
-    if (!best || f[1].t < best.b.t) best = { pattern: p, a: f[0], b: f[1] }
+    const all = sightingsOf(g, p)
+    let pair: Pair | null = null
+    for (let j = 1; j < all.length && !pair; j++)
+      for (let i = 0; i < j && !pair; i++)
+        if (all[i].field !== all[j].field && elsewhere(all[i], all[j])) pair = { pattern: p, a: all[i], b: all[j] }
+    if (pair && (!best || pair.b.t < best.b.t)) best = pair
   }
   return best
 }
@@ -146,7 +161,8 @@ export function sightingLine(s: Pick<Sighting, 'source'>): string {
   const id = kind === 'told' ? b : a
   if ((kind === 'reaction' || kind === 'told') && Object.hasOwn(REACTIONS, id)) return REACTIONS[id].why
   if (kind === 'first' && isFirst(id)) return FIRSTS[id].saw
-  if (kind === 'wonder' && Object.hasOwn(WONDERS, id)) return WONDERS[id as keyof typeof WONDERS].explain
+  // A wonder's page says only what the child saw: the facts behind it wait in the Guide.
+  if (kind === 'wonder' && Object.hasOwn(WONDERS, id)) return 'I saw it here.'
   if (kind === 'living' && Object.hasOwn(living, id)) return living[id as keyof typeof living].reward
   return ''
 }

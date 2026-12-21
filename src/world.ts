@@ -2986,9 +2986,14 @@ export function world(
 
     ctx.save()
     ctx.translate(-cam.x, -cam.y)
+    /** Where the last label was drawn (it may have moved off the hero or in from an edge), for its tap area. */
+    let labelAt = { x: 0, y: 0 }
     function label(x: number, y: number, text: string, quiet = false) {
       ctx.font = '14px "Jersey 10", monospace'
       const w = Math.ceil(ctx.measureText(text).width) + 14
+      // Never over the hero's face: a label that would sit on the hero moves up, clear of its head.
+      const crown = hero.y - 38
+      if (Math.abs(x - hero.x) < w / 2 + 9 && y + 5 > crown && y - 12 < hero.y + 2) y = crown - 6
       // Always inside the picture: a label near the edge slides in instead of being cut off.
       x = Math.min(cam.x + W - w / 2 - 2, Math.max(cam.x + w / 2 + 2, x))
       y = Math.min(cam.y + H - 8, Math.max(cam.y + 14, y))
@@ -2997,6 +3002,7 @@ export function world(
       ctx.fillStyle = quiet ? '#e9e6d2' : '#fffae1'
       ctx.textAlign = 'center'
       ctx.fillText(text, x, y + 1)
+      labelAt = { x, y }
       return w
     }
     const above = (s: Specimen) => {
@@ -3009,7 +3015,8 @@ export function world(
     const covered = events.paused()
     // Names that hover under a mouse left where it was stay quiet for a few seconds after a card or the creator closes.
     if (covered) hoverQuiet = wall + 3
-    const labelsOff = !!scene || !!ceremony || covered || !!events.moment?.active
+    // The join's celebration is the child's moment too: no name labels on top of it.
+    const labelsOff = !!scene || !!ceremony || covered || !!events.moment?.active || document.body.classList.contains('celebrating')
     if (labelsOff) {
       // No name labels while a fight is on, a moment is on, a companion changes or a card is open.
     } else if (hover && wall < hoverQuiet) {
@@ -3057,17 +3064,17 @@ export function world(
     } else if (handy) {
       // Something for the hands: a clock to pick, a breath to blow.
       const w = label(handy.x, handy.y, handy.text)
-      prompt = { x: handy.x, y: handy.y - 3.5, w, h: 17, act: handy.act }
+      prompt = { x: labelAt.x, y: labelAt.y - 3.5, w, h: 17, act: handy.act }
     } else if (thing && !hover) {
       const lift = thing.kind === 'sign' ? 34 : 22,
         w = label(thing.x, thing.y - lift, thingName(thing)),
         th = thing
-      if (th === nearThing) prompt = { x: th.x, y: th.y - lift - 3.5, w, h: 17, act: () => examine(th) }
+      if (th === nearThing) prompt = { x: labelAt.x, y: labelAt.y - 3.5, w, h: 17, act: () => examine(th) }
     } else if (nearSpec && !hover) {
       const p = above(nearSpec),
         w = label(p.x, p.y, specimenName(living, nearSpec)),
         s = nearSpec
-      prompt = { x: p.x, y: p.y - 3.5, w, h: 17, act: () => events.inspect(s) }
+      prompt = { x: labelAt.x, y: labelAt.y - 3.5, w, h: 17, act: () => events.inspect(s) }
     }
     // The companion's thought bubble: an icon of what it noticed, never words.
     if (notice && notice.age < NOTICE_LIFE && companionHere())

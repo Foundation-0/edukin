@@ -33,7 +33,7 @@ export const FIRSTS: Record<FirstId, First> = {
   'first-puff': {
     id: 'first-puff',
     title: 'Seeds on the wind',
-    saw: 'I brushed a white dandelion head and its seeds flew off. They all went the same way.',
+    saw: 'A white dandelion head let go of its seeds. They all flew off the same way.',
     wonder: 'What decides which way they go?',
     icon: 'seeds',
   },
@@ -61,8 +61,8 @@ export const FIRSTS: Record<FirstId, First> = {
   'first-far': {
     id: 'first-far',
     title: 'A long flight',
-    saw: 'I held a clock up high and blew. The seeds sailed a long way before they came down.',
-    wonder: 'Would they go as far from down in the grass?',
+    saw: 'I blew a clock, and the seeds sailed a long way before they came down.',
+    wonder: 'What makes them go even further?',
     icon: 'far',
   },
   'first-damp': {
@@ -90,7 +90,7 @@ export const FIRSTS: Record<FirstId, First> = {
     id: 'first-still',
     title: 'Keeping still',
     saw: 'When I stopped and waited, it peeped out and crept closer by itself.',
-    wonder: 'Why does walking up to it frighten it?',
+    wonder: 'Why did it come closer when I kept still?',
     icon: 'still',
   },
   'first-landing': {

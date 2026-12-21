@@ -118,16 +118,16 @@ try {
   // The first tap shakes the tree; a second tap on it is the closer look (docs/play.md).
   await tapAt(await screen(tree.x, tree.y - 6))
   // Read from the screen, not a dev handle: this check also runs on the built game, which has none.
-  await page.locator('#keys .prompt', { hasText: /Examine\s*·\s*Unidentified tree/ }).waitFor({ timeout: 30000 })
+  await page.locator('#keys .prompt', { hasText: /Examine\s*·\s*Unknown tree/ }).waitFor({ timeout: 30000 })
   await tapAt(await screen(tree.x, tree.y - 6))
   await page.locator('.paper.lens').waitFor({ timeout: 30000 })
-  assert.equal((await page.locator('.lens h1').textContent()).trim(), 'Unidentified tree')
+  assert.equal((await page.locator('.lens h1').textContent()).trim(), 'Unknown tree')
   // Step back out: the prompt beside the tree, then back in the way a player would.
   await page.keyboard.press('Escape')
   await page.locator('#keys .prompt').waitFor()
   // The mark is kept when the lens closes (the clock is paused while it is open, so the save waits for it).
   assert.ok((await save()).living.seen.includes(TREE), 'examining marks the tree as seen')
-  assert.match(await page.locator('#keys .prompt').textContent(), /Examine\s*·\s*Unidentified tree/)
+  assert.match(await page.locator('#keys .prompt').textContent(), /Examine\s*·\s*Unknown tree/)
   if (mobile) await page.locator('#keys .prompt').tap()
   else await page.keyboard.press('e')
   await page.locator('.paper.lens').waitFor()
@@ -287,7 +287,9 @@ try {
   assert.match(guideText, /\d+ kinds out here\./, 'the kinds not found are one line')
   assert.doesNotMatch(guideText, /Undefined/)
   await tools(alpha).press(alpha.locator('#fb-tab-reactions'))
-  await alpha.locator('.rx-card').first().waitFor()
+  // Reactions opens; with none found yet it holds one line, not a wall of grey slots.
+  await alpha.locator('.fb-page .fb-lead').first().waitFor()
+  assert.equal(await alpha.locator('.rx-card.faint').count(), 0, 'no shadows of reactions not found')
   await alpha.context().close()
 
   // ---- a save from before this feature loads cleanly ----

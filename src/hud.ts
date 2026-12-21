@@ -54,6 +54,11 @@ export const closeIcon = svg(X),
   forward = svg(ChevronRight),
   back = svg(ArrowLeft),
   check = svg(Check, 18)
+/**
+ * Whether the airship is offered yet. In the alpha it waits until the child has linked a first pattern page, so the
+ * first steps stay in the valley with one question at a time; the full game offers it with the first friend.
+ */
+export const airshipOpen = (g: Game) => !ALPHA || ((g as { linked?: unknown[] }).linked?.length ?? 0) > 0 || !!g.sky?.seen?.boarded
 /** The goal pill: one question about the world (src/curiosity/trail.ts). */
 export function goal(g: Game) {
   return nextQuestion(g, g.position).text
@@ -213,7 +218,7 @@ export function hud(g: Game, root: HTMLElement, near?: Target, spec?: Specimen, 
         ${has.book ? `<button class="book-link${news ? ' has-news' : ''}" data-do="fieldbook" aria-label="Field book${news ? ', something is ready' : ''}" title="Field book${touch ? '' : ' (N)'}">${svg(BookOpen, 20)}<span class="full">Field book</span><span class="short">Book</span></button>` : ''}
       </div>
     </div>
-    ${has.friend ? `<button class="frame sky-link" data-do="sky" aria-label="Fly to Skybound" title="Fly to Skybound${touch ? '' : ' (K)'}"><img class="pixel" src="${skyship(0).toDataURL()}" alt="">Skybound</button>` : ''}
+    ${has.friend && airshipOpen(g) ? `<button class="frame sky-link" data-do="sky" aria-label="Fly to Skybound" title="Fly to Skybound${touch ? '' : ' (K)'}"><img class="pixel" src="${skyship(0).toDataURL()}" alt="">Skybound</button>` : ''}
     <div class="tools">
       ${ALPHA ? '' : `<a class="frame tool roadmap" href="${roadmapUrl}" aria-label="Adventure roadmap" title="Adventure roadmap">${svg(Route, 24)}<span>Roadmap</span></a>`}
       <button class="frame tool" data-do="audio" title="${g.audio ? 'Mute sounds' : 'Enable sounds'}" aria-label="${g.audio ? 'Mute sounds' : 'Enable sounds'}">${svg(g.audio ? Volume2 : VolumeX, 26)}</button>
@@ -246,6 +251,9 @@ export function proximity(g: Game, t?: Target, s?: Specimen, touched = true) {
   keys.innerHTML = name
     ? `<button class="prompt" data-do="interact">${isTouch() ? '<b class="tap">Tap</b>' : '<kbd>E</kbd>'} ${name} ${forward}</button>`
     : isTouch()
-      ? `<div class="controls"><div class="mobile">Tap to walk or look closer</div></div>`
+      ? // The touch hint is for the very start: once the first kin has joined, the child knows how to move.
+        g.team.length
+        ? ''
+        : `<div class="controls"><div class="mobile">Tap to walk or look closer</div></div>`
       : `<div class="controls"><div class="desktop"><div class="wasd"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div> Move <i></i><kbd>E</kbd> Interact</div><div class="mobile">Tap to walk or interact</div></div>`
 }

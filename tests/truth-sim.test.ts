@@ -105,7 +105,7 @@ test('a calm nobody on the team can help with does not start; the first guided m
   assert.ok(canHelp(strong, NEED_WANTS.fog) || canHelp(strong, NEED_WANTS.hot) || canHelp(strong, NEED_WANTS.coldwet))
 })
 
-test('a valley event nobody could help with is not possible, with a reason', () => {
+test('a valley event the team cannot help with brings a wild helper of the place; with none it is not possible, with a reason', () => {
   let t = MORNING
   const dry = (id: 'volt' | 'dew', mastery: number) => {
     // A day when the ground is dry, so only the party can be the reason.
@@ -117,8 +117,16 @@ test('a valley event nobody could help with is not possible, with a reason', () 
     throw new Error('no dry day')
   }
   const { g, k } = dry('volt', 0)
-  // volt at mastery 0 knows only its zap
-  assert.match(eventPossible(g, 'fire', g.position, k) ?? '', /None of your kin/)
+  // volt at mastery 0 knows only its zap, so a wild Dewdrop from the water comes to help, and says so in the moment.
+  assert.equal(eventPossible(g, 'fire', g.position, k), null)
+  const f = startEvent(g, 'fire', g.position, { force: true, sky: k })!
+  assert.equal(f.guest, 'dew')
+  assert.ok(f.units.some((u) => u.side === 'ally' && u.key === 'dew'))
+  assert.ok(!g.team.some((m) => m.id === 'dew'), 'the helper does not join the team')
+  // A worn-out Dewdrop on the team cannot help, and no wild one comes in its place.
+  const tired = game(['volt', 'dew'], t, undefined, 0)
+  tired.team.find((m) => m.id === 'dew')!.hp = 0
+  assert.match(eventPossible(tired, 'fire', tired.position, k) ?? '', /None of your kin/)
   const good = game(['dew', 'stone'], t)
   assert.equal(eventPossible(good, 'fire', good.position, k), null)
 })

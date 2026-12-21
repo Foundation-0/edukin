@@ -496,6 +496,8 @@ export function createMomentView(h: MomentHooks) {
     askEl.hidden = true
     endEl.hidden = true
     document.body.classList.add('in-moment')
+    // A wild kin of the place came to help: say so, so nobody wonders where it came from.
+    if (m.guest && !restoring) say('', `A wild ${species[m.guest].name} came to help.`, 5200)
     if (!restoring) h.changed()
   }
 
@@ -1483,7 +1485,8 @@ export function createMomentView(h: MomentHooks) {
       return 1
     },
     /** The wild kin's picture is drawn by the moment itself while it is on. */
-    hides: (id: string) => !!f && f.units.some((u) => u.side === 'wild' && u.species === id),
+    // A wild kin of a kind that is in the moment steps out of sight, so nobody on screen looks doubled.
+    hides: (id: string) => !!f && f.units.some((u) => u.species === id),
     get moment() {
       return f
     },
@@ -1520,7 +1523,12 @@ export function createMomentView(h: MomentHooks) {
     /** For tests: runs the moment to its end with the kin deciding for themselves, then shows the end card. */
     finish() {
       if (!f || ended) return null
-      quickFinish(f)
+      // Step by step, handling what happens as it happens, so the end (and the kin's question) is what play would give.
+      for (let s = 0; s < 300 && !f.over; s += 0.5) {
+        step(f, 0.5)
+        handle(drainEvents(f))
+      }
+      if (!f.over) quickFinish(f, 0)
       handle(drainEvents(f))
       conclude()
       return ended

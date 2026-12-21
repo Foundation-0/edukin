@@ -22,6 +22,8 @@ import {
 
 export type { EventKind } from './places'
 export interface StartOpts {
+  /** A wild kin of the place that comes out with the team to help (startEvent sets it; false: none, for tests). */
+  guest?: Id | false
   /** Kin to bring out (default: the party setup, else the healthy team, lead first). */
   out?: Id[]
   /** Override parts of the real sky (tests and playtests). */
@@ -72,12 +74,27 @@ export const EVENT_WANTS: Record<EventKind, Effect[]> = {
 }
 const EVENT_NAME: Record<EventKind, string> = { fire: 'a grass fire', flood: 'a flood', frost: 'a frost night' }
 
+/**
+ * The wild kin that lives at each event's place and comes to help when nobody on the team knows a move for it: a
+ * Rillip from the water for a fire or a frost (Splash Kick wets the grass and the cuttings), and a Shardle from the
+ * bank for a flood (Pebble Roll and Sand Shield hold the water back). Its first move already helps, so it always can.
+ */
+export const GUEST: Record<EventKind, Id> = { fire: 'dew', flood: 'stone', frost: 'dew' }
+/** The wild helper for this event, or null when the team can help by itself (or the helper is already on the team). */
+export function guestFor(g: Game, kind: EventKind): Id | null {
+  if (canHelp(g, EVENT_WANTS[kind])) return null
+  const id = GUEST[kind]
+  if (g.team.some((m) => m.id === id)) return null
+  return movesFor(id, 1, EVENT_WANTS[kind]).length ? id : null
+}
+
 /** Why this moment cannot happen here and now, or null when the real weather allows it. */
 export function eventPossible(g: Game, kind: EventKind, at: Point, sky?: Sky): string | null {
   const weather = weatherReason(g, kind, at, sky)
   if (weather) return weather
-  // A moment nobody on the team could help with would only be watched, so it does not start.
-  if (!canHelp(g, EVENT_WANTS[kind])) return 'None of your kin knows a move that helps with ' + EVENT_NAME[kind] + ' yet.'
+  // A moment nobody could help with would only be watched, so it does not start. A wild kin of the place helps a team
+  // that has no move for it yet (see GUEST).
+  if (!canHelp(g, EVENT_WANTS[kind]) && !guestFor(g, kind)) return 'None of your kin knows a move that helps with ' + EVENT_NAME[kind] + ' yet.'
   return null
 }
 
@@ -102,6 +119,16 @@ export function weatherReason(g: Game, kind: EventKind, at: Point, sky?: Sky): s
   if (!k.night || k.air - coldPool(k, at) > FROST_COLD) return 'A frost needs a night cold enough to hurt young plants, about -3 degrees.'
   if (k.cover >= 0.5) return 'Cloud keeps the heat in, so frost needs a clear sky.'
   return null
+}
+
+/**
+ * A wild helper as a kin record, at full health. It has lived at that place all its life, so it knows all four of its
+ * moves (a Shardle that could only roll pebbles would never hold a flood back; with Sand Shield it banks the water).
+ */
+export function guestMon(id: Id): Mon {
+  const m: Mon = { id, level: 5, xp: 0, hp: 1, mastery: 3, battles: 0 }
+  m.hp = maxHp(m)
+  return m
 }
 
 function build(g: Game, at: Point, goal: Goal, opts: StartOpts, wild?: Mon): Moment {
@@ -145,7 +172,11 @@ function build(g: Game, at: Point, goal: Goal, opts: StartOpts, wild?: Mon): Mom
       downed: false,
     }
   }
+  // A wild helper of the place takes the last spot, so no more than three come out.
+  const guest = opts.guest && !out.includes(opts.guest) ? opts.guest : undefined
+  if (guest && out.length >= MAX_OUT) out.length = MAX_OUT - 1
   const units: Unit[] = out.map((id, i) => unit(id, g.team.find((m) => m.id === id)!, 'ally', { x: at.x + spots[i].x, y: at.y + spots[i].y }))
+  if (guest) units.push(unit(guest, guestMon(guest), 'ally', { x: at.x + spots[out.length].x, y: at.y + spots[out.length].y }))
   if (wild) units.push(unit(wild.id, wild, 'wild', { x: at.x + 100, y: at.y - 20 }))
   const rng = ((seed * 2654435761) ^ (Math.floor(t0) * 40503) ^ ((opts.salt ?? 0) * 97) ^ goal.kind.length * 7919) >>> 0
   const f: Moment = {
@@ -176,6 +207,7 @@ function build(g: Game, at: Point, goal: Goal, opts: StartOpts, wild?: Mon): Mom
     events: [],
     over: null,
     score: 0,
+    ...(guest ? { guest } : {}),
   }
   goalDef(f).prepare(f)
   return f
@@ -209,6 +241,8 @@ export function startEvent(g: Game, kind: EventKind, at: Point, opts: StartOpts 
   const place = atSite(kind, at)
   if (!opts.force && eventPossible(g, kind, at, sky)) return null
   const area = (name: string, p: Point, r: number): Area => ({ name, at: p, r, hits: [], fuel: 0 })
+  const guest = opts.guest === false ? null : guestFor(g, kind)
+  if (guest) opts = { ...opts, guest }
   if (kind === 'fire') {
     const to = (sky.windFrom + 180) * (Math.PI / 180)
     // At the heath the beehives are where they are; anywhere else the protected patch lies downwind of the centre.

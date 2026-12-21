@@ -357,12 +357,7 @@ export function openLens(panel: HTMLElement, g: Game, s: Specimen, hooks: LensHo
             )}</b> ${esc(say.text)}</p></div>`
           : ''
       }
-      <h2>Investigate</h2>
-      ${
-        list.length
-          ? `<ul class="lens-list">${list.join('')}</ul>`
-          : '<p>There is nothing to measure here yet.</p>'
-      }
+      ${list.length ? `<h2>Investigate</h2><ul class="lens-list">${list.join('')}</ul>` : ''}
       <button type="button" class="action secondary" data-act="book" data-id="${
         named() && namedBy[s.kind] ? 'guide' : 'readings'
       }">${svg(BookOpen, 20)} Field book</button>`

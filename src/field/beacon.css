@@ -81,3 +81,18 @@
     height: 18px;
   }
 }
+
+/* "Show me" from the goal card: the arrow pulses a few times. */
+.valley-arrow.flash {
+  animation: arrow-flash 0.6s ease-in-out 4;
+}
+@keyframes arrow-flash {
+  50% {
+    transform: scale(1.35);
+    filter: brightness(1.4);
+  }
+}
+/* A card or modal over the valley owns the screen: the arrow waits underneath it. */
+body:has(#overlay:not([hidden])) .valley-arrow {
+  visibility: hidden;
+}

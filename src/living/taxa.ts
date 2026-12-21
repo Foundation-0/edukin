@@ -48,7 +48,7 @@ export const taxa: Record<TaxonId, Taxon> = {
     kind: 'tree',
     common: 'English oak',
     scientific: 'Quercus robur',
-    unknown: 'Unidentified tree',
+    unknown: 'Unknown tree',
     summary: 'A big, slow tree with lobed leaves and acorns that hang on long stalks.',
     facts: [
       'Oaks in the UK can support more than 2,300 different species, from insects to birds and fungi.',
@@ -77,7 +77,7 @@ export const taxa: Record<TaxonId, Taxon> = {
     kind: 'tree',
     common: 'White willow',
     scientific: 'Salix alba',
-    unknown: 'Unidentified tree',
+    unknown: 'Unknown tree',
     summary: 'A tall tree with silvery leaves that grows right beside rivers and streams.',
     facts: [
       'White willow is the largest willow, with mature trees up to 25 m tall.',
@@ -106,7 +106,7 @@ export const taxa: Record<TaxonId, Taxon> = {
     kind: 'tree',
     common: 'Silver birch',
     scientific: 'Betula pendula',
-    unknown: 'Unidentified tree',
+    unknown: 'Unknown tree',
     summary: 'A slender tree with white bark that peels like paper and small triangular leaves.',
     facts: [
       'Silver birch bark is white and peels in thin layers like tissue paper. It turns black and rugged at the base.',
@@ -135,7 +135,7 @@ export const taxa: Record<TaxonId, Taxon> = {
     kind: 'tree',
     common: 'Common alder',
     scientific: 'Alnus glutinosa',
-    unknown: 'Unidentified tree',
+    unknown: 'Unknown tree',
     summary: 'A dark tree of wet ground whose seeds sit in small woody cones.',
     facts: [
       'Alder is the only British native deciduous tree that makes cones.',
@@ -164,7 +164,7 @@ export const taxa: Record<TaxonId, Taxon> = {
     kind: 'tree',
     common: 'Apple',
     scientific: 'Malus domestica',
-    unknown: 'Unidentified tree',
+    unknown: 'Unknown tree',
     summary: 'An orchard tree with white spring blossom and apples to pick in autumn.',
     facts: [
       'Domestic apples have more than 6,000 varieties. Their wild ancestor still grows in Central Asia.',
@@ -200,7 +200,7 @@ export const taxa: Record<TaxonId, Taxon> = {
     kind: 'tree',
     common: 'Scots pine',
     scientific: 'Pinus sylvestris',
-    unknown: 'Unidentified tree',
+    unknown: 'Unknown tree',
     summary: 'An evergreen with blue-green needles in pairs and an orange-brown upper trunk.',
     facts: [
       'Scots pine is the only truly native pine in the UK.',
@@ -229,7 +229,7 @@ export const taxa: Record<TaxonId, Taxon> = {
     kind: 'tree',
     common: 'Norway spruce',
     scientific: 'Picea abies',
-    unknown: 'Unidentified tree',
+    unknown: 'Unknown tree',
     summary: 'A dark, cone-shaped evergreen with square needles and long hanging cones.',
     facts: [
       'Norway spruce can reach 40 m tall and live for up to 1,000 years.',
@@ -260,7 +260,7 @@ export const taxa: Record<TaxonId, Taxon> = {
     kind: 'shrub',
     common: 'Bramble',
     scientific: 'Rubus fruticosus',
-    unknown: 'Unidentified shrub',
+    unknown: 'Unknown shrub',
     summary: 'A thorny, arching shrub that makes blackberries late in summer.',
     facts: [
       'Bramble stems arch up to two metres or more and are covered in hooked thorns.',
@@ -286,7 +286,7 @@ export const taxa: Record<TaxonId, Taxon> = {
     kind: 'shrub',
     common: 'Hazel',
     scientific: 'Corylus avellana',
-    unknown: 'Unidentified shrub',
+    unknown: 'Unknown shrub',
     summary: 'A bendy, many-stemmed shrub with round hairy leaves and nuts in autumn.',
     facts: [
       'Hazel catkins hang in clusters from mid-February, before the leaves open. The wind carries its pollen, so its catkins make no nectar for insects.',
@@ -315,7 +315,7 @@ export const taxa: Record<TaxonId, Taxon> = {
     kind: 'shrub',
     common: 'Bilberry',
     scientific: 'Vaccinium myrtillus',
-    unknown: 'Unidentified shrub',
+    unknown: 'Unknown shrub',
     summary: 'A low shrub of cool, high ground with small blue berries.',
     facts: [
       'Bilberry grows only 20 to 60 cm tall.',
@@ -341,7 +341,7 @@ export const taxa: Record<TaxonId, Taxon> = {
     kind: 'shrub',
     common: 'Dog rose',
     scientific: 'Rosa canina',
-    unknown: 'Unidentified shrub',
+    unknown: 'Unknown shrub',
     summary: 'A hedge shrub with pink flowers in summer and red hips in autumn.',
     facts: [
       'Dog rose can grow up to 3 m tall when it has something to climb.',
@@ -366,7 +366,7 @@ export const taxa: Record<TaxonId, Taxon> = {
     kind: 'flower',
     common: 'Red clover',
     scientific: 'Trifolium pratense',
-    unknown: 'Unidentified flower',
+    unknown: 'Unknown flower',
     summary: 'A meadow plant with round pink heads that bumblebees love.',
     facts: [
       'Red clover flowers from May to October and grows up to 40 cm tall.',
@@ -394,7 +394,7 @@ export const taxa: Record<TaxonId, Taxon> = {
     kind: 'flower',
     common: 'Dandelion',
     scientific: 'Taraxacum officinale',
-    unknown: 'Unidentified flower',
+    unknown: 'Unknown flower',
     summary: 'A yellow flower that turns into a ball of parachute seeds.',
     facts: [
       'A dandelion head has over a hundred tiny flowers, and each becomes a seed.',
@@ -422,7 +422,7 @@ export const taxa: Record<TaxonId, Taxon> = {
     kind: 'flower',
     common: 'Oxeye daisy',
     scientific: 'Leucanthemum vulgare',
-    unknown: 'Unidentified flower',
+    unknown: 'Unknown flower',
     summary: 'A tall daisy with white petals around a bright yellow centre.',
     facts: [
       'Each flower head is 3 to 5 cm wide with white petals around a yellow centre.',
@@ -445,7 +445,7 @@ export const taxa: Record<TaxonId, Taxon> = {
     kind: 'flower',
     common: 'Foxglove',
     scientific: 'Digitalis purpurea',
-    unknown: 'Unidentified flower',
+    unknown: 'Unknown flower',
     summary: 'A tall flower spike that grows where woods open out and along hedgerows.',
     facts: [
       'A foxglove can grow up to 2 m tall.',
@@ -467,7 +467,7 @@ export const taxa: Record<TaxonId, Taxon> = {
     kind: 'flower',
     common: 'White water lily',
     scientific: 'Nymphaea alba',
-    unknown: 'Unidentified flower',
+    unknown: 'Unknown flower',
     summary: 'A flower of still or slow water whose round leaves float on the surface.',
     facts: [
       'It is the UK’s largest flower, up to 20 cm across.',
@@ -496,7 +496,7 @@ export const taxa: Record<TaxonId, Taxon> = {
     kind: 'fungus',
     common: 'Fly agaric',
     scientific: 'Amanita muscaria',
-    unknown: 'Unidentified toadstool',
+    unknown: 'Unknown toadstool',
     summary: 'A red toadstool with white spots that grows under birch, pine and spruce.',
     facts: [
       'Fly agaric is poisonous and should never be eaten.',
@@ -523,7 +523,7 @@ export const taxa: Record<TaxonId, Taxon> = {
     kind: 'fungus',
     common: 'Birch polypore',
     scientific: 'Fomitopsis betulina',
-    unknown: 'Unidentified bracket',
+    unknown: 'Unknown bracket',
     summary: 'A shelf-shaped fungus that breaks down old birch wood.',
     facts: [
       'Birch polypore grows only on birch trees.',
@@ -844,7 +844,7 @@ export const taxa: Record<TaxonId, Taxon> = {
     kind: 'tree',
     common: 'Beech',
     scientific: 'Fagus sylvatica',
-    unknown: 'Unidentified tree',
+    unknown: 'Unknown tree',
     summary: 'A tall tree with smooth grey bark and glossy oval leaves, whose shade is so deep that little grows beneath it.',
     facts: [
       'Beech bark is smooth and silvery grey, even on very old trees.',
@@ -873,7 +873,7 @@ export const taxa: Record<TaxonId, Taxon> = {
     kind: 'tree',
     common: 'Holly',
     scientific: 'Ilex aquifolium',
-    unknown: 'Unidentified tree',
+    unknown: 'Unknown tree',
     summary: 'A small evergreen tree with shiny, spiky leaves and red berries in winter.',
     facts: [
       'Holly keeps its glossy leaves all year, so it is green in the middle of winter.',
@@ -902,7 +902,7 @@ export const taxa: Record<TaxonId, Taxon> = {
     kind: 'shrub',
     common: 'Heather',
     scientific: 'Calluna vulgaris',
-    unknown: 'Unidentified shrub',
+    unknown: 'Unknown shrub',
     summary: 'A low, wiry shrub of open heath that turns the hills purple in late summer.',
     facts: [
       'Heather, also called ling, covers the heaths and moors of Britain with purple flowers from July to September.',
@@ -925,7 +925,7 @@ export const taxa: Record<TaxonId, Taxon> = {
     kind: 'flower',
     common: 'Bluebell',
     scientific: 'Hyacinthoides non-scripta',
-    unknown: 'Unidentified flower',
+    unknown: 'Unknown flower',
     summary: 'A spring woodland flower whose blue bells all nod to one side.',
     facts: [
       'Bluebells flower in April and May, before the trees above them are in full leaf.',
@@ -947,7 +947,7 @@ export const taxa: Record<TaxonId, Taxon> = {
     kind: 'flower',
     common: 'Round-leaved sundew',
     scientific: 'Drosera rotundifolia',
-    unknown: 'Unidentified flower',
+    unknown: 'Unknown flower',
     summary: 'A small bog plant with sticky red hairs that trap insects.',
     facts: [
       'Sundew leaves are covered in red hairs, each tipped with a sticky drop that glitters like dew.',
@@ -975,7 +975,7 @@ export const taxa: Record<TaxonId, Taxon> = {
     kind: 'flower',
     common: 'Common reed',
     scientific: 'Phragmites australis',
-    unknown: 'Unidentified plant',
+    unknown: 'Unknown plant',
     summary: 'A tall grass with feathery purple-brown heads that grows thick at the edge of ponds.',
     facts: [
       'Common reed is a grass. Its feathery heads are flowers that the wind pollinates.',
@@ -1003,7 +1003,7 @@ export const taxa: Record<TaxonId, Taxon> = {
     kind: 'moss',
     common: 'Bog moss (sphagnum)',
     scientific: 'Sphagnum',
-    unknown: 'Unidentified moss',
+    unknown: 'Unknown moss',
     summary: 'A pale green moss that soaks up water like a sponge and builds bogs.',
     facts: [
       'Sphagnum leaves have big empty cells that fill with water, so a plant can hold 16 to 26 times its dry weight.',
@@ -1024,7 +1024,7 @@ export const taxa: Record<TaxonId, Taxon> = {
     kind: 'fungus',
     common: 'Fairy ring champignon',
     scientific: 'Marasmius oreades',
-    unknown: 'Unidentified toadstool',
+    unknown: 'Unknown toadstool',
     summary: 'A small tan toadstool of grassland that grows in rings.',
     facts: [
       'Its threads spread outward from a centre, and the toadstools come up in a ring at the edge.',

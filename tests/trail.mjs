@@ -133,12 +133,8 @@ try {
       g = d.g
     const here = { x: g.position.x, y: g.position.y }
     const t0 = Math.floor(g.living.t / 60) * 60 + 5
-    // An event only starts when a kin on the team can help with it (a lone Spriglet only helps with frost), so two
-    // helpers with no join stamp ride along; the join time still comes from the first kin.
-    for (const id of ['dew', 'stone']) {
-      join(g, id, t0)
-      delete g.curiosity.emerged[id]
-    }
+    // The real first team: a lone Spriglet. It knows no move for a fire or a flood, so a wild kin of the place comes
+    // to help, and only the weather decides.
     // Find a join time whose two-hour mark is an hour when the real weather allows an event somewhere.
     for (let step = 0; step < 24 * 6; step++) {
       const joinAt = t0 + step * 20

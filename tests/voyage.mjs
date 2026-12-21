@@ -59,11 +59,13 @@ try {
     delete g.findKit
     g.team = [{ id: 'pip', level: 5, mastery: 0, xp: 0, hp: 33, battles: 0 }]
     g.lead = 'pip'
+    // In the alpha the airship waits until a first pattern page is linked across two places.
+    g.linked = ['wind-carries']
     persist()
   })
   await page.reload()
 
-  // 1. The airship is ready: a chip that stays. A wonder's postcard chip goes first (one chip at a time), so the
+  // 1. The airship is ready: a chip that shows for a while (the Skybound button stays). A wonder's postcard chip goes first (one chip at a time), so the
   // child reads any postcards that come up, and then the airship's invitation shows.
   const readPostcards = async () => {
     for (let i = 0; i < 8; i++) {

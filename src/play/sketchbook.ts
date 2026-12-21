@@ -9,7 +9,6 @@ import { portrait } from '../art/icons'
 import { species, type Game, type Id } from '../game'
 import { clockText, dateText } from '../living/almanac'
 import { WONDERS } from '../curiosity/wonders'
-import { REACTIONS } from '../field/surfaces'
 import { sightingPicture } from '../patterns/pictures'
 import { WONDER_TAGS } from '../patterns/tags'
 import { FIRSTS, isFirst } from './firsts'
@@ -40,12 +39,14 @@ function toldOf(g: Game): Told[] {
 const wondersSeen = (g: Game) =>
   Object.entries(g.curiosity?.wonders ?? {}).filter(([id, times]) => Object.hasOwn(WONDERS, id) && times?.length)
 
-/** Pages with something on them: first times, wonders seen, things explained, reactions found and patterns met. */
+/**
+ * Pages with something on them, counted the way the child sees them: each card on the Sketches page (first times,
+ * wonders seen, things explained) and each pattern page the child has linked across two places.
+ */
 export function pagesFilled(g: Game): number {
   const firsts = Object.keys(g.play?.firsts ?? {}).filter(isFirst).length
-  const reactions = (g.reactions ?? []).filter((id) => Object.hasOwn(REACTIONS, id)).length
-  const patterns = new Set((g.sightings ?? []).map((s) => s.pattern)).size
-  return firsts + wondersSeen(g).length + toldOf(g).length + reactions + patterns
+  const linked = ((g as { linked?: unknown }).linked as unknown[] | undefined)?.length ?? 0
+  return firsts + wondersSeen(g).length + toldOf(g).length + linked
 }
 
 type Item = { t: number; html: string }

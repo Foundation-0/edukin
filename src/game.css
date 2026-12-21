@@ -560,6 +560,7 @@ kbd {
   .prompt {
     font-size: 22px;
     padding: 7px 12px;
+    min-height: 44px;
   }
   /* Below the hero's feet, short, and a tap puts it away. */
   #notice {
@@ -1234,7 +1235,7 @@ body.evolving #notice {
     top: calc(var(--top, 12px) + 204px);
     bottom: auto;
     padding: 7px 14px;
-    min-height: 0;
+    min-height: 44px;
     white-space: normal;
     width: 94%;
   }

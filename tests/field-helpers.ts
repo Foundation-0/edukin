@@ -61,7 +61,8 @@ export function calmMoment(team: Id[], wild: Id, opts: StartOpts = {}, t = MORNI
 }
 export function eventMoment(team: Id[], kind: EventKind, opts: StartOpts = {}, t = MORNING): Moment {
   const g = game(team, t)
-  const f = startEvent(g, kind, g.position, { force: true, ...opts })
+  // The physics tests measure what this team alone does, so no wild helper comes unless a test asks for one.
+  const f = startEvent(g, kind, g.position, { force: true, guest: false, ...opts })
   if (!f) throw new Error('no event ' + kind)
   return f
 }

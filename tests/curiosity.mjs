@@ -230,7 +230,7 @@ try {
   const first = specimen(FIRST)
   await t.lensSpecimen(first)
   await page.locator('.paper.lens').waitFor({ timeout: 30000 })
-  assert.equal((await page.locator('.lens h1').textContent()).trim(), 'Unidentified flower')
+  assert.equal((await page.locator('.lens h1').textContent()).trim(), 'Unknown flower')
   // A flower with no name yet shows the lens's investigation, not a label.
   await page.locator('[data-act="run"][data-id="flower-look"]').waitFor()
   await page.keyboard.press('Escape')
@@ -279,7 +279,7 @@ try {
     page = await open({ fixture: standAt(progress, s.x, s.y + 12) })
     t = tools(page)
     await lensOn(page, t, s)
-    assert.equal((await page.locator('.lens h1').textContent()).trim(), 'Unidentified flower')
+    assert.equal((await page.locator('.lens h1').textContent()).trim(), 'Unknown flower')
     await nameFlower(page, t, id)
     progress = await t.save()
     await page.context().close()

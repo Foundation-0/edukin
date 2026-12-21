@@ -86,8 +86,8 @@ test('a look-alike rock is not named by family before a decisive test', () => {
 })
 
 test('the lens never prints "Undefined rock" for an untested look-alike', () => {
-  assert.equal(untestedRock(undefined), 'Unidentified rock')
-  assert.equal(untestedRock(''), 'Unidentified rock')
+  assert.equal(untestedRock(undefined), 'Unknown rock')
+  assert.equal(untestedRock(''), 'Unknown rock')
   assert.equal(untestedRock('igneous'), 'Igneous rock')
 })
 

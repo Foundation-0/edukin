@@ -5,8 +5,8 @@ import { freshLiving } from '../src/living/state'
 import { freshPlay } from '../src/play/save'
 import { river, riverWidth } from '../src/land'
 import { hash } from '../src/field/paint'
-import { CHANCE, FIRST_AFTER, WAIT, brew, brewFirst, order, passLine, resetValleyClock, rise, tickValley } from '../src/field/valley'
-import { eventPossible } from '../src/field/sim'
+import { CHANCE, FIRST_AFTER, WAIT, brew, brewFirst, eventSpot, lasts, order, passLine, resetValleyClock, rise, tickValley } from '../src/field/valley'
+import { eventPossible, weatherReason } from '../src/field/sim'
 import { KINDS, type EventKind } from '../src/field/places'
 import { EVENT_PATIENCE, HINTS, nextQuestion, noteSeeds, pillShown, resetTrailClock, riverDownwind, QUIET_START_MS, SEED_QUIET_MS, EVENT_QUESTION } from '../src/curiosity/trail'
 import { surroundingsAt } from '../src/clash/surroundings'
@@ -128,7 +128,7 @@ test('brewFirst rises nothing the rules reject, and keeps looking each hour when
         assert.equal(eventPossible(g, b.kind, b.at), null)
       } else {
         none++
-        assert.equal(eligible(g).length, 0, 'it only holds back when no kind is allowed')
+        assert.ok(eligible(g).every((k) => !lasts(g, k, eventSpot(g, k))), 'it only holds back when no kind is allowed for the next two hours')
       }
     }
   assert.ok(none > 0 && some > 0, `both happen: ${some} rose, ${none} held back`)
@@ -243,7 +243,7 @@ test('trail step 2: after the join it asks where the wind seeds go, pointing at 
 
 test('trail step 3: once first-water is seen, it waits for the first valley event with no arrow; a brewing event asks about itself', () => {
   const g = game()
-  join(g, 'pip', 10)
+  join(g, 'pip', g.living!.t)
   g.play!.firsts['first-water'] = 5
   const q = nextQuestion(g, hero)
   assert.equal(q.step, 'event-wait')
@@ -272,21 +272,23 @@ test('trail step 4: after the first event, a page to link is a question that ope
   assert.equal(nextQuestion(g, hero).step, 'more')
 })
 
-test('a lone Spriglet in spring cannot meet any event, so after a few hours of waiting the trail moves on to a pattern', () => {
+test('a lone Spriglet gets a wild helper for events; on a calm spell the trail still moves on after a few hours of waiting', () => {
   const g = game()
   const t = g.living!.t
   join(g, 'pip', t)
   g.play!.firsts['first-water'] = 5
   ;(g as { sightings?: unknown[] }).sightings = [{}]
   assert.equal(nextQuestion(g, hero).step, 'event-wait', 'just joined: wait for the sky')
-  // The real weather and this team: the guarantee cannot raise anything for days, so the wait must end.
-  let possible = 0
-  for (let h = 0; h < 48; h++) if (brewFirst(g, hero, t + h * 60)) possible++
-  console.log(`hours in two spring days a lone Spriglet could meet an event: ${possible}`)
+  // Only the weather holds an event back now: a lone Spriglet knows no move for fire or flood, and a wild kin of the
+  // place comes to help, so every kind the weather allows is possible.
+  for (const kind of KINDS) {
+    const at = eventSpot(g, kind)
+    if (!weatherReason(g, kind, at)) assert.equal(eventPossible(g, kind, at), null, kind)
+  }
   g.living!.t = t + EVENT_PATIENCE + 1
   assert.equal(nextQuestion(g, hero).step, 'pattern', 'waited long enough, a pattern to link is next')
   ;(g as { sightings?: unknown[] }).sightings = []
-  assert.equal(nextQuestion(g, hero).step, 'event-wait', 'with nothing to link it keeps watching the sky')
+  assert.equal(nextQuestion(g, hero).step, 'more', 'with nothing to link it moves on rather than wait for ever')
 })
 
 test('trail step 5: a kin that is ready to change comes first and points at the companion', () => {

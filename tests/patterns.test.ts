@@ -27,7 +27,7 @@ import {
 } from '../src/patterns/tags'
 import { EDUMON_INVARIANT_IDS, getFeynmanTeachBackTriggerForEvent, listEdumonFeynmanTeachBackTriggers } from '../src/backend/edumon-bridge'
 import { restoreLinked, restoreSightings } from '../src/patterns/save'
-import { byField, choicesFor, link, readyPair, recordSightings, sightingsOf } from '../src/patterns/sightings'
+import { APART, byField, choicesFor, link, readyPair, recordSightings, sightingsOf } from '../src/patterns/sightings'
 import { ids as companionIds } from '../src/game'
 import { lessons } from '../src/lessons'
 import { origins } from '../src/origin-rules'
@@ -137,11 +137,25 @@ test('the question has one right answer and two surface likenesses, in a pattern
   assert.ok(orders.size > 1, 'the right answer is not always in the same place')
 })
 
+test('two fields seen in the same place at the same time are one thing seen, not "seen before"', () => {
+  const g = fixture()
+  g.play = { blown: {}, sown: [], firsts: { 'first-puff': 590 }, tally: {} }
+  g.reactions = ['drift']
+  recordSightings(g, 'Sunleaf Meadow')
+  assert.equal(readyPair(g), null, 'same place')
+  // Saved before this visit (no place): an hour apart counts as before, a few minutes does not.
+  for (const s of g.sightings!) s.place = ''
+  assert.equal(readyPair(g), null, 'ten minutes apart')
+  g.sightings!.find((s) => s.source === 'first:first-puff')!.t = 600 - APART
+  assert.equal(readyPair(g)?.pattern, 'wind-carries', 'an hour apart')
+})
+
 test('a right answer links the pattern once, and the pair is not offered again', () => {
   const g = fixture()
   g.play = { blown: {}, sown: [], firsts: { 'first-puff': 100 }, tally: {} }
-  g.reactions = ['drift']
   recordSightings(g, 'Sunleaf Meadow')
+  g.reactions = ['drift']
+  recordSightings(g, 'Willow Banks')
   const pair = readyPair(g)!
   assert.equal(pair.pattern, 'wind-carries')
   assert.equal(link(g, pair.pattern), true)

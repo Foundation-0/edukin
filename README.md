@@ -23,7 +23,7 @@ The screen stays calm at the start. Buttons appear one at a time, when you first
 
 ### Kin moments
 
-Some moments come from the real weather in the valley: a grass fire on a dry, breezy day, a flood when the river runs high, a frost on a clear, cold night, and a wild kin in trouble that you can calm. They only start when your team has a kin that knows a move that could help. Your kin decide for themselves what to do, and you help by telling them where to go. You can leave a moment at any time.
+Some moments come from the real weather in the valley: a grass fire on a dry, breezy day, a flood when the river runs high, a frost on a clear, cold night, and a wild kin in trouble that you can calm. When nobody on your team knows a move that could help, a wild kin from that place comes to help. Your kin decide for themselves what to do, and you help by telling them where to go. You can leave a moment at any time.
 
 The design is in [docs/kin-moments.md](docs/kin-moments.md). Crossings, friendly contests and a Team page are not built yet.
 

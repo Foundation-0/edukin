@@ -51,7 +51,7 @@ import { isTouch, mood } from './screen'
 import { lessons } from './lessons'
 import { formPicture, icon, portrait, portraitSrc, type Icon } from './art/icons'
 import { chime, evolveTick, horn, playMotif, playSound, setSoundOn } from './audio'
-import { announceRegion, back, check, closeIcon, dial, forward, goal, health, hud, proximity, roadmapUrl } from './hud'
+import { airshipOpen, announceRegion, back, check, closeIcon, dial, forward, goal, health, hud, proximity, roadmapUrl } from './hud'
 import { distance, halfH, halfW, region } from './land'
 import { patternsTick } from './patterns/seen'
 import { PATTERNS } from './patterns/tags'
@@ -226,10 +226,19 @@ document.addEventListener(
   },
   true,
 )
+/** A line on screen is given at least this long before a newer one takes its place, so both can be read. */
+const TOAST_READ_MS = 2500
+let toastAt = -Infinity
 function toast(message: string, ms = 2700) {
   // The battle panel owns the bottom of the screen: no toasts over it while a ring is up.
   if (inField() || moments.active) return
+  const shown = performance.now() - toastAt
+  if (notice.textContent && notice.textContent !== message && shown < TOAST_READ_MS) {
+    window.setTimeout(() => toast(message, ms), TOAST_READ_MS - shown)
+    return
+  }
   notice.textContent = message
+  toastAt = performance.now()
   clearTimeout(timer)
   timer = window.setTimeout(() => (notice.textContent = ''), ms)
 }
@@ -517,10 +526,13 @@ function evolveCard(id: Id, replay: boolean) {
   if (!replay && markEvolutionSeen(g, id)) persist()
   const s = species[id],
     found = understood(id),
-    gains = [
-      { name: 'Max HP', to: 10, now: maxHp(m) },
-      { name: 'Power', to: 2, now: 0 },
-    ]
+    // The alpha shows the kin changing, not numbers: no health or power counts on the card.
+    gains = ALPHA
+      ? []
+      : [
+          { name: 'Max HP', to: 10, now: maxHp(m) },
+          { name: 'Power', to: 2, now: 0 },
+        ]
   const frame = panel(
     `${s.name} became ${s.evolution}!`,
     'star',
@@ -736,9 +748,18 @@ function wonderChip() {
  * in the valley: it does not time out, and it hides while a card or battle is up.
  */
 let shipChip: HTMLButtonElement | undefined
+/** The airship chip shows once a visit, for this long, then steps away (the Skybound button stays). */
+const SHIP_CHIP_MS = 30000
+let shipChipSince = 0
 function airshipChip() {
-  const waiting = hasCompanion(g) && g.sky?.seen?.boarded !== true && !g.sky?.aboard
-  if (!waiting || inFlight) {
+  const waiting = hasCompanion(g) && airshipOpen(g) && g.sky?.seen?.boarded !== true && !g.sky?.aboard
+  if (shipChip && shipChipSince && performance.now() - shipChipSince > SHIP_CHIP_MS) {
+    shipChip.remove()
+    shipChip = undefined
+    shipChipSince = -1
+    return
+  }
+  if (!waiting || inFlight || shipChipSince < 0) {
     shipChip?.remove()
     shipChip = undefined
     return
@@ -756,6 +777,7 @@ function airshipChip() {
   el.type = 'button'
   el.setAttribute('role', 'status')
   el.textContent = 'The airship is ready! Tap to go aboard.'
+  shipChipSince = performance.now()
   el.onclick = () => {
     el.remove()
     shipChip = undefined
@@ -1198,6 +1220,17 @@ function team() {
     'party',
   )
 }
+/** The alpha's kin card: what this kin understands because the child explained it, in the child's own words. */
+function kinKnows(m: Mon): string {
+  const told = ((g as { explained?: { kin: string; line: string }[] }).explained ?? []).filter((e) => e.kin === m.id)
+  const name = shownName(m)
+  return `<div class="lineup"><b>What ${name} knows</b><span>${told.length ? told.length : ''}</span></div>
+    ${
+      told.length
+        ? `<ul class="kin-knows">${told.map((e) => `<li>${e.line.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)}</li>`).join('')}</ul><p>You told it these yourself.</p>`
+        : `<p>Nothing yet. When you help with something together, ${name} will ask you why it worked. Tell it, and it learns.</p>`
+    }`
+}
 function details(m: Mon, from = 'team') {
   const s = species[m.id],
     available = moves(m, null, g),
@@ -1212,7 +1245,8 @@ function details(m: Mon, from = 'team') {
         ? `<div><strong>${s.element}</strong><span style="display:block;margin-top:4px">Feeling ${mood(m).label.toLowerCase()}</span></div>`
         : `<div><strong>${s.element} · Lv. ${m.level}</strong>${health(m)}<span>${m.xp} / ${xpNeeded(m)} XP</span></div>`
     }</div>
-    <div class="lineup"><b>${s.domain}</b><span>${m.mastery}/3 mastered</span></div>
+    ${ALPHA ? kinKnows(m) : ''}
+    ${ALPHA ? '' : `<div class="lineup"><b>${s.domain}</b><span>${m.mastery}/3 mastered</span></div>
     <p>${guidance(m, g)}</p>
     <div class="rows lesson-list">
       ${lessons[m.id]
@@ -1225,7 +1259,7 @@ function details(m: Mon, from = 'team') {
         ${i <= m.mastery ? forward : ''}</button>`,
         )
         .join('')}
-    </div>
+    </div>`}
     ${suggested && !ALPHA ? projectLink(g, suggested) : ''}
     ${
       ALPHA
@@ -1432,8 +1466,20 @@ function fogMap(ctx: CanvasRenderingContext2D, w: number, h: number) {
 }
 function quest() {
   const q = nextQuestion(g, g.position)
-  const go = q.opens === 'book' ? 'fieldbook:patterns' : q.opens === 'kin' && hasCompanion(g) ? 'companion' : 'close'
-  panel('Next question', 'star', `<h2>${q.text}</h2><p>${HINTS[q.step]}</p>${action(go, 'Show me')}`)
+  const go = q.opens === 'book' ? 'fieldbook:patterns' : q.opens === 'kin' && hasCompanion(g) ? 'companion' : q.target ? 'showme' : 'close'
+  panel('Next question', 'star', `<h2>${q.text}</h2><p>${HINTS[q.step]}</p>${action(go, go === 'close' ? 'OK' : 'Show me')}`)
+}
+/** "Show me": the card closes, and the arrow at the screen's edge (or the place itself, when it is on screen) flashes. */
+function showMe() {
+  closeAction()
+  const arrow = document.querySelector<HTMLElement>('.valley-arrow:not([hidden])')
+  if (arrow) {
+    arrow.classList.remove('flash')
+    void arrow.offsetWidth
+    arrow.classList.add('flash')
+    return
+  }
+  toast('It is close by. Look around you.', 4000)
 }
 /** The character creator. On a new game it comes first; from Settings it changes the look of a game in progress. */
 function lookCreator(first: boolean) {
@@ -1463,7 +1509,7 @@ function settings() {
     ${ALPHA ? '' : '<p>T opens your team, B your bag, J your journal, N your field book, Y the sky view, F fieldwork, G the Breeding Garden and M your map. K boards the airship and P opens your skill tree. Escape closes a menu.</p>'}
     ${isTouch() || !ALPHA ? '' : '<p>Keys: T team, B bag, J journal, N field book, Y sky, M map, K airship. Escape closes a menu.</p>'}
     <p class="saved">${notified ? 'Storage unavailable. This session lasts until you close the page.' : 'Progress saves automatically in this browser.'}</p>
-    ${action('quest', 'View field goals')}<a class="action secondary" href="${roadmapUrl}">Adventure roadmap</a>`,
+    ${ALPHA ? '' : `${action('quest', 'View field goals')}<a class="action secondary" href="${roadmapUrl}">Adventure roadmap</a>`}`,
     'settings',
   )
 }
@@ -1654,6 +1700,9 @@ function dispatch(cmd: string, source?: HTMLElement) {
       break
     case 'quest':
       quest()
+      break
+    case 'showme':
+      showMe()
       break
   }
 }

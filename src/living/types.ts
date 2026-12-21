@@ -198,7 +198,7 @@ export interface Taxon {
   kind: SpecimenKind
   common: string
   scientific?: string
-  /** What the journal shows before the player has identified it, for example "Unidentified tree". */
+  /** What the journal shows before the player has identified it, for example "Unknown tree". */
   unknown: string
   /** One plain sentence a ten year old can repeat. */
   summary: string

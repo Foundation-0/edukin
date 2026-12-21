@@ -180,7 +180,7 @@ function readingText(r: Reading, living: Living): { value: string; note: string 
       const family = typeof x.family === 'string' && x.family ? capital(x.family) : null
       if (r.value === 1)
         return { value: name, note: family ? `Identified. ${family}, ${x.texture}` : String(x.texture ?? 'Identified') }
-      return { value: family ? `${family} rock` : 'Unidentified rock', note: String(x.texture ?? '') }
+      return { value: family ? `${family} rock` : 'Unknown rock', note: String(x.texture ?? '') }
     }
     case 'rock-scratch':
       return { value: `${x.low} to ${x.high} Mohs`, note: 'Hardness bracket' }
@@ -651,7 +651,7 @@ export function openFieldbook(panel: HTMLElement, g: Game, hooks: BookHooks, tab
         (id) => `<article class="rx-card" id="fb-rx-${id}"><img class="pixel" alt="" src="${picture(id)}">
         <div><h2>${esc(REACTIONS[id].name)}</h2><p>${esc(REACTIONS[id].why)}</p></div></article>`,
       )
-      .join('')}${rest
+      .join('')}${(ALPHA ? [] : rest)
       .map(
         (id) => `<article class="rx-card faint" aria-label="Not found yet"><img class="pixel" alt="" src="${picture(id)}">
         <div><h2>?</h2><p>${esc(REACTIONS[id].hint)}</p></div></article>`,

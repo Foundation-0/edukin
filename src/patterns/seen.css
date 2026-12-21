@@ -175,3 +175,46 @@
 .quiet .seen-burst i {
   animation: none;
 }
+
+/* The small note that comes first: at the top, out of the way of the hero, and gone by itself if not tapped. */
+.seen-peek {
+  position: fixed;
+  z-index: 60;
+  left: 50%;
+  top: 10px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: #fffaf0;
+  color: #2b2233;
+  font: inherit;
+  cursor: pointer;
+  box-shadow:
+    0 3px 0 #d9c8a2,
+    0 0 0 3px #eadfc4 inset,
+    0 8px 20px rgba(20, 16, 40, 0.3);
+  animation: seen-in 0.35s ease-out;
+}
+.seen-peek img {
+  width: 40px;
+  height: 40px;
+  image-rendering: pixelated;
+}
+.seen-peek span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.15;
+}
+.seen-peek b {
+  font: 400 22px/1 var(--display, inherit);
+}
+.seen-peek small {
+  font-size: 14px;
+  color: #6a5a44;
+}
