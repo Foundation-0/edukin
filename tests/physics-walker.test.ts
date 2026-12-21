@@ -118,7 +118,12 @@ test('one long step never passes the wanted velocity, and no grip means no chang
 test('stepWalker changes the velocity only', () => {
   const want = Object.freeze({ x: 0.3, y: -0.4 })
   const tune = Object.freeze({ ...HERO })
-  stepWalker({ vx: 1, vy: 2 }, want, tune, 1, 1, H)
+  const vel = { vx: 1, vy: 2 }
+  stepWalker(vel, want, tune, 1, 1, H)
+  assert.deepEqual(want, { x: 0.3, y: -0.4 })
+  assert.deepEqual(tune, HERO)
+  assert.deepEqual(Object.keys(vel), ['vx', 'vy'])
+  assert.ok(vel.vx !== 1 && vel.vy !== 2)
 })
 
 test("Tobler's slope pace", () => {
@@ -272,4 +277,182 @@ test('hops are ballistic under body gravity', () => {
     assert.ok(t >= hopTime(apex) - 1e-9 && t <= hopTime(apex) + H + 1e-9, `flight ${t} s`)
     assert.deepEqual(hp, { z: 0, vz: 0 })
   }
+})
+
+test('two half steps of the legs equal one whole step, also across the grip limit and while turning', () => {
+  // The step is the exact answer for a steady want, so it must not depend on how the time is cut up.
+  for (const tune of [HERO, KIN_FOLLOW]) {
+    for (const grip of [1, 0.7, 0.3]) {
+      for (const start of [
+        { vx: 0, vy: 0 },
+        { vx: tune.top, vy: 0 },
+        { vx: -60, vy: 45 },
+        { vx: 30, vy: -20 },
+      ]) {
+        const whole = { ...start }
+        const halves = { ...start }
+        const tenths = { ...start }
+        for (let i = 0; i < 30; i++) {
+          const want = { x: 0.6, y: 0.8 }
+          stepWalker(whole, want, tune, 1, grip, H)
+          stepWalker(halves, want, tune, 1, grip, H / 2)
+          stepWalker(halves, want, tune, 1, grip, H / 2)
+          for (let k = 0; k < 10; k++) stepWalker(tenths, want, tune, 1, grip, H / 10)
+          near(halves.vx, whole.vx, 1e-9, 'half steps vx')
+          near(halves.vy, whole.vy, 1e-9, 'half steps vy')
+          near(tenths.vx, whole.vx, 1e-9, 'tenth steps vx')
+          near(tenths.vy, whole.vy, 1e-9, 'tenth steps vy')
+        }
+      }
+    }
+  }
+})
+
+test('one step matches the law written out: limit push, then relaxing', () => {
+  // From rest the gap is 104, the edge is a0 * tau = 42, so the first step is all at the limit.
+  const v = { vx: 0, vy: 0 }
+  stepWalker(v, { x: 1, y: 0 }, HERO, 1, 1, H)
+  near(v.vx, 700 * H, 1e-12)
+  // Inside the edge it is the plain relaxation.
+  const w = { vx: 84, vy: 0 }
+  stepWalker(w, { x: 1, y: 0 }, HERO, 1, 1, H)
+  near(w.vx, 104 - 20 * Math.exp(-H / 0.06), 1e-12)
+  // Braking at the limit takes speed off at the same rate, and frost gives 0.3 of it.
+  const b = { vx: 104, vy: 0 }
+  stepWalker(b, { x: 0, y: 0 }, HERO, 1, 0.3, H)
+  near(b.vx, 104 - 210 * H, 1e-12)
+  // A sideways want turns the push toward the wanted velocity, not along an axis.
+  const t = { vx: 104, vy: 0 }
+  stepWalker(t, { x: 0, y: 1 }, HERO, 1, 1, H)
+  near(Math.hypot(t.vx - 104, t.vy), 700 * H, 1e-9)
+  near(t.vx - 104, -t.vy, 1e-9)
+})
+
+test('a want or pace that is not a number leaves the velocity alone', () => {
+  const v = { vx: 12, vy: -3 }
+  stepWalker(v, { x: NaN, y: 0 }, HERO, 1, 1, H)
+  stepWalker(v, { x: 1, y: 0 }, HERO, NaN, 1, H)
+  stepWalker(v, { x: 1, y: 0 }, HERO, 1, 1, NaN)
+  assert.deepEqual(v, { vx: 12, vy: -3 })
+  // A pace below zero is no speed at all, never a walk backwards.
+  const back = { vx: 0, vy: 0 }
+  for (let i = 0; i < 60; i++) stepWalker(back, { x: 1, y: 0 }, HERO, -2, 1, H)
+  assert.deepEqual(back, { vx: 0, vy: 0 })
+})
+
+test('the plain braking curve would run past the spot, which is why arriveSpeed allows for the lag', () => {
+  // This pins the reason arriveSpeed is not sqrt(2 a d): the legs answer late by tau.
+  const vel = { vx: 0, vy: 0 }
+  let x = 0
+  let max = 0
+  for (let i = 0; i < 1800; i++) {
+    const d = 300 - x
+    const s = Math.min(HERO.top, Math.sqrt(2 * HERO.a0 * Math.abs(d))) / HERO.top
+    stepWalker(vel, { x: Math.sign(d) * s, y: 0 }, HERO, 1, 1, H)
+    x += vel.vx * H
+    max = Math.max(max, x)
+  }
+  assert.ok(max > 300 + 2, `plain curve ran past by ${max - 300}`)
+})
+
+test('arriving on a slope or in wind: dividing by the pace keeps the stop clean in two dimensions', () => {
+  for (const tune of [HERO, KIN_FOLLOW]) {
+    for (const grip of [1, 0.7, 0.45, 0.3]) {
+      for (const pace of [0.6, 0.85, 1.08]) {
+        const goal = { x: 180, y: -240 }
+        const pos = { x: 0, y: 0 }
+        const vel = { vx: 0, vy: 0 }
+        let closest = Infinity
+        let past = 0
+        let top = 0
+        for (let i = 0; i < 2400; i++) {
+          const dx = goal.x - pos.x
+          const dy = goal.y - pos.y
+          const d = Math.hypot(dx, dy)
+          const s = d > 0 ? Math.min(1, arriveSpeed(d, tune, grip) / (tune.top * pace)) / d : 0
+          stepWalker(vel, { x: dx * s, y: dy * s }, tune, pace, grip, H)
+          pos.x += vel.vx * H
+          pos.y += vel.vy * H
+          top = Math.max(top, Math.hypot(vel.vx, vel.vy))
+          closest = Math.min(closest, d)
+          // How far beyond the goal along the line of approach (0.6, -0.8).
+          past = Math.max(past, (pos.x - goal.x) * 0.6 + (pos.y - goal.y) * -0.8)
+        }
+        const what = `top ${tune.top} grip ${grip} pace ${pace}`
+        assert.ok(past <= 1e-6, `${what}: ran past by ${past}`)
+        near(Math.hypot(pos.x - goal.x, pos.y - goal.y), 0, 0.01, what)
+        // arriveSpeed is capped at the flat top speed, so a walk to a spot gets no extra speed from a downhill.
+        near(top, tune.top * Math.min(1, pace), 1e-6, `${what}: cruise speed`)
+      }
+    }
+  }
+})
+
+test('arriveSpeed is continuous where its two parts meet and is the lagged braking curve far out', () => {
+  for (const tune of [HERO, KIN_FOLLOW]) {
+    for (const grip of [1, 0.3]) {
+      const a = grip * tune.a0
+      const meet = 4 * a * tune.tau * tune.tau
+      near(arriveSpeed(meet - 1e-9, tune, grip), arriveSpeed(meet + 1e-9, tune, grip), 1e-6)
+      near(arriveSpeed(meet, tune, grip), a * tune.tau, 1e-9)
+      // Far out (and under top speed) the body, running a * tau above the ask, is on v^2 = 2 a (d - 2 a tau^2).
+      const d = meet * 1.5
+      const body = arriveSpeed(d, tune, grip) + a * tune.tau
+      near(body * body, 2 * a * (d - 2 * a * tune.tau * tune.tau), 1e-6)
+    }
+  }
+})
+
+test('a hop takes the same path whatever the step, and follows the parabola', () => {
+  for (const apex of [4, 15, 40]) {
+    const v0 = hopStart(apex)
+    const a = { z: 0, vz: v0 }
+    const b = { z: 0, vz: v0 }
+    // Stop a few steps short of the ground so both are still in the air.
+    const steps = Math.floor(hopTime(apex) / H) - 2
+    for (let i = 1; i <= steps; i++) {
+      assert.equal(hopStep(a, H), false)
+      assert.equal(hopStep(b, H / 2), false)
+      assert.equal(hopStep(b, H / 2), false)
+      const t = i * H
+      near(a.z, v0 * t - 0.5 * G_BODY * t * t, 1e-9, 'height')
+      near(a.vz, v0 - G_BODY * t, 1e-9, 'speed')
+      near(b.z, a.z, 1e-9, 'half steps')
+    }
+  }
+  // A body at rest on the ground stays there.
+  const rest = { z: 0, vz: 0 }
+  assert.equal(hopStep(rest, H), true)
+  assert.deepEqual(rest, { z: 0, vz: 0 })
+})
+
+test('slideMove tries the whole move first, then x, then y, and never leaves a body in a wall', () => {
+  // An outside corner: only the cell straight along x is open.
+  const asked: string[] = []
+  const pos: Vec = { x: 0, y: 0 }
+  const vel = { vx: 60, vy: 60 }
+  const free = (x: number, y: number): boolean => {
+    asked.push(`${x},${y}`)
+    return y === 0
+  }
+  assert.equal(slideMove(pos, vel, 0.1, free), false)
+  assert.deepEqual(asked, ['6,6', '6,0'])
+  assert.deepEqual(pos, { x: 6, y: 0 })
+  assert.deepEqual(vel, { vx: 60, vy: 0 })
+  // Walking along a wall for a second: the body ends on open ground every step.
+  const open = (x: number, y: number): boolean => y <= 10 && x <= 50
+  const p: Vec = { x: 0, y: 9 }
+  const v = { vx: 104, vy: 0 }
+  for (let i = 0; i < 60; i++) {
+    v.vy = 80
+    slideMove(p, v, H, open)
+    assert.ok(open(p.x, p.y), `in the wall at ${p.x}, ${p.y}`)
+  }
+  // The step toward the wall never fits, so the body keeps its distance from it and runs on to the corner.
+  assert.ok(p.x > 48 && p.x <= 50, `x ${p.x}`)
+  assert.equal(p.y, 9)
+  // A body that is not moving is not blocked.
+  const still: Vec = { x: 3, y: 3 }
+  assert.equal(slideMove(still, { vx: 0, vy: 0 }, H, () => true), false)
+  assert.deepEqual(still, { x: 3, y: 3 })
 })

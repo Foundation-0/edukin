@@ -71,13 +71,28 @@ export function swayPool(): SwayPool {
           springs.delete(id)
           continue
         }
+        // A lean that is not a number (a wind probe gone wrong) leaves the spring as it is.
+        if (!Number.isFinite(eq)) continue
         springStep(s, eq, 2 * Math.PI * hzOf(id), SWAY_ZETA, h)
-        s.x = clamp(s.x, -LEAN_MAX, LEAN_MAX)
+        if (!Number.isFinite(s.x) || !Number.isFinite(s.v)) {
+          s.x = clamp(eq, -LEAN_MAX, LEAN_MAX)
+          s.v = 0
+          continue
+        }
+        // The furthest lean is a hard stop: a plant bent that far loses the speed that was bending it further,
+        // so a very hard kick bends it once and lets it swing back, instead of pinning it at the stop.
+        if (s.x >= LEAN_MAX) {
+          s.x = LEAN_MAX
+          if (s.v > 0) s.v = 0
+        } else if (s.x <= -LEAN_MAX) {
+          s.x = -LEAN_MAX
+          if (s.v < 0) s.v = 0
+        }
       }
     },
     kick(id, dv) {
       const s = springs.get(id)
-      if (s) s.v += dv
+      if (s && Number.isFinite(dv)) s.v += dv
     },
     size: () => springs.size,
   }

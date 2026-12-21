@@ -70,6 +70,8 @@ export function stepWalker(vel: Vel, want: Vec, tune: WalkTune, pace: number, gr
   const k = (wm > 1 ? 1 / wm : 1) * tune.top * Math.max(0, pace)
   const tx = want.x * k
   const ty = want.y * k
+  // A want or pace that is not a number must never poison the velocity.
+  if (!Number.isFinite(tx) || !Number.isFinite(ty)) return
   const dx = tx - vel.vx
   const dy = ty - vel.vy
   const d = Math.hypot(dx, dy)
@@ -113,12 +115,18 @@ export function stepWalker(vel: Vel, want: Vec, tune: WalkTune, pace: number, gr
  *
  * The plain braking curve, v = sqrt(2 a d), is the speed a body could shed at the ground's limit a. But the
  * legs answer a wanted speed late (by tau), so asking for that curve would run past the spot. So the ask
- * allows for the lag, in two parts that meet smoothly at d = 4 a tau^2:
+ * allows for the lag, in two parts that meet (same speed, no jump) at d = 4 a tau^2:
  *
  * - Far out, the ask is sqrt(2 a (d - 2 a tau^2)) - a tau. The body then runs a tau above the ask, which is
  *   just the gap at which the servo pushes at the limit, and so it follows a true limit braking curve.
  * - Close in, the ask is d / (4 tau). With the servo this makes a critically damped approach, which settles
  *   onto the spot without swinging past it.
+ *
+ * This is a speed, not a share of top speed, and it already is the speed to hold. `stepWalker` multiplies its
+ * want by top * pace, so a caller passes want = dir * min(1, arriveSpeed(d) / (tune.top * pace)). Leaving the
+ * pace out of that division asks for more than the curve on a fast downhill and runs a little past the spot
+ * on frost.
+ * Because the cap is the flat top speed, a walk to a spot gets no extra speed from a downhill.
  */
 export function arriveSpeed(dist: number, tune: WalkTune, grip: number): number {
   const d = Math.max(0, dist)

@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { H } from '../src/physics/units'
+import { springStep } from '../src/physics/num'
 import { SWAY_CAP, SWAY_GAIN, SWAY_ZETA, staticLean, swayHz, swayPool } from '../src/physics/sway'
 import { CAM_OMEGA, camOf, camSnap, camStep } from '../src/physics/camera'
 
@@ -179,4 +180,111 @@ test('camSnap lands exactly and at rest', () => {
   camSnap(cam, { x: -42.5, y: 7.25 })
   assert.deepEqual(cam, { x: { x: -42.5, v: 0 }, y: { x: 7.25, v: 0 } })
   assert.deepEqual(camStep(cam, { x: -42.5, y: 7.25 }, H), { x: -42.5, y: 7.25 })
+})
+
+test('sway does not depend on how the time is cut up, and matches the spring law', () => {
+  const whole = swayPool()
+  const halves = swayPool()
+  whole.read('reed', 0.2, 0)
+  halves.read('reed', 0.2, 0)
+  whole.kick('reed', 6)
+  halves.kick('reed', 6)
+  const ref = { x: 0.2, v: 6 }
+  let t = 0
+  for (let i = 0; i < 240; i++) {
+    whole.step(H, t + H, () => 1.1, () => 1.7)
+    halves.step(H / 2, t + H / 2, () => 1.1, () => 1.7)
+    halves.step(H / 2, t + H, () => 1.1, () => 1.7)
+    springStep(ref, 1.1, 2 * Math.PI * 1.7, SWAY_ZETA, H)
+    t += H
+    const a = whole.read('reed', 1.1, t)
+    assert.ok(Math.abs(a - halves.read('reed', 1.1, t)) < 1e-9)
+    assert.ok(Math.abs(a - ref.x) < 1e-9)
+  }
+  // It rings at the damped frequency: the first swing past the new lean comes half a damped period in.
+  const pool = swayPool()
+  pool.read('r', 0, 0)
+  let peakAt = 0
+  let peak = 0
+  for (let i = 1; i <= 120; i++) {
+    pool.step(H, i * H, () => 1, () => 2)
+    const x = pool.read('r', 1, i * H)
+    if (x > peak) {
+      peak = x
+      peakAt = i * H
+    }
+  }
+  const half = 0.5 / (2 * Math.sqrt(1 - SWAY_ZETA * SWAY_ZETA))
+  assert.ok(Math.abs(peakAt - half) <= H, `peak at ${peakAt}, wanted ${half}`)
+  // The overshoot of a spring with damping ratio 0.25 is exp(-pi zeta / sqrt(1 - zeta^2)), about 0.44.
+  assert.ok(Math.abs(peak - 1 - Math.exp((-Math.PI * 0.25) / Math.sqrt(1 - 0.0625))) < 0.01, `peak ${peak}`)
+})
+
+test('a very hard kick bends a plant to the stop once and it then swings back', () => {
+  // The furthest lean is a hard stop that takes the outward speed, so the plant is not pinned there.
+  const pool = swayPool()
+  pool.read('reed', 0, 0)
+  pool.kick('reed', 5000)
+  let atStop = 0
+  let t = 0
+  let low = 3
+  for (let i = 0; i < 240; i++) {
+    t += H
+    pool.step(H, t, () => 0, () => 1.5)
+    const x = pool.read('reed', 0, t)
+    assert.ok(x >= -3 && x <= 3)
+    if (Math.abs(x) === 3) atStop++
+    low = Math.min(low, x)
+  }
+  assert.ok(atStop >= 1 && atStop <= 3, `at the stop for ${atStop} steps`)
+  assert.ok(low < -0.5 && low > -3, `swung back to ${low}`)
+  assert.ok(Math.abs(pool.read('reed', 0, t)) < 0.05)
+})
+
+test('a lean or kick that is not a number never poisons a spring', () => {
+  const pool = swayPool()
+  pool.read('reed', 0.5, 0)
+  pool.kick('reed', NaN)
+  pool.step(H, H, () => NaN, () => 1.5)
+  assert.equal(pool.read('reed', 0.5, H), 0.5)
+  pool.step(H, 2 * H, () => 0.5, () => NaN)
+  assert.equal(pool.read('reed', 0.5, 2 * H), 0.5)
+  assert.equal(pool.size(), 1)
+})
+
+test('two pools fed the same things give the same numbers', () => {
+  const run = (): number[] => {
+    const pool = swayPool()
+    const out: number[] = []
+    let t = 0
+    for (let i = 0; i < 200; i++) {
+      t += H
+      for (let k = 0; k < 5; k++) out.push(pool.read(`p${k}`, staticLean(k - 2, 3, 1), t))
+      if (i === 40) pool.kick('p3', -9)
+      pool.step(H, t, (id) => staticLean(Number(id.slice(1)) - 2 + Math.sin(t), 3, 1), (id) => swayHz(Number(id.slice(1)) / 3))
+    }
+    return out
+  }
+  assert.deepEqual(run(), run())
+})
+
+test('the camera does not depend on how the time is cut up and stays put on its target', () => {
+  const a = camOf({ x: 0, y: 0 })
+  const b = camOf({ x: 0, y: 0 })
+  for (let i = 0; i < 60; i++) {
+    const target = { x: 300, y: -120 }
+    const pa = camStep(a, target, H)
+    camStep(b, target, H / 2)
+    const pb = camStep(b, target, H / 2)
+    assert.ok(Math.abs(pa.x - pb.x) < 1e-9 && Math.abs(pa.y - pb.y) < 1e-9)
+    // Critically damped from rest: gap = gap0 (1 + w t) e^(-w t).
+    const wt = CAM_OMEGA * (i + 1) * H
+    assert.ok(Math.abs(300 - pa.x - 300 * (1 + wt) * Math.exp(-wt)) < 1e-9)
+  }
+  const still = camOf({ x: 5, y: 6 })
+  for (let i = 0; i < 10; i++) assert.deepEqual(camStep(still, { x: 5, y: 6 }, H), { x: 5, y: 6 })
+  // The returned point is a fresh object, not the camera's own state.
+  const p = camStep(still, { x: 5, y: 6 }, H)
+  p.x = 99
+  assert.equal(still.x.x, 5)
 })
