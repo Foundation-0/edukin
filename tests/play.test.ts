@@ -607,7 +607,88 @@ test('it leaps at where a drifting seed will be, not where it is', () => {
     'it took off ahead of the seed, by ' + heading.toFixed(3) + ' rad',
   )
   assert.ok(Math.hypot(caught.x - start.x, caught.y - start.y) > 3, 'the seed had moved on by then')
-  assert.ok(21 * hopTime(15) > 9, 'a leap at where the seed had been would have ended 9 units behind')
+  // The same leap at a seed it takes to be standing still comes down 9 units behind the drifting one, and the
+  // leap that leads it does not. (The seed is held too high to catch, so that the whole leap is seen.)
+  const behind = (known: number) => {
+    const high: Seed = { x: 12, y: 0, h: 60, vx: 0, vy: known, age: 1, n: 1, by: 'hero' }
+    const k: Shy = { ...freshShy({ x: 0, y: 0 }, 0.3), state: 'pounce', after: 1 }
+    let gap = 0
+    for (let i = 0; i < 60 && k.state === 'pounce'; i++) {
+      gap = high.y - k.y
+      stepShy(k, 1 / 60, { ...world, seeds: [high] })
+      high.y += 21 / 60
+    }
+    return gap
+  }
+  assert.ok(behind(0) > 8.5, 'a straight leap ends behind the seed: ' + behind(0).toFixed(1))
+  assert.ok(Math.abs(behind(21)) < 0.5, 'a leap that leads it keeps up: ' + behind(21).toFixed(1))
+})
+
+test('a shy kin takes off the way it is already running, and does not spin round to leap', () => {
+  // Seeds come down one after another on the breeze, some from behind it and some ahead. What it faced as it ran
+  // up to a seed is what it faces in the leap.
+  let spun = 0,
+    leaps = 0
+  for (let run = 1; run <= 20; run++) {
+    const r = dice(run)
+    const s = freshShy({ x: 0, y: 0 }, 0.3)
+    for (let n = 1; n <= 5; n++) {
+      const seed: Seed = {
+        x: s.x + (r() - 0.5) * 160,
+        y: s.y + (r() - 0.5) * 60,
+        h: 14 + r() * 8,
+        vx: 15 + r() * 25,
+        vy: (r() - 0.5) * 20,
+        age: 0,
+        n,
+        by: 'hero',
+      }
+      const seeds = [seed]
+      let was = s.state,
+        face = s.face
+      live(s, 2, { hero: { x: 0, y: 400 }, seeds, rand: r }, () => {
+        // In its first step off the ground.
+        if (s.state === 'pounce' && was === 'pounce' && s.t < 1.5 / 60) {
+          leaps++
+          if (s.face !== face) spun++
+        }
+        was = s.state
+        face = s.face
+        seed.x += seed.vx / 60
+        seed.y += seed.vy / 60
+        seed.h -= 0.1
+        if (seed.h <= 0) seeds.length = 0
+      })
+    }
+  }
+  assert.ok(leaps > 60, 'it leapt at plenty of them: ' + leaps)
+  assert.equal(spun, 0, 'and never spun round as it took off')
+})
+
+test('put to sleep in the middle of a run, a shy kin wakes where it lay down', () => {
+  const s = freshShy({ x: 0, y: 0 }, 0.3)
+  const seed: Seed = { x: 140, y: 0, h: 40, vx: 0, vy: 0, age: 1, n: 1, by: 'hero' }
+  live(s, 0.6, { hero: { x: 0, y: 400 }, seeds: [seed] })
+  assert.ok(s.state === 'chase' && (s.vx ?? 0) > BOUND * 0.9, 'it was in full run')
+  // What the view does at dusk and in the rain.
+  s.state = 'hide'
+  s.hop = 0
+  const x = s.x
+  live(s, 1, { hero: { x: 0, y: 400 } })
+  assert.equal(s.x, x, 'it does not slide on when it wakes')
+})
+
+test('a shy kin that meets a hedge on its way to a clock gives up and comes back, and does not push at it', () => {
+  let shut = false
+  const free = (x: number, y: number) => !(shut && x > 60 && Math.abs(y) < 200)
+  const s: Shy = { ...freshShy({ x: 0, y: 0 }, STILL_CAP), state: 'fetch', to: { x: 140, y: 0 } }
+  let gave = -1
+  live(s, 4, { hero: { x: -40, y: 0 }, clock: { x: 140, y: 0 }, open: free, free }, (t) => {
+    if (t > 0.2) shut = true
+    if (gave < 0 && s.state !== 'fetch') gave = t
+  })
+  assert.ok(gave > 0.9 && gave < 1.5, 'it gave up after a moment: ' + gave.toFixed(2))
+  assert.ok(s.x < 61, 'and never went through')
 })
 
 test('under a seed still too high to leap at, a shy kin keeps step with it and does not dart to and fro', () => {

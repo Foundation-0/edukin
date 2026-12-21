@@ -167,6 +167,10 @@ const LEG_LAG = 0.05
 /** How high it leaps at a seed, and the fastest it can throw itself forward in that leap. */
 const LEAP_APEX = 15
 const LEAP_SPEED = BOUND * 1.3
+/** How close along the ground a seed must be before it leaps. */
+const LEAP_NEAR = 15
+/** It turns to face a place this far to one side of it. Nearer than that, it does not trouble to. */
+const TURN = 1.5
 /** Close enough to a place, and slow enough, to count as standing on it. */
 const THERE = 1.5
 const THERE_SPEED = 20
@@ -258,7 +262,7 @@ function go(
     vel = { vx: s.vx ?? 0, vy: s.vy ?? 0 },
     tune: WalkTune = { top: speed, a0: LEG_PUSH, tau: LEG_LAG },
     grip = gripAt(s, w)
-  if (Math.abs(dx) > 1.5) s.face = dx > 0 ? 1 : -1
+  if (Math.abs(dx) > TURN) s.face = dx > 0 ? 1 : -1
   if (pace === STILL && d <= THERE && Math.hypot(vel.vx, vel.vy) < THERE_SPEED) {
     s.vx = s.vy = 0
     return true
@@ -373,6 +377,12 @@ export function stepShy(s: Shy, dt: number, w: ShyWorld): ShyEvent[] {
   ) => {
     ran = true
     return go(s, to, speed, dt, w, free, pace)
+  }
+  // Hidden with a hop still marked: the view tucked it in for the night, or out of the rain, in the middle of a
+  // run. It wakes at rest, not still sliding.
+  if (s.state === 'hide' && s.apex !== undefined) {
+    s.vx = s.vy = 0
+    land(s)
   }
   s.t += dt
   s.petWait = Math.max(0, s.petWait - dt)
@@ -491,14 +501,17 @@ export function stepShy(s: Shy, dt: number, w: ShyWorld): ShyEvent[] {
         goHome(s, 2)
         break
       }
-      // It runs for where the seed will be in a moment, not where it is.
-      const lead = Math.min(0.5, distance(s, seed) / 260),
+      // It runs for where the seed will be in a moment, not where it is. Close by, that is where the seed would be
+      // at the top of a leap made now, so that it takes off the way it is already running. On a strong wind it
+      // stays near enough to leap at all.
+      const near = Math.min(hopTime(LEAP_APEX) / 2, LEAP_NEAR / 2 / (Math.hypot(seed.vx, seed.vy) || 1)),
+        lead = Math.min(0.5, Math.max(near, distance(s, seed) / 260)),
         aim = { x: seed.x + seed.vx * lead, y: seed.y + seed.vy * lead }
       bound(s, 5, dt)
       // Over water or a hedge the seed is out of reach: it runs as near as it can and watches it go.
       // Under a seed still too high to leap at, it keeps step with it and waits for it to sink.
       run(aim, BOUND, w.free ?? w.open, seed)
-      if (distance(s, seed) < 15 && seed.h < 17) {
+      if (distance(s, seed) < LEAP_NEAR && seed.h < 17) {
         enter(s, 'pounce')
         out.push({ kind: 'leapt' })
       }
@@ -523,7 +536,7 @@ export function stepShy(s: Shy, dt: number, w: ShyWorld): ShyEvent[] {
             cut = sp > LEAP_SPEED ? LEAP_SPEED / sp : 1
           s.vx = lx * cut
           s.vy = ly * cut
-          if (Math.abs(lx) > 1) s.face = lx > 0 ? 1 : -1
+          if (Math.abs(lx * half) > TURN) s.face = lx > 0 ? 1 : -1
         }
       }
       const hp = { z: s.hop, vz: s.vz ?? 0 },
@@ -726,13 +739,13 @@ export function stepShy(s: Shy, dt: number, w: ShyWorld): ShyEvent[] {
       }
       s.to = { x: c.x, y: c.y }
       bound(s, 4, dt)
-      run(s.to, RUN, w.free)
+      const stuck = run(s.to, RUN, w.free)
       if (distance(s, c) < 9) {
         show(s, 'seed', 4)
         out.push({ kind: 'took', at: { x: c.x, y: c.y } })
         s.to = undefined
         enter(s, 'carry')
-      } else if (s.t > 1 && distance(s, s.to) < 3) {
+      } else if (s.t > 1 && stuck) {
         // The way is blocked: it gives up, and tries again after a while.
         s.capT = FETCH_AFTER - 8
         s.to = undefined

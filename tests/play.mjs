@@ -166,7 +166,15 @@ try {
   console.log('ok 2: walking at it makes it bolt')
 
   // ---- 4. keep still ----
-  s = await state()
+  // CHANGED: the distance is taken once the kin has settled in the grass, not wherever it happened to be. The
+  // wind now brings it seeds of its own, and a leap can pass within 30 units of the hero before it goes back to its
+  // tuft. Measured from the middle of such a leap, "closer than it was" asked a wild kin to come nearer than it
+  // dares. From its tuft it is the same check, and a fair one.
+  s = await until(
+    'it settles in the grass, or by the hero',
+    (s) => ['hide', 'peek', 'sit'].includes(s.shy?.state),
+    40000,
+  )
   const gap = far(s.shy, s.hero)
   // Closer than it was, or already at the hero's side if seeds brushed loose on the way won it over sooner.
   s = await until(
@@ -175,7 +183,9 @@ try {
       s.shy &&
       s.shy.state !== 'chase' &&
       (far(s.shy, s.hero) < gap - 15 || s.shy.state === 'sit' || s.firsts.includes('first-still')),
-    40000,
+    // A tuft inside the ring it keeps to is near enough for a wild kin: then it comes once it is bold, and a
+    // hundredth of trust for each second of rest takes most of a minute, with chases in between.
+    90000,
   )
   console.log('ok 3: keeping still brings it closer')
 
@@ -493,7 +503,9 @@ try {
     await pg.waitForTimeout(1500)
     const f1 = await mine()
     assert.ok(f0 && f1 && f1.n === f0.n && f1.age > f0.age, 'it is still afloat a moment later')
-    assert.ok(f1.y - f0.y > 8, 'carried downstream, not gone where it fell: ' + (f1.y - f0.y).toFixed(1))
+    // Over a second and a half of its own time: a busy machine shows fewer seconds of the valley than of the wall.
+    const drift = ((f1.y - f0.y) / (f1.age - f0.age)) * 1.5
+    assert.ok(drift > 8, 'carried downstream, not gone where it fell: ' + drift.toFixed(1))
     const done = await wait(pg, 'the seed has floated away and it is written down', (r) => r.firsts.includes('first-water'), 8000)
     assert.ok(done.floaters === 0 || done.firsts.includes('first-water'))
     await untilMine('and it is gone after a few seconds', (f) => !f, 8000)
