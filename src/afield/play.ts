@@ -134,11 +134,45 @@ export interface Camera {
   frame: number
   /** The middle of the two of them on the ground, while a hug or pour is held. */
   mid: [number, number]
+  /** How fast it is turning for a hug (radians a second), how long the hug has been held, and the way it looked before. */
+  spin: number
+  held: number
+  back?: number
+  /** The height it looks at. It trails the hero's own, so that a jump is seen to go up. */
+  look?: number
+  /** Units it looks below the hero, which lifts them up the picture, clear of a talk along the foot of the screen. */
+  low: number
 }
-export const newCamera = (): Camera => ({ yaw: 0, pitch: 0.24, dist: 150, idle: 9, frame: 0, mid: [0, 0] })
+export const newCamera = (): Camera => ({
+  yaw: 0,
+  pitch: 0.24,
+  dist: 150,
+  idle: 9,
+  frame: 0,
+  mid: [0, 0],
+  spin: 0,
+  held: 0,
+  low: 0,
+})
 
 /** How far off the line between the two things the camera looks: a side three-quarter view, about 69 degrees. */
-export const SIDE = 1.2
+export const SIDE = 1.2,
+  /** Already this far off the line (35 degrees), the two are clear of one another and the view is left alone. */
+  CLEAR = 0.61,
+  /** A press shorter than this does not turn the camera at all, seconds. */
+  SETTLE = 0.3,
+  /** The most it turns in a second, and how fast it gets up to that. */
+  SPIN = 1.4,
+  SPIN_UP = 5
+
+/** Turns the camera toward `want` from rest and back to rest, never with a jerk. True once it is there. */
+function turnTo(c: Camera, want: number, dt: number) {
+  const off = turn(c.yaw, want),
+    speed = clamp(off * 3.5, -SPIN, SPIN)
+  c.spin += clamp(speed - c.spin, -SPIN_UP * dt, SPIN_UP * dt)
+  c.yaw += c.spin * dt
+  return Math.abs(off) < 0.01 && Math.abs(c.spin) < 0.05
+}
 
 /**
  * The view that shows two things side by side: it looks across the line between them, not along it, so neither
@@ -168,10 +202,26 @@ export function framing(
   return { yaw: clear(near) >= 1 || clear(near) >= clear(far) ? near : far, mid, span }
 }
 
+/** True when both things can already be seen side by side, and the hero is not standing in front of them. */
+function clearView(
+  pair: { a: { x: number; z: number }; b: { x: number; z: number }; from?: { x: number; z: number } },
+  yaw: number,
+) {
+  const line = Math.atan2(pair.b.x - pair.a.x, pair.a.z - pair.b.z),
+    off = Math.abs(turn(yaw, line)),
+    f = framing(pair.a, pair.b, yaw)
+  if (Math.min(off, Math.PI - off) < CLEAR) return false
+  if (!pair.from) return true
+  const hero = Math.atan2(pair.from.x - f.mid[0], f.mid[1] - pair.from.z)
+  return Math.abs(turn(yaw + Math.PI, hero)) >= CLEAR
+}
+
 /**
- * While a hug or pour is held (`pair` is the kin and what it is touching, and `from` the hero) the camera eases round
- * to that side view and looks at the middle of the two. When it is let go, the view eases back to the hero but keeps
- * its turn. A camera the player has just turned by hand, or a hero who is walking, is left alone.
+ * While a hug or pour is held (`pair` is the kin and what it is touching, and `from` the hero) the camera looks at the
+ * middle of the two, and turns round to that side view if they are not already clear of one another. When it is let
+ * go, the view goes back to the hero and turns back to the way it looked before, so "up" still leads where it did. A
+ * camera the player has just turned by hand, or a hero who is walking, is left alone. `quiet` (reduced motion) never
+ * turns the view. `glance` is a way to look with nothing held, as when a kin is curious about something over there.
  */
 export function holdFrame(
   c: Camera,
@@ -179,13 +229,34 @@ export function holdFrame(
     { a: { x: number; z: number }; b: { x: number; z: number }; from?: { x: number; z: number } } | undefined,
   walking: boolean,
   dt: number,
+  quiet = false,
+  glance?: number,
 ) {
+  const byHand = c.idle <= 1.2
   if (pair && !walking) {
-    const f = framing(pair.a, pair.b, c.yaw, pair.from)
+    const f = framing(pair.a, pair.b, c.yaw, pair.from),
+      before = c.held
+    c.held += dt
     c.mid = f.mid
-    if (c.idle > 1.2) c.yaw += turn(c.yaw, f.yaw) * Math.min(1, dt * 2.2)
+    // Whether to turn is settled once, as the kin has got up against the thing, and then kept to.
+    if (before < SETTLE && c.held >= SETTLE && !quiet && !byHand && !clearView(pair, c.yaw)) c.back ??= c.yaw
+    if (byHand) c.back = undefined
+    if (c.back !== undefined && c.held >= SETTLE) turnTo(c, f.yaw, dt)
+    else c.spin = 0
     c.frame += (1 - c.frame) * Math.min(1, dt * 3)
-  } else c.frame += (0 - c.frame) * Math.min(1, dt * 2)
+  } else {
+    c.held = 0
+    if (walking || byHand) c.back = undefined
+    if (glance !== undefined) {
+      c.back = undefined
+      turnTo(c, glance, dt)
+    } else if (c.back === undefined) {
+      // Let a turn that was under way run out rather than stop dead, unless a hand has taken over.
+      c.spin = byHand ? 0 : c.spin * Math.exp(-8 * dt)
+      c.yaw += c.spin * dt
+    } else if (turnTo(c, c.back, dt)) c.back = undefined
+    c.frame += (0 - c.frame) * Math.min(1, dt * 2)
+  }
 }
 
 /**
@@ -211,6 +282,13 @@ export function followHero(c: Camera, h: Hero, dt: number) {
   const off = turn(c.yaw, h.heading)
   if (c.idle > 1.2 && h.pace > 0.3 && c.frame < 0.05 && Math.abs(off) < 2.5)
     c.yaw += off * Math.min(1, dt * 0.9)
+  // On the ground the view keeps up with the feet. In a jump it lags, so the hero visibly goes up and comes down.
+  const want = h.y + 27,
+    rate = h.gliding ? 5 : h.grounded ? 14 : h.vy > 0 ? 4 : 9
+  c.look =
+    c.look === undefined || Math.abs(want - c.look) > 90
+      ? want
+      : c.look + (want - c.look) * Math.min(1, dt * rate)
   const dist = h.gliding ? 200 : 150
   c.dist += (dist - c.dist) * Math.min(1, dt * 2)
 }
@@ -223,11 +301,12 @@ export function viewOf(
 ): { eye: Vec3; target: Vec3 } {
   // While two things are framed, the camera looks part of the way from the hero to the middle of them.
   const k = c.frame * 0.75,
-    target: Vec3 = [mix(h.x, c.mid[0], k), h.y + 27, mix(h.z, c.mid[1], k)],
+    look = c.look ?? h.y + 27,
+    target: Vec3 = [mix(h.x, c.mid[0], k), look - c.low, mix(h.z, c.mid[1], k)],
     flat = Math.cos(c.pitch) * c.dist,
     x = target[0] - Math.sin(c.yaw) * flat,
     z = target[2] + Math.cos(c.yaw) * flat
-  return { eye: [x, Math.max(h.y + 27 + Math.sin(c.pitch) * c.dist, footing(x, z) + 7), z], target }
+  return { eye: [x, Math.max(look + Math.sin(c.pitch) * c.dist, footing(x, z) + 7), z], target }
 }
 
 /** Which of the hero's four pictures to show: seen from behind when walking away from the camera, and so on. */
@@ -244,7 +323,7 @@ export interface Follower {
   z: number
   /** Distance travelled, for its hop. */
   hop: number
-  /** True while it is moving left across the screen. */
+  /** True while it faces left across the screen. (The pictures are drawn facing left: see where they are stood up.) */
   flip: boolean
 }
 

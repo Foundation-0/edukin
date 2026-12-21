@@ -54,6 +54,37 @@ main {
 #ui > .lens {
   pointer-events: none;
 }
+/* Panels rise in and fade out. `out` is the moment of fading, before the panel is hidden. */
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+.say,
+.tell,
+.notes,
+.lens {
+  animation: rise 0.16s ease-out;
+  transition: opacity 0.12s;
+}
+.say.out,
+.tell.out,
+.notes.out,
+.lens.out,
+.stick.out {
+  opacity: 0;
+}
+#ui button:focus-visible,
+#ui a:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
 .veil {
   position: absolute;
   inset: 0;
@@ -175,7 +206,7 @@ main {
 .home {
   display: grid;
   place-items: center;
-  min-height: 40px;
+  min-height: 44px;
   white-space: nowrap;
   padding: 5px 12px;
   border: 2px solid var(--ink);
@@ -247,6 +278,36 @@ main {
 .prompt.on {
   opacity: 1;
 }
+/* Words about a thing stand at its foot, and words a kin says stand over its head, wherever those are on the screen. */
+.prompt.there,
+.say.there {
+  top: 0;
+  right: auto;
+  bottom: auto;
+  left: 0;
+}
+.prompt.there {
+  max-width: 260px;
+  border-radius: 14px;
+  transform: translate(var(--x), var(--y)) translateX(-50%);
+}
+.say.there {
+  max-width: min(300px, 86vw);
+  transform: translate(var(--x), var(--y)) translate(-50%, -100%);
+}
+.say.there::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: calc(50% + var(--tail, 0px));
+  width: 14px;
+  height: 14px;
+  margin: -6px 0 0 -7px;
+  border: solid var(--ink);
+  border-width: 0 2px 2px 0;
+  background: var(--paper);
+  rotate: 45deg;
+}
 .say {
   bottom: calc(var(--foot) + 52px);
   padding: 9px 14px 10px;
@@ -269,15 +330,49 @@ main {
   right: var(--edge);
   bottom: var(--foot);
   display: grid;
-  grid-template-columns: auto auto;
+  /* Every button has its own place, so that none moves when another comes. */
+  grid-template-areas:
+    'talk look'
+    'jump act';
+  grid-template-columns: 92px 92px;
   align-items: end;
-  justify-items: end;
-  gap: 8px;
+  justify-items: center;
+  gap: 10px;
   pointer-events: none !important;
+  transition:
+    opacity 0.2s,
+    visibility 0.2s;
+}
+.talks .pad,
+.talks .tip {
+  opacity: 0;
+  visibility: hidden;
+}
+.pad .talk {
+  grid-area: talk;
+  background: var(--gold);
+  animation: arrive 0.2s ease-out;
+}
+.pad .look {
+  grid-area: look;
+}
+.pad .jump {
+  grid-area: jump;
+}
+.pad .big {
+  grid-area: act;
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    scale: 0.6;
+  }
 }
 .pad button {
   pointer-events: auto;
+  position: relative;
   display: grid;
+  place-content: center;
   place-items: center;
   border: 2px solid var(--ink);
   background: #fff7dce6;
@@ -291,22 +386,86 @@ main {
   background: var(--gold);
 }
 .pad .round {
-  width: 64px;
-  height: 64px;
+  width: 68px;
+  height: 68px;
   border-radius: 50%;
 }
 .pad .big {
   width: 84px;
   height: 84px;
-  font-size: 21px;
+  font-size: 23px;
   background: #ffd86ce6;
+  transition: background 0.2s;
+}
+/* With nothing in reach to do it to, the big button is pale: it promises nothing. */
+.pad .big.idle {
+  background: #fff7dce6;
+}
+/* While it is at work a ring fills round it: how level the two are, or how full Rillip is. */
+.pad .big::before {
+  content: '';
+  position: absolute;
+  inset: -9px;
+  border-radius: 50%;
+  background: conic-gradient(#e8792f calc(var(--done, 0) * 360deg), #1d294155 0);
+  mask: radial-gradient(closest-side, #0000 calc(100% - 7px), #000 calc(100% - 6px));
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.pad .big.busy::before {
+  opacity: 1;
 }
 .pad .small {
-  padding: 7px 12px;
+  min-width: 84px;
+  min-height: 46px;
+  padding: 6px 8px;
   border-radius: 12px;
 }
-.pad .talk {
-  background: var(--gold);
+/* The walking stick: a ring where the thumb came down, and a knob under the thumb. */
+.stick {
+  position: absolute;
+  width: 92px;
+  height: 92px;
+  margin: -46px 0 0 -46px;
+  border: 3px solid #fff7dcb3;
+  border-radius: 50%;
+  background: #1d29412e;
+  pointer-events: none !important;
+  animation: appear 0.12s ease-out;
+  transition: opacity 0.12s;
+}
+.stick i {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 40px;
+  height: 40px;
+  margin: -20px 0 0 -20px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: #fff7dcd9;
+}
+.stick.hint {
+  bottom: calc(var(--foot) + 22px);
+  left: calc(var(--edge) + 58px);
+  margin: 0 0 0 -46px;
+  opacity: 0.8;
+}
+.stick.hint i {
+  animation: push 2.4s ease-in-out infinite;
+}
+@keyframes push {
+  0%,
+  25% {
+    translate: 0 0;
+  }
+  55%,
+  80% {
+    translate: 0 -30px;
+  }
+  100% {
+    translate: 0 0;
+  }
 }
 .pad kbd {
   display: block;
@@ -332,12 +491,48 @@ main {
   border-radius: 18px;
   background: var(--paper);
   box-shadow: 0 6px 0 #1d294155;
+  outline: none;
 }
 .tell header {
   display: grid;
   grid-template-columns: 52px 1fr;
+  grid-template-rows: auto 1fr;
   column-gap: 10px;
   align-items: start;
+}
+/* A reply with a picture: the picture stands on the right, beside the words about it. */
+.tell header.shows {
+  grid-template-columns: 52px 1fr 128px;
+}
+.show {
+  grid-row: 1 / span 2;
+  grid-column: 3;
+  text-align: center;
+}
+.show canvas,
+.lens canvas {
+  display: block;
+  margin: 0 auto;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  image-rendering: pixelated;
+}
+.show canvas {
+  width: 112px;
+  height: 112px;
+}
+.names {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 1.15;
+  text-align: center;
+}
+.names span {
+  flex: 1;
+  white-space: pre-line;
 }
 .tell .face {
   grid-row: span 2;
@@ -369,7 +564,6 @@ main {
 .tell button:hover,
 .tell button:focus-visible {
   background: #fff1b8;
-  outline: none;
 }
 .tell button.tried {
   opacity: 0.5;
@@ -384,12 +578,13 @@ main {
 }
 .tell .leave {
   display: block;
-  margin: 10px 0 0 auto;
-  padding: 4px 10px;
+  min-height: 44px;
+  margin: 8px 0 0 auto;
+  padding: 4px 16px;
   border-width: 1.5px;
   background: transparent;
-  font-size: 12px;
-  opacity: 0.7;
+  font-size: 14px;
+  opacity: 0.8;
 }
 .tell .knack {
   margin-top: 12px;
@@ -423,12 +618,13 @@ main {
   letter-spacing: 0.03em;
 }
 .notes .leave {
-  padding: 4px 10px;
+  min-height: 44px;
+  padding: 4px 16px;
   border: 1.5px solid var(--ink);
   border-radius: 12px;
   background: transparent;
   color: var(--ink);
-  font: 800 12px/1.3 var(--body);
+  font: 800 14px/1.3 var(--body);
   cursor: pointer;
 }
 .notes section {
@@ -480,16 +676,12 @@ main {
   pointer-events: none !important;
 }
 .lens canvas {
-  display: block;
-  width: 184px;
-  height: 184px;
-  border-radius: 50%;
-  border: 3px solid var(--ink);
-  image-rendering: pixelated;
+  width: 180px;
+  height: 180px;
 }
 .lens p {
   margin: 6px 2px 0;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.3;
 }
 @media (max-width: 560px) {
@@ -523,13 +715,13 @@ main {
     padding: 5px 10px;
   }
   .tip {
-    top: calc(max(10px, env(safe-area-inset-top)) + 100px);
+    top: calc(max(10px, env(safe-area-inset-top)) + 106px);
   }
   .notes {
-    top: 110px;
+    top: 118px;
   }
   .lens {
-    top: 110px;
+    top: 118px;
     transform: none;
     width: 152px;
   }
@@ -537,18 +729,47 @@ main {
     width: 132px;
     height: 132px;
   }
-  .lens p {
-    font-size: 12px;
-  }
   .say {
     bottom: calc(var(--foot) + 190px);
   }
   .prompt {
     bottom: calc(var(--foot) + 150px);
     max-width: 60vw;
+    border-radius: 12px;
+  }
+  .prompt:not(.there) {
     left: var(--edge);
     transform: none;
     text-align: left;
-    border-radius: 12px;
+  }
+  .prompt.there,
+  .say.there {
+    bottom: auto;
+  }
+  .tell header.shows {
+    grid-template-columns: 1fr 116px;
+  }
+  .tell header.shows .face {
+    display: none;
+  }
+  .show {
+    grid-column: 2;
+  }
+  .show canvas {
+    width: 100px;
+    height: 100px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .say,
+  .tell,
+  .notes,
+  .lens,
+  .pad .talk {
+    animation-name: appear;
+  }
+  .chip em,
+  .stick.hint i {
+    animation: none;
   }
 }
