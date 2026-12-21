@@ -2329,7 +2329,8 @@ export function world(
     // Tells are drawn over the scene before the light of the hour is laid on, so they dim with it.
     const cues: Array<() => void> = []
     const tagged = new Set<string>()
-    let heroUnder = false
+    /** What stands over the hero now: a crown (leaves can be seen through) or something solid, which hides the hero. */
+    let heroUnder: 'crown' | 'solid' | null = null
     const helped = new Set(lensPlants)
     const tellReach = tellRange(g)
     for (const p of placed) {
@@ -2341,13 +2342,15 @@ export function world(
       const w = s.art.width * s.scale,
         h = s.art.height * s.scale
       const faded = fade(s)
+      // Whatever is drawn over the hero's body: the whole width of a crown counts, not only its middle.
       if (
-        (it.kind === 'tree' || it.kind === 'shrub') &&
+        ['tree', 'shrub', 'rock', 'structure'].includes(it.kind) &&
+        h > 28 &&
         hero.y < s.y &&
         s.y - hero.y < h - 3 &&
-        Math.abs(hero.x - s.x) < w * 0.4
+        Math.abs(hero.x - s.x) < w * 0.5
       )
-        heroUnder = true
+        heroUnder = it.kind === 'tree' || it.kind === 'shrub' ? (heroUnder ?? 'crown') : 'solid'
       let m: Mob =
         hero.y < s.y && s.y - hero.y < h - 3 && Math.abs(hero.x - s.x) < w * 0.4
           ? { ...s, alpha: Math.min(0.6, faded) }
@@ -2715,15 +2718,24 @@ export function world(
       else if (m.stony !== undefined) glisten(ctx, m, m.stony, light)
       else if (m.stepping) struck(ctx, light, stoneRow)
     }
-    // Under a crown the hero is drawn again over the leaves, with a soft halo, so a child never loses their own explorer.
+    // Under a crown the hero is drawn again over the leaves, with a clear outline and a soft glow, so a child never loses
+    // their own explorer. Behind something solid they show through it, fainter.
     if (heroUnder) {
       const step0 = walking ? [1, 0, 2, 0][Math.floor(step) % 4] : 0
+      const hx = Math.round(hero.x),
+        hy = Math.round(hero.y - 14)
       ctx.globalAlpha = 0.3
       ctx.fillStyle = '#fff6c8'
       ctx.beginPath()
-      ctx.ellipse(Math.round(hero.x), Math.round(hero.y - 14), 12, 17, 0, 0, Math.PI * 2)
+      ctx.ellipse(hx, hy, 12, 17, 0, 0, Math.PI * 2)
       ctx.fill()
-      ctx.globalAlpha = 0.88
+      ctx.globalAlpha = 0.85
+      ctx.strokeStyle = '#fff6c8'
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      ctx.ellipse(hx, hy, 13, 18, 0, 0, Math.PI * 2)
+      ctx.stroke()
+      ctx.globalAlpha = heroUnder === 'solid' ? 0.6 : 0.9
       stamp(ctx, { ...hero, art: explorer(facing, step0), scale: 1 })
       ctx.globalAlpha = 1
     }

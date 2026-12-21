@@ -254,6 +254,56 @@ export function explainStep(inp: ExplainInput, rnd: () => number): ExplainStep |
   return null
 }
 
+// ---- After a lost event: a gentle look ahead -----------------------------------------------------------------------
+
+/** Ideas to try next time, by goal. Each is a real way to meet that trouble, tied to a reaction the world has. */
+export const NEXT_IDEAS: Record<'fire' | 'flood' | 'frost', { reaction: string; text: string }[]> = {
+  fire: [
+    { reaction: 'wetStops', text: 'Make a wet patch in front of the fire.' },
+    { reaction: 'bank', text: 'Heap up earth to hold the fire back.' },
+    { reaction: 'rainOut', text: 'Call rain over the dry grass.' },
+  ],
+  flood: [
+    { reaction: 'bank', text: 'Heap up earth where the water comes in.' },
+    { reaction: 'divert', text: 'Put stones in the way, so the water goes around.' },
+    { reaction: 'floodRuns', text: 'Look at where the water runs, and help the low ground first.' },
+  ],
+  frost: [
+    { reaction: 'cover', text: 'Cover the buds to keep the warmth in.' },
+    { reaction: 'rockHeat', text: 'Put sun-warmed rocks beside the buds.' },
+    { reaction: 'freezeHeat', text: 'Spray the buds, so the freezing water gives off a little heat.' },
+  ],
+}
+
+/**
+ * The question after an event that was lost: no blame, no numbers, only ideas for another time. Ideas for reactions the
+ * child really saw in this event come first, then the others. It reuses the explain step's shape (options, a key and an
+ * icon) so the same card draws it; every idea is a fair one, so there is no wrong pick and nothing is written as learned.
+ * Returns null for a calm (the wild kin simply rests) or when nothing was tried.
+ */
+export function reflectStep(goal: ExplainInput['goal'], seen: string[], rnd: () => number): ExplainStep | null {
+  if (goal === 'calm') return null
+  const pool = NEXT_IDEAS[goal]
+  const shuffled = (a: typeof pool) => {
+    const b = [...a]
+    for (let i = b.length - 1; i > 0; i--) {
+      const j = Math.floor(rnd() * (i + 1))
+      ;[b[i], b[j]] = [b[j], b[i]]
+    }
+    return b
+  }
+  const chosen = [...shuffled(pool.filter((x) => seen.includes(x.reaction))), ...shuffled(pool.filter((x) => !seen.includes(x.reaction)))].slice(0, 3)
+  const mixed = shuffled(chosen)
+  return {
+    key: 'next:' + goal,
+    reaction: '',
+    icon: 'star',
+    options: mixed.map((x, i) => ({ id: 'x' + i, text: x.text })),
+    right: '',
+    counters: {},
+  }
+}
+
 /** The line the child picked, from a step and an option id. */
 export const lineOf = (s: ExplainStep, id: string): string => s.options.find((o) => o.id === id)?.text ?? ''
 

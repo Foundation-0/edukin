@@ -14,7 +14,7 @@ import {
   plantGuide, skipTips, trialSpot, type Go, type Taught,
 } from './guide'
 import { effectOf } from './moves'
-import { explainStep, lineOf, rngFrom, type ExplainStep } from './teach'
+import { explainStep, lineOf, reflectStep, rngFrom, type ExplainStep } from './teach'
 import {
   EFFECT_COLOR, EFFECT_ICON, drawIcon, iconURL, label, paintAir, paintArea, paintBadge, paintCalmBar, paintKin, paintPops, paintSeedling,
   paintSurfaces, paintWind, paintWindup, type IconName, type Pop, planIcon, kinSize,
@@ -103,6 +103,8 @@ interface Explaining {
   /** Set once the right idea is picked: when the end card comes. */
   doneAt: number
   line: string
+  /** After a lost event: ideas for next time. Any pick is a fair one; nothing is written as learned. */
+  reflect?: boolean
 }
 const ICON_COLOR: Record<string, string> = { drop: '#4fb8ff', sun: '#ffb04a', rock: '#b08a5a', flame: '#ff8a3a', cloud: '#cfe6f0', wind: '#c9a8ff', bolt: '#ffe14d', wave: '#4a90e2', leaf: '#6ccf5c', bank: '#b08a5a', cover: '#e6d28a', heart: '#ff9fb0', star: '#ffd86c' }
 
@@ -565,7 +567,11 @@ export function createMomentView(h: MomentHooks) {
         ? explainStep({ goal: goal.kind, need: goal.kind === 'calm' ? goal.need : undefined, happened, helped: [...helped], teamActed: teamMoves > 0 }, rngFrom((m.seed ^ Math.floor(m.time * 1000) ^ (m.rng >>> 3)) >>> 0))
         : null
     const asker = allies().find((u) => u.key === g.lead) ?? allies()[0]
-    pending = { step: step && asker ? step : null, kin: asker?.key ?? '', cause }
+    const look =
+      !gd && !r.won && !left && goal.kind !== 'calm'
+        ? reflectStep(goal.kind, happened, rngFrom((m.seed ^ Math.floor(m.time * 1000) ^ (m.rng >>> 5)) >>> 0))
+        : null
+    pending = { step: (step ?? look) && asker ? (step ?? look) : null, kin: asker?.key ?? '', cause, reflect: !step && !!look }
     gd = null
     lesson = null
     guideEl.hidden = true
@@ -577,11 +583,11 @@ export function createMomentView(h: MomentHooks) {
     else afterConclude()
   }
   /** What follows the moment: the kin's question and the end card. */
-  let pending: { step: ExplainStep | null; kin: string; cause: string[] } = { step: null, kin: '', cause: [] }
+  let pending: { step: ExplainStep | null; kin: string; cause: string[]; reflect?: boolean } = { step: null, kin: '', cause: [] }
   function afterConclude() {
     if (!ended) return
     if (pending.step && pending.kin) {
-      ex = { step: pending.step, kin: pending.kin, wrong: [], counter: '', doneAt: 0, line: '' }
+      ex = { step: pending.step, kin: pending.kin, wrong: [], counter: '', doneAt: 0, line: '', reflect: pending.reflect }
       const l = looks.get(pending.kin)
       const u = f?.units.find((x) => x.key === pending.kin)
       if (u && l) pop('?', l.x, l.y - kinSize(u, formOf(u)).h - 20, '#ffd86c', 2.2, 24)
@@ -641,7 +647,7 @@ export function createMomentView(h: MomentHooks) {
     askEl.hidden = false
     askEl.className = 'km-ask explain'
     const kin = nameOf(ex.kin)
-    askEl.innerHTML = `<p class="km-q"><span class="km-what">${esc(kin)} tilts its head</span><b>Why did that work?</b></p>${ex.counter ? `<p class="km-hint">${esc(ex.counter)}</p>` : ''}
+    askEl.innerHTML = `<p class="km-q"><span class="km-what">${esc(kin)} tilts its head</span><b>${ex.reflect ? 'What could we try next time?' : 'Why did that work?'}</b></p>${ex.counter ? `<p class="km-hint">${esc(ex.counter)}</p>` : ''}
       <div class="km-opts">${ex.step.options
         .map((o, i) => `<button type="button" class="km-opt${ex!.wrong.includes(o.id) ? ' miss' : ''}" data-opt="${i}"${ex!.wrong.includes(o.id) ? ' disabled' : ''}>${coarse ? '' : `<kbd>${i + 1}</kbd>`}<span>${esc(o.text)}</span></button>`)
         .join('')}</div><button type="button" class="km-x" data-close aria-label="Not now">Not now</button>`
@@ -652,6 +658,18 @@ export function createMomentView(h: MomentHooks) {
     const o = ex.step.options[i]
     if (!o || ex.wrong.includes(o.id)) return
     const kin = nameOf(ex.kin)
+    if (ex.reflect) {
+      // Every idea is a fair one: the kin takes it in, and nothing is written down as understood.
+      ex.line = o.text
+      ex.doneAt = time + 1.6
+      const l = looks.get(ex.kin)
+      const u = f?.units.find((x) => x.key === ex!.kin)
+      if (u && l) l.hop = { t: 0, dur: 0.5, from: { x: u.pos.x, y: u.pos.y }, to: { x: u.pos.x, y: u.pos.y } }
+      h.chime('tap')
+      askEl.className = 'km-ask reason right'
+      askEl.innerHTML = `<p class="km-q"><b>Good idea. ${esc(kin)} will remember it.</b></p>`
+      return
+    }
     if (o.id !== ex.step.right) {
       // The kin tries that idea and shows why it does not fit, then the child picks again.
       h.chime('miss')
@@ -1504,7 +1522,7 @@ export function createMomentView(h: MomentHooks) {
         reason: reason?.text ?? null,
         ended: !!ended,
         endTitle: ended?.title ?? null,
-        explain: ex ? { kin: ex.kin, options: ex.step.options.length, rightIndex: ex.step.options.findIndex((o) => o.id === ex!.step.right), wrong: [...ex.wrong], done: !!ex.doneAt, reaction: ex.step.reaction } : null,
+        explain: ex ? { kin: ex.kin, options: ex.step.options.length, rightIndex: ex.step.options.findIndex((o) => o.id === ex!.step.right), wrong: [...ex.wrong], done: !!ex.doneAt, reaction: ex.step.reaction, reflect: !!ex.reflect, texts: ex.step.options.map((x) => x.text) } : null,
         joining: !!joining,
         acted,
         teamMoves,

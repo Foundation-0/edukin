@@ -316,3 +316,13 @@ test('a seed the wind brought does not start the waiting again', () => {
   live(s, 0.1, { hero, clock, seeds: [seed] })
   assert.ok(s.sitT >= before, 'the wait goes on after a game with a gust seed: ' + s.sitT)
 })
+
+test('a head held up in the hand is saved and restored, and a damaged one is dropped', () => {
+  const play = freshPlay()
+  play.held = 'w:12:34'
+  const back = restorePlay(JSON.parse(JSON.stringify(play)))
+  assert.equal(back.held, 'w:12:34')
+  assert.equal(restorePlay({ held: 5 }).held, undefined)
+  assert.equal(restorePlay({ held: '<script>' }).held, undefined)
+  assert.equal(restorePlay({}).held, undefined)
+})

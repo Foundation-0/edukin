@@ -67,6 +67,14 @@ test('the journal is earned when something is written in it', () => {
   g.living!.seen.push('tree-1')
   assert.equal(earnedPieces(g, 'Sunleaf Meadow').journal, true)
 })
+test('the journal waits past the friendship sketch for a first real entry', () => {
+  const g = game()
+  join(g, 'pip', 0)
+  g.play = { blown: {}, sown: [], firsts: { 'first-friend': 5 }, tally: {} }
+  assert.equal(earnedPieces(g, 'Sunleaf Meadow').journal, false, 'the join alone does not open it')
+  g.play.firsts['first-puff'] = 9
+  assert.equal(earnedPieces(g, 'Sunleaf Meadow').journal, true)
+})
 test('only a piece not shown yet is new, and the order is kept', () => {
   const e = { kin: true, team: true, bag: false, map: false, journal: true }
   assert.deepEqual(newPieces(e, new Set<Piece>()), ['kin', 'team', 'journal'])

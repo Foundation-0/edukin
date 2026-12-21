@@ -242,7 +242,13 @@ try {
     s = await state()
     assert.equal(s.ended, true, id + ': the moment is over')
     const won = s.over === 'won'
-    if (s.explain) {
+    if (s.explain?.reflect) {
+      // A lost event: a gentle look ahead instead of "Why did that work?" (its own check is further down).
+      assert.equal(won, false, id + ': the look ahead only comes after a lost event')
+      if (mobile) await page.locator('.km-ask.explain .km-opt').first().tap()
+      else await page.keyboard.press('1')
+      await page.locator('.km-end').waitFor({ state: 'visible', timeout: 6000 })
+    } else if (s.explain) {
       explained.push(id)
       assert.equal(won, true, id + ': the kin only asks after a win')
       const ask = (await page.locator('.km-ask.explain').innerText()).replace(/\s+/g, ' ')
@@ -366,6 +372,46 @@ try {
     assert.equal((await state()).active, false, 'Leave works: the moment is over')
     assert.equal(await page.evaluate(() => document.body.classList.contains('in-moment')), false)
     await page.close()
+  }
+
+  // A valley event that ends lost still gets a gentle look ahead: "What could we try next time?", ideas tied to the
+  // event's own reactions, no blame, no numbers, nothing written down as understood. Not for a calm.
+  if (!only) {
+    for (const id of ['fire', 'flood', 'frost']) {
+      const page = await context.newPage()
+      page.on('pageerror', (e) => errors.push('lost ' + id + ' pageerror: ' + e.message))
+      page.setDefaultTimeout(8000)
+      const state = () => page.evaluate(() => window.edumonDev.moments.state())
+      await page.goto(`${BASE}/#playtest=${id}`)
+      await page.locator('.valley-arrow:not([hidden])').waitFor()
+      const at = await page.evaluate(() => window.edumonDev.moments.state().pending.at)
+      await page.evaluate((at) => Object.assign(window.edumonDev.g.position, { x: at.x + 30, y: at.y + 30 }), at)
+      await page.locator('.km-hud:not([hidden])').waitFor()
+      await page.evaluate(() => {
+        window.edumonDev.moments.moment.over = 'lost'
+        window.edumonDev.finishMoment()
+      })
+      await page.locator('.km-ask.explain:not([hidden])').waitFor({ state: 'visible', timeout: 6000 })
+      const s = await state()
+      assert.equal(s.explain?.reflect, true, id + ': the kin looks ahead after a lost event')
+      assert.equal(s.explain.options, 3, id + ': three ideas')
+      const ask = (await page.locator('.km-ask.explain').innerText()).replace(/\s+/g, ' ')
+      assert.match(ask, /What could we try next time\?/, id + ': ' + ask)
+      assert.doesNotMatch(ask, /\d%|\d+ ?(m|xp)\b|fail|wrong|fault|lost/i, id + ': no numbers and no blame: ' + ask)
+      assert.equal(await page.locator('.km-ask.explain .km-hint').count(), 0, id + ': no hint line yet')
+      if (id === 'fire') await shot0(page, 'lost-reflect')
+      if (mobile) await page.locator('.km-ask.explain .km-opt').first().tap()
+      else await page.keyboard.press('1')
+      await page.locator('.km-end').waitFor({ state: 'visible', timeout: 6000 })
+      const card = (await page.locator('.km-end').innerText()).replace(/\s+/g, ' ')
+      assert.doesNotMatch(card, /learned:/, id + ': nothing is claimed as learned after a look ahead')
+      assert.equal(await page.evaluate(() => (window.edumonDev.g.explained ?? []).length), 0, id + ': nothing is written down as understood')
+      if (mobile) await page.locator('.km-done').tap()
+      else await page.keyboard.press('e')
+      await wait(300)
+      assert.equal((await state()).active, false, id + ': the card closes')
+      await page.close()
+    }
   }
 
   // A valley event that is brewing starts when the player walks to it.

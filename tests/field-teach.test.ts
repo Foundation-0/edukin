@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { companion } from '../src/game'
 import { loadGame, saveGame } from '../src/game'
-import { CALM_TEACH, GOAL_REACTIONS, MAX_EXPLAINED, TEACH, explainStep, restoreExplained, rngFrom, type ExplainInput } from '../src/field/teach'
+import { CALM_TEACH, GOAL_REACTIONS, MAX_EXPLAINED, TEACH, explainStep, NEXT_IDEAS, reflectStep, restoreExplained, rngFrom, type ExplainInput } from '../src/field/teach'
 import { REACTIONS } from '../src/field/surfaces'
 import { causeLines } from '../src/field/words'
 import { game } from './field-helpers'
@@ -131,4 +131,31 @@ test('what the child explained survives a save', () => {
   saveGame(none, s2 as never)
   assert.equal(loadGame(s2 as never)?.explained, undefined)
   void companion
+})
+
+test('after a lost event the kin asks what to try next time: real ideas for what was seen, no blame, no numbers', () => {
+  for (const goal of ['fire', 'flood', 'frost'] as const) {
+    const seen = NEXT_IDEAS[goal][1].reaction
+    const step = reflectStep(goal, [seen], rngFrom(7))!
+    assert.ok(step, goal)
+    assert.equal(step.options.length, 3, goal + ': three ideas')
+    assert.equal(new Set(step.options.map((o) => o.text)).size, 3)
+    // Every idea is one of the goal's real ways to meet the trouble, and the one for what was seen is offered.
+    for (const o of step.options) assert.ok(NEXT_IDEAS[goal].some((x) => x.text === o.text), o.text)
+    assert.ok(step.options.some((o) => o.text === NEXT_IDEAS[goal][1].text), 'the idea for a reaction that was seen is there')
+    // Every idea ties to a reaction the game really has, and is a reaction of that goal.
+    for (const x of NEXT_IDEAS[goal]) {
+      assert.ok(REACTIONS[x.reaction], x.reaction)
+      assert.ok(GOAL_REACTIONS[goal].includes(x.reaction), goal + ' lists ' + x.reaction)
+    }
+    for (const o of step.options) {
+      assert.ok(!/\d/.test(o.text), 'no numbers: ' + o.text)
+      assert.ok(!/\b(wrong|fail|failed|mistake|your fault|should have|lost|bad)\b/i.test(o.text), 'no blame: ' + o.text)
+      assert.ok(o.text.length < 90, 'short: ' + o.text)
+    }
+  }
+  assert.equal(reflectStep('calm', [], rngFrom(1)), null, 'a wild kin that rests is not an event')
+  const none = reflectStep('fire', [], rngFrom(3))!
+  assert.equal(none.options.length, 3, 'even with nothing seen there are ideas to try')
+  assert.deepEqual(reflectStep('flood', ['divert'], rngFrom(9)), reflectStep('flood', ['divert'], rngFrom(9)), 'the same moment asks the same way')
 })

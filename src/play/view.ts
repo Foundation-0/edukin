@@ -315,6 +315,8 @@ export function createPlayView(hooks: PlayHooks) {
     heldKey = c.key
     held = true
     heldAge = 0
+    play.held = c.key
+    hooks.persist()
     hooks.sound('pick')
   }
   function blow(env: PlayEnv) {
@@ -322,6 +324,7 @@ export function createPlayView(hooks: PlayHooks) {
     held = false
     if (heldKey) play.blown[heldKey] = minute()
     heldKey = undefined
+    delete play.held
     dirty = true
     const f = env.facing,
       push = { x: f === 'left' ? -16 : f === 'right' ? 16 : 0, y: f === 'up' ? -12 : f === 'down' ? 12 : 0 }
@@ -469,6 +472,8 @@ export function createPlayView(hooks: PlayHooks) {
           held = true
           heldKey = c
           heldAge = 0
+          play.held = c
+          dirty = true
           hooks.sound('pick')
         }
       } else if (e.kind === 'fled') {
@@ -662,6 +667,18 @@ export function createPlayView(hooks: PlayHooks) {
     env0 = env
     const a = air(env),
       t = minute()
+    // A head that was in the hand when the page closed is in the hand again, if it is still a ripe clock.
+    if (play.held && !held) {
+      let back: Clock | undefined
+      each(env, (c) => {
+        if (c.key === play.held) back = c
+      })
+      if (back && headNow(back, t, a) === 'clock') {
+        held = true
+        heldKey = back.key
+        heldAge = 0
+      } else delete play.held
+    }
     catchAge += dt
     plopAge += dt
     sproutAge += dt

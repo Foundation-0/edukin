@@ -553,13 +553,15 @@ try {
     const heads = await pg.evaluate(() => window.edumonDev.play.clocks())
     assert.equal(heads.find((c) => c.key === carried)?.head, 'bare', 'the clock it took is off its stalk')
     assert.equal(await pg.evaluate(() => document.querySelector('#overlay').hidden), true, 'no card for any of it')
-    // A page closed with a clock in hand loses nothing: that head is on its stalk again, and the kin is as bold.
+    // A page closed with a clock in hand finds it still in the hero's hand, and the kin is as bold.
     await pg.waitForTimeout(4600)
     await pg.reload()
     await pg.locator('#hud .dial').waitFor()
     r = await wait(pg, 'the meadow again', (r) => r.shy, 8000)
     const back = await pg.evaluate(() => window.edumonDev.play.clocks())
-    assert.equal(back.find((c) => c.key === carried)?.head, 'clock', 'the clock it was holding grows on its stalk')
+    assert.equal(r.held, true, 'the clock is still in the hero hand after a reload')
+    assert.equal(back.find((c) => c.key === carried)?.head, 'bare', 'and it is off its stalk, as it was')
+    assert.equal(await pg.evaluate(() => JSON.parse(localStorage.getItem('edumon.save.v1')).play.held), carried, 'the save names the clock in the hand')
     assert.ok(r.shy.trust >= 0.59, 'the kin is as bold as it was: ' + r.shy.trust)
     await pg.close()
     console.log('ok 7: the kin looks at a clock, it glows, it hops at it, then brings one; none of it is lost on a reload')

@@ -21,7 +21,7 @@ const MEADOW = 'sunleaf-meadow'
  * - team: a second kin has joined, so there is something to choose between.
  * - bag: the child picked fruit from a plant, or found a tool lying in the world (the kit starts with two).
  * - map: the child has been named a place that is not the starting meadow.
- * - journal: a sketch, a found name, a reading or a pattern is written down (the first sketch is the kin trusting).
+ * - journal: a sketch other than the friendship, a found name, a reading, a pattern or an explanation is written down.
  */
 export function earnedPieces(g: Game, hereName?: string): Record<Piece, boolean> {
   const l = g.living
@@ -36,7 +36,9 @@ export function earnedPieces(g: Game, hereName?: string): Record<Piece, boolean>
     journal:
       kin &&
       !!(
-        (g.play && Object.keys(g.play.firsts).length) ||
+        // The sketch of the friendship is the book's, not the journal's: the journal waits for a second thing.
+        (g.play && Object.keys(g.play.firsts).some((id) => id !== 'first-friend')) ||
+        ((g as { explained?: unknown[] }).explained?.length ?? 0) > 0 ||
         (l && (l.seen.length || l.known.length || l.readings.length || l.patterns.length))
       ),
   }
