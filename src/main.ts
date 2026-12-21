@@ -96,13 +96,17 @@ import { patterns } from './living/patterns'
 import { skyAt } from './living/almanac'
 import { canEvolve, emerge, stageOf, stampReady } from './curiosity/emergence'
 import { LORE } from './curiosity/lore'
+import { grewBy } from './curiosity/grew'
+import { feeling, hidingSpot, kinAbout, kinPage } from './curiosity/kinpage'
 import { QUESTIONS } from './curiosity/questions'
 import { placeForTool, placeToTry, type AskKey } from './curiosity/asks'
 import { WONDERS } from './curiosity/wonders'
 import { PLACES } from './curiosity/geography'
 import { wildShown } from './curiosity/wild'
 import { freshCuriosity } from './curiosity/state'
-import { isExplored, EXPLORE_COLS, EXPLORE_ROWS } from './curiosity/explore'
+import { exploredFraction } from './curiosity/explore'
+import { WHOLE, mapSigns, mapView, onMap, walked } from './curiosity/mapsigns'
+import { fogSheet, pencilMark } from './art/mapfog'
 import { SUMMIT_LINE, chipMayShow, chipText, createCardQueue, recordSighting } from './main-cards'
 import type { Curiosity, WonderId } from './curiosity/types'
 import { createPlayView } from './play/view'
@@ -530,6 +534,9 @@ function evolveCard(id: Id, replay: boolean) {
   if (!replay && markEvolutionSeen(g, id)) persist()
   const s = species[id],
     found = understood(id),
+    // Only what this child really did: the things they told it, and the long story when every pattern in it was found.
+    grew = grewBy(g, id),
+    safe = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`),
     // The alpha shows the kin changing, not numbers: no health or power counts on the card.
     gains = ALPHA
       ? []
@@ -545,14 +552,24 @@ function evolveCard(id: Id, replay: boolean) {
       <span class="evo-arrow" aria-hidden="true">${forward}</span>
       <figure class="evo-new">${formPicture(id, true)}<figcaption>${s.evolution}</figcaption></figure>
     </div>
-    <p class="evo-line">${LORE[id].evolveLine}</p>
-    <div class="evo-learned"><small>You worked out</small>
+    ${grew.story ? `<p class="evo-line">${grew.story}</p>` : ''}
+    ${grew.told.length ? `<div class="evo-told"><small>You told ${s.name}</small>${grew.told.map((l) => `<q>${safe(l)}</q>`).join('')}</div>` : ''}
+    ${
+      found || !ALPHA
+        ? `<div class="evo-learned"><small>${grew.told.length ? 'And you worked out' : 'You worked out'}</small>
       <strong>${found ? found.title : 'a pattern in its part of the valley'}</strong>
-      ${found ? `<p>${found.says}</p>` : `<p>${canEvolve(g, id).why}</p>`}</div>
-    <ul class="evo-gains" aria-label="What changed">
+      ${found ? `<p>${found.says}</p>` : `<p>${canEvolve(g, id).why}</p>`}</div>`
+        : ''
+    }
+    ${grew.story ? '' : `<p class="evo-close">${grew.close}</p>`}
+    ${
+      ALPHA
+        ? ''
+        : `<ul class="evo-gains" aria-label="What changed">
       ${gains.map((x, i) => `<li data-to="${x.to}" data-step="${i}"><span>${x.name}</span><b>+${quiet ? x.to : 0}</b></li>`).join('')}
       <li class="evo-look"><span>New look</span><b>Yes!</b></li>
-    </ul>
+    </ul>`
+    }
     ${action('close', 'Keep exploring')}`,
     'result evolve-card',
   )
@@ -1061,7 +1078,10 @@ function interact(t: Target) {
     panel(
       'Meadow Cottage',
       'home',
-      `<p>The kettle is warm. Stay for a rest to heal your whole team and refill your berries. You will sleep until 06:00.</p>
+      ALPHA
+        ? `<p>The kettle is warm and the bed is soft. Sleep here and wake at six in the morning.</p>
+      ${action('rest', 'Sleep until morning')}${action('examine:cottage', 'Look at the cottage', 'secondary')}`
+        : `<p>The kettle is warm. Stay for a rest to heal your whole team and refill your berries. You will sleep until 06:00.</p>
       <div class="supplies">${icon('berry')} ${g.bag.berries} / ${berryCapacity(g)} berries</div>
       ${action('rest', 'Rest and restock')}${action('jobs', 'Cottage job board', 'secondary')}
       ${action('examine:cottage', 'Examine the cottage', 'secondary')}`,
@@ -1253,7 +1273,23 @@ function listMon(m: Mon, cmd: string, info: string, disabled = false) {
     <div><strong>${shownName(m)}${ALPHA ? '' : ` <small>Lv. ${m.level}</small>`}</strong>${ALPHA ? `<small>Feeling ${mood(m).label.toLowerCase()}</small>` : health(m)}</div>
     <span>${info}</span>${forward}</button>`
 }
+/** The alpha's one page about friends: who walks with you, and who is still hiding (src/curiosity/kinpage.ts). */
+function kin() {
+  panel(
+    'Your kin',
+    'team',
+    kinPage(g, g.living.t, { picture: portrait, forward }) + (hasCompanion(g) ? '' : action('showme', 'Show me where to look')),
+    'kin-page',
+  )
+}
+/** Walks to where a kin in hiding may be found, on the nearest open ground. */
+function seek(id: Id) {
+  const at = hidingSpot(g, id)
+  resume()
+  field.walkTo(field.openSpot(at) ?? at)
+}
 function team() {
+  if (ALPHA && !g.battle) return kin()
   if (!hasCompanion(g)) {
     panel(
       'Your team',
@@ -1282,17 +1318,6 @@ function team() {
     'party',
   )
 }
-/** The alpha's kin card: what this kin understands because the child explained it, in the child's own words. */
-function kinKnows(m: Mon): string {
-  const told = ((g as { explained?: { kin: string; line: string }[] }).explained ?? []).filter((e) => e.kin === m.id)
-  const name = shownName(m)
-  return `<div class="lineup"><b>What ${name} knows</b><span>${told.length ? told.length : ''}</span></div>
-    ${
-      told.length
-        ? `<ul class="kin-knows">${told.map((e) => `<li>${e.line.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)}</li>`).join('')}</ul><p>You told it these yourself.</p>`
-        : `<p>Nothing yet. When you help with something together, ${name} will ask you why it worked. Tell it, and it learns.</p>`
-    }`
-}
 function details(m: Mon, from = 'team') {
   const s = species[m.id],
     available = moves(m, null, g),
@@ -1304,10 +1329,11 @@ function details(m: Mon, from = 'team') {
     <div class="bio">${portrait(m)}
     ${
       ALPHA
-        ? `<div><strong>${s.element}</strong><span style="display:block;margin-top:4px">Feeling ${mood(m).label.toLowerCase()}</span></div>`
+        ? `<div><strong>${s.element}</strong><span style="display:block;margin-top:4px">${feeling(m)}</span></div>`
         : `<div><strong>${s.element} · Lv. ${m.level}</strong>${health(m)}<span>${m.xp} / ${xpNeeded(m)} XP</span></div>`
     }</div>
-    ${ALPHA ? kinKnows(m) : ''}
+    ${ALPHA ? kinAbout(g, m) : ''}
+    ${ALPHA && awaitingEvolution(g)?.id === m.id ? action('watch:' + m.id, 'See what happens') : ''}
     ${ALPHA ? '' : `<div class="lineup"><b>${s.domain}</b><span>${m.mastery}/3 mastered</span></div>
     <p>${guidance(m, g)}</p>
     <div class="rows lesson-list">
@@ -1335,18 +1361,16 @@ function details(m: Mon, from = 'team') {
     from,
   )
 }
+/** The old Field journal, with its counts and lessons. The alpha has the kin page instead. */
 function journal() {
+  if (ALPHA) return kin()
   panel(
     'Field journal',
     'guide',
     `
-    ${ALPHA ? '' : tabs(g)}
-    ${
-      ALPHA
-        ? ''
-        : `${action('skills', 'My skill tree')}${action('notes', 'Field notebook · ' + (g.notes?.length ?? 0) + ' saved', 'secondary')}${action('connections', 'Living collection', 'secondary')}
-    ${action('garden', 'Breeding Garden · ' + g.garden.length + '/' + recipes.length + ' hatched', 'secondary')}`
-    }
+    ${tabs(g)}
+    ${action('skills', 'My skill tree')}${action('notes', 'Field notebook · ' + (g.notes?.length ?? 0) + ' saved', 'secondary')}${action('connections', 'Living collection', 'secondary')}
+    ${action('garden', 'Breeding Garden · ' + g.garden.length + '/' + recipes.length + ' hatched', 'secondary')}
     <div class="lineup"><b>${g.team.length} / 6 species</b><span>${g.team.reduce((s, m) => s + m.mastery, 0)} / 18 lessons</span></div>
     <p>Study with each companion. When it knows its three lessons and you find a pattern in its part of the valley, it evolves.</p>
     <div class="journal-grid">${ids
@@ -1469,6 +1493,13 @@ function bag() {
 function map(showSites = false) {
   if (ALPHA) showSites = false
   const sky = skyAt(Math.floor(g.living.t), g.living.seed)
+  const cottage = targets.find((t) => t.id === 'home')!
+  // The alpha's map starts close in and grows with the ground the child has walked.
+  const view = ALPHA ? mapView(g) : WHOLE
+  const signs = ALPHA ? mapSigns(g, view, [cottage, g.position]) : []
+  const been = g.curiosity.places.filter((id) => PLACES[id]).map((id) => PLACES[id].name)
+  const beans = targets.find((t) => t.id === 'beans')
+  const on = (at: Point) => `left:${50 + ((at.x - view.x) / view.w) * 100}%;top:${50 + ((at.y - view.y) / view.h) * 100}%`
   const p = panel(
     'Sunleaf Valley',
     'map',
@@ -1478,7 +1509,11 @@ function map(showSites = false) {
         : `<div class="book-tabs"><button data-do="map" aria-pressed="${!showSites}">Companions</button>
       <button data-do="site-map" aria-pressed="${showSites}">Project flags</button></div>`
     }
-      <p>${showSites ? 'Purple flags need lessons. Red flags are ready. Green flags mark finished projects.' : 'Select a creature or landmark to walk there. The red pin marks your position.'}</p>
+      ${
+        ALPHA
+          ? ''
+          : `<p>${showSites ? 'Purple flags need lessons. Red flags are ready. Green flags mark finished projects.' : 'Select a creature or landmark to walk there. The red pin marks your position.'}</p>`
+      }
     <div class="map-area"><canvas width="1240" height="936"></canvas>
       ${targets
         .map((t, i) => {
@@ -1486,6 +1521,9 @@ function map(showSites = false) {
             return ''
           // Only wild ones the player has noticed, and only while they are out.
           if (t.id !== 'site' && t.id !== 'home' && !wildShown(g, t.id, sky)) return ''
+          // A kin on the team is where the child is: its face on the map would say it is in two places.
+          if (!onMap(view, t, 0)) return ''
+          if (ALPHA && g.team.some((m) => m.id === t.id)) return ''
           // A kin the child has not met is a question mark: its face and name are not given away.
           const unmet = ALPHA && t.id !== 'site' && t.id !== 'home' && !g.team.some((m) => m.id === t.id)
           const label = unmet
@@ -1504,27 +1542,39 @@ function map(showSites = false) {
               : t.id === 'home'
                 ? icon('home')
                 : portrait({ id: t.id })
-          return `<button title="${label}" aria-label="Walk to ${label}" data-do="walk:${i}" style="left:${50 + (t.x / halfW) * 50}%;top:${50 + (t.y / halfH) * 50}%">${img}</button>`
+          return `<button title="${label}" aria-label="Walk to ${label}" data-do="walk:${i}" style="${on(t)}">${img}</button>`
         })
         .join('')}
-      <span class="you" style="left:${50 + (g.position.x / halfW) * 50}%;top:${50 + (g.position.y / halfH) * 50}%">${icon('marker')}</span>
-    </div><div class="map-labels">↑ Starfall Ridge · ← Crystal Grove · Willow Banks → · Amber Orchard ↓</div>
-    ${!showSites ? action('goto:beans', 'Walk to twin bean beds', 'secondary') + (airshipOpen(g) ? action('sky', 'Fly to Skybound') : '') : ''}`,
+      ${signs.map((s, i) => `<button class="map-sign" data-sign="${i}" aria-pressed="false" aria-label="Pencil mark. ${s.line}" style="${on(s)}"><img class="pixel" alt="" src="${pencilMark(s.kind)}"></button>`).join('')}
+      <span class="you" style="${on(g.position)}">${icon('marker')}</span>
+    </div>
+    ${
+      ALPHA
+        ? `${signs.length ? '<div class="map-note" role="status"><p>What are the pencil marks past the edge? Tap one.</p></div>' : ''}
+    ${been.length ? `<p class="map-been"><b>You have been to</b> ${been.join(', ')}.${exploredFraction(g.curiosity) > 0.99 ? '' : ' More valley past the edge...'}</p>` : '<p class="map-been">The red pin is you. More valley past the edge...</p>'}`
+        : '<div class="map-labels">↑ Starfall Ridge · ← Crystal Grove · Willow Banks → · Amber Orchard ↓</div>'
+    }
+    ${!showSites && (!ALPHA || (beans && walked(g.curiosity, beans) && g.team.some((m) => m.id === 'pip'))) ? action('goto:beans', 'Walk to the twin bean beds', 'secondary') : ''}
+    ${!showSites && airshipOpen(g) ? action('sky', 'Fly to Skybound') : ''}`,
     'valley',
   )
+  for (const button of p.querySelectorAll<HTMLButtonElement>('.map-sign'))
+    button.onclick = () => {
+      const s = signs[Number(button.dataset.sign)]
+      effects('tap')
+      for (const b of p.querySelectorAll('.map-sign')) b.setAttribute('aria-pressed', String(b === button))
+      const note = p.querySelector('.map-note')!
+      note.innerHTML = `<p>${s.line}</p>${action(`edge:${Math.round(s.edge.x)}:${Math.round(s.edge.y)}`, 'Go and see')}`
+      note.scrollIntoView({ block: 'nearest' })
+    }
   const mapCanvas = p.querySelector('canvas')!
   const mc = mapCanvas.getContext('2d')!
-  mc.drawImage(field.overview, 0, 0)
-  fogMap(mc, mapCanvas.width, mapCanvas.height)
-}
-/** Covers every map cell the child has not walked through, like the field book map. */
-function fogMap(ctx: CanvasRenderingContext2D, w: number, h: number) {
-  const cw = w / EXPLORE_COLS,
-    ch = h / EXPLORE_ROWS
-  ctx.fillStyle = '#e8dcb8'
-  for (let row = 0; row < EXPLORE_ROWS; row++)
-    for (let col = 0; col < EXPLORE_COLS; col++)
-      if (!isExplored(g.curiosity, col, row)) ctx.fillRect(col * cw - 0.5, row * ch - 0.5, cw + 1, ch + 1)
+  mc.imageSmoothingEnabled = false
+  // The ground, then blank paper with a torn edge over everything the child has not walked through. Both are pictures
+  // of the whole valley at half size; the map shows the part in view.
+  const { width: W, height: H } = mapCanvas
+  for (const picture of [field.overview, fogSheet(g.curiosity, W, H)])
+    mc.drawImage(picture, (view.x - view.w / 2 + halfW) / 2, (view.y - view.h / 2 + halfH) / 2, view.w / 2, view.h / 2, 0, 0, W, H)
 }
 function quest() {
   const q = nextQuestion(g, g.position)
@@ -1571,7 +1621,21 @@ function settings() {
     <p>Kin are shy. They come to you when you are patient and you learn about their part of the valley. When you work out why something happened, you can explain it to your kin, and they learn it too.</p>
     <p>Everything you find goes into your field book. Time passes while you walk: the Sun, the Moon and the weather move with the clock. Open the sky view to see them.</p>
     ${ALPHA ? '' : '<p>T opens your team, B your bag, J your journal, N your field book, Y the sky view, F fieldwork, G the Breeding Garden and M your map. K boards the airship and P opens your skill tree. Escape closes a menu.</p>'}
-    ${isTouch() || !ALPHA ? '' : `<p>Keys: T team, B bag, J journal, N field book, Y sky, M map${airshipOpen(g) ? ', K airship' : ''}. Escape closes a menu.</p>`}
+    ${
+      isTouch() || !ALPHA
+        ? ''
+        : `<p>Keys: ${[
+            ['team', 'T your kin'],
+            ['bag', 'B bag'],
+            ['fieldbook', 'N field book'],
+            ['skyview', 'Y sky'],
+            ['map', 'M map'],
+            ['sky', 'K airship'],
+          ]
+            .filter(([cmd]) => onScreen(cmd))
+            .map(([, name]) => name)
+            .join(', ')}. Escape closes a menu.</p>`
+    }
     <p class="saved">${notified ? 'Storage unavailable. This session lasts until you close the page.' : 'Progress saves automatically in this browser.'}</p>
     ${ALPHA ? '' : `${action('quest', 'View field goals')}<a class="action secondary" href="${roadmapUrl}">Adventure roadmap</a>`}`,
     'settings',
@@ -1629,6 +1693,7 @@ function dispatch(cmd: string, source?: HTMLElement) {
       break
     case 'companion':
       if (hasCompanion(g)) details(active(g))
+      else if (ALPHA) kin()
       else fieldbook('companions')
       break
     case 'partner':
@@ -1639,6 +1704,20 @@ function dispatch(cmd: string, source?: HTMLElement) {
       break
     case 'team':
       team()
+      break
+    case 'seek':
+      if (Object.hasOwn(species, id)) seek(id as Id)
+      break
+    case 'edge': {
+      // As far as the child has been. What stands in the mist is theirs to walk up to.
+      const at = { x: +id, y: +n }
+      resume()
+      if (Number.isFinite(at.x + at.y)) field.walkTo(field.openSpot(at) ?? at)
+      break
+    }
+    case 'watch':
+      closeAction()
+      window.setTimeout(() => watchEvolution(id as Id), 250)
       break
     case 'lead':
       if (m) {
@@ -1708,7 +1787,7 @@ function dispatch(cmd: string, source?: HTMLElement) {
       clock(mod(g.living.t, DAY) === 360 ? g.living.t : restUntil)
       resume()
       toast(
-        `${healed} You slept until ${clockText(g.living.t)} on ${dateText(g.living.t).split(',')[0]}.`,
+        `${ALPHA ? '' : healed + ' '}${ALPHA && hasCompanion(g) ? 'You and your kin' : 'You'} slept until ${clockText(g.living.t)} on ${dateText(g.living.t).split(',')[0]}.`,
         5000,
       )
       break
@@ -1790,6 +1869,8 @@ document.addEventListener('click', (e) => {
   const source = target.closest<HTMLElement>('[data-do]')
   if (source?.dataset.do) dispatch(source.dataset.do, source)
 })
+/** True when a button on the screen does this now. */
+const onScreen = (cmd: string) => !!toolbar.querySelector(`[data-do="${cmd}"]`)
 const CARD_KEYS = ['k', 'p', 't', 'b', 'j', 'n', 'y', 'f', 'g', 'o', 'm']
 document.addEventListener('keydown', (e) => {
   if (inFlight || e.altKey || e.ctrlKey || e.metaKey) return
@@ -1859,7 +1940,7 @@ document.addEventListener('keydown', (e) => {
       ...(ALPHA ? {} : { p: 'skills' }),
       t: 'team',
       b: 'bag',
-      j: 'guide',
+      j: ALPHA ? 'team' : 'guide',
       n: 'fieldbook',
       y: 'skyview',
       ...(ALPHA ? {} : { f: 'fieldwork', g: 'garden' }),
@@ -1868,7 +1949,10 @@ document.addEventListener('keydown', (e) => {
       escape: 'settings',
     } as Record<string, string>
   )[k]
-  if (cmd) dispatch(cmd)
+  if (!cmd) return
+  // In the alpha a key does only what a button on the screen does now: nothing opens before the child has earned it.
+  if (ALPHA && k !== 'escape' && !onScreen(cmd)) return
+  dispatch(cmd)
 })
 document.addEventListener('keyup', (e) => field.keyboard(e.key.toLowerCase(), false))
 window.addEventListener('pagehide', persist)

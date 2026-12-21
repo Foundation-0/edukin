@@ -211,19 +211,30 @@ try {
   assert.equal(Math.floor(start.living.t / 1440), 134, 'on day 134 (mid May)')
   assert.deepEqual(await t.questionMarks(), [], 'no "?" markers on the world screen')
   assert.equal(await page.locator('#hud .lead-name').count(), 0, 'the HUD has no companion card')
-  // The panels that used to carry "?" silhouettes for unmet companions. Their dock buttons arrive with the first
-  // companion; the keys open them before that.
-  for (const [key, name] of [
-    ['t', 'Team'],
-    ['b', 'Bag'],
-    ['m', 'Map'],
-  ]) {
+  // A key opens a panel only when its button is on the screen. These buttons are earned later, so a stray key in a
+  // new game no longer opens a page about things the child has not met yet.
+  for (const key of ['t', 'b', 'j', 'n', 'k']) {
     await page.keyboard.press(key)
-    await page.locator('.paper').waitFor()
-    assert.deepEqual(await t.questionMarks(), [], `no "?" in ${name}`)
-    await t.press(page.locator('.paper [data-do="close"], .paper button[aria-label="Close"]').first())
-    await page.locator('.paper').waitFor({ state: 'detached' })
+    await page.waitForTimeout(120)
+    assert.equal(await page.locator('.paper').count(), 0, `the ${key} key opens nothing yet`)
   }
+  // The place name opens the map from the start. It used to carry "?" silhouettes for unmet companions.
+  await page.keyboard.press('m')
+  await page.locator('.paper').waitFor()
+  // The map now asks whole questions about its pencil marks. A "?" standing in for something is still never shown.
+  const asked = await page.locator('.paper').innerText()
+  assert.doesNotMatch(asked, /(^|\s)\?/, 'no lone "?" in Map')
+  assert.doesNotMatch(asked, /Spriglet|Cindrift|Rillip|Shardle|Zipfinch|Horolune/, 'and no kin named before it is met')
+  const marks = page.locator('.map-sign')
+  assert.ok((await marks.count()) <= 3, 'three pencil marks at most')
+  if (await marks.count()) {
+    assert.equal((await marks.first().innerText()).trim(), '', 'a mark is a drawing, with no word or "?" on it')
+    await t.press(marks.first())
+    await page.locator('.map-note [data-do^="edge:"]').waitFor()
+  }
+  assert.equal(await page.locator('.map-area [aria-label="Walk to Meadow Cottage"]').count(), 1, 'the way home')
+  await t.press(page.locator('.paper [data-do="close"], .paper button[aria-label="Close"]').first())
+  await page.locator('.paper').waitFor({ state: 'detached' })
 
   // The hand lens and the plants: the greeting sends the child to the plants; a tap walks there and opens the lens.
   // (The lens's glint and the tells are drawn on the canvas, and are covered by tests/curiosity-world.test.ts.)
@@ -312,7 +323,7 @@ try {
   assert.equal(await page.locator('#hud .lead .mood').count(), 1, 'the plate has a mood heart')
   assert.equal(await page.locator('#hud .skill-link, #hud .roadmap').count(), 0, 'no Skills chip and no Roadmap button')
   if (mobile) assert.equal(await page.locator('#hud kbd').count(), 0, 'a touch screen shows no keyboard hints')
-  // The pieces arrive one at a time: one kin means no Team yet. A second kin joining reveals it.
+  // The pieces arrive one at a time: one kin and nothing explained means no Kin page yet. A second kin joining reveals it.
   assert.equal(await page.locator('#hud [data-do="team"]').count(), 0, 'Team waits for a second kin')
   // While a join celebration plays (the body is 'celebrating') no new piece shows; when it ends the piece pops.
   await page.evaluate(() => {
@@ -326,11 +337,15 @@ try {
   await page.evaluate(() => document.body.classList.remove('celebrating'))
   await page.locator('#hud [data-do="team"]').waitFor()
   assert.equal(await page.locator('#hud .dock .pop').count() <= 1, true, 'one piece pops at a time')
-  // The Team list and a kin's page show no levels, and no Fieldwork link, in the alpha.
+  // The Kin page has a row for each friend, and one shadow to go and look for, with no name on it.
+  // It and a kin's page show no levels, and no Fieldwork link, in the alpha.
   await page.locator('#hud [data-do="team"]').click()
-  await page.locator('#overlay .party-row').first().waitFor()
-  assert.doesNotMatch(await page.locator('#overlay').innerText(), /Lv\.|HP/, 'no levels on the Team list')
-  await page.locator('#overlay .party-row').first().click()
+  await page.locator('#overlay .kin-row').first().waitFor()
+  assert.doesNotMatch(await page.locator('#overlay').innerText(), /Lv\.|HP/, 'no levels on the Kin page')
+  assert.equal(await page.locator('#overlay .kin-row').count(), 2)
+  assert.equal(await page.locator('#overlay .kin-hiding').count() >= 1, true, 'someone is still hiding')
+  assert.doesNotMatch(await page.locator('#overlay').innerText(), /Rillip|Shardle|Zipfinch|Horolune/, 'and it keeps its name a secret')
+  await page.locator('#overlay .kin-row').first().click()
   await page.locator('#overlay .bio').waitFor()
   assert.doesNotMatch(await page.locator('#overlay').innerText(), /Lv\.|XP|Fieldwork|Battle moves/, 'no levels, xp, fieldwork or battle moves on a kin page')
   await page.keyboard.press('Escape')

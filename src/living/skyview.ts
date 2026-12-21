@@ -188,6 +188,9 @@ function disc(ctx: Ctx, cx: number, cy: number, r: number, colour: string) {
 /** The North Star shows once the sky is dark and mostly clear. */
 const starShows = (sky: Sky) => sky.sun.elevation < -6 && sky.weather.cover < 0.5 && !sky.weather.fog
 
+/** Two labels closer than this many canvas pixels would run into each other on a phone. */
+const LABEL_GAP = 16
+
 interface DomeMark {
   /** Position in canvas pixels. */
   x: number
@@ -216,6 +219,7 @@ function paintDome(ctx: Ctx, sky: Sky, cx: number, cy: number, R: number, full: 
     ctx.globalAlpha = 1
   }
   const marks: DomeMark[] = []
+  const rings: DomeMark[] = []
 
   // Sky: the half sphere's outline is a half circle. Bands keep the pixel look.
   const bands = full ? 10 : 4
@@ -255,7 +259,7 @@ function paintDome(ctx: Ctx, sky: Sky, cx: number, cy: number, R: number, full: 
       // Each ring touches the dome's outline at its east end. Its label sits just outside the glass there.
       const [x, y] = at(direction({ azimuth: 90, elevation }))
       box(x - 4, y, 3, 1, INK)
-      marks.push({ x: x - 13, y, text: `${elevation}°`, kind: 'ring' })
+      rings.push({ x: x - 13, y, text: `${elevation}°`, kind: 'ring' })
     }
     const year = sky.day - sky.dayOfYear
     for (const day of [171, 354]) for (const p of sunPath(year + day, 60)) spot(direction(p), '#fff2b0', 0.8)
@@ -327,6 +331,8 @@ function paintDome(ctx: Ctx, sky: Sky, cx: number, cy: number, R: number, full: 
     disc(ctx, x, y, r, '#ffd84a')
     if (full) disc(ctx, x - 2, y - 2, 2, '#fff3b0')
   }
+  // An hour of the Sun's path matters more than a ring's height: where the two labels would touch, the hour stays.
+  marks.push(...rings.filter((a) => !marks.some((b) => Math.hypot(a.x - b.x, a.y - b.y) < LABEL_GAP)))
   // The North Star marks the pole of the sky: as many degrees up as the valley's latitude.
   if (full && starShows(sky)) {
     const [x, y] = at(direction({ azimuth: 0, elevation: LATITUDE }))
@@ -850,13 +856,194 @@ function wonderSection(g: Game): string {
     .join('')}</ul><p class="sv-small">These are chances, not promises. Go and look.</p></section>`
 }
 
+// ---------- the sky in three plain sentences ----------
+
+/** How high something stands, in words a child can check by looking. */
+export const heightWords = (elevation: number) =>
+  elevation < 10
+    ? 'low down, near the ground'
+    : elevation < 20
+      ? 'a little way up'
+      : elevation < 27
+        ? 'about a quarter of the way up'
+        : elevation < 38
+          ? 'about a third of the way up'
+          : elevation < 53
+            ? 'about halfway up'
+            : 'high up'
+const moonShape = (lit: number) =>
+  lit < 0.03 ? 'a new Moon, too dark to see' : lit < 0.4 ? 'a crescent' : lit < 0.6 ? 'a half Moon' : lit < 0.97 ? 'more than half lit' : 'a full Moon'
+
+/** One plain sentence each for the Sun, the Moon and the weather. The exact numbers are kept further down. */
+export function plainSky(sky: Sky, snow = false): { sun: string; moon: string; weather: string } {
+  const { sun, moon, weather: w } = sky
+  const wind = windName(w.windSpeed)
+  const hidden = w.fog || w.cover > 0.8
+  return {
+    sun:
+      sun.elevation > 0
+        ? `The Sun is in the ${compassName(sun.azimuth)}, ${heightWords(sun.elevation)}${hidden ? `, behind the ${w.fog ? 'fog' : 'cloud'}` : ''}.`
+        : sky.hour < 12
+          ? `The Sun is not up yet. It rises at ${hourText(sky.day, sky.sunrise)}.`
+          : `The Sun has set. It went down at ${hourText(sky.day, sky.sunset)}.`,
+    moon:
+      moon.elevation > 0
+        ? `The Moon is in the ${compassName(moon.azimuth)}: ${moonShape(moon.lit)}.${moon.lit > 0.03 && moon.lit < 0.97 ? ' Its bright side faces the Sun.' : ''}`
+        : 'The Moon is down below the edge of the land.',
+    weather: `${w.fog ? 'Fog' : stateWord(w.state, snow)}. ${wind.name} from the ${compassName(w.windFrom)}: ${wind.sign}.`,
+  }
+}
+
+// ---------- pulling the Sun along its path ----------
+
+/** Minutes between the places the Sun can be pulled to, and how far one arrow key moves it. */
+const PULL_STEP = 5,
+  KEY_STEP = 15
+/** How long the Sun stays where a finger let go, so the shadow can be looked at, and how long it takes to go home. */
+const LINGER = 1100,
+  HOME = 400
+
+/** The day's Sun as a preview: any minute of today with nothing in the way of the light. It never touches the clock. */
+export function clearSkyAt(t: Minutes, seed: number): Sky {
+  const sky = skyAt(Math.round(t), seed)
+  return { ...sky, sunny: sky.sun.elevation > 0, weather: { ...sky.weather, state: 'clear', cloud: 'none', cover: 0, fog: false, rain: 0, thunder: false } }
+}
+/** The shadow of a stick at that minute, in words: how long beside the stick itself, and which way it points. */
+export function shadowWords(sky: Sky): string {
+  const shadow = shadowOf(1, sky)
+  if (!shadow) return 'no shadow'
+  const size = shadow.length < 0.8 ? 'short shadow' : shadow.length < 1.5 ? 'shadow about as long as the stick' : 'long shadow'
+  return `${size}, pointing ${compassName(shadow.bearing)}`
+}
+
+/**
+ * The Sun as something to take hold of. Pull it (or press Left and Right) along today's path and the stick's shadow
+ * answers. Let go and it goes back to now by itself. A preview only: the game's clock is never changed.
+ */
+function pullSun(frame: HTMLElement, line: HTMLElement, g: Game, now: Sky, still: boolean, repaint: (sky: Sky) => void) {
+  const seed = g.living!.seed,
+    day = now.day * DAY
+  const first = Math.ceil((now.sunrise * 60) / PULL_STEP) * PULL_STEP + PULL_STEP,
+    last = Math.floor((now.sunset * 60) / PULL_STEP) * PULL_STEP - PULL_STEP
+  const clock = now.t - day,
+    home = clamp(clock, first, last)
+  const spotOf = (m: number) => {
+    const [x, y] = project(direction(skyAt(day + Math.round(m), seed).sun))
+    return { x: CX + x * R, y: CY - y * R }
+  }
+  const stops: { m: number; x: number; y: number }[] = []
+  for (let m = first; m <= last; m += PULL_STEP) stops.push({ m, ...spotOf(m) })
+  const handle = document.createElement('button')
+  handle.type = 'button'
+  handle.className = 'sv-sun'
+  handle.setAttribute('role', 'slider')
+  handle.setAttribute('aria-label', 'Pull the Sun along its path')
+  handle.setAttribute('aria-valuemin', String(first))
+  handle.setAttribute('aria-valuemax', String(last))
+  frame.append(handle)
+  let at = home,
+    raf = 0,
+    wait = 0,
+    held = false,
+    pulled = false
+  const words = () => {
+    const sky = clearSkyAt(day + at, seed)
+    handle.setAttribute('aria-valuenow', String(Math.round(at)))
+    handle.setAttribute('aria-valuetext', `${clockText(day + Math.round(at))}, ${shadowWords(sky)}`)
+  }
+  const place = () => {
+    const p = spotOf(at)
+    handle.style.left = `${((p.x + 0.5) / W) * 100}%`
+    handle.style.top = `${((p.y + 0.5) / H) * 100}%`
+    words()
+  }
+  const show = () => {
+    raf = 0
+    place()
+    repaint(clearSkyAt(day + at, seed))
+    frame.classList.add('is-looking')
+    const cloudy = !now.sunny && now.sun.elevation > 0
+    line.textContent = `Looking ${at >= clock ? 'ahead' : 'back'} to ${clockText(day + Math.round(at))}${cloudy ? ', with no cloud in the way' : ''}`
+  }
+  const move = (m: number) => {
+    at = clamp(m, first, last)
+    pulled = true
+    if (!raf) raf = requestAnimationFrame(show)
+  }
+  const rest = () => {
+    at = home
+    place()
+    repaint(now)
+    frame.classList.remove('is-looking')
+    line.textContent = pulled ? 'When is the shadow shortest? When is it longest?' : 'Pull the Sun along. What does the shadow do?'
+  }
+  const stop = () => {
+    cancelAnimationFrame(raf)
+    clearTimeout(wait)
+    raf = wait = 0
+  }
+  const goHome = () => {
+    stop()
+    if (still) return rest()
+    const from = at,
+      start = performance.now()
+    const step = (t: number) => {
+      if (!frame.isConnected) return
+      const k = clamp((t - start) / HOME, 0, 1)
+      if (k >= 1) return rest()
+      at = from + (home - from) * smooth(k)
+      show()
+      raf = requestAnimationFrame(step)
+    }
+    raf = requestAnimationFrame(step)
+  }
+  /** The place on the path nearest a finger. */
+  const nearest = (e: PointerEvent) => {
+    const r = frame.getBoundingClientRect()
+    const x = ((e.clientX - r.left) / r.width) * W,
+      y = ((e.clientY - r.top) / r.height) * H
+    return stops.reduce((a, b) => ((b.x - x) ** 2 + (b.y - y) ** 2 < (a.x - x) ** 2 + (a.y - y) ** 2 ? b : a)).m
+  }
+  frame.onpointerdown = (e) => {
+    if (e.button) return
+    // On the Sun itself a finger always pulls. Elsewhere on the dome the Sun comes to the finger, and the page can
+    // still be scrolled up and down from there (touch-action in the stylesheet).
+    stop()
+    held = true
+    frame.setPointerCapture(e.pointerId)
+    if (e.target !== handle) move(nearest(e))
+  }
+  frame.onpointermove = (e) => {
+    if (held) move(nearest(e))
+  }
+  frame.onpointerup = frame.onpointercancel = () => {
+    if (!held) return
+    held = false
+    wait = window.setTimeout(goHome, pulled ? LINGER : 0)
+  }
+  handle.onkeydown = (e) => {
+    const by = { ArrowLeft: -KEY_STEP, ArrowDown: -KEY_STEP, ArrowRight: KEY_STEP, ArrowUp: KEY_STEP }[e.key]
+    const to = by !== undefined ? at + by : e.key === 'Home' ? first : e.key === 'End' ? last : null
+    if (to === null) return
+    e.preventDefault()
+    stop()
+    move(to)
+  }
+  // With the keys the Sun stays where it was put until the child moves on.
+  handle.onblur = () => {
+    if (!held && pulled && frame.classList.contains('is-looking')) goHome()
+  }
+  rest()
+}
+
 /** Opens the sky view in a dialog panel. It redraws itself whenever the game clock has moved. */
 export function openSky(panel: HTMLElement, g: Game, hooks: BookHooks): void {
   panel.setAttribute('aria-label', 'Sky')
   const head = `<header class="panel-title">${icon('sun')}<h1>Sky</h1>
     <button data-sv="close" aria-label="Close">${closeIcon}</button></header>`
   let shown = NaN,
-    note = ''
+    note = '',
+    exact = false
   panel.onclick = (e) => {
     const button = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-sv]')
     const living = g.living
@@ -883,25 +1070,28 @@ export function openSky(panel: HTMLElement, g: Game, hooks: BookHooks): void {
     const sky = skyAt(living.t, living.seed)
     const scroll = panel.querySelector('.panel-body')?.scrollTop ?? 0
     const almanac = living.kit.includes('almanac')
-    const night = sky.sun.elevation <= 0
+    const plain = plainSky(sky, snowing(living.t, living.seed, Math.round(altitudeAt('valley', g.position.x, g.position.y))))
     const caption = [
-      'You are looking south, with east on your left and north behind you.',
-      night
-        ? 'The Sun is down. The gold line is the path it takes today.'
-        : "The gold line is the Sun's path today, with a mark for each hour.",
-      'The dotted lines are its paths on the longest and the shortest day.',
-      sky.sunny ? 'The stick casts its shadow away from the Sun.' : '',
-      starShows(sky)
-        ? `The cross is the North Star. It is behind you, ${LATITUDE}° up, the same number as the valley's latitude.`
-        : '',
+      'You are looking south. East is on your left.',
+      starShows(sky) ? 'The cross behind you is the North Star. It never moves.' : '',
+    ]
+    // For whoever wants to know more about the picture. It sits with the exact numbers.
+    const more = [
+      "The gold line is the Sun's path today, with a mark for each hour. The dotted lines are its paths on the longest and the shortest day.",
+      starShows(sky) ? `The North Star is ${LATITUDE}° up, the same number as the valley's latitude.` : '',
     ]
     panel.innerHTML = `${head}<div class="panel-body">
       <p class="sv-now"><b>${clockText(living.t)}</b><span>${dateText(living.t)} · ${capital(sky.season)}</span></p>
       <figure class="sv-dome"><div class="sv-frame"><canvas width="${W}" height="${H}" role="img" aria-label="${esc(
         `Sky dome. ${spokenSky(sky)}`,
       )}"></canvas><div class="sv-marks" aria-hidden="true"></div></div>
+        <p class="sv-pull" aria-live="off"></p>
         <figcaption>${caption.filter(Boolean).join(' ')}</figcaption></figure>
-      ${facts(g, living, sky)}
+      <ul class="sv-plain">
+        <li>${icon('sun')}<span>${plain.sun}</span></li>
+        <li><canvas class="sv-moon" width="27" height="27"></canvas><span>${plain.moon}</span></li>
+        <li><img class="pixel" alt="" src="${glyphUrl(lookOf(sky))}"><span>${plain.weather}</span></li>
+      </ul>
       <section class="sv-time"><h2>Pass the time</h2>
         <div class="sv-rest">${rests(living, sky, almanac)
           .map(
@@ -924,7 +1114,12 @@ export function openSky(panel: HTMLElement, g: Game, hooks: BookHooks): void {
       </section>
       ${almanac ? outlook(living, sky) : ''}
       ${wonderSection(g)}
+      <details class="sv-exact" ${exact ? 'open' : ''}><summary>Exact numbers</summary>
+        ${more.filter(Boolean).map((l) => `<p class="sv-small">${l}</p>`).join('')}
+        ${facts(g, living, sky)}</details>
     </div>`
+    const details = panel.querySelector<HTMLDetailsElement>('.sv-exact')!
+    details.ontoggle = () => (exact = details.open)
     const canvas = panel.querySelector<HTMLCanvasElement>('.sv-frame canvas')!
     const ctx = canvas.getContext('2d')!
     ctx.imageSmoothingEnabled = false
@@ -934,10 +1129,16 @@ export function openSky(panel: HTMLElement, g: Game, hooks: BookHooks): void {
           `<span class="sv-${m.kind}" style="left:${((m.x + 0.5) / W) * 100}%;top:${((m.y + 0.5) / H) * 100}%">${m.text}</span>`,
       )
       .join('')
+    pullSun(panel.querySelector<HTMLElement>('.sv-frame')!, panel.querySelector<HTMLElement>('.sv-pull')!, g, sky, hooks.reduced(), (view) => {
+      ctx.clearRect(0, 0, W, H)
+      paintDome(ctx, view, CX, CY, R, true)
+    })
     // The Moon as it looks from the ground, turned the way you would see it.
-    const face = panel.querySelector<HTMLCanvasElement>('.sv-moon')!.getContext('2d')!
-    disc(face, 13, 13, 13, INK)
-    paintMoon(face, 13, 13, 11, sky.moon.lit, limbAngle(sky.moon, sky.sun, true), '#46506e')
+    for (const canvas of panel.querySelectorAll<HTMLCanvasElement>('.sv-moon')) {
+      const face = canvas.getContext('2d')!
+      disc(face, 13, 13, 13, INK)
+      paintMoon(face, 13, 13, 11, sky.moon.lit, limbAngle(sky.moon, sky.sun, true), '#46506e')
+    }
     shown = living.t
     panel.querySelector('.panel-body')!.scrollTop = scroll
     // Keep keyboard focus inside the modal after a redraw: the button that was focused, else the close

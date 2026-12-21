@@ -402,6 +402,8 @@ export type Step =
       choices: string[]
       answer: number
       hint: string
+      /** A hint for one wrong choice, by that choice's words. A choice without one gets `hint`. */
+      hints?: Record<string, string>
       label: string
     }
   /** Use a tool on the specimen and watch what happens. Nothing to answer. */

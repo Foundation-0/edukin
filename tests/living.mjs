@@ -259,6 +259,23 @@ try {
     'the sky picture describes the weather',
   )
   assert.match(skyText, /Wait one hour/i)
+  assert.doesNotMatch(await page.locator('.sv-plain').innerText(), /°|m\/s|knot/, 'the first words about the sky are plain ones')
+  // Pull the Sun along its path: the stick's shadow answers, and the game's own clock does not move.
+  const sun = page.locator('.sv-sun')
+  const grip = await sun.boundingBox()
+  assert.ok(grip.width >= 44 && grip.height >= 44, 'the Sun is big enough for a finger')
+  const shadow = await sun.getAttribute('aria-valuetext')
+  const dome = await page.locator('.skyview .sv-dome canvas').evaluate((c) => c.toDataURL())
+  await sun.focus()
+  for (let i = 0; i < 8; i++) await page.keyboard.press(shadow < '13' ? 'ArrowRight' : 'ArrowLeft')
+  await page.locator('.sv-pull', { hasText: /^Looking (ahead|back) to \d\d:\d\d/ }).waitFor()
+  assert.notEqual(await sun.getAttribute('aria-valuetext'), shadow, 'the shadow is told in words too')
+  assert.notEqual(await page.locator('.skyview .sv-dome canvas').evaluate((c) => c.toDataURL()), dome, 'and drawn')
+  assert.equal((await saveNow()).living.t, now.t, 'looking ahead never moves the clock')
+  // It goes home by itself when the child moves on.
+  await sun.blur()
+  await page.locator('.sv-pull', { hasText: /shadow/ }).waitFor()
+  assert.equal(await sun.getAttribute('aria-valuetext'), shadow)
   await press(page.locator('[data-sv="close"]'))
 
   // ---- rest at the cottage: the clock goes to 06:00 ----

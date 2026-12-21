@@ -207,7 +207,7 @@ the kin that asks, hops, and fetches a clock, and for seeds that float. The airs
 
 ## The alpha
 
-The alpha joins seven pieces of work on top of the play layer. Each has its own tests.
+The alpha joins several pieces of work on top of the play layer. Each has its own tests.
 
 - **The meadow asks without words.** The shy kin looks from the hero to the nearest ripe clock and back, and that
   clock glows. Faint wind ribbons near the hero move with the real wind. When the kin joins, motes burst, a chime
@@ -215,7 +215,23 @@ The alpha joins seven pieces of work on top of the play layer. Each has its own 
   the kin brings a clock itself.
 - **A calm screen.** After the join the buttons come one at a time, each when it is first needed. The kin plate shows
   a name and a mood heart, with no levels or health numbers. The skill tree, careers, contracts, Origins and the
-  roadmap button are hidden behind `#full`. Touch screens show no key hints.
+  roadmap button are hidden behind `#full`. Touch screens show no key hints. A key opens a page only when its button is
+  on the screen, and Settings lists just those keys.
+- **One page about friends.** The Kin page (key T) took the place of Team and the Journal. It comes with a second kin,
+  or with the first thing explained to one. Each friend has a line about what it loves and the last thing the child
+  told it. Below them is a shadow with no name: where the next kin hides, a question to take there, and "Go and see",
+  which walks the hero over. There are no counts, bars or locked rows. A kin's own page says what the child told it and
+  what helps it grow, read from the growing rule itself. The words are made in `src/curiosity/kinpage.ts`.
+- **A map that asks.** The map starts close in and grows as the child walks. Past the walked ground is torn paper, with
+  up to three pencil marks where something real stands: a kin in hiding, water, or high ground. Tapping one asks a
+  question, and "Go and see" walks to the edge of what is known. The rest is the child's to find. The rules are in
+  `src/curiosity/mapsigns.ts`.
+- **A sky to play with.** The sky view starts with three plain sentences. The Sun in the picture can be pulled along
+  today's path (or moved with the arrow keys), and the stick's shadow answers. Let go and it goes home. It is only a
+  look: the clock never moves. The exact numbers are folded away below.
+- **A wrong idea gets its own question.** At the lens, each wrong choice for a rock, a leaf or a flower points back at
+  the picture or at the child's own note, and asks something. The choice stays, marked as tried. The hints are in
+  `src/living/hints.ts`.
 - **Always a next question.** One pill asks a question about the world, and an arrow at the screen edge points where to
   go: the shy kin, then where the wind seeds go, then the first valley event, then a pattern, then a kin that is
   ready to change. The first event is promised about two game hours after the join, chosen from what the real
@@ -235,7 +251,8 @@ The alpha joins seven pieces of work on top of the play layer. Each has its own 
   child might really hold, and a wrong pick points back at the pictures without giving the answer away. It waits
   until the first friend has joined, never covers the join's celebration, and tucks itself away if not tapped.
 - **Evolving by understanding.** Two things explained to a kin and one pattern linked is enough to evolve it in one
-  session.
+  session. The card at the end says back the two things the child told it, in the child's own words, and how the kin is
+  different now. It speaks of a pattern only when that pattern is in the field book.
 - **Truth fixes.** Events start only when the weather allows them and someone can help, every line about a passing
   event matches the real weather, and the airship drifts honestly in a crosswind it cannot beat.
 

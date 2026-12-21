@@ -11,6 +11,7 @@
 //   in small local tables because the taxon traits do not hold them.
 // - The vinegar test treats a weak acid as fizzing on calcium carbonate (see taxa.ts).
 // - The lens count of drawn flower parts (`parts`) is a picture detail, not a botanical claim.
+import { FLOWER_HINTS, MARGIN_HINTS, NEEDLE_HINTS, SHAPE_HINTS, familyHints } from './hints'
 import { DAY } from './types'
 import { progress } from './patterns'
 import { trimReadings } from './state'
@@ -482,7 +483,7 @@ export function gradeStep(step: Step, answer: number, unit?: string): { grade: G
       return off(step.hint)
     }
     case 'choice':
-      return answer === step.answer ? done(true) : off(step.hint)
+      return answer === step.answer ? done(true) : off(step.hints?.[step.choices[answer]] ?? step.hint)
     case 'apply':
       return done(true)
   }
@@ -795,6 +796,7 @@ function planTreeLeaf(s: Specimen): Procedure {
         choices: q1.choices,
         answer: q1.answer,
         hint: 'A needle is long, thin and stiff. A flat leaf is wide.',
+        hints: NEEDLE_HINTS,
         label: 'Leaf or needle',
       },
       {
@@ -804,6 +806,7 @@ function planTreeLeaf(s: Specimen): Procedure {
         choices: q2.choices,
         answer: q2.answer,
         hint: 'Compare the outline in the picture with each choice.',
+        hints: SHAPE_HINTS,
         label: 'Shape',
       },
       {
@@ -815,6 +818,7 @@ function planTreeLeaf(s: Specimen): Procedure {
         hint: conifer
           ? 'Long needles reach across much of the picture. Short ones stick out only a little.'
           : 'Run your eye along the edge of the leaf.',
+        hints: MARGIN_HINTS,
         label: conifer ? 'Length' : 'Edge',
       },
     ],
@@ -1098,6 +1102,7 @@ function planFlowerLook(s: Specimen): Procedure {
         choices: q3.choices,
         answer: q3.answer,
         hint: 'Compare the shape of the whole flower in the picture, and the small card beside it, with each choice.',
+        hints: Object.fromEntries(Object.entries(FLOWER_HINTS).map(([id, hint]) => [FLOWER_LOOK[id], hint])),
         label: 'Shape',
       },
     ],
@@ -1269,6 +1274,9 @@ function planRockLook(s: Specimen, living: Living): Procedure {
           choices: q4.choices,
           answer: q4.answer,
           hint: 'Igneous rocks cool from melt. Sedimentary rocks are laid-down grains. Metamorphic rocks are changed by heat and pressure. A mineral is one pure substance.',
+          hints: Object.fromEntries(
+            Object.entries(familyHints({ family: r.family, look, fizzes: r.fizzes })).map(([f, hint]) => [FAMILY_TEXT[f as keyof typeof FAMILY_TEXT], hint]),
+          ),
           label: 'Family',
         },
       ]

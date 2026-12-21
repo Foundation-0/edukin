@@ -86,7 +86,9 @@ export interface Lore {
   emergeLine: string // story line on the reveal card
   firstWords: string
   helps: string // what it helps the player learn, plain words
-  evolveLine: string // story line on the evolution card
+  evolveLine: string // story line on the evolution card, only when every pattern it names was really found
+  loves: string // what it cannot resist, in a few plain words, for the kin page
+  grows: string // the closing line of the evolution card: how it is different now, true however it grew
   sign: string // what the stirring sign looks like, for the field book
   signHint: string // whimsical, true hint shown when the sign is examined
   idle: string // short description of idle behaviour (for art and remarks)

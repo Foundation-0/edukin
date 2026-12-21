@@ -34,7 +34,7 @@ test('a new game has earned no piece', () => {
   const e = earnedPieces(game(), 'Sunleaf Meadow')
   for (const p of PIECES) assert.equal(e[p], false, p)
 })
-test('the kin plate comes with the first kin, Team with a second one', () => {
+test('the kin plate comes with the first kin, the Kin page with a second one', () => {
   const g = game()
   join(g, 'pip', 0)
   assert.equal(earnedPieces(g, 'Sunleaf Meadow').kin, true)
@@ -60,26 +60,25 @@ test('the map is earned by leaving the meadow', () => {
   g.curiosity!.places.push('crystal-grove')
   assert.equal(earnedPieces(g, 'Sunleaf Meadow').map, true)
 })
-test('the journal is earned when something is written in it', () => {
+// The old Journal had a button of its own, earned by a first note. The alpha now has one page about friends (Kin), so
+// that button is gone, and what the child explained to a kin is what opens the page early: it is written there.
+test('the Kin page also comes with the first thing explained, and nothing else opens it for one kin', () => {
   const g = game()
   join(g, 'pip', 0)
-  assert.equal(earnedPieces(g, 'Sunleaf Meadow').journal, false)
+  g.play = { blown: {}, sown: [], firsts: { 'first-friend': 5, 'first-puff': 9 }, tally: {} }
   g.living!.seen.push('tree-1')
-  assert.equal(earnedPieces(g, 'Sunleaf Meadow').journal, true)
+  assert.equal(earnedPieces(g, 'Sunleaf Meadow').team, false, 'a sketch or a look goes in the field book, not here')
+  g.explained = [{ kin: 'pip', id: 'fire:douse', line: 'Water soaked up the heat.', t: 9 }]
+  assert.equal(earnedPieces(g, 'Sunleaf Meadow').team, true)
+  g.team = []
+  assert.equal(earnedPieces(g, 'Sunleaf Meadow').team, false, 'with no kin there is nobody on the page')
 })
-test('the journal waits past the friendship sketch for a first real entry', () => {
-  const g = game()
-  join(g, 'pip', 0)
-  g.play = { blown: {}, sown: [], firsts: { 'first-friend': 5 }, tally: {} }
-  assert.equal(earnedPieces(g, 'Sunleaf Meadow').journal, false, 'the join alone does not open it')
-  g.play.firsts['first-puff'] = 9
-  assert.equal(earnedPieces(g, 'Sunleaf Meadow').journal, true)
-})
+test('there is no Journal piece in the alpha', () => assert.deepEqual(PIECES, ['kin', 'team', 'bag', 'map']))
 test('only a piece not shown yet is new, and the order is kept', () => {
-  const e = { kin: true, team: true, bag: false, map: false, journal: true }
-  assert.deepEqual(newPieces(e, new Set<Piece>()), ['kin', 'team', 'journal'])
-  assert.deepEqual(newPieces(e, new Set<Piece>(['kin'])), ['team', 'journal'])
-  assert.deepEqual(newPieces(e, new Set<Piece>(['kin', 'team', 'journal'])), [])
+  const e = { kin: true, team: true, bag: false, map: true }
+  assert.deepEqual(newPieces(e, new Set<Piece>()), ['kin', 'team', 'map'])
+  assert.deepEqual(newPieces(e, new Set<Piece>(['kin'])), ['team', 'map'])
+  assert.deepEqual(newPieces(e, new Set<Piece>(['kin', 'team', 'map'])), [])
 })
 test('the mood heart follows health, with no numbers', () => {
   const g = game()

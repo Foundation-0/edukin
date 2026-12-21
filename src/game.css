@@ -1144,6 +1144,27 @@ body.evolving #notice {
 .evo-line {
   margin: 0 0 8px;
 }
+.evo-told {
+  display: grid;
+  gap: 5px;
+  margin-bottom: 10px;
+  padding: 9px 14px;
+  border-radius: 10px;
+  background: #e9f1da;
+  text-align: left;
+}
+.evo-told small {
+  color: #2a6a50;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.evo-close {
+  margin: 0 0 10px;
+}
+.evolve-card .panel-body > .evo-close {
+  font: 400 26px/1.1 var(--display);
+}
 .evo-learned {
   text-align: left;
   background: #f1dfa9;
