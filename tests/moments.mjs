@@ -166,12 +166,10 @@ try {
     // anywhere). Escape lets go.
     const goes = s.units.filter((u) => u.side === 'ally')[0].key
     await page.keyboard.press('1')
-    let went = null
-    for (let i = 0; i < 12 && !went; i++) {
-      await wait(60)
-      went = (await state()).units.find((u) => u.key === goes && (u.who === 'sent' || u.plan === 'come' || u.busy)) ?? null
-    }
-    assert.ok(went, id + ': 1 again sends the kin to the player')
+    // (Read from what the moment tells the screen: a kin that is already beside the player arrives in one tick.)
+    await page.waitForFunction((k) => window.edumonDev.moments.state().lastSent?.who === k, goes, { timeout: 4000 })
+    // In a fire or a flood the flames or the water may have closed the way, and then the kin says so instead.
+    if (id !== 'fire' && id !== 'flood') assert.equal((await state()).lastSent.ok, true, id + ': it can go there')
     assert.equal((await state()).picked.length, 0, id + ': a sent kin is let go of')
     await page.keyboard.press('2')
     await wait(200)

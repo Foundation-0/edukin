@@ -181,6 +181,8 @@ export function createMomentView(h: MomentHooks) {
   let back: { to: Point; until: number } | null = null
   let backAt = -99
   let toldHot = false
+  /** The kin that was last sent somewhere, and whether it could go (for the state the checks read). */
+  let lastSent: { who: string; ok: boolean } | null = null
   /** A frost night: the kin has pointed out the cutting that is still bare. */
   let toldBare = false
   /** The moment that just closed, fading away for a breath while the child already walks on. */
@@ -510,7 +512,7 @@ export function createMomentView(h: MomentHooks) {
     touched.clear()
     bits.length = 0
     pings.length = 0
-    aimed = back = null
+    aimed = back = lastSent = null
     toldHot = toldBare = false
     acted = false
     guideEl.dataset.sig = ''
@@ -1216,6 +1218,7 @@ export function createMomentView(h: MomentHooks) {
 
   /** A kin the child sent: it dashes and a ring opens where it goes. With no safe way there it hops back and shakes its head. */
   function sent(who: string, to: Point, ok: boolean) {
+    lastSent = { who, ok }
     const u = f?.units.find((x) => x.key === who),
       l = looks.get(who)
     if (!u || !l) return
@@ -1403,9 +1406,13 @@ export function createMomentView(h: MomentHooks) {
       if (time > gd.trial.until) endTrial()
     }
     if (gd.go) goTick(f, gd.go)
-    if (gd.step === STEP.predict && !gd.trial) {
+    if (gd.step === STEP.predict) {
+      // The helper keeps from its own moves the whole time, also once it has arrived at the idea it is trying.
       const helper = f.units.find((u) => u.key === gd!.helper)
       if (helper) helper.thinkIn = Math.max(helper.thinkIn, 0.5)
+      // And the kin in trouble has no accident while the child watches the idea.
+      const w = gd.trial ? f.units.find((u) => u.side === 'wild') : null
+      if (w) w.cd[0] = Math.max(w.cd[0], 0.5)
     }
     // Tapped from afar: arriving at the glow is enough.
     if (gd.going && gd.step === STEP.walk && dist(hero(), gd.glow) <= REACH_TO_NOTICE - 4) {
@@ -1968,6 +1975,7 @@ export function createMomentView(h: MomentHooks) {
         windups: f ? f.windups.length : 0,
         wind: f ? { from: f.sky.windFrom, speed: f.sky.windSpeed } : null,
         calm: f?.goal.kind === 'calm' ? f.goal.calm : null,
+        lastSent,
         met: f?.goal.kind === 'calm' ? f.goal.met : null,
         seedlings: f?.goal.kind === 'frost' ? f.goal.seedlings.map((s) => ({ ...s, at: { ...s.at } })) : [],
         follower: h.follower?.at() ?? null,
