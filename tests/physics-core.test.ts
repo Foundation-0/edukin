@@ -209,6 +209,20 @@ test('advance: 16.9 ms frames snap to one step and leave acc alone', () => {
   assert.equal(t.tick, 6000)
 })
 
+// The snap band is kept narrow on purpose. A band of 4 ms would also swallow 50, 72 and 75 Hz frames and the
+// world would then run at the screen's rate, not at real time.
+test('advance: 50, 72, 75, 90 and 144 Hz screens all run 60 steps a second', () => {
+  for (const hz of [50, 72, 75, 90, 144]) {
+    const s = stepper()
+    const seconds = 10
+    for (let i = 0; i < hz * seconds; i++) {
+      const n = advance(s, 1 / hz)
+      assert.ok(n >= 0 && n <= 2, `${hz} Hz ran ${n} steps in one frame`)
+    }
+    assert.ok(Math.abs(s.tick - 60 * seconds) <= 1, `${hz} Hz gave ${s.tick} ticks in ${seconds} s`)
+  }
+})
+
 test('advance: a 0.25 s frame gives 3 steps and drops the backlog', () => {
   const s = stepper()
   assert.equal(advance(s, 0.25), MAX_STEPS)

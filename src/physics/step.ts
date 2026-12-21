@@ -13,8 +13,13 @@ export interface Stepper {
   last: number
 }
 
-/** A frame this close to `H` counts as one step, so a 59.94 Hz screen never beats against the 60 Hz step. */
-const SNAP = 0.004
+/**
+ * A frame this close to `H` counts as one step, so a 59.94 Hz screen never beats against the 60 Hz step.
+ * A game choice: 2 ms takes in screens from about 54 to 68 Hz and a little timer jitter. It must stay narrow.
+ * A wider band would also catch 50, 72 and 75 Hz screens, and their world would then run slow or fast,
+ * because every frame would count as one sixtieth of a second whatever its real length.
+ */
+const SNAP = 0.002
 
 export function stepper(): Stepper {
   return { acc: 0, tick: 0, last: 0 }
