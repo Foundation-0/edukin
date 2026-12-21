@@ -85,7 +85,8 @@ export function fieldsOf(src: FieldSources): LiveFields {
   function dQ(): Record<Surface, number> {
     const m = src.minute()
     const b = Math.floor(m / 10)
-    if (b !== bucket) {
+    // A broken clock reading keeps the last answer.
+    if (b !== bucket && Number.isFinite(b)) {
       bucket = b
       const grass = heatFlux('grass', m, src.seed)
       heat = {
@@ -152,8 +153,10 @@ export function fieldsOf(src: FieldSources): LiveFields {
     const raw = src.wet()
     const wet = raw > 0 ? Math.min(1, raw) : 0
     const frost = src.frost()
-    // The answers depend on how wet the ground is and on frost. When either changes, start again.
-    const state = Math.round(wet * 20) + (frost ? ':frost' : ':')
+    // The answers depend on how wet the ground is and on frost. When either changes, start again. The two
+    // lines that change a kind or a grip are part of the state, so every remembered answer agrees with the
+    // ground as it is now, whenever it was first asked for.
+    const state = `${Math.round(wet * 20)}:${wet > WET_AT ? 1 : 0}${wet > SOAKED_AT ? 1 : 0}${frost ? 1 : 0}`
     if (state !== memoState) {
       memoState = state
       memo.clear()
@@ -162,28 +165,32 @@ export function fieldsOf(src: FieldSources): LiveFields {
     const iy = Math.round(y / GROUND_CELL)
     const safe = Number.isFinite(ix) && Number.isFinite(iy)
     const key = (ix + 32768) * 65536 + (iy + 32768)
-    if (safe) {
-      const got = memo.get(key)
-      if (got) return got
+    let info = safe ? memo.get(key) : undefined
+    if (!info) {
+      // Every point of a lattice cell gets the slope, and the kind of land, of the cell's own centre.
+      const cx = safe ? ix * GROUND_CELL : x
+      const cy = safe ? iy * GROUND_CELL : y
+      const kind = kindAt(cx, cy, wet)
+      const span = (2 * SLOPE_REACH) / MAP
+      const sx = (src.heightAt(cx + SLOPE_REACH, cy) - src.heightAt(cx - SLOPE_REACH, cy)) / span
+      const sy = (src.heightAt(cx, cy + SLOPE_REACH) - src.heightAt(cx, cy - SLOPE_REACH)) / span
+      info = {
+        kind,
+        slope: { x: Number.isFinite(sx) ? sx : 0, y: Number.isFinite(sy) ? sy : 0 },
+        grip: gripOf(kind, wet, frost),
+        wet,
+      }
+      if (safe) {
+        if (memo.size >= GROUND_MEMO_CAP) memo.clear()
+        memo.set(key, info)
+      }
     }
-    // Every point of a lattice cell gets the answer for the cell's own centre.
-    const cx = safe ? ix * GROUND_CELL : x
-    const cy = safe ? iy * GROUND_CELL : y
-    const kind = kindAt(cx, cy, wet)
-    const span = (2 * SLOPE_REACH) / MAP
-    const sx = (src.heightAt(cx + SLOPE_REACH, cy) - src.heightAt(cx - SLOPE_REACH, cy)) / span
-    const sy = (src.heightAt(cx, cy + SLOPE_REACH) - src.heightAt(cx, cy - SLOPE_REACH)) / span
-    const info: GroundInfo = {
-      kind,
-      slope: { x: Number.isFinite(sx) ? sx : 0, y: Number.isFinite(sy) ? sy : 0 },
-      grip: gripOf(kind, wet, frost),
-      wet,
-    }
-    if (safe) {
-      if (memo.size >= GROUND_MEMO_CAP) memo.clear()
-      memo.set(key, info)
-    }
-    return info
+    // The water's edge is exact, not rounded to the lattice: where `current` finds water the ground is water,
+    // and where it finds land the ground is land. Only a cell the edge runs through needs this second look.
+    const wetHere = src.water(x, y)
+    if (wetHere === (info.kind === 'water')) return info
+    const kind = wetHere ? 'water' : kindAt(x, y, wet)
+    return { kind, slope: info.slope, grip: gripOf(kind, wet, frost), wet: info.wet }
   }
 
   function tidy(): void {

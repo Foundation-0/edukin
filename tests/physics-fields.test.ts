@@ -206,6 +206,50 @@ test('ground memo: one answer per 8 unit cell, at most 4096 held, cleared when w
   assert.equal(s.heights, before + 8)
 })
 
+test('the water edge is exact: ground is water just where there is a current', () => {
+  // The lattice would round the bank to the nearest 8 units. A floating thing beaches where the ground stops
+  // being water, so the ground and the current must agree at every point, not just at cell centres.
+  const f = fieldsOf(stub().src)
+  for (let x = 90; x <= 150; x += 0.5)
+    for (const y of [80, 83, 87]) {
+      const g = f.ground(x, y)
+      assert.equal(g.kind === 'water', inRiver(x, y), `at ${x}, ${y}: ${g.kind}`)
+      assert.equal(f.current(x, y) !== null, g.kind === 'water', `current at ${x}, ${y}`)
+      assert.equal(f.depth(x, y) > 0 || Math.abs(x - 120) >= 20, true)
+    }
+  // The river head and the pond edge too.
+  assert.equal(f.ground(120, -1).kind, 'grass')
+  assert.equal(f.ground(120, 1).kind, 'water')
+  for (let x = -330; x <= -270; x += 0.5)
+    assert.equal(f.ground(x, 3).kind === 'water', inPond(x, 3), `pond at ${x}`)
+  // Away from the edge the remembered answer itself comes back.
+  assert.equal(f.ground(120, 80), f.ground(121, 81))
+})
+
+test('remembered ground never disagrees with the ground as it is now', () => {
+  // Wetness creeps over the line where grass turns slippery. Whichever cell was asked first, all agree.
+  const { s, src } = stub()
+  const f = fieldsOf(src)
+  s.wet = WET_AT - 0.01
+  assert.equal(f.ground(0, 0).grip, 1)
+  s.wet = WET_AT + 0.01
+  assert.equal(f.ground(0, 0).grip, 0.7)
+  assert.equal(f.ground(40, 40).grip, 0.7)
+  s.wet = SOAKED_AT - 0.01
+  assert.equal(f.ground(-200, 200).kind, 'path')
+  s.wet = SOAKED_AT + 0.01
+  assert.equal(f.ground(-200, 200).kind, 'mud')
+})
+
+test('a broken minute reading keeps the last heat answer and does no work', () => {
+  const { s, src } = stub()
+  s.minute = warmMinute(src.seed)
+  const f = fieldsOf(src)
+  const q = f.dQ()
+  s.minute = NaN
+  assert.equal(f.dQ(), q)
+})
+
 // ---------------------------------------------------------------------------------------------------------
 // Air, water, heat, tidy
 // ---------------------------------------------------------------------------------------------------------
