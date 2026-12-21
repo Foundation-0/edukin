@@ -152,7 +152,7 @@ to tap stacked on top of it, so none can cover another. One line shows at a time
 
 Panels belong to the same calm. A panel closes in 140 ms, and the game is free from the first of them. A switch in
 Settings and a berry in the Bag change only themselves: the panel does not blink, scroll or lose the keyboard's place.
-A berry flies to the kin, which takes two bites, and its hearts fill one by one. There is no number to read.
+A berry flies to the kin, which takes two bites, and its hearts fill one by one. How it feels is never a number.
 
 A new game also wakes to a dry, breezy morning. The weather seed is chosen so that the first six hours have no rain,
 fog or dew and a steady wind. After that the weather is the almanac's own.

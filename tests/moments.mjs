@@ -35,7 +35,10 @@ try {
     await page.goto(`${BASE}/#playtest=${id}`)
     if (['fire', 'flood', 'frost'].includes(id)) {
       // An event link starts the player a short walk away: the event is brewing, the sign is up and the arrow is on.
-      await page.locator('.valley-arrow:not([hidden])').waitFor()
+      // On a screen this short the arrow waits until the line that says the same in words has been read (docs/play.md).
+      if (mobile) await page.locator('#notice', { hasText: /Look (north|south|east|west)/ }).waitFor()
+      await page.locator('.valley-arrow:not([hidden])').waitFor({ timeout: 12000 })
+      if (mobile) assert.equal(await page.locator('#notice').textContent(), '', id + ': the arrow does not lie over the line')
       assert.ok(await page.evaluate(() => typeof window.edumonDev === 'object'), 'this needs a dev build (npm run dev)')
       const link = await page.evaluate(() => {
         const d = window.edumonDev
@@ -383,7 +386,8 @@ try {
       page.setDefaultTimeout(8000)
       const state = () => page.evaluate(() => window.edumonDev.moments.state())
       await page.goto(`${BASE}/#playtest=${id}`)
-      await page.locator('.valley-arrow:not([hidden])').waitFor()
+      // The line comes first on a phone this short, then the arrow.
+      await page.locator('.valley-arrow:not([hidden])').waitFor({ timeout: 12000 })
       const at = await page.evaluate(() => window.edumonDev.moments.state().pending.at)
       await page.evaluate((at) => Object.assign(window.edumonDev.g.position, { x: at.x + 30, y: at.y + 30 }), at)
       await page.locator('.km-hud:not([hidden])').waitFor()
