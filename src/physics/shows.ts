@@ -1,0 +1,315 @@
+/**
+ * Kin shows: the planner.
+ *
+ * A show is a small experiment the kin runs with its own body in the live world, after the child's own play
+ * has earned it. This file decides WHICH show is due (`dueShow`) and writes the body script for it
+ * (`planShow`, and `wrongPlan` for a wrong idea that a body can test). It moves nothing itself: the play view
+ * walks the kin through the steps, and the bodies it drops write facts into the event log with the step's tag.
+ * The words come later, from those facts, in `say.ts`.
+ *
+ * Everything here is a pure function of the log and the context it is handed.
+ *
+ * Tags. A show's facts carry the show id as their tag, or the id plus a part name after a colon
+ * (`show-lee:open`). An `until` step names the bare id and counts every fact of the show, whatever its part
+ * (see `tagged`). An `until` step for 'landed' is also satisfied by 'left', and one for 'floated' by
+ * 'beached': the body is finished either way (see `settles`).
+ *
+ * A plan run twice writes the same tags twice. The runner hands `lineFor` only the facts of the current run
+ * (those at or after the time the run began).
+ */
+import type { Fact, FactKind } from './log'
+import type { Vec } from './num'
+
+export type ShowId = 'show-downwind' | 'show-lee' | 'show-rise' | 'show-outside'
+
+/** Every show, in the order they are offered. */
+export const SHOW_IDS: readonly ShowId[] = ['show-downwind', 'show-lee', 'show-rise', 'show-outside']
+
+export const isShowId = (x: unknown): x is ShowId => typeof x === 'string' && (SHOW_IDS as readonly string[]).includes(x)
+
+export interface ShowCtx {
+  /** Sim seconds now. */
+  t: number
+  /** Sim second the companion joined, or null. */
+  joinedAt: number | null
+  /** Sim second the last show began. */
+  lastShowAt: number
+  /** Celebrating, moment, film, battle, ceremony, reveal, a seeded notice speaking. */
+  busy: boolean
+  hero: Vec
+  /** The places in reach. A show whose place is missing is not offered. */
+  near: {
+    /** A ripe dandelion clock. */
+    clock?: Vec
+    /** A tree or rock that blocks the wind, with its radius. */
+    obstacle?: Vec & { r: number }
+    /** A sun-warmed rock patch with rising air over it. */
+    rock?: Vec
+    /** A full river bend: the centre of the channel there, its half width, and the bend sign. */
+    bend?: { x: number; y: number; half: number; k: number }
+    /**
+     * A straight reach of the river (an addition to the spec's context, optional). Only `wrongPlan` reads it,
+     * to act out "water is always quickest beside the near bank" where no bend helps either leaf.
+     */
+    straight?: { x: number; y: number; half: number }
+  }
+  /** Unit vector pointing downwind. */
+  down: Vec
+  /** Where the kin expects the clock's seeds to land. */
+  guess?: Vec
+}
+
+/** Nothing new in the first seconds after the companion joins. */
+export const SHOW_FIRST_AFTER = 60
+/** At most one show in this many seconds. */
+export const SHOW_GAP = 90
+/** Standing still beside a wondering kin for this long opts in. */
+export const SHOW_WAIT = 6
+/** A wonder nobody answers fades after this long. */
+export const SHOW_FORGET = 20
+
+/** Hand height a seed is dropped from, in air units. */
+const HAND = 16
+/** Height a leaf is let go over the water. */
+const LEAF_H = 4
+/** The side lanes the leaves ride, as a share of the half width (the reference lane of the water model). */
+const LANE = 0.6
+/** How far outside the channel the kin stands on the bank. */
+const BANK_OUT = 12
+/** How far the kin trots downstream beside its leaves. */
+const TROT = 80
+/** Open air starts this far upwind of an obstacle's edge. */
+const OPEN_OUT = 25
+/** The lee spot is this far downwind of an obstacle's edge. */
+const LEE_OUT = 20
+/** The grass seed is dropped this far across the wind from the rock. */
+const GRASS_OUT = 60
+/** Where the kin runs when it has no landing guess: this far downwind of the clock. */
+const GUESS_OUT = 60
+
+/** True when this fact belongs to the show or show part named by `tag`. */
+export function tagged(f: Fact, tag: string): boolean {
+  return f.tag === tag || (f.tag !== undefined && f.tag.startsWith(tag + ':'))
+}
+
+/** True when a fact of kind `got` ends the wait of an `until` step that asked for `want`. */
+export function settles(want: FactKind, got: FactKind): boolean {
+  if (got === want) return true
+  if (want === 'landed') return got === 'left'
+  if (want === 'floated') return got === 'beached'
+  return false
+}
+
+/** Has the child's own play earned this show? Only facts the hero caused count. */
+function earned(id: ShowId, log: readonly Fact[]): boolean {
+  let landed = 0
+  let floated = 0
+  for (const f of log) {
+    if (f.by !== 'hero') continue
+    switch (id) {
+      case 'show-downwind':
+        if (f.kind === 'landed' && f.what === 'seed' && ++landed >= 2) return true
+        break
+      case 'show-lee':
+        if (f.kind === 'released' && f.wind !== undefined && f.open !== undefined && f.wind < 0.6 * f.open) return true
+        break
+      case 'show-rise':
+        if (f.kind === 'rose' && f.what === 'seed') return true
+        break
+      case 'show-outside':
+        if (f.kind === 'splashed') return true
+        if (f.kind === 'floated' && ++floated >= 2) return true
+        break
+    }
+  }
+  return false
+}
+
+function placed(id: ShowId, ctx: ShowCtx): boolean {
+  switch (id) {
+    case 'show-downwind':
+      return !!ctx.near.clock
+    case 'show-lee':
+      return !!ctx.near.obstacle
+    case 'show-rise':
+      return !!ctx.near.rock
+    case 'show-outside':
+      return !!ctx.near.bend
+  }
+}
+
+/**
+ * The one show that is due now, or null. A show is due when the kin is free, the pacing gaps have passed,
+ * the child has not explained it yet, the child's own facts have earned it, and its place is in reach.
+ */
+export function dueShow(log: readonly Fact[], done: readonly ShowId[], ctx: ShowCtx): ShowId | null {
+  if (ctx.busy) return null
+  if (ctx.joinedAt === null) return null
+  if (!(ctx.t - ctx.joinedAt >= SHOW_FIRST_AFTER)) return null
+  if (!(ctx.t - ctx.lastShowAt >= SHOW_GAP)) return null
+  for (const id of SHOW_IDS) {
+    if (done.includes(id)) continue
+    if (!placed(id, ctx)) continue
+    if (earned(id, log)) return id
+  }
+  return null
+}
+
+export type ShowStep =
+  | { do: 'go'; to: Vec }
+  | { do: 'wait'; s: number }
+  | { do: 'drop'; what: 'seed' | 'leaf'; at: Vec; h: number; tag: string }
+  | { do: 'shake'; at: Vec; tag: string }
+  | { do: 'point'; at: Vec }
+  | { do: 'ears' }
+  | { do: 'until'; fact: FactKind; tag: string; count: number; timeout: number }
+  | { do: 'say' }
+
+const sign = (v: number): 1 | -1 => (v < 0 ? -1 : 1)
+
+/** The downwind direction as a unit vector, or null when the context gives no direction. */
+function unit(v: Vec): Vec | null {
+  const m = Math.hypot(v.x, v.y)
+  if (!(m > 1e-9)) return null
+  return { x: v.x / m, y: v.y / m }
+}
+
+/** Open air, upwind of the obstacle's edge. */
+function openSpot(ob: Vec & { r: number }, d: Vec): Vec {
+  const out = Math.max(0, ob.r) + OPEN_OUT
+  return { x: ob.x - d.x * out, y: ob.y - d.y * out }
+}
+
+/**
+ * Two leaves on one reach, one in each side lane, and a trot beside them. The river runs toward +y, so
+ * across the channel is the x axis. The kin stands on the bank nearer the hero. The leaf in the lane on
+ * the kin's side is tagged `:near` ("mine"), the other `:far`. On a bend the outer lane is dropped first.
+ */
+function leafRace(reach: { x: number; y: number; half: number }, k: number, ctx: ShowCtx): ShowStep[] {
+  const side = sign(ctx.hero.x - reach.x)
+  // Positive k curls the channel east, so the west lane (negative n) is the quick outside.
+  const outer = -LANE * sign(k)
+  const part = (n: number) => `show-outside:${sign(n) === side ? 'near' : 'far'}`
+  const lane = (n: number): Vec => ({ x: reach.x + n * reach.half, y: reach.y })
+  const bank = reach.x + side * (reach.half + BANK_OUT)
+  return [
+    { do: 'go', to: { x: bank, y: reach.y } },
+    { do: 'drop', what: 'leaf', at: lane(outer), h: LEAF_H, tag: part(outer) },
+    { do: 'drop', what: 'leaf', at: lane(-outer), h: LEAF_H, tag: part(-outer) },
+    { do: 'go', to: { x: bank, y: reach.y + TROT } },
+    { do: 'until', fact: 'floated', tag: 'show-outside', count: 2, timeout: 30 },
+    { do: 'say' },
+  ]
+}
+
+/** The body script for a show, or null when its place is not in reach. Every plan ends with 'say'. */
+export function planShow(id: ShowId, ctx: ShowCtx): ShowStep[] | null {
+  const d = unit(ctx.down)
+  switch (id) {
+    case 'show-downwind': {
+      const clock = ctx.near.clock
+      if (!clock) return null
+      const guess = ctx.guess ?? (d ? { x: clock.x + d.x * GUESS_OUT, y: clock.y + d.y * GUESS_OUT } : clock)
+      return [
+        { do: 'go', to: { x: clock.x, y: clock.y } },
+        { do: 'shake', at: { x: clock.x, y: clock.y }, tag: id },
+        { do: 'go', to: { x: guess.x, y: guess.y } },
+        { do: 'until', fact: 'landed', tag: id, count: 3, timeout: 20 },
+        // The runner points at the measured landing when the log holds one; the guess is the stand-in.
+        { do: 'point', at: { x: guess.x, y: guess.y } },
+        { do: 'say' },
+      ]
+    }
+    case 'show-lee': {
+      const ob = ctx.near.obstacle
+      if (!ob || !d) return null
+      const open = openSpot(ob, d)
+      const out = Math.max(0, ob.r) + LEE_OUT
+      const lee = { x: ob.x + d.x * out, y: ob.y + d.y * out }
+      return [
+        { do: 'go', to: open },
+        { do: 'ears' },
+        { do: 'drop', what: 'seed', at: open, h: HAND, tag: 'show-lee:open' },
+        { do: 'go', to: lee },
+        { do: 'ears' },
+        { do: 'drop', what: 'seed', at: lee, h: HAND, tag: 'show-lee:lee' },
+        { do: 'until', fact: 'landed', tag: id, count: 2, timeout: 25 },
+        { do: 'say' },
+      ]
+    }
+    case 'show-rise': {
+      const rock = ctx.near.rock
+      if (!rock || !d) return null
+      // Across the wind, on the hero's side of the rock, so neither seed flies over the other's ground.
+      const px = -d.y
+      const py = d.x
+      const s = sign((ctx.hero.x - rock.x) * px + (ctx.hero.y - rock.y) * py)
+      const grass = { x: rock.x + px * s * GRASS_OUT, y: rock.y + py * s * GRASS_OUT }
+      return [
+        { do: 'go', to: { x: rock.x, y: rock.y } },
+        { do: 'drop', what: 'seed', at: { x: rock.x, y: rock.y }, h: HAND, tag: 'show-rise:rock' },
+        { do: 'go', to: grass },
+        { do: 'drop', what: 'seed', at: grass, h: HAND, tag: 'show-rise:grass' },
+        { do: 'until', fact: 'landed', tag: id, count: 2, timeout: 30 },
+        { do: 'say' },
+      ]
+    }
+    case 'show-outside': {
+      const bend = ctx.near.bend
+      if (!bend) return null
+      return leafRace(bend, bend.k, ctx)
+    }
+  }
+}
+
+/**
+ * The index, in `EXPLAINS[id].choices`, of each wrong idea a body can test. (The choices are shuffled on
+ * screen; `choice` here is always the index in the unshuffled list.)
+ */
+export const TESTABLE: Readonly<Record<ShowId, number | null>> = {
+  'show-downwind': 1,
+  'show-lee': 2,
+  'show-rise': null,
+  'show-outside': 2,
+}
+
+/**
+ * The kin acts out a wrong idea in the live world, where a body can test it. Null when this choice has no
+ * test, or when the place for the test is not in reach; then the kin only tilts its head.
+ *
+ * - downwind, "toward the river": a seed is dropped with the river straight upwind. Ends with 'say' (the
+ *   measured outcome line again).
+ * - lee, "stopped everywhere": the kin steps out into the open and its ears fly. No words.
+ * - outside, "near bank": the two leaves again, on a straight reach. Ends with 'say'.
+ */
+export function wrongPlan(id: ShowId, choice: number, ctx: ShowCtx): ShowStep[] | null {
+  if (TESTABLE[id] !== choice) return null
+  const d = unit(ctx.down)
+  switch (id) {
+    case 'show-downwind': {
+      const bend = ctx.near.bend
+      // The river has to be upwind, or the seed could drift toward it and seem to agree. Without a river
+      // in reach, or with the wind blowing along it, there is no honest test.
+      if (!bend || !d || Math.abs(d.x) < 0.3) return null
+      const at = { x: bend.x + sign(d.x) * (bend.half + 30), y: bend.y }
+      return [
+        { do: 'go', to: at },
+        { do: 'drop', what: 'seed', at, h: HAND, tag: id },
+        { do: 'until', fact: 'landed', tag: id, count: 1, timeout: 20 },
+        { do: 'say' },
+      ]
+    }
+    case 'show-lee': {
+      const ob = ctx.near.obstacle
+      if (!ob || !d) return null
+      return [{ do: 'go', to: openSpot(ob, d) }, { do: 'ears' }, { do: 'wait', s: 2 }]
+    }
+    case 'show-outside': {
+      const reach = ctx.near.straight
+      if (!reach) return null
+      return leafRace(reach, 0, ctx)
+    }
+    default:
+      return null
+  }
+}
