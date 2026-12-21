@@ -2,6 +2,9 @@
 import { painter, sheet } from '../art/pixel'
 import { sketchArt } from '../art/play'
 import { isFirst, FIRSTS } from '../play/firsts'
+import { wonderArt } from '../art/wonderart'
+import { WONDERS } from '../curiosity/wonders'
+import type { WonderId } from '../curiosity/types'
 import type { Field } from './tags'
 
 const SIZE = 24
@@ -80,9 +83,10 @@ function fieldArt(field: Field): string {
   return url
 }
 
-/** The picture for one sighting: the player's own sketch for a first time, else the field's small drawing. */
+/** The picture for one sighting: the player's own sketch of a first time or a wonder, else the field's small drawing. */
 export function sightingPicture(source: string, field: Field): string {
   const [kind, id] = source.split(':')
   if (kind === 'first' && isFirst(id)) return sketchArt(FIRSTS[id].icon).toDataURL()
+  if (kind === 'wonder' && Object.hasOwn(WONDERS, id)) return wonderArt(id as WonderId).toDataURL()
   return fieldArt(field)
 }

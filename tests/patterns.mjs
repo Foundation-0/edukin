@@ -4,9 +4,11 @@
 // A save that holds a first time (seeds on the wind, in the plants) and a reaction (drifting, in the air) has
 // met "wind carries light things" in two fields. The game then:
 //   1. shows "Seen this before!" with both pictures side by side;
-//   2. says why a wrong answer is wrong, with the pictures still there, and asks again;
+//   2. replies to a wrong idea right under it, with the pictures still there, and leaves the other ideas open;
 //   3. on the right answer links the pattern, saves it and opens the Patterns page with both slots filled;
-//   4. keeps the alpha field book to four tabs, opens Reactions with its pictures and shadows, and the
+//   4. lets the same question be asked and answered on the Patterns page itself, where the book opens;
+//   5. keeps a kin's question in the book, leads the child back to it, and turns a wonder's postcard over;
+//   6. keeps the alpha field book to four tabs, opens Reactions with its pictures and shadows, and the
 //      old tabs come back with #full.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
@@ -98,7 +100,10 @@ try {
   // ---- 2. a wrong answer says why, keeps the pictures, and asks again ----
   const wrong = card.locator('.seen-choices button', { hasText: 'Light things have no weight at all.' })
   await press(page, wrong)
-  assert.match(await card.locator('.seen-why').innerText(), /does not fit/)
+  // The reply is to that very idea (it used to be one line for every wrong pick), and it stands right under it.
+  assert.match(await card.locator('.seen-why').innerText(), /feather/i)
+  assert.doesNotMatch(await card.locator('.seen-why').innerText(), /does not fit|wrong/i)
+  assert.equal(await wrong.evaluate((el) => el.nextElementSibling?.classList.contains('seen-why')), true, 'the reply is under the idea')
   assert.doesNotMatch(await card.locator('.seen-why').innerText(), /Moving air carries light things/, 'the answer is not given away')
   assert.equal(await wrong.isDisabled(), true)
   assert.equal(await card.locator('.seen-pair img').count(), 2, 'the pictures stay')
@@ -117,7 +122,7 @@ try {
   assert.ok(slotText.some((x) => /Drifting/.test(x) && /Air/.test(x)), 'the air slot is filled')
   const pg = await page.locator('.fb-page').innerText()
   assert.match(pg, /Wind carries light things/)
-  assert.match(pg, /Seen in 1 field\. Where else\?/, 'the other pattern met once says so')
+  assert.match(pg, /: where else\?/, 'the other pattern met once asks for a second place')
   assert.doesNotMatch(pg, /\d+ of \d+/, 'no counters of what is left')
   assert.doesNotMatch(pg, /Empty\./, 'no empty worksheet slots')
   await shot(page, 'patterns-page')
@@ -129,7 +134,7 @@ try {
   assert.ok(saved.sightings.every((s) => typeof s.place === 'string'), 'each has a place field')
   assert.equal(saved.sightings.find((s) => s.source === 'reaction:drift').place, '', 'no made-up place for an old sighting')
 
-  // ---- 4. the book: four tabs, Reactions opens, Sketches holds what was told ----
+  // ---- 6. the book: four tabs, Reactions opens, Sketches holds what was told ----
   const tabs = await page.locator('.fb-tabs [role="tab"]').evaluateAll((els) => els.map((e) => e.firstChild.textContent.trim()))
   assert.deepEqual(tabs, ['Sketches', 'Patterns', 'Guide', 'Reactions'])
   assert.match(await page.locator('#fb-pages').innerText(), /\d+ pages? filled/)
@@ -165,6 +170,85 @@ try {
   assert.deepEqual((await save(page)).linked, ['wind-carries'])
   await context.close()
 
+  // ---- 4. the book opens at the question, and it can be answered there ----
+  const bookContext = await newContext()
+  page = await open(bookContext, { fixture })
+  await page.waitForFunction((key) => JSON.parse(localStorage.getItem(key)).sightings?.length > 1, saveKey)
+  // The pill that asks "Where have you seen this before?" goes straight to the two pictures.
+  await page.evaluate(() => {
+    const { g, render } = window.edumonDev
+    g.play.firsts['first-water'] = 5
+    g.valley = { day: 100, brewing: null }
+    render()
+  })
+  const pill = page.locator('#hud [data-do="quest"]')
+  await pill.filter({ hasText: 'Where have you seen this before?' }).waitFor()
+  await press(page, pill)
+  await page.locator('.seen').waitFor()
+  await press(page, page.locator('.seen-later'))
+  await press(page, page.locator('#hud .book-link'))
+  const ready = page.locator('#fb-pg-wind-carries')
+  await ready.waitFor()
+  assert.equal(await page.locator('#fb-tab-patterns').getAttribute('aria-selected'), 'true', 'the book opens at what can be answered')
+  assert.equal(await page.locator('.fb-page .fb-card').first().getAttribute('id'), 'fb-pg-wind-carries', 'and it comes first')
+  assert.equal(await ready.locator('.pg-slot').count(), 2, 'the two pictures the question is about')
+  assert.doesNotMatch(await ready.locator('.pg-slots').innerText(), /Wind carries/, 'the pictures do not give the answer away')
+  const idea = ready.locator('button', { hasText: 'Light things have no weight at all.' })
+  await press(page, idea)
+  await ready.locator('.fb-hint').waitFor()
+  assert.equal(await idea.isDisabled(), true)
+  assert.match(await ready.locator('.fb-hint').innerText(), /feather/i)
+  assert.equal((await save(page)).linked, undefined)
+  await shot(page, 'page-wrong')
+  await press(page, ready.locator('button', { hasText: 'Wind carries light things.' }))
+  await page.locator('#fb-pg-wind-carries.found').waitFor()
+  assert.deepEqual((await save(page)).linked, ['wind-carries'])
+  await shot(page, 'page-right')
+  await press(page, page.locator('.fieldbook [data-act="close"]'))
+
+  // ---- 5. a kin's question stays in the valley, then in the book, and leads back to the thing ----
+  const daisy = await page.evaluate(() => {
+    // The nearest flower to where the child stands, by its id in the world.
+    const g = window.edumonDev.g
+    window.edumonDev.wondering('flower-look', { companion: 'pip', specimen: 'valley:flower:32' })
+    return g.curiosity.asked['flower-look'].at
+  })
+  const ask = page.locator('.ask')
+  await ask.waitFor()
+  assert.match(await ask.innerText(), /Spriglet wonders/)
+  assert.equal(await page.locator('.paper').count(), 0, 'no panel: the world goes on')
+  for (const b of await ask.locator('button').all()) assert.ok((await b.boundingBox()).height >= 43.5, 'big enough to tap')
+  const bubble = await ask.boundingBox()
+  assert.ok(bubble.x >= 0 && bubble.x + bubble.width <= view.width && bubble.y >= 0, 'all of it is on the screen')
+  await shot(page, 'ask')
+  await press(page, ask.locator('.ask-later'))
+  await ask.waitFor({ state: 'detached' })
+  await press(page, page.locator('#hud .book-link'))
+  await press(page, page.locator('#fb-tab-sketches'))
+  const kept = page.locator('#fb-ask-flower-look')
+  await kept.waitFor()
+  assert.match(await kept.innerText(), /Spriglet wondered/)
+  await shot(page, 'wondered')
+  await press(page, kept.locator('.sk-go'))
+  await page.locator('.paper.lens').waitFor({ timeout: 90000 })
+  assert.ok(daisy, 'the thing it asked about is remembered')
+  assert.match(await page.locator('.lens .lens-asked').first().innerText(), /could answer it/)
+  await page.keyboard.press('Escape')
+  await page.locator('.paper.lens').waitFor({ state: 'detached' })
+
+  // A wonder's postcard asks on its front and tells on its back.
+  await page.evaluate(() => ((window.edumonDev.g.curiosity.wonders.rainbow = [100]), window.edumonDev.persist()))
+  await press(page, page.locator('#hud .book-link'))
+  await press(page, page.locator('#fb-tab-sketches'))
+  const postcard = page.locator('#fb-postcard-rainbow')
+  assert.match(await postcard.innerText(), /Where was the Sun/)
+  assert.doesNotMatch(await postcard.innerText(), /See it again/i)
+  await press(page, postcard.locator('.sk-turn'))
+  await postcard.locator('.sk-reverse:not([hidden])').waitFor()
+  assert.match(await postcard.innerText(), /See it again/i)
+  await shot(page, 'postcard-back')
+  await bookContext.close()
+
   // ---- #full brings the old tabs back ----
   const fullContext = await newContext()
   page = await open(fullContext, { fixture: saved, hash: '#full' })
@@ -178,7 +262,7 @@ try {
   await fullContext.close()
 
   assert.deepEqual(errors, [], 'no page errors')
-  console.log(`Passed: seen this before, a wrong answer, the right answer and the Patterns page, the alpha book, Reactions, #full (${mobile ? 'mobile' : 'desktop'}).`)
+  console.log(`Passed: seen this before, a wrong answer, the right answer and the Patterns page, the question answered in the book, a kin's question kept, a postcard turned, the alpha book, Reactions, #full (${mobile ? 'mobile' : 'desktop'}).`)
 } finally {
   await browser.close()
 }

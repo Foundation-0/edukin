@@ -35,6 +35,7 @@ import { specimenName } from './living/specimens'
 import type { Specimen } from './living/types'
 import { progressCount } from './curiosity/emergence'
 import { nextQuestion, pillShown } from './curiosity/trail'
+import { readyPair } from './patterns/sightings'
 import type { Id } from './game'
 
 const progressText = (g: Game, id: Id) => {
@@ -65,7 +66,9 @@ export function health(m: Mon) {
 }
 /** Something waits in the field book: an instrument to claim, or a pattern with every reading it needs. */
 const bookNews = (g: Game) =>
-  !!g.living && (pending(g).length > 0 || progress(g.living).some((p) => !p.found && p.blocked === null))
+  !!g.living &&
+  // The alpha book has no Kit page: a tool that waits says so in the lens, and a pair to compare waits here instead.
+  ((ALPHA ? !!readyPair(g) : pending(g).length > 0) || progress(g.living).some((p) => !p.found && p.blocked === null))
 /** Paints the HUD's sky dial for the minute on the game clock. */
 export function dial(g: Game) {
   const canvas = document.querySelector<HTMLCanvasElement>('#hud .dial canvas')

@@ -53,8 +53,9 @@ import { formPicture, icon, portrait, portraitSrc, type Icon } from './art/icons
 import { chime, evolveTick, horn, playMotif, playSound, setSoundOn } from './audio'
 import { airshipOpen, announceRegion, back, check, closeIcon, dial, forward, goal, health, hud, proximity, roadmapUrl } from './hud'
 import { distance, halfH, halfW, region } from './land'
-import { patternsTick } from './patterns/seen'
-import { PATTERNS } from './patterns/tags'
+import { openPair, patternsTick } from './patterns/seen'
+import { PATTERNS, WONDER_TAGS } from './patterns/tags'
+import { sightingPicture } from './patterns/pictures'
 import { movementKeys, targetName, targets, world, type Target } from './world'
 import { renderBattle } from './battle'
 import { createBattleView } from './clash/view'
@@ -79,7 +80,7 @@ import { flag } from './art/flags'
 import { berryHealing, projectState } from './fieldwork'
 import { fieldGuide, nextSite, projectBrief, projectLink, results, tabs, taskStep } from './field-guide'
 import { clockText, dateText } from './living/almanac'
-import { openFieldbook, type BookHooks } from './living/fieldbook'
+import { firstReady, openFieldbook, type BookHooks } from './living/fieldbook'
 import { openLens } from './living/lens'
 import { openSky } from './living/skyview'
 import { specimensOf } from './living/specimens'
@@ -88,7 +89,7 @@ import { DAY, type InstrumentId, type Living, type Sky, type Specimen, type Taxo
 import { createMusic, settingOf, type Scene, type Setting } from './music'
 import { stir } from './stir'
 import { kept, useTable } from './engine/table'
-import { instruments } from './living/kit'
+import { instruments, pending, replyTo } from './living/kit'
 import { findInstrument, finishCalibration } from './main-found'
 import { investigations } from './living/investigations'
 import { patterns } from './living/patterns'
@@ -96,6 +97,7 @@ import { skyAt } from './living/almanac'
 import { canEvolve, emerge, stageOf, stampReady } from './curiosity/emergence'
 import { LORE } from './curiosity/lore'
 import { QUESTIONS } from './curiosity/questions'
+import { placeForTool, placeToTry, type AskKey } from './curiosity/asks'
 import { WONDERS } from './curiosity/wonders'
 import { PLACES } from './curiosity/geography'
 import { wildShown } from './curiosity/wild'
@@ -104,6 +106,7 @@ import { isExplored, EXPLORE_COLS, EXPLORE_ROWS } from './curiosity/explore'
 import { SUMMIT_LINE, chipMayShow, chipText, createCardQueue, recordSighting } from './main-cards'
 import type { Curiosity, WonderId } from './curiosity/types'
 import { createPlayView } from './play/view'
+import { askAloud, hushAsk } from './play/askaloud'
 import { burst, flyToBook, floatQuestion, holdSketch, joinCelebration } from './play/celebrate'
 import { freshPlay } from './play/save'
 import { fineStart } from './play/morning'
@@ -684,26 +687,15 @@ function sawWonder(id: WonderId, _strength: number, at?: Point) {
   burst(spot.x, spot.y, { reduced: quiet, count: 20, colours: ['#fffbe0', '#ffe98a', '#bfe0f2', '#ffc2d6'] })
   if (g.audio) playSound('catch', 3)
   music.event('first')
-  const book = document.querySelector<HTMLElement>('#hud .book-link')
-  void flyToBook({
-    src: sketchArt('postcard').toDataURL(),
-    from: spot,
-    book,
-    reduced: quiet,
-    land: () => {
-      const now = document.querySelector<HTMLElement>('#hud .book-link')
-      now?.classList.add('has-news', 'just-sketched')
-      setTimeout(() => now?.classList.remove('just-sketched'), 1200)
-    },
-  })
+  void toBook(sightingPicture('wonder:' + id, WONDER_TAGS[id].field), spot)
 }
 function wonderCard(id: WonderId) {
   const w = WONDERS[id]
   panel(
     w.name,
     'star',
-    `<p>${w.explain}</p><p class="card-why">Saved in your field book, with when to look for it again.</p>
-    ${action('close', 'Keep watching')}${action('fieldbook:wonders', 'Open the field book', 'secondary')}`,
+    `<p>${w.explain}</p><p class="card-why">${ALPHA ? 'It is in your field book now, with when to look for it again.' : 'Saved in your field book, with when to look for it again.'}</p>
+    ${action('close', 'Keep watching')}${action(ALPHA ? 'postcard:' + id : 'fieldbook:wonders', 'Open the field book', 'secondary')}`,
     'result',
   )
 }
@@ -802,16 +794,19 @@ function wonderingCard(key: string, extra?: { companion?: Id; specimen?: string 
   // The companion asks: the music asks with it.
   music.event('question')
   const c = g.curiosity
-  if (!c.wonderings.includes(key as never)) c.wonderings.push(key as never)
-  persist()
   const q = QUESTIONS[key as keyof typeof QUESTIONS]
-  if (!q) return
   const mate = (extra?.companion && g.team.find((m) => m.id === extra.companion)) || (hasCompanion(g) ? active(g) : null)
+  // Asked again, it goes back to the end of the list: the book shows the newest question first.
+  c.wonderings = [...c.wonderings.filter((k) => k !== key), key as never]
+  if (mate && extra?.specimen) (c.asked ??= {})[key as AskKey] = { who: mate.id, at: extra.specimen, t: Math.floor(g.living.t) }
+  persist()
+  if (!q) return
   if (!mate) {
     toast(q.ask + ' (Saved in your field book.)', 8000)
     return
   }
   effects('tap')
+  if (ALPHA) return askInWorld(key as AskKey, mate)
   showCard('wondering:' + key, () =>
     panel(
       shownName(mate) + ' wonders',
@@ -822,6 +817,45 @@ function wonderingCard(key: string, extra?: { companion?: Id; specimen?: string 
       'result',
     ),
   )
+}
+/** The question floats over the kin, in the valley, and can be followed there and then. */
+function askInWorld(key: AskKey, mate: Mon) {
+  const plan = placeToTry(g, key)
+  const start = { ...g.position }
+  askAloud(find('main'), {
+    name: shownName(mate),
+    text: QUESTIONS[key]!.ask,
+    note: 'why' in plan ? plan.why : undefined,
+    go:
+      'at' in plan
+        ? { label: "Let's look", run: () => field.walkToLook(plan.at) }
+        : 'tool' in plan
+          ? { label: "Let's find it", run: () => field.walkTo(plan.spot) }
+          : undefined,
+    head: () => {
+      const p = field.partnerAt
+      return field.toScreen({ x: p.x, y: p.y - 30 })
+    },
+    hero: () => field.toScreen({ x: g.position.x, y: g.position.y - 12 }),
+    free: () => !busy() && !document.body.classList.contains('celebrating'),
+    near: () => distance(g.position, start) < 170,
+    still: () => distance(g.position, start) < 8,
+    later: (from) => void toBook(sketchArt('question').toDataURL(), from),
+  })
+}
+/** A paper drifts into the field book's button, which then has something new to show. */
+function toBook(src: string, from: Point) {
+  return flyToBook({
+    src,
+    from,
+    book: document.querySelector<HTMLElement>('#hud .book-link'),
+    reduced: quiet,
+    land: () => {
+      const now = document.querySelector<HTMLElement>('#hud .book-link')
+      now?.classList.add('has-news', 'just-sketched')
+      setTimeout(() => now?.classList.remove('just-sketched'), 1200)
+    },
+  })
 }
 /** An instrument found lying in the world: one calibration question first, then into the kit, then what it measures. */
 function found(id: InstrumentId) {
@@ -849,7 +883,7 @@ function calibrate(id: InstrumentId) {
       if (Number(button.dataset.choice) !== ins.calibration.answer) {
         effects('miss')
         button.disabled = true
-        frame.querySelector<HTMLElement>('.task-hint')!.textContent = 'Not quite. Think about it once more and try another.'
+        frame.querySelector<HTMLElement>('.task-hint')!.textContent = replyTo(id, Number(button.dataset.choice))
         frame.querySelector<HTMLButtonElement>('[data-choice]:enabled')?.focus({ preventScroll: true })
         return
       }
@@ -865,7 +899,7 @@ function calibrate(id: InstrumentId) {
         `<p>${ins.calibration.why}</p>
         <p><b>It measures:</b> ${ins.measures}.</p>
         ${uses.length ? `<p class="card-why">Use it for: ${uses.join(', ').toLowerCase()}.</p>` : ''}
-        ${action('close', 'Keep exploring')}${action('fieldbook:kit', 'See your kit', 'secondary')}`,
+        ${ALPHA ? `${action('try:' + id, 'Try it now')}${action('close', 'Keep exploring', 'secondary')}` : `${action('close', 'Keep exploring')}${action('fieldbook:kit', 'See your kit', 'secondary')}`}`,
         'result',
       )
     }
@@ -944,6 +978,11 @@ const bookHooks: BookHooks = {
   },
   // Waiting heals nobody. It only moves the clock, and the world follows.
   rest: (until) => clock(until),
+  goTo: (p) => {
+    resume()
+    field.walkTo(p)
+  },
+  calibrate: (id) => calibrate(id),
   watchEvolution: (id) => {
     closeAction()
     window.setTimeout(() => watchEvolution(id, true), 250)
@@ -953,11 +992,27 @@ function lens(s: Specimen) {
   field.stop()
   openLens(modal('paper lens'), g, s, { ...bookHooks, openBook: fieldbook })
 }
-function fieldbook(tab?: string) {
-  // A new sketch, or a book that holds nothing but sketches so far, opens at the sketches.
+/** A tool just learned is used at once: the hero goes to the nearest thing it can measure now. */
+function tryTool(id: InstrumentId) {
+  if (id === 'almanac') return skyview()
+  resume()
+  for (const inv of Object.values(investigations)) {
+    const at = inv.instrument === id ? placeForTool(g.living, inv.id, g.position) : null
+    if (at) return field.walkToLook(at)
+  }
+  toast('There is nothing to use it on just now. Keep it with you.', 4000)
+}
+function fieldbook(tab?: string, at?: string) {
+  hushAsk()
+  // The alpha book has no Kit page, so a tool that is waiting asks its question here.
+  const waiting = ALPHA && tab === 'kit' ? (pending(g).find((id) => id === at) ?? pending(g)[0]) : undefined
+  if (waiting) return calibrate(waiting)
+  // With no page asked for, the book opens at a question that can be answered now. A new sketch comes before that, and
+  // a book that holds nothing but sketches so far opens at the sketches.
+  if (!tab && ALPHA && !toolbar.dataset.sketched && firstReady(g)) tab = 'patterns'
   if (!tab && (toolbar.dataset.sketched || (!g.living.seen.length && Object.keys(g.play.firsts).length))) tab = 'sketches'
   delete toolbar.dataset.sketched
-  openFieldbook(modal('paper fieldbook'), g, bookHooks, tab as Parameters<typeof openFieldbook>[3])
+  openFieldbook(modal('paper fieldbook'), g, bookHooks, tab as Parameters<typeof openFieldbook>[3], at)
 }
 function skyview() {
   openSky(modal('paper skyview'), g, bookHooks)
@@ -1473,6 +1528,8 @@ function fogMap(ctx: CanvasRenderingContext2D, w: number, h: number) {
 }
 function quest() {
   const q = nextQuestion(g, g.position)
+  // Two pictures are waiting to be compared: go straight to them.
+  if (q.step === 'pattern' && openPair(g, { persist, openBook: fieldbook })) return
   const go = q.opens === 'book' ? 'fieldbook:patterns' : q.opens === 'kin' && hasCompanion(g) ? 'companion' : q.target ? 'showme' : 'close'
   panel('Next question', 'star', `<h2>${q.text}</h2><p>${HINTS[q.step]}</p>${action(go, go === 'close' ? 'OK' : 'Show me')}`)
 }
@@ -1658,6 +1715,12 @@ function dispatch(cmd: string, source?: HTMLElement) {
     }
     case 'fieldbook':
       fieldbook(id)
+      break
+    case 'postcard':
+      fieldbook('sketches', 'fb-postcard-' + id)
+      break
+    case 'try':
+      tryTool(id as InstrumentId)
       break
     case 'skyview':
       skyview()

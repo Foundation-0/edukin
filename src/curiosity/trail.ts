@@ -2,8 +2,8 @@
  * The curiosity trail: one question about the world at a time, so there is always a next thing to wonder about.
  * Pure rules (no page): the goal pill, the arrow at the screen's edge and the pill's card all ask `nextQuestion`.
  *
- * Order: the shy kin, then where the wind seeds go (the water), then the first valley event, then a first pattern
- * page, then a kin that is ready to change. A valley event that is brewing right now comes first at any time, and a
+ * Order: the shy kin, then where the wind seeds go (the water), then the first valley event, then two pictures
+ * to compare (or a tree to shake, to find the second one), then a kin that is ready to change. A valley event that is brewing right now comes first at any time, and a
  * kin that is glowing comes next, because both are waiting and will not wait for ever.
  * Every target is a real thing the player can find there. See docs/trail.md.
  */
@@ -14,10 +14,13 @@ import { windToward } from '../field/surfaces'
 import type { EventKind } from '../field/places'
 import { FIRST_AFTER, joinedAt } from '../field/valley'
 import type { Point } from '../field/types'
+import { skyAt } from '../living/almanac'
+import { specimensOf } from '../living/specimens'
+import { readyPair } from '../patterns/sightings'
 
 export interface Question {
   /** Which step of the trail this is. */
-  step: 'shy' | 'water' | 'event' | 'event-wait' | 'pattern' | 'evolve' | 'more'
+  step: 'shy' | 'water' | 'event' | 'event-wait' | 'pattern' | 'leaves' | 'evolve' | 'more'
   /** A short question about the world, in plain words. */
   text: string
   /** Where to go, when there is something real there to find. */
@@ -38,16 +41,29 @@ export const HINTS: Record<Question['step'], string> = {
   water: 'Go to the river. Blow seeds where the wind blows over the water.',
   event: 'The arrow points the way. Go and see for yourself.',
   'event-wait': 'Watch the sky. The valley is always changing.',
-  pattern: 'Open the field book and look at Patterns.',
+  pattern: 'You have two pictures to compare.',
+  leaves: 'Go up to a tree and touch it. Watch what falls.',
   evolve: 'Open your kin and see what changed.',
   more: 'Walk, look, and touch things. Your sketches are in the field book.',
 }
 
-const linkedCount = (g: Game) => (g as { linked?: string[] }).linked?.length ?? 0
-const sightingCount = (g: Game) => (g as { sightings?: unknown[] }).sightings?.length ?? 0
-
-/** Something a pattern page could be filled from: a seen link, or a pattern the field book already holds. */
-const hasSomethingToLink = (g: Game) => sightingCount(g) > 0 || (g.living?.patterns.length ?? 0) > 0
+/**
+ * The nearest tree with leaves to shake loose, for a child who has seen seeds go with the wind and nothing else.
+ * Undefined when that is not where they are, or while the trees are bare (the same days as `touch` in play/view.ts).
+ */
+function treeToShake(g: Game, hero: Point): Point | undefined {
+  if (g.linked?.includes('wind-carries') || g.play?.firsts['first-shake'] !== undefined) return
+  if (!g.sightings?.some((s) => s.pattern === 'wind-carries')) return
+  const day = skyAt(Math.floor(g.living?.t ?? DEFAULT_T), g.living?.seed ?? DEFAULT_SEED).dayOfYear
+  if (day <= 100 || day >= 300) return
+  let best: Point | undefined,
+    near = Infinity
+  for (const s of specimensOf('valley')) {
+    const d = s.kind === 'tree' ? Math.hypot(s.x - hero.x, s.y - hero.y) : Infinity
+    if (d < near) (near = d), (best = { x: s.x, y: s.y })
+  }
+  return best
+}
 
 /** The first spot on the river in the direction the wind blows from the hero, or the river's nearest bank if it blows away from it. */
 export function riverDownwind(g: Game, hero: Point): Point {
@@ -78,13 +94,15 @@ export function nextQuestion(g: Game, hero: Point = g.position): Question {
   if (g.play && g.play.firsts['first-water'] === undefined)
     return { step: 'water', text: 'Where do the wind seeds go?', target: riverDownwind(g, hero) }
   const seenEvent = (g.valley?.day ?? -1) >= 0
-  const linkable = linkedCount(g) === 0 && hasSomethingToLink(g)
   // An event only starts when the real weather allows it (a calm, settled spell allows none). Wait for one for a few
   // hours after the guarantee could have fired, then move on to the next step rather than wait for ever.
   const since = joinedAt(g)
   const waitedLong = since !== null && (g.living?.t ?? DEFAULT_T) - since > EVENT_PATIENCE
   if (!seenEvent && !waitedLong) return { step: 'event-wait', text: 'What will the sky do next?' }
-  if (linkable) return { step: 'pattern', text: 'Where have you seen this before?', opens: 'book' }
+  // Only when there really are two things to compare: one sketch alone has nothing to be the same as.
+  if (readyPair(g)) return { step: 'pattern', text: 'Where have you seen this before?', opens: 'book' }
+  const tree = treeToShake(g, hero)
+  if (tree) return { step: 'leaves', text: 'Does everything light go where the wind goes?', target: tree }
   return { step: 'more', text: 'What else is out there?' }
 }
 

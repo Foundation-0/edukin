@@ -430,13 +430,23 @@
   background: #ffe297;
   font: 400 23px var(--display);
 }
+/* An idea already tried is set aside, not marked wrong: it goes flat, and its reply sits under it. */
 .fb-choices button:disabled {
-  background: #fae3d9;
-  color: #763a29;
-  opacity: 0.75;
+  background: #f3ecd8;
+  box-shadow: none;
+  color: #5c5345;
+  opacity: 1;
 }
 .fb-choices button:disabled span {
-  background: #edab97;
+  background: #e3d8bb;
+}
+.fb-choices .fb-hint {
+  margin: -3px 0 2px 14px;
+  border-left: 5px solid #e0a020;
+  border-radius: 0 7px 7px 0;
+  background: #fff1c2;
+  font-size: 16px;
+  line-height: 1.35;
 }
 .fb-won {
   padding: 10px 12px;
@@ -689,7 +699,7 @@
 /* Patterns: a page for each pattern, with a slot for each field it was seen in. */
 .pg-slots {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
   gap: 10px;
 }
 .pg-slot {
@@ -777,7 +787,7 @@
   width: 72px;
   height: 72px;
 }
-.sk-postcard {
+.sk-wondercard {
   background: #f4f9fd;
 }
 /* A pattern page has no picture beside its title. */
@@ -798,4 +808,236 @@
   flex-wrap: wrap;
   gap: 8px;
   padding: 8px 2px;
+}
+
+/* A card the book was opened at: clear of the sticky tabs, and lit once so the eye lands on it. */
+.fb-page [id^='fb-'] {
+  scroll-margin-top: 62px;
+}
+.is-lit {
+  animation: fb-lit 0.9s ease-out;
+}
+@keyframes fb-lit {
+  from {
+    box-shadow: 0 0 0 8px #ffd24a;
+  }
+}
+/* What to try next: an open door, not a worksheet row. */
+.fb-invite {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 10px 12px;
+  border: 2px dashed #b9a67a;
+  border-radius: 9px;
+  background: #fff8e2;
+}
+.fb-invite p {
+  font: 800 16px/1.32 var(--body);
+}
+.fb-invite p:only-child {
+  grid-column: 1 / -1;
+}
+.paper .fb-invite .action {
+  width: auto;
+  min-height: 44px;
+  margin: 0;
+  padding: 6px 16px;
+  font-size: 22px;
+}
+.fb-invite small {
+  grid-column: 1 / -1;
+  color: #23694f;
+  font-size: 14px;
+}
+/* What the child found out about one kind of thing, in their own numbers. */
+.fb-mine {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  border-radius: 10px;
+  background: #e9f1da;
+}
+.fb-mine ul {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+.fb-mine li {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #fffdf0;
+}
+.fb-mine img {
+  width: 32px;
+  height: 32px;
+}
+.fb-mine b,
+.fb-mine span,
+.fb-mine li small {
+  display: block;
+}
+.fb-mine b {
+  font-size: 17px;
+  line-height: 1.25;
+}
+.fb-mine span {
+  font-size: 15px;
+}
+.fb-mine small {
+  color: #5c6a4c;
+  font-size: 14px;
+}
+.fb-two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.fb-two > p,
+.fb-two > strong {
+  grid-column: 1 / -1;
+  text-align: center;
+}
+.fb-two > strong {
+  font: 400 24px/1 var(--display);
+  color: #28465a;
+}
+.fb-two > div {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 3px;
+  padding: 10px 8px;
+  border-radius: 8px;
+  background: #fffdf0;
+  text-align: center;
+}
+
+/* Things we wondered: the questions kin asked, kept until the child can answer them. */
+.sk-asks {
+  display: grid;
+  gap: 10px;
+}
+.sk-ask {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  padding: 11px 13px;
+  border-radius: 10px;
+  background: #fff8e2;
+  box-shadow: 0 0 0 2px #e8cf8d inset;
+  outline: none;
+}
+.sk-ask.is-done {
+  background: #e9f1da;
+  box-shadow: 0 0 0 2px #c8dcae inset;
+}
+.sk-ask > img {
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+}
+.paper .sk-ask h3 {
+  margin: 1px 0 6px;
+  font: 850 17px/1.3 var(--body);
+}
+.sk-ask small {
+  color: #5f5238;
+  font-size: 14px;
+}
+.sk-ask p {
+  font-size: 16px;
+  line-height: 1.35;
+}
+.sk-yes {
+  color: #23654e;
+  font-weight: 850;
+}
+.sk-wait {
+  display: block;
+}
+.sk-go,
+.sk-turn,
+.sk-link {
+  display: inline-block;
+  min-height: 44px;
+  margin-top: 6px;
+  padding: 6px 16px;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  background: #2f6a58;
+  color: #fff8e4;
+  box-shadow: inset 0 -3px #1f4c3e;
+  font: 400 21px/1.05 var(--display);
+}
+.sk-turn,
+.sk-link {
+  background: #fffdf0;
+  color: var(--ink);
+  box-shadow: inset 0 -3px #e8d7aa;
+  text-align: left;
+}
+.sk-link {
+  background: #e2eed2;
+  box-shadow: inset 0 -3px #c3d7a7;
+}
+.sk-wondercard {
+  cursor: pointer;
+  outline: none;
+}
+.sk-card.is-turned {
+  grid-column: 1 / -1;
+  transform: none;
+}
+.sk-reverse {
+  font-size: 16px;
+}
+.paper .sk-reverse h3 {
+  margin: 6px 0 2px;
+  font: 400 22px/1 var(--display);
+  color: #28465a;
+}
+.sk-reverse ul {
+  display: grid;
+  gap: 4px;
+  padding-left: 20px;
+}
+.sk-reverse .sk-soon {
+  margin: 10px 0 4px;
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: #ffe9a6;
+  font-weight: 800;
+}
+.sk-ask:focus-visible,
+.sk-wondercard:focus-visible {
+  outline: 4px solid #ffb828;
+}
+@media (max-width: 430px) {
+  .fb-page [id^='fb-'] {
+    scroll-margin-top: 104px;
+  }
+  .fb-invite {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sk-card.is-turned img {
+    width: 64px;
+    height: 64px;
+  }
+}
+.sk-older {
+  justify-self: center;
+  min-height: 44px;
+  padding: 6px 18px;
+  color: #23654e;
+  font: 400 21px/1 var(--display);
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }

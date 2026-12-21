@@ -156,18 +156,21 @@ export function questionsNear(taxon: TaxonId): (InvestigationId | PatternId)[] {
 
 /**
  * The question the companion asks about something it noticed: one the child has not heard yet if there is
- * one, picked by the seed and the count of notices so far. Undefined when nothing fits.
+ * one, picked by the seed and the count of notices so far. Undefined when nothing fits. `ready` says which questions
+ * the child could go and try there and then: those come first, so a kin's question nearly always leads somewhere.
  */
 export function questionFor(
   taxon: TaxonId,
   heard: readonly string[],
   seed: number,
   n: number,
+  ready?: (key: InvestigationId | PatternId) => boolean,
 ): InvestigationId | PatternId | undefined {
   const all = questionsNear(taxon)
   if (!all.length) return undefined
   const fresh = all.filter((k) => !heard.includes(k))
-  const pool = fresh.length ? fresh : all
+  const now = ready ? fresh.filter(ready) : []
+  const pool = now.length ? now : fresh.length ? fresh : all
   return pool[Math.floor(mix(seed, n, 13) * pool.length)]
 }
 

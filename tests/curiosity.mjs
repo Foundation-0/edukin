@@ -15,7 +15,7 @@ import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { plan } from '../src/living/investigations.ts'
 import { specimen, specimensOf } from '../src/living/specimens.ts'
-import { instruments, INSTRUMENT_SPOTS } from '../src/living/kit.ts'
+import { instruments, INSTRUMENT_SPOTS, replyTo } from '../src/living/kit.ts'
 import { taxon as taxonOf } from '../src/living/taxa.ts'
 import { RULES } from '../src/curiosity/emergence.ts'
 import { PLACES } from '../src/curiosity/geography.ts'
@@ -248,7 +248,8 @@ try {
   assert.ok(await found.getByText(question).isVisible())
   const wrong = (answer + 1) % choices.length
   await t.press(found.locator(`[data-choice="${wrong}"]`))
-  assert.match(await found.locator('.task-hint').innerText(), /Not quite/)
+  // Each wrong idea now gets a reply to that very idea (it used to be "Not quite" for all of them).
+  assert.equal((await found.locator('.task-hint').innerText()).trim(), replyTo('tally', wrong))
   assert.ok(await found.locator(`[data-choice="${wrong}"]`).isDisabled(), 'the wrong choice is struck out')
   assert.ok(await found.locator(`[data-choice="${answer}"]`).isEnabled(), 'the right one is still there')
   assert.ok(!(await t.save()).living.kit.includes('tally'), 'a wrong answer leaves it out of the kit')
@@ -384,7 +385,7 @@ try {
   page = await open({ fixture: spring, hash: '#t=81580&seed=7' })
   t = tools(page)
   const rainbow = await t.openWonder('Rainbow')
-  assert.match(await rainbow.innerText(), /Saved in your field book/)
+  assert.match(await rainbow.innerText(), /in your field book now/)
   await t.close(rainbow)
   assert.ok((await t.save()).curiosity.wonders.rainbow?.length >= 1, 'the sighting is saved with its time')
   assert.notEqual((await t.save()).living.t, 81580, 'the pinned time never reaches the save')

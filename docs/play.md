@@ -134,7 +134,8 @@ after another. Saves that already have a companion look the same as before.
 
 A wonder (a rainbow, swallows) is rewarded by seeing it. After the first kin has joined, the sighting itself makes a
 burst and a chime where it is, the companion turns to look, and a postcard of it flies into the field book like a
-sketch. The card of facts is only for a child who taps the postcard chip. It is never shown at the same time as
+sketch. In the book the postcard asks a question on its front, and turns over to show why it happened and how to see it
+again. The card of facts is only for a child who taps the postcard chip. It is never shown at the same time as
 the airship's invitation: while it is up the invitation waits behind it, and the invitation has its own big green style. Before the first kin, a sighting is still written
 in the field book but nothing more is said.
 
@@ -190,7 +191,8 @@ Two things were taken away so the sky can be looked at:
 | `src/play/floats.ts` | A seed floating on water. Pure. |
 | `src/play/priority.ts` | What E does when several things are in reach: the nearest wins. Pure. |
 | `src/play/celebrate.ts`, `celebrate.css` | Bursts, the first question floating up, the join celebration, a paper flying to the book. |
-| `src/play/sketchbook.ts` | The Sketches page. |
+| `src/play/sketchbook.ts` | The Sketches page: what the kin wondered, then sketches and postcards, the newest first. |
+| `src/play/askaloud.ts`, `askaloud.css` | A kin's question, over its head in the valley. |
 | `src/art/play.ts` | The pictures. |
 | `src/sky/tufts.ts` | Seeds let go from the airship: what the air is doing at a point, and a seed's flight in it. Pure. |
 | `src/sky/cine.ts` | When each thing happens in the airship's scenes. Pure. |

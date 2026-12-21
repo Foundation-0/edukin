@@ -71,6 +71,9 @@ import {
   record,
 } from './investigations'
 import { instruments, pending, pickFruit } from './kit'
+import { askedAbout } from '../curiosity/asks'
+import { QUESTIONS } from '../curiosity/questions'
+import { ALPHA } from '../flags'
 import { progress } from './patterns'
 import { badgeFor, bare, choiceKey, untestedRock } from './lenshelp'
 import { remark } from './remarks'
@@ -94,8 +97,8 @@ export interface LensHooks {
   persist(): void
   chime(sound: 'tap' | 'right' | 'wrong' | 'win'): void
   reduced(): boolean
-  /** Close the lens and open the field book, on a tab if one is named. */
-  openBook(tab?: string): void
+  /** Close the lens and open the field book, on a tab if one is named, at one of its cards if one is given. */
+  openBook(tab?: string, at?: string): void
 }
 
 type StepOf<T extends Step['type']> = Extract<Step, { type: T }>
@@ -299,17 +302,18 @@ export function openLens(panel: HTMLElement, g: Game, s: Specimen, hooks: LensHo
 
   // ---------- the specimen ----------
 
-  function row(inv: Investigation): string {
+  /** `asker` is the kin's picture, on a row that helps with a question it asked. */
+  function row(inv: Investigation, asker = ''): string {
     const tool = inv.instrument
     const toolName = tool ? instruments[tool].name : 'Your own eyes'
     const badge = `<span class="lens-tool">${svg(tool ? TOOL_ICON[tool] : Eye, 22)}</span>`
     const text = (note: string, extra = '') =>
       `<span class="lens-inv-text"><b>${esc(inv.title)}</b><i>${esc(toolName)}</i>
-        <small>${esc(note)}</small>${extra}</span>`
+        <small>${esc(note)}</small>${asker ? `<em class="lens-asked">${asker} This could answer it</em>` : ''}${extra}</span>`
     if (tool && !owns(tool)) {
       if (pending(g).includes(tool))
-        return `<li><button type="button" class="lens-inv is-waiting" data-act="book" data-id="kit">${badge}${text(
-          `Your ${lower(toolName)} is ready. Claim it in your field book.`,
+        return `<li><button type="button" class="lens-inv is-waiting" data-act="book" data-id="kit" data-at="${tool}">${badge}${text(
+          ALPHA ? `Your ${lower(toolName)} is ready. Answer its question to take it.` : `Your ${lower(toolName)} is ready. Claim it in your field book.`,
         )}${svg(BookOpen, 20)}</button></li>`
       // A tool you do not have yet is not shown at all: the lens lists only what you can try or are about to.
       return ''
@@ -335,9 +339,16 @@ export function openLens(panel: HTMLElement, g: Game, s: Specimen, hooks: LensHo
     const about = named()
       ? `${tx.scientific ? `<em>${esc(tx.scientific)}</em> ` : ''}${esc(tx.summary)}`
       : `You have not named this yet.${by ? ` "${esc(investigations[by].title)}" will tell you what it is.` : ''}`
-    const say = g.team.length ? remark(g, s, sky) : null
+    // A question a kin asked about this is still open: it asks again here, and what could answer it comes first.
+    const asked = ALPHA ? askedAbout(g, s) : null,
+      who = asked && (g.curiosity?.asked?.[asked.key]?.who ?? g.lead)
+    const say = asked && who ? { who, text: QUESTIONS[asked.key]!.ask } : g.team.length ? remark(g, s, sky) : null
     const mate = say && g.team.find((m) => m.id === say.who)
-    const list = investigationsFor(s).map(row).filter(Boolean)
+    const helps = (inv: Investigation) => !!asked?.ways.includes(inv.id)
+    const list = investigationsFor(s)
+      .sort((a, b) => Number(helps(b)) - Number(helps(a)))
+      .map((inv) => row(inv, helps(inv) && say ? portrait({ id: say.who }) : ''))
+      .filter(Boolean)
     body.innerHTML = `
       <section class="lens-hero">
         <div class="lens-pic${sky.daylight ? '' : ' is-night'}"></div>
@@ -359,8 +370,8 @@ export function openLens(panel: HTMLElement, g: Game, s: Specimen, hooks: LensHo
       }
       ${list.length ? `<h2>Investigate</h2><ul class="lens-list">${list.join('')}</ul>` : ''}
       <button type="button" class="action secondary" data-act="book" data-id="${
-        named() && namedBy[s.kind] ? 'guide' : 'readings'
-      }">${svg(BookOpen, 20)} Field book</button>`
+        ALPHA || (named() && namedBy[s.kind]) ? 'guide' : 'readings'
+      }"${ALPHA ? ` data-at="fb-taxon-${s.taxon}"` : ''}>${svg(BookOpen, 20)} Field book</button>`
     body.querySelector('.lens-pic')!.append(picture(s, sky, book, named()))
     focusOn(focus ?? '[data-act="run"]')
   }
@@ -1075,11 +1086,16 @@ export function openLens(panel: HTMLElement, g: Game, s: Specimen, hooks: LensHo
     // The log keeps the specimen's own value. The player's readings sit beside it, to the half mark they
     // were read to, with a line to say why the two can differ a little.
     const measured = run.p.steps.some((x) => x.type === 'gauge')
-      ? 'You read to the nearest half mark. Your field book keeps the finer value.'
+      ? 'You read to the nearest half mark. Your field book keeps the finer value too.'
       : run.p.steps.some((x) => x.type === 'timing')
-        ? 'Your timing is to a tenth of a second. Your field book keeps the finer value.'
+        ? 'Your timing is to a tenth of a second. Your field book keeps the finer value too.'
         : ''
     const own = ownResult(run.p, run.notes)
+    // The book writes what the child worked out, not only the finer value.
+    if (own) {
+      reading.mine = own.text.slice(0, 120)
+      hooks.persist()
+    }
     const badge = badgeFor(run.p.steps, run.grade, run.missed)
     const gains = [
       newName
@@ -1095,7 +1111,7 @@ export function openLens(panel: HTMLElement, g: Game, s: Specimen, hooks: LensHo
           : `<span class="mb-silhouette">${portrait({ id: p.pattern.companion })}</span>`
         return `<li class="${open ? 'is-ready' : 'is-clue'}">${face}
           <span><small>${open ? 'Pattern ready to answer' : 'Pattern clue'}</small><b>${esc(p.pattern.title)}</b>
-          ${open ? 'You have every reading it needs.' : `${got} of ${p.pattern.slots.length} readings. ${esc(p.blocked ?? '')}`}</span></li>`
+          ${open ? 'You have every reading it needs.' : ALPHA ? esc(p.next?.invite ?? p.blocked ?? '') : `${got} of ${p.pattern.slots.length} readings. ${esc(p.blocked ?? '')}`}</span></li>`
       }),
     ].join('')
     body.innerHTML = `
@@ -1125,8 +1141,8 @@ export function openLens(panel: HTMLElement, g: Game, s: Specimen, hooks: LensHo
       <div class="lens-ends">
         <button type="button" class="action" data-act="home" data-id="${run.inv.id}">More to try here</button>
         <button type="button" class="action secondary" data-act="book" data-id="${
-          clues.length ? 'patterns' : newName ? 'guide' : 'readings'
-        }">${svg(BookOpen, 20)} ${ready ? 'Answer it now' : 'Field book'}</button>
+          clues.length ? 'patterns' : newName || ALPHA ? 'guide' : 'readings'
+        }" data-at="${clues.length ? `fb-pattern-${(clues.find((p) => p.blocked === null) ?? clues[0]).pattern.id}` : `fb-taxon-${s.taxon}`}">${svg(BookOpen, 20)} ${ready ? 'Answer it now' : 'Field book'}</button>
       </div>`
     hooks.chime('win')
     focusOn('.lens-stamp')
@@ -1146,7 +1162,7 @@ export function openLens(panel: HTMLElement, g: Game, s: Specimen, hooks: LensHo
         return start(id as InvestigationId)
       case 'book':
         teardown()
-        return hooks.openBook(id)
+        return hooks.openBook(id, el.dataset.at)
       case 'pick': {
         const picked = pickFruit(g, s)
         const note = el.parentElement?.querySelector('p')

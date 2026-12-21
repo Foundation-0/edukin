@@ -996,3 +996,19 @@
     position: static;
   }
 }
+
+/* A thing to try that could answer a question a kin asked. */
+.lens-asked {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 3px;
+  color: #23654e;
+  font-style: normal;
+  font-weight: 850;
+}
+.lens-asked img {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+}

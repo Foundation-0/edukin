@@ -37,6 +37,13 @@ export type PatternKey =
   | 'sun-keeps-time'
   | 'light-travels'
 
+/** An idea a child might really hold, and the reply to that very idea: something to try, never the answer itself. */
+export interface Idea {
+  text: string
+  /** One or two plain sentences that take the idea seriously and offer a test. True whatever the two pictures are. */
+  reply: string
+}
+
 export interface PatternDef {
   id: PatternKey
   /** What the player calls it: a few plain words. */
@@ -44,7 +51,7 @@ export interface PatternDef {
   /** The one line that names the shared mechanism. */
   line: string
   /** The question's wrong answers: ideas a child might really hold about both sightings, which the pictures do not fit. */
-  wrong: [string, string]
+  wrong: [Idea, Idea]
   /** A backend invariant this pattern is the same idea as, where one already exists (a test checks the id is real). */
   relatedInvariantId?: string
   /** The invariant's text, in the backend's wording. */
@@ -58,7 +65,16 @@ export const PATTERNS: Record<PatternKey, PatternDef> = {
     id: 'difference-moves',
     name: 'A difference makes things move',
     line: 'Things move when one place has more than another, like water high up and low down.',
-    wrong: ['Things move by themselves, for no reason.', 'Big things always move faster than small ones.'],
+    wrong: [
+      {
+        text: 'Things move by themselves, for no reason.',
+        reply: 'A ball on flat ground just sits there. What would you have to change to make it roll?',
+      },
+      {
+        text: 'Big things always move faster than small ones.',
+        reply: 'Drop a big stone and a small stone at the same moment and listen. Which one lands first?',
+      },
+    ],
     structural: 'flux = conductance * (potential_high - potential_low), and flux stops when the difference is zero',
     rule: 'flow follows a difference',
   },
@@ -66,7 +82,16 @@ export const PATTERNS: Record<PatternKey, PatternDef> = {
     id: 'heavy-settles',
     name: 'Heavy things settle low',
     line: 'Heavy things run downhill and settle low. Water does, cold air does, and so do loose rocks.',
-    wrong: ['Low places pull things toward them.', 'Only water can run downhill.'],
+    wrong: [
+      {
+        text: 'Low places pull things toward them.',
+        reply: 'Dig a little hole beside a pebble on flat ground. Does the hole pull the pebble in?',
+      },
+      {
+        text: 'Only water can run downhill.',
+        reply: 'Let go of a handful of dry sand at the top of a slope. Which way does the sand run?',
+      },
+    ],
     structural: 'dx/dt = -k * grad(height) for dense material, so it collects at local minima',
     rule: 'dense things pool in the lowest place',
   },
@@ -74,7 +99,16 @@ export const PATTERNS: Record<PatternKey, PatternDef> = {
     id: 'wind-carries',
     name: 'Wind carries light things',
     line: 'Moving air carries light things along with it, like seeds, smoke, steam and mist.',
-    wrong: ['Light things have no weight at all.', 'Seeds and smoke fly by themselves.'],
+    wrong: [
+      {
+        text: 'Light things have no weight at all.',
+        reply: 'Hold a feather up high in a still room and let go. It is slow, but which way does it go?',
+      },
+      {
+        text: 'Seeds and smoke fly by themselves.',
+        reply: 'Wait for a day with no wind at all, then watch the seeds. How far do they get by themselves?',
+      },
+    ],
     relatedInvariantId: 'edumon.inv.thermal-transport-mechanisms',
     structural: 'velocity of a light particle = velocity of the air + a small fall speed',
     rule: 'light things go where the air goes',
@@ -83,7 +117,16 @@ export const PATTERNS: Record<PatternKey, PatternDef> = {
     id: 'heat-hot-to-cold',
     name: 'Heat goes from hot to cold',
     line: 'Heat always moves from the hotter thing to the colder thing, until they match.',
-    wrong: ['Cold moves into the warm thing.', 'Heat only moves when the Sun is out.'],
+    wrong: [
+      {
+        text: 'Cold moves into the warm thing.',
+        reply: 'Hold an ice cube until it melts. Your hand lost something to the ice. What was it?',
+      },
+      {
+        text: 'Heat only moves when the Sun is out.',
+        reply: 'Hold a warm mug after dark. The Sun is down, so what is happening to your hands?',
+      },
+    ],
     relatedInvariantId: 'edumon.inv.thermal-transport-mechanisms',
     structural: 'q = -k * grad(T): heat flows from high T to low T',
     rule: 'heat flows down a temperature difference',
@@ -92,7 +135,16 @@ export const PATTERNS: Record<PatternKey, PatternDef> = {
     id: 'fire-needs-three',
     name: 'Fire needs three things',
     line: 'A fire needs heat, something to burn and air. Take one away and it stops.',
-    wrong: ['Fire only needs something to burn.', 'Fire only needs to be hot.'],
+    wrong: [
+      {
+        text: 'Fire only needs something to burn.',
+        reply: 'Dry grass can stand on the heath all summer and never burn. What else was there when it did?',
+      },
+      {
+        text: 'Fire only needs to be hot.',
+        reply: 'A stone in a campfire gets very hot, and it never burns. What does wood have that a stone does not?',
+      },
+    ],
     structural: 'combustion requires heat, fuel and oxidiser together; removing any one stops it',
     rule: 'three needs, and one missing stops it',
   },
@@ -100,7 +152,16 @@ export const PATTERNS: Record<PatternKey, PatternDef> = {
     id: 'states-change',
     name: 'Heat and cold change things',
     line: 'Heat and cold can turn a thing into another state: ice to water, water to steam, steam to mist.',
-    wrong: ['Water that turns to steam is gone.', 'Ice and water are not the same stuff.'],
+    wrong: [
+      {
+        text: 'Water that turns to steam is gone.',
+        reply: 'Look at a cold window while a hot bath runs. Drops grow on the glass. Where did they come from?',
+      },
+      {
+        text: 'Ice and water are not the same stuff.',
+        reply: 'Leave some ice in a cup and come back later. What is in the cup now, and did anyone pour it in?',
+      },
+    ],
     relatedInvariantId: 'edumon.inv.phase-change-mass-conservation',
     structural: 'state = f(temperature, pressure), and the amount of matter stays the same across a change',
     rule: 'matter changes state but is not lost',
@@ -109,7 +170,16 @@ export const PATTERNS: Record<PatternKey, PatternDef> = {
     id: 'needs-met',
     name: 'Living things stay where their needs are met',
     line: 'Plants and animals grow, gather and settle where what they need is: water, warmth, food and safety.',
-    wrong: ['They end up there just by luck.', 'They stay where it looks nice.'],
+    wrong: [
+      {
+        text: 'They end up there just by luck.',
+        reply: 'If it was luck, a dry path would have as many woodlice as the ground under a damp log. Look at both. Does it?',
+      },
+      {
+        text: 'They stay where it looks nice.',
+        reply: 'A muddy pond does not look nice to everyone, but frogs stay there. What does the pond give a frog?',
+      },
+    ],
     relatedInvariantId: 'edumon.inv.energy-conversion-limiting-rate',
     structural: 'growth rate = min over needs of what each need supplies',
     rule: 'the scarcest need sets the pace',
@@ -118,15 +188,33 @@ export const PATTERNS: Record<PatternKey, PatternDef> = {
     id: 'sun-keeps-time',
     name: 'The Sun keeps the clock',
     line: 'The Sun comes back the same way each day and each year, so shadows, seasons and living things keep time with it.',
-    wrong: ['Living things just guess the time.', 'The Sun moves faster in summer.'],
+    wrong: [
+      {
+        text: 'Living things just guess the time.',
+        reply: 'Dawn comes at a new time every day, and the birds keep up with it. Could they do that by guessing?',
+      },
+      {
+        text: 'The Sun moves faster in summer.',
+        reply: 'If the Sun hurried in summer, it would set sooner. Is a summer day shorter than a winter day, or longer?',
+      },
+    ],
     structural: 'a periodic driver with period P makes every response repeat with period P',
     rule: 'one steady cycle sets many rhythms',
   },
   'light-travels': {
     id: 'light-travels',
-    name: 'Light goes straight',
+    name: 'Light goes straight until it meets something',
     line: 'Light travels in straight lines, so things make shadows. Water and ice can bend it. Light is far faster than sound.',
-    wrong: ['Light bends round corners.', 'Shadows are made of dark stuff.'],
+    wrong: [
+      {
+        text: 'Light bends round corners.',
+        reply: 'Shine a torch at a wall and hold your hand in the way. If light bent round your hand, what would the wall look like?',
+      },
+      {
+        text: 'Shadows are made of dark stuff.',
+        reply: 'Try to pick up a shadow, or sweep it away. Now move the thing that makes it. What happens?',
+      },
+    ],
     structural: 'rays are straight in one material and bend where the material changes; c is far greater than the speed of sound',
     rule: 'light goes in lines and bends at edges',
   },
@@ -250,8 +338,47 @@ const TABLES: Record<SourceKind, Record<string, Tag>> = {
  * from a fire, a wall for a flood, firm footing in mud, shelter for a frightened kin), so no one pattern is true of
  * every bank the child sees. Mud is water mixed into soil, which is none of the patterns. Their table rows stay so the
  * book can still draw them, but they are never paired or counted as a pattern's evidence.
+ *
+ * Three things the child measures are kept out too, because what causes them is not the pattern their row sits by:
+ * - `cooler-ridge`: rising air spreads out and cools. No heat flows from the ridge to something colder.
+ * - `fizzing-stone`: marble fizzes like limestone because its chemistry stayed the same, not because heat changed it.
+ * - `thunder-distance`: the wait for the bang is the slow journey of sound. It says nothing about light going straight.
+ * The book shows them by themselves, as something measured.
+ *
+ * And `first-damp`: a dandelion clock that shuts in the wet is waiting for a dry day, not living where its needs are met.
  */
-export const UNPAIRED: ReadonlySet<string> = new Set(['reaction:bank', 'reaction:mud', 'need:mud'])
+export const UNPAIRED: ReadonlySet<string> = new Set([
+  'reaction:bank',
+  'reaction:mud',
+  'need:mud',
+  'first:first-damp',
+  'living:cooler-ridge',
+  'living:fizzing-stone',
+  'living:thunder-distance',
+])
+/**
+ * Sources that are the same thing seen twice, however different the pictures look. Every first time with the child's
+ * own seeds is one dandelion in one wind, so two of them are never "seen before": the surprise is a second, different
+ * thing that does the same. A frightened kin that calms down is one thing in the same way.
+ */
+const THING: Record<string, string> = {
+  'first:first-puff': 'dandelion-seed',
+  'first:first-catch': 'dandelion-seed',
+  'first:first-far': 'dandelion-seed',
+  'first:first-landing': 'dandelion-seed',
+  'first:first-lift': 'dandelion-seed',
+  'first:first-sky': 'dandelion-seed',
+  'first:first-friend': 'kin-calms',
+  'first:first-still': 'kin-calms',
+  'reaction:calm': 'kin-calms',
+  'need:fright': 'kin-calms',
+}
+/** What was really looked at. Explaining a thing to a kin (`told:kin:id`) is about that same thing again. */
+export function thingOf(source: string): string {
+  const [kind, a, b] = source.split(':')
+  const of = kind !== 'told' ? source : Object.hasOwn(REACTION_TAGS, b) ? `reaction:${b}` : Object.hasOwn(NEED_TAGS, b) ? `need:${b}` : `event:${b}`
+  return Object.hasOwn(THING, of) ? THING[of] : of
+}
 /** The tag of one source, or null for an id the table does not know (including inherited keys like 'constructor'). */
 export function tagOf(kind: SourceKind, id: string): Tag | null {
   const table = TABLES[kind]

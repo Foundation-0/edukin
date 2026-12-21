@@ -124,6 +124,7 @@ import {
   tells,
   waterDistance,
 } from './curiosity/worldlayer'
+import { canTryHere } from './curiosity/asks'
 import type { PlaceId, Place, WonderId } from './curiosity/types'
 import { INSTRUMENT_SPOTS, almanacReady, instruments } from './living/kit'
 import type { InstrumentId, InvestigationId, PatternId } from './living/types'
@@ -1695,7 +1696,7 @@ export function world(
     const n = notice
     notice = undefined
     if (!n) return
-    const key = questionFor(n.s.taxon, g.curiosity?.wonderings ?? [], living.seed, n.n)
+    const key = questionFor(n.s.taxon, g.curiosity?.wonderings ?? [], living.seed, n.n, (k) => canTryHere(g, k, n.s))
     if (key) events.wondering?.(key, { companion: g.lead, specimen: n.s.id })
   }
   /** How long the view takes to glide to a reveal before the creature starts to come out. */
@@ -3545,6 +3546,10 @@ export function world(
     /** For tests: what the lead companion is wondering about now, where it sits, and where it is. */
     get notice() {
       return notice ? { specimen: notice.s.id, at: notice.at, age: notice.age, partner: { ...partner } } : null
+    },
+    /** Where the lead companion stands (a question it asks floats over it). */
+    get partnerAt(): Point {
+      return { x: partner.x, y: partner.y }
     },
     /** For tests: where the camera's top left corner is. */
     get camera() {

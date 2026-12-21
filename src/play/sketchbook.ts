@@ -1,16 +1,23 @@
 /**
  * The sketches page of the field book: the player's own first times, drawn as they happened. Nothing here is a
  * list to complete. There are no empty slots and no count of how many are left to find; a page holds only what
- * the player has done or seen, in the order it happened, with the question it left them. Wonders they have seen
- * are pinned here as postcards, and what they explained to a kin is written in their own words.
+ * the player has done or seen, the newest first, with the question it left them. Wonders they have seen are pinned
+ * here as postcards that turn over, and what they explained to a kin is written in their own words.
+ *
+ * Above them are the things they wondered: every question a kin asked aloud is kept, with the way to go and try it,
+ * and once the child has a reading or a pattern of their own, that is written under it as the answer.
  */
 import { sketchArt } from '../art/play'
 import { portrait } from '../art/icons'
 import { species, type Game, type Id } from '../game'
 import { clockText, dateText } from '../living/almanac'
 import { WONDERS } from '../curiosity/wonders'
+import { answerTo, placeToTry, type AskKey } from '../curiosity/asks'
+import { QUESTIONS } from '../curiosity/questions'
+import { ownText, placeText } from '../living/readingwords'
+import { wonderChances } from '../living/skyview'
 import { sightingPicture } from '../patterns/pictures'
-import { WONDER_TAGS } from '../patterns/tags'
+import { FIRST_TAGS, PATTERNS, WONDER_TAGS } from '../patterns/tags'
 import { FIRSTS, isFirst } from './firsts'
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
@@ -51,7 +58,79 @@ export function pagesFilled(g: Game): number {
 
 type Item = { t: number; html: string }
 
-export function sketchesPage(g: Game): string {
+/** How the page lies now: the postcards turned over, and whether the older questions are shown. */
+export interface SketchView {
+  turned: ReadonlySet<string>
+  older: boolean
+}
+/** Questions shown before "Older questions". */
+const ASKS = 2
+
+/** One thing a kin wondered: who asked, the question, and either the way to try it or what the child found out. */
+function askCard(g: Game, key: AskKey): string {
+  const asked = g.curiosity?.asked?.[key],
+    who = asked?.who ?? g.lead,
+    living = g.living!
+  const answer = answerTo(living, key, asked?.at)
+  const found = answer.readings
+    .slice(0, answer.done ? 1 : 2)
+    .map((r) => {
+      const text = ownText(r, living)
+      return `<p class="sk-found"><b>${esc(text.value)}</b> <small>${esc(placeText(r, living))}</small></p>`
+    })
+    .join('')
+  let end: string
+  if (answer.done)
+    end = `<p class="sk-yes">You found out.</p>${answer.why ? `<p class="sk-found">${esc(answer.why)}</p>` : found}`
+  else {
+    const plan = placeToTry(g, key)
+    end = `${found ? `<p class="sk-yes">So far:</p>${found}` : ''}${
+      'at' in plan
+        ? `<button type="button" class="sk-go" data-act="go" data-id="${plan.at.id}">Go and look</button>`
+        : `<small class="sk-wait">${esc(plan.why)}</small>${
+            'tool' in plan
+              ? `<button type="button" class="sk-go" data-act="find" data-x="${plan.spot.x}" data-y="${plan.spot.y}">Go and find it</button>`
+              : ''
+          }`
+    }`
+  }
+  return `<article class="sk-ask${answer.done ? ' is-done' : ''}" id="fb-ask-${key}" tabindex="-1">${portrait({ id: who })}
+    <div><small>${esc(species[who].name)} wondered</small><h3>${esc(QUESTIONS[key]!.ask)}</h3>${end}</div></article>`
+}
+/** The questions kept so far: the open ones first, the newest at the top. */
+function wondered(g: Game, view: SketchView): string {
+  if (!g.living) return ''
+  const heard = [...(g.curiosity?.wonderings ?? [])].reverse().filter((k) => QUESTIONS[k])
+  if (!heard.length) return ''
+  const done = (k: AskKey) => answerTo(g.living!, k, g.curiosity?.asked?.[k]?.at).done
+  const all = [...heard.filter((k) => !done(k)), ...heard.filter(done)],
+    shown = view.older ? all : all.slice(0, ASKS)
+  return `<section class="sk-asks"><h2>Things we wondered</h2>${shown.map((k) => askCard(g, k)).join('')}
+    ${shown.length < all.length ? '<button type="button" class="sk-older" data-act="older">Older questions</button>' : ''}</section>`
+}
+
+/** The back of a wonder's postcard: why it happened, and how to see it again. */
+export function postcardBack(g: Game, id: keyof typeof WONDERS): string {
+  const w = WONDERS[id]
+  const soon = wonderChances(g).find((c) => c.id === id && (c.now || c.next !== undefined))
+  return `<p>${esc(w.explain)}</p>
+    <h3>See it again</h3><p>${esc(w.when)}</p>
+    <ul>${w.look.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
+    ${soon ? `<p class="sk-soon">${esc(soon.now ? 'It is happening now. Go and look!' : `${soon.line}.`)}</p>` : ''}`
+}
+
+/**
+ * A question a sketch left open that the child has since answered for themselves, by working out the pattern behind it.
+ * Only the sketches whose question the pattern really answers.
+ */
+const SETTLED = new Set(['first-puff', 'first-shake', 'first-lift'])
+function workedOut(g: Game, id: keyof typeof FIRST_TAGS): string {
+  const p = FIRST_TAGS[id].pattern
+  if (!SETTLED.has(id) || !(g.linked ?? []).includes(p)) return ''
+  return `<button type="button" class="sk-link" data-act="page" data-id="fb-pg-${p}">You worked it out: ${esc(PATTERNS[p].name)}</button>`
+}
+
+export function sketchesPage(g: Game, view: SketchView = { turned: new Set(), older: false }): string {
   const items: Item[] = []
   let i = 0
   for (const [id, t] of Object.entries(g.play?.firsts ?? {})) {
@@ -64,6 +143,7 @@ export function sketchesPage(g: Game): string {
         <div><h2>${esc(f.title)}</h2>
           <p>${esc(f.saw)}</p>
           <p class="sk-wonder">${esc(f.wonder)}</p>
+          ${workedOut(g, id)}
           <small>${esc(dateText(t))}, ${esc(clockText(t))}</small></div>
       </article>`,
     })
@@ -73,11 +153,14 @@ export function sketchesPage(g: Game): string {
       t = times![0]
     items.push({
       t,
-      html: `<article class="sk-card sk-postcard" style="--tilt:${((i++ * 37) % 5) - 2}deg">
+      html: `<article class="sk-card sk-wondercard${view.turned.has(id) ? ' is-turned' : ''}" id="fb-postcard-${id}" tabindex="-1" data-act="turn" data-id="${id}" style="--tilt:${((i++ * 37) % 5) - 2}deg">
         <img class="pixel" alt="" src="${sightingPicture('wonder:' + id, WONDER_TAGS[id as keyof typeof WONDER_TAGS].field)}">
         <div><h2>${esc(w.name)}</h2>
-          <p>I saw it.</p>
+          <div class="sk-face"${view.turned.has(id) ? ' hidden' : ''}><p>I saw it.</p>
+          <p class="sk-wonder">${esc(w.ask)}</p>
           <small>${esc(dateText(t))}, ${esc(clockText(t))}</small></div>
+          <div class="sk-reverse"${view.turned.has(id) ? '' : ' hidden'}>${view.turned.has(id) ? postcardBack(g, id as keyof typeof WONDERS) : ''}</div>
+          <button type="button" class="sk-turn" data-act="turn" data-id="${id}" aria-expanded="${view.turned.has(id)}" aria-label="${esc(w.name)}, the back of the postcard">${view.turned.has(id) ? 'Turn it back' : 'Turn it over'}</button></div>
       </article>`,
     })
   }
@@ -94,12 +177,13 @@ export function sketchesPage(g: Game): string {
       </article>`,
     })
   }
-  if (!items.length)
+  const asks = wondered(g, view)
+  if (!items.length && !asks)
     return `<p class="sk-empty">Nothing here yet. This page fills itself in while you poke about outside.</p>`
-  items.sort((a, b) => a.t - b.t)
+  items.sort((a, b) => b.t - a.t)
   const sown = g.play?.sown.length ?? 0,
     caught = g.play?.tally.caught ?? 0
-  return `<div class="sk-pages">${items.map((x) => x.html).join('')}</div>
+  return `${asks}<div class="sk-pages">${items.map((x) => x.html).join('')}</div>
     ${
       sown || caught
         ? `<p class="sk-foot">${[

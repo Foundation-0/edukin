@@ -30,6 +30,7 @@ import {
   type SkyEvent,
 } from './almanac'
 import type { BookHooks } from './fieldbook'
+import { ALPHA } from '../flags'
 import { instruments, pending } from './kit'
 import { heightAt, PLACES, placeAt } from '../curiosity/geography'
 import { seenWonders } from '../curiosity/mapbook'
@@ -861,6 +862,7 @@ export function openSky(panel: HTMLElement, g: Game, hooks: BookHooks): void {
     const living = g.living
     if (!button) return
     if (button.dataset.sv === 'close') return hooks.close()
+    if (button.dataset.sv === 'calibrate') return hooks.calibrate?.('almanac')
     if (!living) return
     const until = Number(button.dataset.until)
     if (!Number.isFinite(until) || until <= living.t) return
@@ -913,7 +915,9 @@ export function openSky(panel: HTMLElement, g: Game, hooks: BookHooks): void {
             ? ''
             : `<p class="sv-small">${
                 pending(g).includes('almanac')
-                  ? 'Your pocket almanac is ready. Answer its question in your field book, under Kit.'
+                  ? ALPHA && hooks.calibrate
+                    ? 'Your pocket almanac is ready.</p><button class="action" data-sv="calibrate">Answer its question</button><p class="sv-small">It adds a three-day outlook.'
+                    : 'Your pocket almanac is ready. Answer its question in your field book, under Kit.'
                   : `A pocket almanac adds a three-day outlook and lets you rest until sunrise, rain or the next full Moon. ${esc(instruments.almanac.earnedBy)}`
               }</p>`
         }
