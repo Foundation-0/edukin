@@ -1,0 +1,84 @@
+/**
+ * Plant sway. Each plant near the hero is a damped spring pushed by the drag of the wind along the screen.
+ *
+ * The drag grows with the square of the wind, so the lean a steady wind holds a plant at is
+ * gain * Ux * |U| * limber. A gust front makes a plant bend, swing past and ring. Brushing past a plant, or
+ * blowing on it, gives its spring a kick of speed.
+ *
+ * Springs move only in `step`. `read` never moves one, so drawing twice with the clock held gives the same
+ * picture. A plant with no spring yet reads as its steady lean and gets a spring that starts there.
+ */
+import { clamp, springStep, type Spring } from './num'
+
+/** The most springs kept at once. Plants past this read as their steady lean. */
+export const SWAY_CAP = 256
+/** Damping ratio of a swaying plant. */
+export const SWAY_ZETA = 0.25
+/** Lean in pixels for one unit of wind squared on a plant of limber 1. */
+export const SWAY_GAIN = 0.06
+
+/** The furthest a plant leans, in pixels, either way. */
+const LEAN_MAX = 3
+/** A spring nobody has read for this many seconds is dropped. */
+const UNREAD_S = 2
+
+/** The lean a steady wind holds a plant at, in pixels. `windX` is the screen-x part of a wind of size `windMag`. */
+export function staticLean(windX: number, windMag: number, limber: number): number {
+  return clamp(SWAY_GAIN * windX * windMag * limber, -LEAN_MAX, LEAN_MAX)
+}
+
+/**
+ * How fast a plant swings, in hertz. Stiff plants (limber near 0) swing faster than floppy ones
+ * (scaling after Moore and Maguire 2004, unverified).
+ */
+export function swayHz(limber: number): number {
+  return clamp(1.2 + 1.4 * (1 - clamp(limber / 1.5, 0, 1)), 1.2, 2.6)
+}
+
+export interface SwayPool {
+  /** Read-only apart from creating a spring equal to `eq` when none exists. */
+  read(id: string, eq: number, t: number): number
+  step(h: number, t: number, eqOf: (id: string) => number | undefined, hzOf: (id: string) => number): void
+  kick(id: string, dv: number): void
+  size(): number
+}
+
+interface Reed extends Spring {
+  /** The sim time this spring was last read. */
+  seen: number
+}
+
+export function swayPool(): SwayPool {
+  const springs = new Map<string, Reed>()
+  return {
+    read(id, eq, t) {
+      const s = springs.get(id)
+      if (s) {
+        s.seen = t
+        return s.x
+      }
+      if (springs.size < SWAY_CAP) springs.set(id, { x: eq, v: 0, seen: t })
+      return eq
+    },
+    step(h, t, eqOf, hzOf) {
+      for (const [id, s] of springs) {
+        if (t - s.seen >= UNREAD_S) {
+          springs.delete(id)
+          continue
+        }
+        const eq = eqOf(id)
+        if (eq === undefined) {
+          springs.delete(id)
+          continue
+        }
+        springStep(s, eq, 2 * Math.PI * hzOf(id), SWAY_ZETA, h)
+        s.x = clamp(s.x, -LEAN_MAX, LEAN_MAX)
+      }
+    },
+    kick(id, dv) {
+      const s = springs.get(id)
+      if (s) s.v += dv
+    },
+    size: () => springs.size,
+  }
+}
