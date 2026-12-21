@@ -1,3 +1,4 @@
+import { ALPHA } from './flags'
 import { trailEffect, type Trail } from './trail'
 import { restoreNotes, type Entry } from './notes-save'
 import { practiceRoute, restorePractice } from './route-science'
@@ -447,6 +448,8 @@ export function canEncounter(g: Game, id: Id) {
 
 /** How a species that is not on the team yet comes to the player, in plain words. */
 export function howToMeet(g: Game, id: Id) {
+  // Nobody hears a kin's name before they meet it (behind #full the old pages list them all).
+  if (g.curiosity && ALPHA) return 'Someone you have not met yet shows itself once you learn about its part of the valley.'
   if (g.curiosity) return species[id].name + ' shows itself once you learn about its part of the valley.'
   return canEncounter(g, id) ? species[id].name + ' is waiting to be met.' : 'Gather three companions to meet Horolune.'
 }

@@ -208,6 +208,7 @@ type SketchIcon =
   | 'seeds'
   | 'leap'
   | 'sprout'
+  | 'bloom'
   | 'kin'
   | 'far'
   | 'damp'
@@ -276,6 +277,17 @@ export function sketchArt(icon: SketchIcon) {
       box(10, 11, 1, 1, '#9fd27a')
       box(14, 11, 1, 1, '#9fd27a')
       seed(17, 6)
+    } else if (icon === 'bloom') {
+      ground(20)
+      box(12, 10, 1, 9, green)
+      box(7, 18, 5, 1, green)
+      box(13, 18, 5, 1, green)
+      box(8, 17, 2, 1, '#9fd27a')
+      box(15, 17, 2, 1, '#9fd27a')
+      oval(12, 7, 4, 3, '#d99a1e')
+      oval(12, 7, 3, 2, '#f7d23a')
+      box(11, 6, 3, 1, '#fff0a0')
+      for (const [x, y] of [[12, 1], [5, 4], [19, 4]]) box(x, y, 1, 2, '#f0b530')
     } else if (icon === 'kin') {
       kin(10, 13)
       box(15, 5, 2, 2, '#e8558a')

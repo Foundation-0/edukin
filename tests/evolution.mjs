@@ -1,4 +1,4 @@
-// The evolution moment, through the real interface: a ready companion glows in its old form with a chip, a tap
+// The evolution moment, through the real interface: a ready companion glows in its old form and the pill asks, a tap
 // plays the ceremony in the world (gather, change, burst, reveal), the card says what the player worked out, a
 // reload does not play it again, and the field book can watch it again. Needs the Vite dev server (it uses the dev
 // hooks window.edumonDev and window.edumonWorld). BASE_URL defaults to http://127.0.0.1:5173/valley/. MOBILE=1 uses touch
@@ -107,23 +107,26 @@ try {
     assert.equal(f.shownName, oldName)
     assert.equal(f.ruleName, newName)
     const chip = page.locator('.evolve-chip')
-    await chip.waitFor({ state: 'visible', timeout: 4000 })
-    assert.match(await chip.innerText(), new RegExp(`Something is happening to ${oldName}! Tap to watch.`))
+    // The kin glows and the goal pill asks about it. The big chip used to be up at once as well, three invitations to
+    // one thing: now it comes only after 20 seconds without a tap (the last part of this suite waits for it).
+    const pill = page.locator('#hud .goal')
+    await pill.filter({ hasText: 'Your kin is glowing. What happens if you tap it?' }).waitFor({ timeout: 6000 })
+    assert.equal(await chip.count(), 0, 'no chip while the child has only just seen it glow')
     assert.equal(await page.locator('#hud .lead-name').first().innerText().then((t) => t.split(/\s/)[0]), oldName, 'the HUD keeps the old name')
     await wait(500)
     await shot(`${id}-01-glow-and-chip`)
 
-    // 2. Start it: the first species by the chip, the second by tapping the companion itself.
-    if (round % 2 === 0) await press(chip)
+    // 2. Start it: the first species by the goal pill, which plays it at once with no card between, the second by
+    // tapping the companion itself.
+    if (round % 2 === 0) await press(pill)
     else {
-      await chip.evaluate((el) => (el.hidden = true))
       const hero = await page.evaluate(() => window.edumonWorld.stage.hero)
       await tapWorld({ x: hero.x - 32, y: hero.y + 7 - 13 })
     }
     let c = await reach('focus')
     assert.equal(c.id, id)
     assert.equal(c.replay, false)
-    assert.equal(await chip.isHidden(), true, 'the chip steps aside')
+    assert.equal(await page.locator('#overlay').isHidden(), true, 'no card in the way')
     await reach('gather')
     await age(3.0)
     await shot(`${id}-02-gathering`)
@@ -225,7 +228,9 @@ try {
     d.persist()
   })
   await page.reload()
-  await page.locator('.evolve-chip').waitFor({ state: 'visible', timeout: 6000 })
+  // Left alone, the chip says it in words after 20 seconds.
+  await page.locator('.evolve-chip').waitFor({ state: 'visible', timeout: 40000 })
+  assert.match(await page.locator('.evolve-chip').innerText(), /Something is happening to Rillip! Tap to watch\./)
   await press(page.locator('.evolve-chip'))
   await reach('card', 9000)
   const calm = await page.evaluate(() => window.edumonWorld.ceremony)

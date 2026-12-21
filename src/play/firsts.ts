@@ -7,6 +7,7 @@ export type FirstId =
   | 'first-puff'
   | 'first-catch'
   | 'first-sprout'
+  | 'first-bloom'
   | 'first-friend'
   | 'first-far'
   | 'first-damp'
@@ -26,7 +27,7 @@ export interface First {
   /** A question it leaves open, to wonder about. Never answered here. */
   wonder: string
   /** What the sketch shows (drawn in the field book). */
-  icon: 'seeds' | 'leap' | 'sprout' | 'kin' | 'far' | 'damp' | 'lift' | 'leaf' | 'still' | 'mark' | 'float'
+  icon: 'seeds' | 'leap' | 'sprout' | 'bloom' | 'kin' | 'far' | 'damp' | 'lift' | 'leaf' | 'still' | 'mark' | 'float'
 }
 
 export const FIRSTS: Record<FirstId, First> = {
@@ -50,6 +51,13 @@ export const FIRSTS: Record<FirstId, First> = {
     saw: 'Where a seed came down, two tiny leaves came up.',
     wonder: 'What will it look like tomorrow?',
     icon: 'sprout',
+  },
+  'first-bloom': {
+    id: 'first-bloom',
+    title: 'It opened',
+    saw: 'Where a seed came down, a yellow flower stands open in the Sun.',
+    wonder: 'What comes after the flower?',
+    icon: 'bloom',
   },
   'first-friend': {
     id: 'first-friend',

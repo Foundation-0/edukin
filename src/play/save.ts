@@ -44,6 +44,7 @@ export function restorePlay(raw: unknown): Play {
     }
   if (typeof r.trust === 'number' && r.trust >= 0 && r.trust <= 1) play.trust = r.trust
   if (typeof r.held === 'string' && KEY.test(r.held)) play.held = r.held
+  if (minute(r.left)) play.left = r.left
   if (r.nudged === true) play.nudged = true
   const den = r.den as { x?: unknown; y?: unknown } | undefined
   if (den && onMap(den.x, den.y)) play.den = { x: den.x as number, y: den.y as number }
