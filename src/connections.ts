@@ -1,3 +1,4 @@
+import { ALPHA, ORIGINS_ON } from './flags'
 import './connections.css'
 import { portraitSrc } from './art/icons'
 import { hatchling } from './art/hatchlings'
@@ -14,7 +15,7 @@ import {
 } from './backend/edumon-bridge'
 import { UnifiedConceptGraph } from './backend/graph'
 import { recipes } from './breeding'
-import { canEncounter, ids, nameOf, species, type Game } from './game'
+import { canEncounter, howToMeet, ids, shownName, species, type Game } from './game'
 import { forward } from './hud'
 import { lessons } from './lessons'
 import { discoveries, origins, starters } from './origin-rules'
@@ -58,11 +59,12 @@ function book(g: Game) {
         // Garden parents need the first lesson. Fieldwork specifies a lesson per partner.
         const index = ref.lessonIndex ?? 0
         const m = g.team.find((m) => m.id === id)
-        const name = m ? nameOf(m) : species[id].name
+        const name = m ? shownName(m) : species[id].name
         const ready = activities.has(edumonLessonActivityId(id, index))
         const lesson = lessons[id][index]
         const next = Math.min(m?.mastery ?? 0, index)
         const available = canEncounter(g, id)
+        const unmet = !m && !!g.curiosity
         return {
           name,
           ready,
@@ -70,19 +72,23 @@ function book(g: Game) {
           image: () => portraitSrc(m ?? { id }),
           step: m && !ready ? `Learn ${lessons[id][next].title} with ${name}.` : undefined,
           status: ready ? 'Learned' : !m ? 'Wild' : 'Study',
-          note: !available
+          note: unmet
+            ? howToMeet(g, id)
+            : !available
             ? 'Gather three companions to meet Horolune on Starfall Ridge.'
             : !m
-              ? `Catch ${name} to study ${lesson.title} together.`
+              ? `Meet ${name} to study ${lesson.title} together.`
               : next < index
                 ? `Study ${lessons[id][next].title} with ${name} on the way to ${lesson.title}.`
                 : `${name} says, “${ready ? lesson.why : lesson.clue}”`,
-          action: m ? `study:${id}:${next}:connections` : available ? 'find:' + id : 'map',
+          action: m ? `study:${id}:${next}:connections` : unmet ? 'fieldbook:companions' : available ? 'find:' + id : 'map',
           label: m
             ? (ready ? 'Review with ' : 'Study with ') + name
-            : available
-              ? 'Find ' + name
-              : 'Open the map',
+            : unmet
+              ? 'Open the field book'
+              : available
+                ? 'Find ' + name
+                : 'Open the map',
         }
       }
       if (ref.childId) {
@@ -114,7 +120,7 @@ function book(g: Game) {
             ? d.why
             : 'Find ' + origins[origin].name + ' first to make this pair.',
         action: d ? 'page:' + discoveries.indexOf(d) : 'origins',
-        label: d ? 'Trace ' + origins[origin].name : 'Open Origins',
+        label: d ? 'Trace ' + origins[origin].name : OPEN_ORIGINS,
       }
     })
 
@@ -138,7 +144,7 @@ function book(g: Game) {
       image: () => hatchling(done ? r.id : 'egg'),
       note: done ? r.why : r.question,
       action: 'garden',
-      label: 'Open Breeding Garden',
+      label: ALPHA ? '' : 'Open Breeding Garden',
       branches: sources(edumonBreedingHyperEdgeId(r.id)),
     }
   })
@@ -150,7 +156,7 @@ function book(g: Game) {
       image: () => originArt(d.id),
       note: done ? d.why : d.question,
       action: 'origins',
-      label: 'Open Origins',
+      label: OPEN_ORIGINS,
       branches: sources(edumonOriginHyperEdgeId(d.id)),
     }
   })
@@ -198,6 +204,9 @@ function book(g: Game) {
 
 // Return from study to the exact pair that sent the player there. This is UI state only.
 const bookmarks = new WeakMap<Game, { chapter: number; page: number }>()
+
+/** Origins is off, and the alpha hides the Breeding Garden too: without them there is nothing to open, so no button. */
+const OPEN_ORIGINS = ORIGINS_ON ? 'Open Origins' : ALPHA ? '' : 'Open Garden'
 
 export function renderCollection(root: HTMLElement, g: Game) {
   const chapters = book(g)
@@ -256,8 +265,8 @@ export function renderCollection(root: HTMLElement, g: Game) {
       <div class="lc-note" role="status"><span>${(b ?? p).note}</span>
         ${!b && next ? `<p>${next.step ?? next.note}</p>` : ''}
       </div>
-      <button class="action" data-${action.action.startsWith('page:') ? 'link' : 'do'}="${action.action}">${action.label}</button>
-      <button class="lc-footer" data-do="skills">Explore your skill tree ${forward}</button>`
+      ${action.label ? `<button class="action" data-${action.action.startsWith('page:') ? 'link' : 'do'}="${action.action}">${action.label}</button>` : ''}
+      ${ALPHA ? '' : `<button class="lc-footer" data-do="skills">Explore your skill tree ${forward}</button>`}`
     if (focus) root.querySelector<HTMLElement>(`[data-link="${focus}"]`)?.focus({ preventScroll: true })
   }
   root.onclick = (event) => {

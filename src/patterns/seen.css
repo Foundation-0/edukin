@@ -1,0 +1,220 @@
+/* "Seen this before!": two sketches side by side, one line, and one question. */
+.seen {
+  position: fixed;
+  z-index: 60;
+  left: 50%;
+  top: 12px;
+  width: min(560px, calc(100vw - 20px));
+  max-height: calc(100vh - 24px);
+  overflow: auto;
+  transform: translateX(-50%);
+  padding: 14px 16px 16px;
+  border-radius: 10px;
+  background: #fffaf0;
+  color: #2b2233;
+  box-shadow:
+    0 4px 0 #d9c8a2,
+    0 0 0 3px #eadfc4 inset,
+    0 10px 30px rgba(20, 16, 40, 0.35);
+  animation: seen-in 0.35s ease-out;
+}
+.seen h2 {
+  margin: 0 0 8px;
+  font: 400 32px/1 var(--display, inherit);
+  text-align: center;
+}
+.seen-pair {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 8px;
+  align-items: stretch;
+}
+.seen-pair figure {
+  margin: 0;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+  background: #f7edd3;
+  border-radius: 6px;
+  box-shadow: 0 2px 0 #d9c8a2;
+}
+.seen-pair img {
+  width: 96px;
+  height: 96px;
+  image-rendering: pixelated;
+}
+.seen-pair b {
+  font-size: 16px;
+  line-height: 1.2;
+}
+.seen-pair small {
+  color: #6a5a44;
+  font-size: 14px;
+}
+.seen-eq {
+  align-self: center;
+  font: 400 32px/1 var(--display, inherit);
+  color: #28465a;
+}
+.seen-ask {
+  margin: 12px 0 8px;
+  font-size: 18px;
+  font-weight: 800;
+  text-align: center;
+}
+.seen-choices {
+  display: grid;
+  gap: 8px;
+}
+.seen-choices button {
+  min-height: 48px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  text-align: left;
+  font: 700 16px/1.25 var(--body, inherit);
+  color: #2b2233;
+  background: #fff;
+  box-shadow:
+    0 2px 0 #cdbb92,
+    0 0 0 2px #eadfc4 inset;
+  cursor: pointer;
+}
+.seen-choices button:focus-visible {
+  outline: 4px solid #1d2941;
+}
+.seen-choices button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.seen-why {
+  margin: 10px 0 0;
+  min-height: 1.3em;
+  font-size: 16px;
+  line-height: 1.35;
+  text-align: center;
+  color: #5a3d1f;
+}
+.seen-later {
+  display: block;
+  margin: 8px auto 0;
+  min-height: 44px;
+  padding: 6px 14px;
+  background: none;
+  border: 0;
+  color: #6a5a44;
+  font: 700 16px/1 var(--body, inherit);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.seen-burst {
+  position: fixed;
+  z-index: 70;
+  left: 50%;
+  top: 30%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.seen-burst i {
+  position: absolute;
+  left: -6px;
+  top: -6px;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  background: var(--c, #ffd24a);
+  animation: seen-mote 0.9s ease-out forwards;
+}
+@keyframes seen-mote {
+  to {
+    transform: translate(var(--dx), var(--dy)) rotate(180deg) scale(0.4);
+    opacity: 0;
+  }
+}
+@keyframes seen-up {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 16px);
+  }
+}
+@keyframes seen-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -16px);
+  }
+}
+@media (max-width: 520px) {
+  /* On a phone it sits at the bottom, so the buttons along the top stay free. */
+  .seen {
+    top: auto;
+    bottom: 10px;
+    max-height: 70vh;
+    animation-name: seen-up;
+  }
+  .seen-pair img {
+    width: 64px;
+    height: 64px;
+  }
+  .seen h2 {
+    font-size: 26px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .seen,
+  .seen-burst i {
+    animation: none;
+  }
+  .seen-burst i {
+    opacity: 0;
+  }
+}
+.quiet .seen,
+.quiet .seen-burst i {
+  animation: none;
+}
+
+/* The small note that comes first: at the top, out of the way of the hero, and gone by itself if not tapped. */
+.seen-peek {
+  position: fixed;
+  z-index: 60;
+  left: 50%;
+  top: 10px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: #fffaf0;
+  color: #2b2233;
+  font: inherit;
+  cursor: pointer;
+  box-shadow:
+    0 3px 0 #d9c8a2,
+    0 0 0 3px #eadfc4 inset,
+    0 8px 20px rgba(20, 16, 40, 0.3);
+  animation: seen-in 0.35s ease-out;
+}
+.seen-peek img {
+  width: 40px;
+  height: 40px;
+  image-rendering: pixelated;
+}
+.seen-peek span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.15;
+}
+.seen-peek b {
+  font: 400 22px/1 var(--display, inherit);
+}
+.seen-peek small {
+  font-size: 14px;
+  color: #6a5a44;
+}

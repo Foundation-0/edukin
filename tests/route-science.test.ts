@@ -3,6 +3,7 @@ import { level } from '../src/skills'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { ids, newGame, loadGame } from '../src/game'
+import { oldStart } from './old-start'
 import { lessons } from '../src/lessons'
 import { practiceRoute, scienceRoute } from '../src/route-science'
 
@@ -63,7 +64,7 @@ test('first encounter rewards the outcome taught in each lesson', () => {
 })
 
 test('two different goals per lesson survive short encounters and reloads, without farming levels', () => {
-  const g = newGame()
+  const g = oldStart()
   for (const id of ids) {
     const m = { ...g.team[0], id, mastery: 3 }
     const seen = new Set<string>()

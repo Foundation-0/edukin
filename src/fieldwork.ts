@@ -27,8 +27,11 @@ export function rank(g: Game, skill: Skill) {
   return projects.filter((p) => p.skill === skill && g.completedProjects.includes(p.id)).length
 }
 
-export const catchThreshold = (g: Game) =>
-  40 + 5 * rank(g, 'observation') + (g.contracts?.includes('beacon') ? 10 : 0)
+/** How near (world units) an unexamined thing gives its tell with no training: six tiles of 16 units. */
+export const BASE_TELL_RANGE = 96
+/** Observation ranks and the Beacon keeper job each let the child spot a tell one more tile away (two for the Beacon). */
+export const tellRange = (g: Game) =>
+  BASE_TELL_RANGE + 16 * rank(g, 'observation') + (g.contracts?.includes('beacon') ? 32 : 0)
 export const guard = (g?: Game) => 8 + (g ? rank(g, 'testing') : 0) + (g?.contracts?.includes('mill') ? 2 : 0)
 export const berryHealing = (g: Game) =>
   20 + 4 * rank(g, 'prediction') + (g.contracts?.includes('water') ? 4 : 0)

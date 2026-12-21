@@ -25,49 +25,92 @@ el('#next').innerHTML = glyph(ChevronRight, 26)
 
 const stops = [
   {
-    point: [13, 67],
-    name: 'Sunleaf Valley',
+    point: [13, 65],
+    name: 'Living valley',
     status: 'Playable now',
     id: 'pip',
-    plan: 'Find six wild companions, unlock moves in 18 lessons and breed five hatchlings. In Origins, discover how an electric field can lead to a spark, a fire and even molten iron.',
-    link: '../#origins',
-    label: 'Try Origins',
+    plan: 'Walk the valley, where kin come out of what you learn. Each kind appears when you learn something real about it, and then you can meet it in the wild.',
+    link: '../valley/',
+    label: 'Walk the valley',
   },
   {
-    point: [30, 31],
-    name: 'Field notes',
+    point: [28.5, 85],
+    name: 'Evolution ceremony',
+    short: 'Evolution',
     status: 'Playable now',
     id: 'ember',
-    plan: 'Open a skill to plan your own experiment and save your findings. Complete contracts for the valley. Next, add sketches and compare results from different days.',
-    link: '../#skills',
+    plan: 'Watch a kin evolve. When you have learned its three lessons and found a pattern in the valley, it changes form in a short ceremony.',
+    link: '../valley/',
+    label: 'Go to the valley',
+  },
+  {
+    point: [30, 30],
+    name: 'Field notes',
+    status: 'Playable now',
+    id: 'dew',
+    plan: 'Open a skill to plan your own experiment and save what you find. Next, add sketches and compare results from different days.',
+    link: '../valley/#skills',
     label: 'Open the skill tree',
   },
   {
-    point: [51, 61],
-    name: 'Team trials',
-    status: 'Planned',
-    id: 'volt',
-    plan: 'Train hatchlings to lead battles. Pick a team and design a test. Can you use Spriglet’s trick for comparing plants to find out why a magnetic crane won’t lift a seed packet?',
-  },
-  {
-    point: [69, 28],
-    name: 'New shores',
+    point: [69, 27],
+    name: 'Skybound',
     status: 'Playable now',
     id: 'luna',
-    plan: 'Pilot an airship, repair four islands and befriend their guardians. Next, steer the night ferry using tide charts and follow Starbud from a protostar to a shining star.',
-    link: '../#skybound',
+    plan: 'Fly the airship over the sea. You take off through the clouds, steer by hand on real air, dock into the wind and unlock Stormcrown.',
+    link: '../valley/#skybound',
     label: 'Fly to Skybound',
   },
   {
-    point: [86.5, 59],
-    name: 'Living collection',
+    point: [51, 60],
+    name: 'Kin moments',
     status: 'In progress',
-    id: 'dew',
-    plan: 'Your journal connects parents, discoveries and projects. Next, trace a skill like fair testing from a garden to a crane, then find a new place to try it.',
+    id: 'volt',
+    plan: 'Moments in the valley come from real weather: a grass fire, a flood and a frost night. You can calm a wild kin in trouble. Not built yet: crossings, friendly contests and a Team page that will show each kin’s temper and what it holds.',
+  },
+  {
+    point: [86.5, 58],
+    name: 'Living collection',
+    short: 'Collection',
+    status: 'In progress',
+    id: 'stone',
+    plan: 'Your journal connects what you learned. Next, follow a skill like fair testing from a garden to a new place where you can try it again.',
     link: '#collection',
     label: 'Try the preview',
   },
+  {
+    point: [47, 14],
+    name: 'Crafting with kin',
+    short: 'Crafting',
+    status: 'Later',
+    id: 'stone',
+    plan: 'Build things with kin from parts in the valley. A water wheel from planks and a stream, or a sundial from a stick and its shadow. A build works only if the science works, and a failed build shows you why.',
+  },
+  {
+    point: [90, 21],
+    name: 'Mechakin',
+    status: 'Later',
+    id: 'volt',
+    plan: 'A new land where robot kin live. Mechakin teach how machines work, from levers and gears to circuits, logic and programs. They grow when you learn their subject, like the kin in the valley.',
+  },
+  {
+    point: [74, 84],
+    name: 'Training small models',
+    short: 'Small models',
+    status: 'Later',
+    id: 'dew',
+    plan: 'Find a small model and teach it. You learn about data, practice and testing. Then you take it to a tournament. Models compete in groups by the kind of device they run on, so a phone can win a fair race.',
+  },
+  {
+    point: [55, 85],
+    name: 'Robots and your own kin',
+    short: 'Robotics',
+    status: 'Later',
+    id: 'luna',
+    plan: 'Mechakin might one day live in small robots that you build and program, with friendly robot contests. The long goal is a companion of your own, on your own device, that keeps learning how you learn.',
+  },
 ] as const
+const phaseClass = { 'Playable now': 'now', 'In progress': 'wip', Later: 'later' } as const
 
 drawAtlas(el<HTMLCanvasElement>('.ocean canvas'))
 const pins = stops.map((stop, i) => {
@@ -76,7 +119,7 @@ const pins = stops.map((stop, i) => {
   button.style.top = stop.point[1] + '%'
   button.setAttribute('aria-controls', 'stop')
   button.setAttribute('aria-label', i + 1 + '. ' + stop.name + ', ' + stop.status)
-  button.innerHTML = '<span>' + (i + 1) + '</span><b>' + stop.name + '</b>'
+  button.innerHTML = '<span>' + (i + 1) + '</span><b>' + ('short' in stop ? stop.short : stop.name) + '</b>'
   button.onclick = () => choose(i)
   button.onkeydown = (e) => {
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
@@ -96,7 +139,7 @@ function choose(index: number) {
   el('#stop').innerHTML = `
     <div class="character">${portrait({ id: stop.id })}</div>
     <div>
-      <div class="status"><span class="phase phase-${selected}">${stop.status}</span> Stop ${selected + 1} of ${stops.length}</div>
+      <div class="status"><span class="phase phase-${phaseClass[stop.status]}">${stop.status}</span> Stop ${selected + 1} of ${stops.length}</div>
       <h2>${stop.name}</h2>
       <p>${stop.plan}</p>
       ${'link' in stop ? '<a href="' + stop.link + '">' + stop.label + glyph(ArrowRight, 17) + '</a>' : ''}

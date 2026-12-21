@@ -1,0 +1,104 @@
+/* The valley's events seen from afar: the arrow at the screen's edge. */
+.valley-arrow {
+  position: fixed;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 14px 5px 8px;
+  border-radius: 99px;
+  border: 2px solid #16203a;
+  background: rgba(255, 244, 214, 0.95);
+  color: #16203a;
+  font: 400 20px/1.1 var(--display, system-ui);
+  pointer-events: none;
+  white-space: nowrap;
+  box-shadow: 0 2px 0 rgba(22, 32, 58, 0.5);
+}
+.valley-arrow[hidden],
+.in-moment .valley-arrow {
+  display: none;
+}
+/* A full panel or card is open (field book, journal, kin card, a wonder card, "Seen this before"): the pointer waits.
+   The world is paused behind a panel, so this is a rule of the page and not something the frame loop could do. */
+body:has(#overlay:not([hidden])) .valley-arrow,
+body:has(.seen:not(.seen-peek)) .valley-arrow {
+  display: none;
+}
+.valley-arrow i {
+  display: block;
+  width: 0;
+  height: 0;
+  border-left: 16px solid #e8602a;
+  border-top: 10px solid transparent;
+  border-bottom: 10px solid transparent;
+  filter: drop-shadow(0 0 0 #16203a);
+}
+.valley-arrow[data-kind^='trail'] i {
+  border-left-color: #3f9a4a;
+}
+.valley-arrow[data-kind^='trail'] b {
+  background: #3f9a4a;
+}
+.valley-arrow[data-kind^='trail'] {
+  background: rgba(238, 250, 226, 0.95);
+}
+.valley-arrow[data-kind='flood'] i {
+  border-left-color: #2f86d8;
+}
+.valley-arrow[data-kind='frost'] i {
+  border-left-color: #5fb4e8;
+}
+.valley-arrow[data-kind='flood'] {
+  background: rgba(222, 240, 252, 0.95);
+}
+.valley-arrow[data-kind='frost'] {
+  background: rgba(236, 248, 255, 0.95);
+}
+
+.valley-arrow b {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #e8602a;
+  border: 2px solid #16203a;
+  flex: none;
+}
+.valley-arrow[data-kind='flood'] b {
+  background: #2f86d8;
+}
+.valley-arrow[data-kind='frost'] b {
+  background: #4aa3d8;
+}
+@media (max-width: 640px) {
+  .valley-arrow {
+    font-size: 16px;
+    gap: 6px;
+    padding: 4px 10px 4px 6px;
+  }
+  .valley-arrow b {
+    width: 26px;
+    height: 26px;
+  }
+  .valley-arrow b svg {
+    width: 18px;
+    height: 18px;
+  }
+}
+
+/* "Show me" from the goal card: the arrow pulses a few times. */
+.valley-arrow.flash {
+  animation: arrow-flash 0.6s ease-in-out 4;
+}
+@keyframes arrow-flash {
+  50% {
+    transform: scale(1.35);
+    filter: brightness(1.4);
+  }
+}
+/* A card or modal over the valley owns the screen: the arrow waits underneath it. */
+body:has(#overlay:not([hidden])) .valley-arrow {
+  visibility: hidden;
+}

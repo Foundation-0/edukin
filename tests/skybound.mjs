@@ -1,6 +1,7 @@
 // Run against Vite or set BASE_URL to a preview. MOBILE=1 uses touch throughout.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
+import { skipCreator } from './lib/creator.mjs'
 
 const browser = await chromium.launch()
 try {
@@ -23,6 +24,8 @@ try {
   const islands = ['Windmill Reach', 'Bellwater', 'Lantern Peak', 'Stormcrown']
 
   async function puzzle(i) {
+    // Docking plays a short ceremony first (the full one the first time), then the island panel opens.
+    await page.locator(`[data-sky="trial:${i}"]:visible`).waitFor({ timeout: 25000 })
     await sky('trial:' + i)
     if (i === 0 || i === 3) {
       if (i === 0) {
@@ -104,8 +107,25 @@ try {
     assert.deepEqual((await saved()).works, before, 'Observations must leave repairs intact')
   }
 
-  await page.goto(process.env.BASE_URL || 'http://127.0.0.1:5173/')
+  // The Journal's Living collection is hidden in the alpha: #full brings it back.
+  await page.goto((process.env.BASE_URL || 'http://127.0.0.1:5173/valley/').split('#')[0] + '#full')
+  await skipCreator(page)
+  // Skybound needs a companion aboard, and a new game has none until one emerges (journey.mjs plays that).
+  // The airship is a feature old saves keep, so this journey starts from one: Spriglet on the team and no
+  // curiosity data, set up in the dev build (window.edumonDev) and loaded as an old save.
+  await page.waitForFunction(() => window.edumonDev)
+  await page.evaluate(() => {
+    const { g, persist } = window.edumonDev
+    delete g.curiosity
+    delete g.findKit
+    g.team = [{ id: 'pip', level: 5, mastery: 0, xp: 0, hp: 33, battles: 0 }]
+    g.lead = 'pip'
+    persist()
+  })
+  await page.reload()
   await press('[data-do="sky"]')
+  // The first takeoff plays before the controls appear. It is skippable, but this run lets it finish.
+  await page.locator('.sk-bar [data-sky="chart"]').waitFor({ timeout: 25000 })
   await chart()
   await sky('fly:3')
   await see('The storm is too thick')
@@ -117,6 +137,12 @@ try {
     await puzzle(i)
     await recruit(i)
     await observe(i)
+    if (i === 2) {
+      // The third guardian opens Stormcrown: the lighthouse relights, then a chart card offers the flight.
+      await page.waitForSelector('.vy-card', { timeout: 25000 })
+      assert.ok((await saved()).seen.unlocked.includes(3))
+      await press('[data-vy="later"]')
+    }
     console.log(island, 'restored')
   }
   await see('The beacon shines')

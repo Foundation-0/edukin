@@ -137,9 +137,9 @@ export function drawAtlas(canvas: HTMLCanvasElement): void {
   for (const [x, y] of [
     [25, 38],
     [216, 19],
-    [461, 34],
-    [151, 192],
-    [339, 199],
+    [139, 173],
+    [264, 186],
+    [360, 181],
   ]) {
     island(x, y, 15, 7, 4)
     tree(x + 4, y, 1, 5)
@@ -313,6 +313,41 @@ export function drawAtlas(canvas: HTMLCanvasElement): void {
     [399, 102],
   ])
     sparkle(x, y, cream)
+
+  // Mechakin: a rocky islet with a signal tower and turning gears
+  function gear(x: number, y: number, r: number, face: string, edge: string) {
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4
+      const tx = x + Math.cos(a) * (r + 1),
+        ty = y + Math.sin(a) * (r + 1)
+      box(tx - 1, ty - 1, 3, 3, ink)
+      box(tx, ty, 1, 1, edge)
+    }
+    oval(x, y, r + 1, r + 1, ink)
+    oval(x, y, r, r, edge)
+    oval(x, y - 1, r - 1, r - 1, face)
+    oval(x, y, Math.max(1, r - 4), Math.max(1, r - 4), ink)
+  }
+  island(453, 34, 20, 10, 5)
+  ctx.save()
+  ctx.translate(7, 0)
+  oval(446, 38, 21, 4, '#6f8ca3')
+  box(430, 33, 32, 3, ink)
+  box(431, 33, 30, 1, '#c5d4de')
+  gear(434, 29, 5, '#e0a64a', '#a8692f')
+  gear(458, 30, 4, '#cfd8de', '#7690a4')
+  box(445, 10, 3, 24, ink)
+  box(446, 11, 1, 22, '#8fa7b6')
+  shape(ink, 439, 34, 445, 21, 448, 21, 454, 34)
+  shape('#7f97a8', 441, 33, 446, 23, 447, 23, 452, 33)
+  line(443, 28, 451, 28, ink, 2)
+  line(442, 32, 452, 24, ink, 1)
+  oval(446, 9, 3, 3, ink)
+  oval(446, 9, 2, 2, '#ff5a45')
+  line(439, 6, 453, 12, '#ffffff66')
+  sparkle(436, 15, cream)
+  sparkle(460, 18, cream)
+  ctx.restore()
 
   function boat(x: number, y: number) {
     oval(x, y + 2, 14, 2, '#187c98')

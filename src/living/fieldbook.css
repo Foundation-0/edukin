@@ -1,0 +1,801 @@
+.fieldbook {
+  width: min(720px, calc(100vw - 24px));
+}
+.fieldbook .panel-body {
+  gap: 12px;
+}
+.fb-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: 9px;
+  background: #eddfb7;
+  position: sticky;
+  top: calc(-1 * var(--pad));
+  z-index: 2;
+  box-shadow: 0 0 0 4px var(--paper);
+}
+.fb-tabs button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 6px 2px;
+  border-radius: 6px;
+  color: #654f3c;
+  font: 400 24px/1 var(--display);
+}
+.paper.fieldbook .fb-tabs button[aria-selected='true'] {
+  background: #28465a;
+  color: #fff9d8;
+  box-shadow: inset 0 -3px #193648;
+}
+.fb-tabs i {
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: #ffd24a;
+  color: var(--ink);
+  font: 900 12px/1.2 var(--body);
+}
+.fb-tabs i:empty {
+  display: none;
+}
+.fb-page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.fb-page > * {
+  flex-shrink: 0;
+}
+.paper .fb-page h2 {
+  font: 400 27px/1 var(--display);
+  margin: 4px 0 -3px;
+}
+.fb-page p,
+.fb-page ul,
+.fb-page ol {
+  margin: 0;
+}
+.fb-lead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+}
+.fb-lead b {
+  font: 400 27px/1 var(--display);
+}
+.fb-lead span,
+.fb-small {
+  color: #6b5a3e;
+  font-size: 13px;
+}
+.fb-lead span {
+  color: #23694f;
+}
+.fb-meter {
+  height: 10px;
+  margin-top: -6px;
+  border-radius: 5px;
+  background: #eddfb7;
+  overflow: hidden;
+}
+.fb-meter i {
+  display: block;
+  height: 100%;
+  min-width: 4px;
+  border-radius: 5px;
+  background: #3d8a67;
+}
+
+/* Guide */
+.fb-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(122px, 1fr));
+  gap: 10px;
+}
+.fb-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-height: 138px;
+  padding: 10px 6px 9px;
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  background: #fffdf0;
+  box-shadow:
+    inset 0 -3px #e8d7aa,
+    0 2px var(--ink);
+  text-align: center;
+}
+.fb-tile img {
+  width: 64px;
+  height: 64px;
+}
+.paper .fb-tile strong {
+  font: 400 22px/1 var(--display);
+}
+.fb-tile small {
+  margin-top: auto;
+  color: #2a7557;
+  font-size: 12px;
+}
+.fb-tile.unknown {
+  border-color: #8f8371;
+  background: #f3ecd8;
+  box-shadow:
+    inset 0 -3px #e2d6b8,
+    0 2px #8f8371;
+}
+.paper .fb-tile.unknown strong {
+  color: #655c50;
+}
+.fb-tile.unknown small {
+  color: #775335;
+}
+.fb-back {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  min-height: 40px;
+  padding: 6px 12px 6px 8px;
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  background: #fffdf0;
+  box-shadow:
+    inset 0 -3px #e8d7aa,
+    0 2px var(--ink);
+  font-size: 15px;
+}
+.fb-head {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+}
+.fb-head img {
+  width: 96px;
+  height: 96px;
+}
+.paper .fb-head h2 {
+  margin: 0;
+  font-size: 36px;
+}
+.fb-head em {
+  display: block;
+  color: #5d5a63;
+  font-size: 15px;
+}
+.fb-head p {
+  margin-top: 5px;
+}
+.fb-facts {
+  display: grid;
+  gap: 7px;
+  padding-left: 22px;
+  font-size: 15px;
+}
+.fb-count,
+.fb-how {
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: #f1e5bc;
+  font-size: 14px;
+}
+.fb-how {
+  background: #ffdfb1;
+  color: #5c3516;
+}
+.fb-walk {
+  display: grid;
+  gap: 6px;
+  text-align: center;
+}
+.fb-walk small {
+  color: #23694f;
+  font-size: 13px;
+}
+.fb-sources {
+  font-size: 13px;
+}
+.fb-sources ul {
+  display: grid;
+  padding-left: 18px;
+}
+.fb-sources a {
+  /* Padding, not a gap, so each link is a finger-sized target. */
+  display: block;
+  padding: 7px 0;
+  color: #1c5a86;
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
+
+/* Readings */
+.fb-empty {
+  padding: 26px 8px;
+  text-align: center;
+}
+.fb-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.fb-chips button {
+  min-height: 36px;
+  padding: 5px 11px;
+  border: 2px solid var(--ink);
+  border-radius: 18px;
+  background: #fffdf0;
+  font: 850 13px/1.1 var(--body);
+}
+.paper.fieldbook .fb-chips button[aria-pressed='true'] {
+  background: #28465a;
+  color: #fff9d8;
+}
+.fb-chips i {
+  font-style: normal;
+  opacity: 0.72;
+}
+.fb-log {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  line-height: 1.3;
+}
+.fb-log th,
+.fb-log td {
+  padding: 8px 6px;
+  text-align: left;
+  vertical-align: top;
+}
+.fb-log thead th {
+  border-bottom: 2px solid #e3cf9f;
+  color: #6b5a3e;
+  font-size: 12px;
+}
+.fb-log tbody tr {
+  border-bottom: 1px solid #ecdcae;
+}
+.fb-log tbody th {
+  font-weight: 950;
+}
+.fb-log small {
+  display: block;
+  color: #6b5a3e;
+  font-size: 12px;
+}
+.fb-grade {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #ffe7a8;
+  color: #6b4a12;
+  font-size: 12px;
+}
+.fb-grade.exact {
+  background: #cfeccb;
+  color: #194a37;
+}
+
+/* Patterns and kit */
+.fb-card {
+  display: grid;
+  gap: 9px;
+  padding: 12px;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  background: #fffdf0;
+  box-shadow: 0 2px var(--ink);
+  outline: none;
+}
+.fb-card:focus-visible {
+  outline: 4px solid #ffb828;
+  outline-offset: 2px;
+}
+.fb-card.ready {
+  background: #fff1c2;
+}
+.fb-card.found {
+  background: #f1f7e6;
+}
+.fb-card.locked {
+  border-color: #8f8371;
+  background: #f3ecd8;
+  box-shadow: 0 2px #8f8371;
+}
+.fb-card > header {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+}
+.fb-card > header img {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+}
+.fb-card.locked > header img {
+  filter: grayscale(1) opacity(0.6);
+}
+.paper .fb-card h2 {
+  margin: 0;
+  font-size: 27px;
+}
+.fb-card > header small {
+  color: #6b5a3e;
+  font-size: 13px;
+}
+.fb-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: #eddfb7;
+  font: 900 12px/1.3 var(--body);
+  white-space: nowrap;
+}
+.fb-badge.ready {
+  background: #ffd24a;
+}
+.fb-badge.found {
+  background: #cfeccb;
+  color: #194a37;
+}
+.fb-wonder {
+  font: 950 16px/1.3 var(--body);
+}
+.fb-slots {
+  display: grid;
+  gap: 6px;
+  padding: 0;
+  list-style: none;
+}
+.fb-slots li {
+  display: grid;
+  gap: 1px;
+  padding: 6px 10px;
+  border-left: 5px solid #3d8a67;
+  border-radius: 0 7px 7px 0;
+  background: #e9f1da;
+  font-size: 14px;
+}
+.fb-slots li.empty {
+  border-left: 5px dotted #b9a67a;
+  background: #f4ecd2;
+  color: #6a5d49;
+}
+.fb-slots small {
+  color: #5c6a4c;
+  font-size: 12px;
+}
+.fb-fair {
+  font-size: 13px;
+}
+.fb-fair b {
+  margin-right: 5px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: #d9e6f0;
+  color: #1f4660;
+  font-size: 12px;
+}
+.fb-blocked,
+.fb-hint {
+  padding: 9px 12px;
+  border-radius: 7px;
+  background: #ffdfb1;
+  color: #683b1b;
+  font-size: 14px;
+}
+.fb-hint:empty {
+  display: none;
+}
+.fb-question {
+  font: 950 16px/1.3 var(--body);
+}
+.fb-choices {
+  display: grid;
+  gap: 8px;
+}
+.fb-choices button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 8px 11px;
+  border: 2px solid var(--ink);
+  border-radius: 9px;
+  background: #fffdf0;
+  box-shadow:
+    inset 0 -3px #e8d7aa,
+    0 2px var(--ink);
+  line-height: 1.26;
+  text-align: left;
+}
+.fb-choices button span {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  background: #ffe297;
+  font: 400 23px var(--display);
+}
+.fb-choices button:disabled {
+  background: #fae3d9;
+  color: #763a29;
+  opacity: 0.75;
+}
+.fb-choices button:disabled span {
+  background: #edab97;
+}
+.fb-won {
+  padding: 10px 12px;
+  border-radius: 7px;
+  background: #cfeccb;
+  color: #194a37;
+  font: 900 15px/1.35 var(--body);
+}
+.fb-explain {
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: #e2eed2;
+  font-size: 14px;
+}
+.fb-explain p {
+  margin-top: 4px;
+}
+
+@media (max-width: 560px) {
+  /* Fourteen filters would push the table two screens down, so on a phone they sit in one row that scrolls
+     sideways. Each is still a real button, and focus scrolls it into view. */
+  .fb-chips {
+    flex-wrap: nowrap;
+    margin-inline: calc(var(--pad, 12px) * -1);
+    padding: 2px var(--pad, 12px) 8px;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+  }
+  .fb-chips button {
+    flex: none;
+    scroll-snap-align: start;
+  }
+  .fb-tabs button {
+    font-size: 21px;
+    gap: 3px;
+  }
+  .fb-tabs i {
+    padding: 1px 4px;
+  }
+  .fb-tiles {
+    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+    gap: 8px;
+  }
+  .fb-tile {
+    min-height: 124px;
+    padding: 8px 4px;
+  }
+  .fb-tile img {
+    width: 56px;
+    height: 56px;
+  }
+  .paper .fb-tile strong {
+    font-size: 20px;
+  }
+  .fb-head {
+    grid-template-columns: 72px minmax(0, 1fr);
+    gap: 10px;
+  }
+  .fb-head img {
+    width: 72px;
+    height: 72px;
+  }
+  .paper .fb-head h2 {
+    font-size: 30px;
+  }
+  .paper .fb-card h2 {
+    font-size: 24px;
+  }
+  .fb-card {
+    padding: 10px;
+  }
+  .fb-card > header {
+    grid-template-columns: 38px minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+  .fb-card > header img {
+    width: 38px;
+    height: 38px;
+  }
+  /* The log becomes one small card per reading. */
+  .fb-log,
+  .fb-log tbody {
+    display: block;
+  }
+  .fb-log thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .fb-log tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 4px 10px;
+    padding: 9px 2px;
+  }
+  .fb-log tbody th,
+  .fb-log tbody td {
+    padding: 0;
+  }
+  .fb-log tbody th {
+    grid-column: 1 / -1;
+    font-size: 15px;
+  }
+  .fb-log td::before {
+    content: attr(data-label);
+    display: block;
+    color: #8a7650;
+    font-size: 11px;
+  }
+}
+@media (max-width: 430px) {
+  /* On a phone the badge would squeeze the title into a thin column, so it gets a line of its own. */
+  .fb-card > header {
+    grid-template-columns: 38px minmax(0, 1fr);
+  }
+  .fb-card > header .fb-badge {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    justify-self: start;
+  }
+  .fb-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .fb-tabs button {
+    min-height: 36px;
+    font-size: 22px;
+  }
+}
+
+/* Readings: show more and back to top */
+.fb-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  margin: 12px 0 4px;
+}
+.fb-more button {
+  min-height: 44px;
+}
+.fb-more button i {
+  font-style: normal;
+  opacity: 0.75;
+}
+.fb-more .ghost {
+  background: transparent;
+}
+
+/* Curious Valley pages: eight tabs sit in two rows of four (two columns on a phone, from the rules above). */
+.fb-watch {
+  display: block;
+  width: 100%;
+  margin: 0 0 8px;
+  min-height: 44px;
+  border: 3px solid #1d2941;
+  border-radius: 12px;
+  background: #7a3fc4;
+  color: #fffbe6;
+  font: 800 16px/1.2 var(--body);
+  cursor: pointer;
+}
+.fb-watch:focus-visible {
+  outline: 4px solid #1d2941;
+}
+
+/* Sketches: the player's own first times, pinned to the page like drawings. */
+.sk-pages {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 18px 16px;
+  padding: 6px 2px 4px;
+}
+.sk-card {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 12px 14px;
+  border-radius: 6px;
+  background: #fffaf0;
+  box-shadow:
+    0 2px 0 #d9c8a2,
+    0 0 0 2px #eadfc4 inset;
+  transform: rotate(var(--tilt, 0deg));
+}
+.sk-card img {
+  width: 96px;
+  height: 96px;
+  flex: none;
+  image-rendering: pixelated;
+}
+.sk-card h2 {
+  margin: 0 0 4px;
+  font-size: 1.15rem;
+}
+.sk-card p {
+  margin: 0 0 6px;
+  line-height: 1.35;
+}
+.sk-card .sk-wonder {
+  font-style: italic;
+  color: #6a4b2f;
+}
+.sk-card small {
+  color: #8a7860;
+}
+.sk-empty,
+.sk-foot {
+  color: #6a5a44;
+  padding: 10px 4px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sk-card {
+    transform: none;
+  }
+}
+.quiet .sk-card {
+  transform: none;
+}
+
+/* Pages filled: a small count of pages that have something on them. */
+.fb-pages {
+  margin-left: auto;
+  padding: 2px 10px;
+  border-radius: 10px;
+  background: #ffd24a;
+  color: var(--ink);
+  font: 800 14px/1.4 var(--body);
+  white-space: nowrap;
+}
+.fb-pages:empty {
+  display: none;
+}
+/* Guide: tiles never push their label out of the card. */
+.fb-tile {
+  min-width: 0;
+  overflow: hidden;
+}
+.paper .fb-tile strong,
+.fb-tile small {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+.fb-out {
+  color: #6a5a44;
+  font-weight: 700;
+}
+/* Patterns: a page for each pattern, with a slot for each field it was seen in. */
+.pg-slots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+.pg-slot {
+  margin: 0;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  text-align: center;
+  background: #fffaf0;
+  border-radius: 6px;
+  box-shadow:
+    0 2px 0 #d9c8a2,
+    0 0 0 2px #eadfc4 inset;
+}
+.pg-slot img {
+  width: 72px;
+  height: 72px;
+  image-rendering: pixelated;
+}
+.pg-slot b {
+  font-size: 15px;
+  line-height: 1.2;
+}
+.pg-slot small {
+  color: #6a5a44;
+  font-size: 14px;
+}
+.pg-slot p {
+  font-size: 14px;
+  line-height: 1.3;
+  color: #4a3d2c;
+}
+.pg-status {
+  font-weight: 800;
+  color: #28465a;
+}
+.paper .fb-page h3.pg-evidence {
+  margin: 8px 0 0;
+  font: 400 22px/1 var(--display);
+}
+/* Reactions: drawn when found, a faint shadow until then. */
+.rx-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 10px;
+}
+.rx-card {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: #fffaf0;
+  box-shadow:
+    0 2px 0 #d9c8a2,
+    0 0 0 2px #eadfc4 inset;
+}
+.rx-card img {
+  width: 72px;
+  height: 72px;
+  flex: none;
+  image-rendering: pixelated;
+}
+.rx-card h2 {
+  margin: 0 0 4px;
+}
+.rx-card p {
+  line-height: 1.35;
+}
+.rx-card.faint {
+  background: #f1e8d0;
+  box-shadow: none;
+}
+.rx-card.faint img {
+  filter: grayscale(1);
+  opacity: 0.35;
+}
+.rx-card.faint p {
+  color: #7a6a52;
+  font-style: italic;
+}
+.sk-told img {
+  width: 72px;
+  height: 72px;
+}
+.sk-postcard {
+  background: #f4f9fd;
+}
+/* A pattern page has no picture beside its title. */
+.fb-card.pg > header {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+@media (max-width: 560px) {
+  .fb-card.pg > header {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fb-card.pg > header .fb-badge {
+    grid-column: 1;
+    grid-row: 2;
+  }
+}
+.sk-grown {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 2px;
+}

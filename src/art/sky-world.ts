@@ -341,6 +341,7 @@ export function animateIsland(
   repairs: Works,
   wind: number,
   windDistance: number,
+  roll = 0,
 ) {
   const { box, oval, line, shape } = painter(ctx)
   for (const [x, y, w, h] of falls[index]) waterfall(ctx, x, y, w, h, t)
@@ -446,6 +447,9 @@ export function animateIsland(
       box(x - 1, y + 9, 3, 4, lit ? gold : wine)
     })
   } else if (!cleared) {
+    // `roll` pushes the storm apart and thins it, for the moment the lighthouse is relit.
+    ctx.save()
+    ctx.globalAlpha = 1 - roll
     for (const s of [-1, 1]) {
       const lobes = [
         [22, -7, 9],
@@ -458,19 +462,20 @@ export function animateIsland(
       ]
       for (let layer = 0; layer < 3; layer++)
         for (const [u, v, r] of lobes) {
-          const x = s * (u + Math.sin(t + u) * 2),
+          const x = s * (u + roll * 120 + Math.sin(t + u) * 2),
             y = v + Math.cos(u + t) * 2
           oval(x, y - layer * 3, r, r * 0.72, ['#3b3763', '#62528e', '#8a79b8'][layer])
         }
       for (const [u, v, r] of lobes) {
-        oval(u * s, v - 4, r * 0.82, r * 0.59, '#7061a4')
-        oval(u * s + 4, v - 2, r * 0.76, r * 0.45, '#564a8a')
-        box(u * s, v + 6, r, 1, '#8874bc')
+        oval((u + roll * 120) * s, v - 4, r * 0.82, r * 0.59, '#7061a4')
+        oval((u + roll * 120) * s + 4, v - 2, r * 0.76, r * 0.45, '#564a8a')
+        box((u + roll * 120) * s, v + 6, r, 1, '#8874bc')
       }
       const x = s * 62
       if ((t + s + 1) % 4 < 0.76)
         shape('#fff3a0', x, -20, x - 9, -3, x - 2, -4, x - 10, 12, x + 7, -9, x, -8, x + 6, -20)
     }
+    ctx.restore()
   }
   if (index === 3 && complete) {
     // Each of the five lenses follows its matching village lantern.
@@ -554,4 +559,74 @@ export function farSpires() {
     box(x - w * 0.54 + 5, y, 1, 46, '#b7ebf5')
   }
   return ctx.canvas
+}
+
+const dusk: HTMLCanvasElement[] = []
+/** The moored ship before anyone can fly it: lamps out, sails slack, the colours gone dim. */
+export function skyshipDusk(frame: number): HTMLCanvasElement {
+  const f = Math.floor(frame) & 3
+  if (dusk[f]) return dusk[f]
+  const base = skyship(f)
+  const ctx = sheet(base.width, base.height)
+  ctx.drawImage(base, 0, 0)
+  ctx.globalCompositeOperation = 'source-atop'
+  ctx.fillStyle = '#2b3470a6'
+  ctx.fillRect(0, 0, base.width, base.height)
+  return (dusk[f] = ctx.canvas)
+}
+
+let valley: HTMLCanvasElement | undefined
+/**
+ * Sunleaf Valley seen from just above, for the moment of takeoff: rolling green hills, the river, a cottage
+ * and the two mooring posts. 720 wide and 260 high; the ship's hull rests at the top of the centre.
+ */
+export function valleyFromAbove(): HTMLCanvasElement {
+  if (valley) return valley
+  const ctx = sheet(720, 260)
+  const { box, oval, shape, line } = painter(ctx)
+  const rand = rng(4172)
+  const top = 34
+  box(0, top, 720, 226, '#5aa84a')
+  for (const [x, y, w, h, c] of [
+    [90, top + 4, 190, 28, '#8ed15a'],
+    [320, top + 12, 230, 34, '#7cc855'],
+    [600, top + 2, 190, 26, '#8ed15a'],
+    [200, top + 70, 260, 46, '#4b9a46'],
+    [500, top + 90, 260, 52, '#438d44'],
+    [60, top + 130, 200, 60, '#3d8442'],
+    [380, top + 170, 360, 60, '#37793f'],
+  ] as const)
+    oval(x, y, w, h, c)
+  // River
+  for (let x = 0; x < 720; x += 2) {
+    const y = top + 38 + Math.sin(x * 0.02) * 9 + x * 0.05
+    box(x, y, 2, 7, '#3aa0cf')
+    box(x, y, 2, 2, '#9fe3f5')
+  }
+  // Trees and fences
+  for (let i = 0; i < 46; i++) {
+    const x = rand(700) + 10,
+      y = top + 20 + rand(210)
+    if (Math.abs(x - 360) < 62 && y < top + 42) continue
+    oval(x, y + 5, 7, 3, '#2d6a3c')
+    box(x - 1, y, 3, 6, '#5b3a2e')
+    oval(x, y - 3, 7, 7, '#2f7a3a')
+    oval(x - 1, y - 5, 5, 5, '#4da148')
+  }
+  // The cottage on the left, and a windmill sail on the right
+  box(168, top + 54, 28, 18, '#e8d4a8')
+  shape('#c0463f', 164, top + 55, 182, top + 40, 200, top + 55)
+  box(178, top + 62, 7, 10, '#6b3f2a')
+  box(560, top + 50, 12, 24, '#f2e4c4')
+  line(566, top + 48, 580, top + 36, '#7a5438', 2)
+  line(566, top + 48, 552, top + 60, '#7a5438', 2)
+  // Mooring posts and the landing green the ship rested on
+  oval(360, top + 4, 54, 9, '#6fbe52')
+  for (const x of [330, 390]) {
+    box(x - 2, top - 8, 5, 14, '#5b3a2e')
+    box(x - 3, top - 9, 7, 3, '#b8854f')
+  }
+  for (let i = 0; i < 90; i++) box(rand(720), top + 8 + rand(240), 1, 2, '#9edc6e')
+  valley = ctx.canvas
+  return valley
 }

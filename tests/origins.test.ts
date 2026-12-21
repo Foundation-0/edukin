@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { encounter, loadGame, newGame, rest, saveGame } from '../src/game'
+import { oldStart, reloaded } from './old-start'
 import {
   allOrigins,
   discover,
@@ -13,7 +14,7 @@ import {
 } from '../src/origin-rules'
 
 test('each origin has a unique pair and a condition, and supports retries and reverse order', () => {
-  const g = newGame()
+  const g = oldStart()
   assert.equal(Object.keys(origins).length, starters.length + discoveries.length)
   assert.equal(pairFor('em', 'em'), undefined)
   assert.equal(discover(g, 'fire', 'rock', 0).status, 'invalid')
@@ -42,7 +43,7 @@ test('each origin has a unique pair and a condition, and supports retries and re
 })
 
 test('the electrical chain requires each discovery and stays separate from melting rock', () => {
-  const g = newGame()
+  const g = oldStart()
   assert.equal(discover(g, 'spark', 'fuel', 2).status, 'locked')
   assert.equal(discover(g, 'fire', 'iron', 1).status, 'locked')
   assert.equal(discover(g, 'heat', 'rock', 0).status, 'earned')
@@ -57,7 +58,7 @@ test('the electrical chain requires each discovery and stays separate from melti
 })
 
 test('migration preserves old saves, repairs invalid chains on read, and rejects bad writes', () => {
-  const g = newGame()
+  const g = reloaded(oldStart())
   let raw = JSON.stringify({ ...g, origins: undefined })
   const store = {
     getItem: () => raw,

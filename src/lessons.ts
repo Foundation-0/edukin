@@ -11,11 +11,11 @@ export const lessons: Record<string, Lesson[]> = {
   pip: [
     {
       title: 'Leaf Kitchen',
-      clue: 'I brought twin bean plants. Their leaves use light energy to turn water and carbon dioxide into sugars.',
-      question: 'Both plants get air and water. Where will a plant make more sugar today?',
-      choices: ['In my dark cupboard', 'On my sunny windowsill', 'Both make the same amount'],
+      clue: 'Look at the sky today. The Sun lights one leaf on this tree, and a branch shades another leaf on the same tree. Leaves use light energy to turn water and carbon dioxide into sugars.',
+      question: 'Same tree, same air, same water. Only the light is different. Which leaf makes more sugar today?',
+      choices: ['The leaf in the shade', 'The leaf in the sunshine', 'Both make the same amount'],
       answer: 1,
-      why: 'The plant on my sill has light energy for photosynthesis. That is how its leaves make sugars.',
+      why: 'The leaf in the sunshine has more light energy for photosynthesis. That is how its cells make sugars. Everything else was the same, so the light made the difference.',
     },
     {
       title: 'Garden Fair Test',

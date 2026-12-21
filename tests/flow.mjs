@@ -1,6 +1,7 @@
 // Exercise real mouse and touchscreen paths, including fast swipes between stars.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
+import { skipCreator } from './lib/creator.mjs'
 
 const browser = await chromium.launch()
 try {
@@ -62,46 +63,74 @@ try {
     await page.locator('.flow-loop').waitFor()
     await drag(path)
   }
-  await page.goto(process.env.BASE_URL || 'http://127.0.0.1:5173/')
+  const mon = (id, level) => ({ id, level, mastery: 0, xp: 0, hp: 18 + level * 3, battles: 0 })
+  async function seedOldSave(team, emerged) {
+    await page.waitForFunction(() => window.edumonDev)
+    // The spring swallows are sighted in the first seconds of a new game. Let that be written down first: a
+    // sighting needs the curiosity record, which the next step takes away from the page while it is still running.
+    await page.waitForFunction(
+      () => JSON.parse(localStorage.getItem('edumon.save.v1') ?? '{}').curiosity?.wonders?.swallows?.length >= 1,
+      null,
+      { timeout: 20000 },
+    )
+    await page.evaluate((team) => {
+      const { g, persist } = window.edumonDev
+      delete g.curiosity
+      delete g.findKit
+      g.team = team
+      g.lead = team[0].id
+      persist()
+    }, team)
+    await page.reload() // loading an old save restores curiosity with the team emerged
+    await page.waitForFunction(() => window.edumonDev)
+    await page.evaluate(
+      ({ emerged, wonders }) => {
+        const { g, persist } = window.edumonDev
+        for (const id of emerged) g.curiosity.emerged[id] = 0
+        for (const id of wonders) g.curiosity.wonders[id] = [0]
+        persist()
+      },
+      { emerged, wonders: WONDERS },
+    )
+    // Pin a dry afternoon (day 196, 14:00) so Cindrift, which hides from rain, is always out.
+    await page.goto(base + '#t=283080&seed=7&full')
+    await page.reload()
+  }
+  const WONDERS = ['rainbow', 'river-mist', 'dew-webs', 'hoar-frost', 'meteor-shower', 'moon-halo', 'fairy-ring', 'frogspawn', 'dawn-chorus', 'glow-worms', 'swallows', 'bluebells', 'mayfly-swarm']
+  const base = (process.env.BASE_URL || 'http://127.0.0.1:5173/valley/').split('#')[0]
+  // The skill tree and the ring battles this suite plays are hidden in the alpha: #full brings them back.
+  await page.goto(base + '#full')
+  await skipCreator(page)
+  // A new game has no companion, so nothing wild is on the map yet.
   await press('[data-do="map"]')
-  await press('[aria-label^="Walk to Cindrift"]')
-  await page.locator('.battle-field').waitFor({ timeout: 24000 })
-  const { start, stars } = await geometry()
-  await drag([start, stars[0]])
-  assert.equal((await save()).battle.turn, 1, 'releasing early costs no turn')
-  await page.keyboard.press('ArrowRight')
-  await page.locator('.flow-moving').waitFor()
-  await page.keyboard.press('Backspace')
-  await collect()
-  const first = (await save()).battle
-  assert.equal(first.turn, 2)
-  assert.equal(first.foe.hp, 18)
-  await collect()
-  assert.equal((await save()).battle.foe.hp, 3)
-  await loop()
-  assert.ok((await save()).team.some((m) => m.id === 'ember'))
+  assert.equal(await page.locator('[aria-label^="Walk to Cindrift"]').count(), 0, 'Cindrift waits until it emerges')
   await press('[data-do="close"]')
-  await press('[data-do="map"]')
-  await press('[aria-label^="Walk to Cindrift"]')
-  await page.locator('.battle-field').waitFor({ timeout: 24000 })
-  await press('[data-command="learn"]')
+  // The trails below are tested from an old save (Spriglet on the team, no curiosity data), which keeps its
+  // battles. Cindrift is marked emerged without joining, so a wild Cindrift stands on the map (a Curious Valley
+  // companion would join the moment it emerged). Wonders are marked seen
+  // so their cards do not interrupt the walk. Dev build only (window.edumonDev), as it saves minutes of play.
+  await seedOldSave([mon('pip', 5)], ['ember'])
+  // The valley trail (a battle in the ring) is not covered here yet: the star trail is being rebuilt for ring
+  // battles and its checks come back with it. For now the star trail is checked where it still lives, in the
+  // Skybound island battles below. What the valley half also set up is one lesson learned and applied in a
+  // fight, so the Skill tree checks further down still have their state: learn it through the Study page and
+  // record it as applied with the dev hooks.
+  await press('[data-do="companion"]')
+  await press('.lesson-row:has-text("Learn")')
   await press('.study-options button:nth-child(2)')
   await press('.study-done')
+  await press('[data-do="close"]')
+  await page.evaluate(() => {
+    const { g, persist } = window.edumonDev
+    g.applied = ['pip1-0']
+    persist()
+  })
   async function fork(label) {
     const { start, stars, gates, end } = await geometry()
     assert.equal(stars.length, 2)
     assert.equal(gates.length, 2)
     await drag([start, stars[0], gates.find((g) => g.label === label).point, stars[1], end])
   }
-  await fork('Sun')
-  const earned = await save()
-  assert.match(earned.battle.log, /3★ \+4/)
-  assert.equal(earned.battle.foe.hp, 13)
-  assert.deepEqual(earned.applied, ['pip1-0'])
-  await page.locator('.flow-hint').filter({ hasText: 'Pause photosynthesis' }).waitFor()
-  await fork('Sun') // The goal is now to pause photosynthesis.
-  assert.equal((await save()).battle, null, 'the trail can finish a rematch after a lesson')
-  await press('[data-do="close"]')
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.reload()
   assert.deepEqual((await save()).applied, ['pip1-0'])
@@ -113,6 +142,8 @@ try {
   await page.getByText(/Teach Spriglet why/).waitFor()
   await press('[data-do="close"]')
   await press('[data-do="sky"]')
+  // The first takeoff plays before the sky controls appear.
+  await page.locator('.sk-bar [data-sky="chart"]').waitFor({ timeout: 25000 })
   await press('.sk-bar [data-sky="chart"]')
   await press('[data-sky="fly:0"]')
   await page.locator('[data-sky="trial:0"]').waitFor({ timeout: 18000 })

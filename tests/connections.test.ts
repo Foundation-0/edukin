@@ -11,6 +11,7 @@ import {
 import { UnifiedConceptGraph } from '../src/backend/graph'
 import { recipes } from '../src/breeding'
 import { newGame } from '../src/game'
+import { oldStart } from './old-start'
 import { discoveries } from '../src/origin-rules'
 import { projects } from '../src/projects'
 import { insights, learningGraph } from '../src/sky/learning'
@@ -52,7 +53,7 @@ test('Living collection links every picture to the actual playable prerequisites
 })
 
 test('The journal recognizes a learned lesson without granting its project or descendants', () => {
-  const g = newGame()
+  const g = oldStart()
   g.team[0].mastery = 1
   g.completedProjects = ['nursery']
   g.garden = ['grove']

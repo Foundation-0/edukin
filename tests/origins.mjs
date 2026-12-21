@@ -1,21 +1,17 @@
+// Origins is switched off (src/flags.ts ORIGINS_ON = false), so this script now proves the player cannot reach it:
+// no toolbar button, no garden tab, no O key, and #origins does not open an Origins panel. It exits 0 when all hold.
 // Run offline against the portable build, or set BASE_URL. MOBILE=1 uses touch.
 import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright'
+import { skipCreator } from './lib/creator.mjs'
+import { reloadFull } from './lib/full.mjs'
 
-const game = process.env.BASE_URL || pathToFileURL(resolve('dist/Edumon.html')).href
-const saveKey = 'edumon.save.v1'
+// The old systems this suite plays (fieldwork, careers, the garden) are hidden in the alpha: #full brings them back.
+const game = (process.env.BASE_URL || pathToFileURL(resolve('dist/Edumon.html')).href).split('#')[0] + '#full'
 const mobile = process.env.MOBILE === '1'
 const viewport = mobile ? { width: 390, height: 844 } : { width: 1280, height: 800 }
-const discoveries = [
-  { id: 'star', name: 'Starbud', pair: ['gravity', 'cloud'], answer: 1, hint: /Gravity pulls inward/ },
-  { id: 'magnet', name: 'Polara', pair: ['iron', 'em'], answer: 2, hint: /tiny magnets the same way/ },
-  { id: 'spark', name: 'Zaplet', pair: ['em', 'air'], answer: 0, hint: /electric charges to move/ },
-  { id: 'fire', name: 'Flickeroot', pair: ['spark', 'fuel'], answer: 2, hint: /Picture a triangle/ },
-  { id: 'melt', name: 'Ferrush', pair: ['fire', 'iron'], answer: 1, hint: /glow while it is still solid/ },
-  { id: 'magma', name: 'Magmole', pair: ['heat', 'rock'], answer: 0, hint: /Cracked rock is still solid/ },
-]
 
 const browser = await chromium.launch()
 try {
@@ -24,105 +20,37 @@ try {
   page.on('pageerror', (error) => errors.push(error.message))
   page.setDefaultTimeout(6000)
   if (game.startsWith('file:')) await page.context().setOffline(true)
-
-  const button = (name) => page.getByRole('button', { name, exact: true })
   const press = (control) => (mobile ? control.tap() : control.click())
-  const click = (name) => press(button(name))
-  const see = (value) => page.getByText(value, { exact: true }).waitFor()
-  const starter = (id) => page.locator(`button[data-origin="${id}"]`)
-  const choice = (index) => page.locator(`button[data-condition="${index}"]`)
-  const album = page.locator('.or-book')
-  const save = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key)), saveKey)
-
-  async function fits(state) {
-    for (const width of [320, 390]) {
-      await page.setViewportSize({ width, height: 844 })
-      const excess = await page.locator('.or-lab').evaluate((lab) =>
-        [document.documentElement, lab.closest('.panel-body'), lab].map(
-          (element) => element.scrollWidth - element.clientWidth,
-        ),
-      )
-      assert.ok(excess.every((amount) => amount <= 1), `${state} overflows at ${width}px: ${excess}`)
-    }
-    await page.setViewportSize(viewport)
+  const noOrigins = async (where) => {
+    assert.equal(await page.locator('[data-origin], .or-lab, .or-book, [data-do="origins"]').count(), 0, `${where}: no Origins UI`)
+    assert.equal(await page.getByRole('button', { name: /Origins/ }).count(), 0, `${where}: no Origins button`)
   }
 
   await page.goto(game)
-  const originsButton = page.locator('#hud').getByRole('button', { name: 'Origins', exact: true })
-  await press(originsButton)
-  await see('0 / 6 found')
-  const fresh = await save()
-  assert.deepEqual(fresh.origins, [])
-  assert.equal(fresh.bag.orbs, 6)
-  assert.equal(await page.locator('button[data-origin]').count(), 8)
-  assert.equal(await album.locator('[aria-label="Undiscovered"]').count(), 6)
-  await fits('Origins partner pool')
+  await skipCreator(page)
+  await page.locator('#hud').waitFor()
+  await noOrigins('toolbar')
+  await page.keyboard.press('o')
+  await page.waitForTimeout(300)
+  await noOrigins('after the O key')
+  assert.equal(await page.locator('[role="dialog"]').filter({ hasText: /Origins/ }).count(), 0, 'the O key opens nothing')
 
-  const found = []
-  for (const { id, name, pair: [first, second], answer, hint } of discoveries) {
-    const inherited = id === 'fire' || id === 'melt'
-    if (inherited) {
-      const parentName = id === 'fire' ? 'Zaplet' : 'Flickeroot'
-      await page.getByRole('button', { name: `Remove ${parentName}` }).waitFor()
-    } else {
-      await press(starter(first))
-    }
-    await press(starter(second))
-    await choice(answer).waitFor()
-    if (id === 'star') await fits('Origins question')
+  // The garden is still reachable and carries only its Breeding tab.
+  // A new game has no dock yet (it arrives with the first companion): the J key opens the journal.
+  await page.keyboard.press('j')
+  await press(page.getByRole('button', { name: /^Breeding Garden/ }))
+  await page.locator('button[data-parent="pip"]').waitFor()
+  await noOrigins('garden')
+  assert.equal(await page.locator('.book-tabs button').count(), 1, 'the garden shows only the Breeding tab')
 
-    const wrong = choice((answer + 1) % 3)
-    await press(wrong)
-    assert.match(await page.locator('.or-question [role="status"]').innerText(), hint)
-    assert.match(await wrong.getAttribute('class'), /\bor-miss\b/)
-    assert.deepEqual((await save()).origins, found)
-
-    await press(choice(answer))
-    await page.getByRole('heading', { name: `Discovered ${name}!`, exact: true }).waitFor()
-    found.push(id)
-    await see(`${found.length} / 6 found`)
-    const current = await save()
-    assert.deepEqual(current.origins, found)
-    assert.deepEqual(current.team, fresh.team)
-    assert.equal(current.bag.orbs, 6)
-    assert.equal(await album.locator('button[data-family]').count(), found.length)
-
-    if (id === 'spark' || id === 'fire') {
-      await click(`Use ${name}`)
-    } else {
-      await click('New pair')
-    }
-  }
-
-  await see('Your cottage now refills 7 orbs!')
-  await page.reload()
-  await originsButton.waitFor()
-  if (mobile) await press(originsButton)
-  else await page.keyboard.press('o')
-  await see('6 / 6 found')
-  assert.deepEqual((await save()).origins, found)
-  assert.equal(await album.locator('[aria-label="Undiscovered"]').count(), 0)
-  for (const { name } of discoveries) await album.getByRole('button', { name: `Review ${name}` }).waitFor()
-  await fits('Completed Origins partner pool and album')
-  await click('Review Ferrush')
-  await page.getByRole('heading', { name: 'Meet Ferrush!', exact: true }).waitFor()
-  await page.getByText(/Above its melting point the iron is liquid/).waitFor()
-  await fits('Origins family review')
-  assert.deepEqual((await save()).origins, found)
-
-  await click('Close')
-  await click('Bag')
-  await see('Catch orbs ×6')
-  await click('Visit cottage to restock')
-  await button('Rest and restock').waitFor({ timeout: 22000 })
-  assert.match(await page.locator('.supplies').innerText(), /6 \/ 7 orbs/)
-  await click('Rest and restock')
-  await click('Bag')
-  await see('Catch orbs ×7')
-  await page.reload()
-  assert.equal((await save()).bag.orbs, 7)
+  // A saved link to #origins must not open an Origins panel.
+  await page.goto(game.split('#')[0] + '#origins&full')
+  await reloadFull(page)
+  await page.locator('#hud').waitFor()
+  await page.waitForTimeout(800)
+  await noOrigins('#origins link')
   assert.deepEqual(errors, [])
-  console.log('Passed: all six Origins pairs, feedback, follow-up pairs, family album, reload and cottage reward.')
+  console.log(`Origins entry points are absent on ${mobile ? 'mobile' : 'desktop'}.`)
 } finally {
   await browser.close()
 }
