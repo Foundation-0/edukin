@@ -71,22 +71,30 @@ try {
   const tools = (page) => {
     const press = (control) => (mobile ? control.tap() : control.click())
     const save = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key)), saveKey)
-    /** Screen position of a world point, from the same camera the world uses. */
+    /**
+     * Screen position of a world point, from the same camera the world uses. The hero's legs take a moment to stop and
+     * the view follows on a spring (and both hold where they are while a card is open), so this waits until the hero
+     * stands and the view rests on them.
+     */
     const screen = async (wx, wy) => {
-      const g = await save()
-      return page.evaluate(
-        ({ wx, wy, hero, halfW, halfH }) => {
+      const spot = await page.waitForFunction(
+        ({ wx, wy, halfW, halfH }) => {
           const c = document.querySelector('#world')
           const w = c.offsetWidth,
             h = c.offsetHeight
           const scale = Math.max(w / 810, h / 590, Math.min(Math.max(w / 575, h / 394, 1.55), w / 270, h / 253))
           const inset = w <= 610 ? Math.ceil(150 / scale) : 0
+          const hero = window.edumonDev.physics.state().hero,
+            view = window.edumonWorld.camera
           const cx = Math.floor(Math.min(halfW - c.width, Math.max(-halfW, hero.x - c.width / 2)))
           const cy = Math.floor(Math.min(halfH - c.height, Math.max(-halfH - inset, hero.y - c.height / 2 - 13)))
+          if (hero.vx || hero.vy || view.x !== cx || view.y !== cy) return null
           return { x: ((wx - cx) * c.clientWidth) / c.width, y: ((wy - cy) * c.clientHeight) / c.height }
         },
-        { wx, wy, hero: g.position, halfW, halfH },
+        { wx, wy, halfW, halfH },
+        { timeout: 30000 },
       )
+      return spot.jsonValue()
     }
     const tapAt = (p) => (mobile ? page.touchscreen.tap(p.x, p.y) : page.mouse.click(p.x, p.y))
     const tapWorld = async (wx, wy) => tapAt(await screen(wx, wy))
@@ -95,13 +103,19 @@ try {
       const spot = await page.evaluate(
         ({ s }) => {
           const world = window.edumonWorld
+          const on = (x, y) => world.pickAt(x, y) === s.id
+          // A tap lands up to half a unit off the spot it is meant for, so a spot with the plant on every side of it
+          // is best, and one at the very edge of the picture will only do when there is no other.
+          let edge = null
           for (let r = 0; r <= 16; r += 2)
             for (let a = 0; a < 360; a += 30) {
               const x = s.x + r * Math.cos((a * Math.PI) / 180),
                 y = s.y - 4 + r * Math.sin((a * Math.PI) / 180)
-              if (world.pickAt(x, y) === s.id) return { x, y }
+              if (!on(x, y)) continue
+              if (on(x - 1, y) && on(x + 1, y) && on(x, y - 1) && on(x, y + 1)) return { x, y }
+              edge ??= { x, y }
             }
-          return null
+          return edge
         },
         { s: { id: s.id, x: s.x, y: s.y } },
       )
@@ -412,6 +426,11 @@ try {
     await p.keyboard.down('d')
     await p.waitForTimeout(4500)
     await p.keyboard.up('d')
+    // The hero's legs take a moment to stop, and the game saves where the hero stands once it has.
+    await p.waitForFunction(
+      (key) => Math.abs(JSON.parse(localStorage.getItem(key)).position.x - window.edumonDev.g.position.x) < 0.5,
+      saveKey,
+    )
     const x = (await tt.save()).position.x
     await p.context().close()
     return x

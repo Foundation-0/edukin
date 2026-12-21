@@ -46,7 +46,8 @@ export interface SeedAir {
   ground: (x: number, y: number) => Ground
 }
 
-let counter = 0
+/** The number the next seed gets. A check that plays the same minutes twice starts the count again. */
+export const numbers = { next: 0 }
 /** Seeds leaving one clock: a loose cluster that the wind then pulls apart. `push` is a puff of breath. */
 export function release(
   at: Point,
@@ -63,7 +64,7 @@ export function release(
     vx: push.x + (rand() - 0.5) * 16,
     vy: push.y + (rand() - 0.5) * 10,
     age: -rand() * 0.25,
-    n: counter++,
+    n: numbers.next++,
     by,
     ox: at.x,
     oy: at.y,

@@ -6,8 +6,10 @@ import { specimensOf } from '../src/living/specimens'
 import { freshLiving } from '../src/living/state'
 import { restorePlay } from '../src/play/save'
 import { createPlayView, type PlayEnv, type PlayHooks } from '../src/play/view'
+import { numbers } from '../src/play/seeds'
 import { eventLog } from '../src/physics/log'
 import { AIR, H } from '../src/physics/units'
+import { bridges, onBridge, river, water } from '../src/land'
 import { springStep } from '../src/physics/num'
 import { SWAY_CAP, SWAY_GAIN, SWAY_ZETA, staticLean, swayHz, swayPool } from '../src/physics/sway'
 import { CAM_OMEGA, camOf, camSnap, camStep } from '../src/physics/camera'
@@ -552,6 +554,55 @@ test('a shy kin with no way to follow turns up out of sight and never pops into 
   assert.equal(seen[jumps[0]], false, 'and nobody saw it')
   const end = path[path.length - 1]
   assert.ok(Math.hypot(end.x - m.env.hero.x, end.y - m.env.hero.y) < 240)
+})
+
+test('a shy kin that comes into view on a bridge runs on to the bank before it hides', () => {
+  const b = bridges[0],
+    mid = river(b),
+    dry = (x: number, y: number) => !water(x, y)
+  const m = meadow({ wind: () => ({ x: 0, y: 0 }), open: dry })
+  m.env.sky.weather.windSpeed = 0
+  m.env.hero = { x: mid - 260, y: b }
+  m.step()
+  // The hero crosses, and stops where the edge of the view lies on the middle of the bridge.
+  let decked = 0
+  for (let i = 0; i < 60 * 30; i++) {
+    m.env.moving = m.env.hero.x < mid + 240
+    if (m.env.moving) m.env.hero = { x: m.env.hero.x + 104 * H, y: b }
+    m.step()
+    const k = m.view.debug.state().shy!
+    if (!dry(k.x, k.y)) {
+      decked++
+      assert.ok(onBridge(k.x, k.y), 'it crosses by the bridge')
+    }
+  }
+  assert.ok(decked > 5, 'it did cross the water: ' + decked)
+  const end = m.view.debug.state().shy!
+  assert.ok(end.x > mid && dry(end.x, end.y), `it hid on the far bank: ${end.x - mid} from the middle of the river`)
+  assert.ok(Math.hypot(end.x - m.env.hero.x, end.y - m.env.hero.y) > 30, 'and left the hero some room')
+})
+
+test('less motion changes what is drawn and nothing that happens', () => {
+  const run = (reduced: boolean) => {
+    // How a seed weaves goes by its number, so both runs count from the same one.
+    numbers.next = 0
+    const m = meadow({ reduced })
+    const out: unknown[] = []
+    for (let i = 0; i < 60 * 45; i++) {
+      // The hero strolls out and back, so that clocks are brushed, gusts pass and the kin comes and goes.
+      m.env.moving = i % 600 < 200
+      if (m.env.moving) m.env.hero = { x: m.env.hero.x + (i % 1200 < 600 ? 104 : -104) * H, y: m.env.hero.y }
+      if (i % 300 === 0) m.view.debug.dropSeed(m.env.hero.x + 30, m.env.hero.y)
+      m.step()
+      if (!reduced) m.view.lean(m.env, 40, 40, 'fern', 1)
+      if (i % 30 === 0) out.push([m.view.debug.state().shy, m.view.debug.seeds()])
+    }
+    return JSON.stringify([out, m.env.log.all()])
+  }
+  const quiet = run(true)
+  assert.match(quiet, /"kind":"landed"/)
+  assert.match(quiet, /"state":"chase"/)
+  assert.equal(quiet, run(false))
 })
 
 test('streaks ride the field: slow in a lee, quick in a gust, at the height of 1.5 m', () => {

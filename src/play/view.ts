@@ -169,6 +169,8 @@ const SHIFT = 12
 /** Units between the footprints the hero leaves for a shy kin to follow, and the most that are kept. */
 const PRINT = 8
 const PRINTS = 600
+/** How much room a kin that is still wary leaves the hero as it catches up, in units. */
+const ROOM = 60
 const bitsOf = (mask: number) => {
   let n = 0
   for (let m = mask; m; m &= m - 1) n++
@@ -179,14 +181,23 @@ const factBy = (by: Seed['by']): FactBy => (by === 'gust' ? 'wind' : by)
 export function createPlayView(hooks: PlayHooks) {
   const g = hooks.game
   const play = g.play
-  let seedRand = 0x9e3779b9 ^ (g.living.seed | 0)
-  /** Not the save's dice: play may fall differently each time. */
-  const rand = () => {
-    seedRand ^= seedRand << 13
-    seedRand ^= seedRand >>> 17
-    seedRand ^= seedRand << 5
-    return (seedRand >>> 0) / 4294967296
+  /** A run of dice of its own, different in each game. */
+  const dice = (salt: number) => {
+    let n = salt ^ (g.living.seed | 0)
+    return () => {
+      n ^= n << 13
+      n ^= n >>> 17
+      n ^= n << 5
+      return (n >>> 0) / 4294967296
+    }
   }
+  /** Not the save's dice: play may fall differently each time. */
+  const rand = dice(0x9e3779b9)
+  /**
+   * The dice of the drawn wind streaks, kept apart from the others. How many streaks there are depends on the music
+   * and on the reduced motion setting, and neither may change what the seeds, the gusts and the kin do.
+   */
+  const airRand = dice(0x6d2b79f5)
 
   // ---------- what stands and flies ----------
 
@@ -810,21 +821,26 @@ export function createPlayView(hooks: PlayHooks) {
     }
     k.state = 'home'
   }
-  /** One step of that run. It ends at the edge of the view, where the kin makes for a tuft of grass near the hero. */
+  /**
+   * One step of that run. It ends at the edge of the view, where the kin makes for a tuft of grass near the hero. On a
+   * bridge there is no grass, so it runs on to the bank first, and waits a few steps off if the hero is in the way.
+   */
   function follow(k: Shy, run: NonNullable<typeof trek>, dt: number, env: PlayEnv) {
     k.t = 0
     k.hop = 0
-    if (inView(env, k, 26) || run.route.length === 0) {
+    const seen = inView(env, k, 26)
+    if ((seen && env.open(k.x, k.y)) || run.route.length === 0) {
       trek = undefined
       const den = tuftFor(k, env)
       Object.assign(k, { home: den, to: { ...den }, vx: run.vel.vx, vy: run.vel.vy })
       return
     }
-    const hold = gripOn(env)(k.x, k.y)
-    stepWalker(run.vel, routeWant(k, run.vel, run.route, TREK, 1, hold), TREK, 1, hold, dt)
+    const hold = gripOn(env)(k.x, k.y),
+      wait = distance(k, env.hero) < ROOM
+    stepWalker(run.vel, wait ? { x: 0, y: 0 } : routeWant(k, run.vel, run.route, TREK, 1, hold), TREK, 1, hold, dt)
     if (Math.abs(run.vel.vx) > 1) k.face = run.vel.vx > 0 ? 1 : -1
     slideMove(k, run.vel, dt, crossable(env))
-    run.stuck = Math.hypot(run.vel.vx, run.vel.vy) < 2 ? run.stuck + dt : 0
+    run.stuck = !seen && Math.hypot(run.vel.vx, run.vel.vy) < 2 ? run.stuck + dt : 0
     if (run.stuck > 0.5) {
       trek = undefined
       turnUp(k, env)
@@ -836,7 +852,7 @@ export function createPlayView(hooks: PlayHooks) {
       const dx = p.x - k.x,
         dy = p.y - k.y,
         at = clamp(((env.hero.x - k.x) * dx + (env.hero.y - k.y) * dy) / (dx * dx + dy * dy || 1), 0, 1)
-      return distance({ x: k.x + dx * at, y: k.y + dy * at }, env.hero) > 60 && openRun(k, p, env.open)
+      return distance({ x: k.x + dx * at, y: k.y + dy * at }, env.hero) > ROOM && openRun(k, p, env.open)
     }
     const den = firstDen(env)
     if (env.clear(den.x, den.y) && wide(den)) return den
@@ -938,6 +954,7 @@ export function createPlayView(hooks: PlayHooks) {
       const stray = !env.open(k.x, k.y)
       if (slideMove(k, k.vel, dt, (x, y) => stray || env.open(x, y)) && !k.rest) k.rest = to
       if (k.rest && Math.hypot(k.vel.vx, k.vel.vy) < 0.5) k.vel.vx = k.vel.vy = 0
+      brushPast(k, amidKin, env)
     }
     if (k.rest) {
       // Waiting: it faces the hero and bounces on the spot now and then.
@@ -1281,22 +1298,22 @@ export function createPlayView(hooks: PlayHooks) {
       const { want, wantNear } = streakWant(env)
       let nearNow = 0
       for (const s of streaks) if (s.near) nearNow++
-      if (streaks.length - nearNow < want && rand() < dt * want * 0.9)
+      if (streaks.length - nearNow < want && airRand() < dt * want * 0.9)
         streaks.push({
-          ...streakSpot(env, () => ({ x: env.cam.x + rand() * env.w, y: env.cam.y + rand() * env.h })),
+          ...streakSpot(env, () => ({ x: env.cam.x + airRand() * env.w, y: env.cam.y + airRand() * env.h })),
           age: 0,
-          life: 1.4 + rand() * 1.2,
+          life: 1.4 + airRand() * 1.2,
           trail: [],
           id: streakId++,
         })
-      if (nearNow < wantNear && rand() < dt * wantNear * 1.4)
+      if (nearNow < wantNear && airRand() < dt * wantNear * 1.4)
         streaks.push({
           ...streakSpot(env, () => ({
-            x: env.hero.x + (rand() - 0.5) * 170,
-            y: env.hero.y - 14 + (rand() - 0.4) * 80,
+            x: env.hero.x + (airRand() - 0.5) * 170,
+            y: env.hero.y - 14 + (airRand() - 0.4) * 80,
           })),
           age: 0,
-          life: 1.8 + rand() * 1.4,
+          life: 1.8 + airRand() * 1.4,
           trail: [],
           near: true,
           id: streakId++,
