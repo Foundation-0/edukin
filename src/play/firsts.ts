@@ -16,6 +16,9 @@ export type FirstId =
   | 'first-landing'
   | 'first-water'
   | 'first-sky'
+  | 'first-knock'
+  | 'first-spores'
+  | 'first-log'
 
 export interface First {
   id: FirstId
@@ -26,7 +29,7 @@ export interface First {
   /** A question it leaves open, to wonder about. Never answered here. */
   wonder: string
   /** What the sketch shows (drawn in the field book). */
-  icon: 'seeds' | 'leap' | 'sprout' | 'kin' | 'far' | 'damp' | 'lift' | 'leaf' | 'still' | 'mark' | 'float'
+  icon: 'seeds' | 'leap' | 'sprout' | 'kin' | 'far' | 'damp' | 'lift' | 'leaf' | 'still' | 'mark' | 'float' | 'knock' | 'spores' | 'log'
 }
 
 export const FIRSTS: Record<FirstId, First> = {
@@ -113,6 +116,27 @@ export const FIRSTS: Record<FirstId, First> = {
     saw: 'Up in the airship, the seeds from a clock did not fall. They went up and up.',
     wonder: 'What was underneath them when they went up?',
     icon: 'lift',
+  },
+  'first-knock': {
+    id: 'first-knock',
+    title: 'Two stones, two sounds',
+    saw: 'I knocked on two stones. One rang and one went thud.',
+    wonder: 'What is different inside them?',
+    icon: 'knock',
+  },
+  'first-spores': {
+    id: 'first-spores',
+    title: 'Finer than flour',
+    saw: 'I blew on a toadstool, and a white dust came out from under it and drifted off.',
+    wonder: 'What is the dust for?',
+    icon: 'spores',
+  },
+  'first-log': {
+    id: 'first-log',
+    title: 'Somebody was home',
+    saw: 'I rolled a fallen log, and small grey creatures ran out from under it.',
+    wonder: 'Why do they like it under there?',
+    icon: 'log',
   },
 }
 

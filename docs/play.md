@@ -52,6 +52,15 @@ Dandelion patches and the open meadow carry seed heads. They are the first toy.
   instrument, a landmark or a wondering kin that is nearer than the clock gets the key or the tap, and while a clock is
   held E always blows it. The "Blow" label floats at the clock's head, and nothing else is offered for a closer look
   until it is blown (`src/play/priority.ts`).
+- Tapped, a clock is picked from beside it or from in front of its patch, where nothing is drawn over the hero, and the
+  hero looks at it (`src/play/stand.ts`).
+- Blowing is a breath of a second and a half (`src/play/breath.ts`). The hero draws in air, leans in and blows, and turns
+  downwind to do it unless the child has turned them another way. The seeds leave one after another, thick at first and
+  the last few one by one, and a bare stalk is left. The breath itself only carries a step or two. Reduced motion leaves
+  out the lean and the lines of breath.
+- No two seeds fly alike. Real pappus drags differ from seed to seed by about 15 percent (Cummins and others, 2018, measured
+  ten of them), so each has its own fall speed. They string out over 50 to 100 units in three seconds and come down one
+  by one, so the eye can follow a single seed.
 - A clock in the hand stays on its stalk in the save until it is blown, so closing the page with one held loses
   nothing.
 - Seeds ride the real wind. They go downwind, farther in a stronger wind, and farther from the hand than from the
@@ -106,20 +115,35 @@ The old way (name three plants, meet it by an oak) still works, for anyone who g
 Once it has joined, it still chases every seed. When the player picks a clock it bounds off downwind and waits where
 the seeds will come over. It is predicting, and showing its prediction with its feet.
 
+It loves a stroke. Tap it, or press E when nothing else is in reach: it looks at the hero, hops, purrs and shows a heart,
+and every third stroke in a row is a twirl. From farther off it comes running first. No page opens. Its page is behind
+its name on the screen (`src/play/stroke.ts`). A kin that is ready to grow still answers a tap with that.
+
 ### Touch first, lens second
 
 A tap on a tree, a shrub, a flower patch, a rock or the water now touches it. Trees shed leaves or blossom that drift
-downwind, rocks knock and may send a beetle running, water rings. A second tap on the same thing, or a tap on its name
+downwind, water rings. What everything answers is in `src/play/answers.ts`:
+
+- A rock is knocked on. Hard rock whose grains are grown together (granite, basalt, slate) rings and sheds a bright grain or
+  two. Sandstone and limestone, grains stuck together, give a dull thud and a puff of dust in their own colour. A beetle
+  may run out where it can be seen. When the child has heard both, it is a first time.
+- A mushroom or bracket is blown on, never touched: spores drift off on the wind.
+- A dead log is rolled a little, and somebody runs out from under it.
+- Fences and bridges knock like wood, a standing stone and the millstone like the rock they are.
+- Doors and signs have their own jobs and are left alone.
+
+A second tap on the same thing, or a tap on its name
 label, opens the lens as before. Nothing in the lens has been removed.
 
 ### First times
 
-There are twelve things the game notices the first time they happen: the first puff of seeds, the first of the child's
+There are fifteen things the game notices the first time they happen: the first puff of seeds, the first of the child's
 own seeds the kin catches, the first seed that floats away on the river, the first time keeping still brought the kin closer, the first seeds carried up
-past the airship, and so on. When one happens,
+past the airship, the first two rocks that sound different, the first spores, the first log rolled, and so on. When one happens,
 a small sketch lifts off the spot and drifts into the field book. Nothing opens. The very first sketch of a game
 first floats its question over the world, big and plain, for about three seconds, where the child can read it, and
-then goes to the book. Later sketches fly with a small burst and the same sting.
+then goes to the book. For the first puff all this waits two seconds, so that the seeds are seen before anything is said
+about them, and whatever happens meanwhile waits behind it. Later sketches fly with a small burst and the same sting.
 
 The Sketches page shows each one as the child's own drawing, with a line saying what they saw and a question it left
 open. The line states only what happened in front of them, and is worded for every way it can happen (the friendship sketch
@@ -213,6 +237,10 @@ Two things were taken away so the sky can be looked at:
 | `src/play/wind.ts` | Gusts and the wind at a point. Pure. |
 | `src/play/clocks.ts` | Where clocks grow, what a head looks like now, how a sown seed grows. Pure. |
 | `src/play/seeds.ts` | A seed's flight and landing. Pure. |
+| `src/play/breath.ts` | A breath: when each seed lets go, the air it moves, how the hero leans. Pure. |
+| `src/play/stand.ts` | Where to stand to pick a clock and be seen. Pure. |
+| `src/play/stroke.ts` | The player's own kin being glad of a stroke. Pure. |
+| `src/play/answers.ts` | What each thing answers to a hand, and the word for it. Pure. |
 | `src/play/shy.ts` | The shy kin's behaviour and trust. Pure. |
 | `src/play/morning.ts` | The fine first morning. Pure. |
 | `src/play/firsts.ts` | The first times and their words. |
@@ -234,7 +262,7 @@ Two things were taken away so the sky can be looked at:
 | `src/sky/greet.ts` | Draws a guardian looking out for the ship, and what it wants. |
 
 The world calls the view through one optional `play` entry, the same way it calls battles and moments. Rules have unit
-tests in `tests/play.test.ts` and `tests/meadow.test.ts`. `tests/frame.mjs` checks the lines, chips, buttons and
+tests in `tests/play.test.ts`, `tests/meadow.test.ts` and `tests/toy.test.ts`. `tests/frame.mjs` checks the lines, chips, buttons and
 panels. `tests/play.mjs` plays the opening in a browser, then a second game for
 the kin that asks, hops, and fetches a clock, and for seeds that float. The airship's seeds are drawn by
 `src/sky/airfx.ts` and stepped by `src/sky/flight.ts`. Their rules are tested in `tests/sky-tufts.test.ts`, and

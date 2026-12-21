@@ -3,6 +3,7 @@ import { ALPHA, ORIGINS_ON, airshipOpen } from './flags'
 import { chime } from './audio'
 import { morph } from './morph'
 import { REACTIONS } from './field/surfaces'
+import { touchVerb } from './play/answers'
 import { PIECES, earnedPieces, isTouch, learnedIcons, mood, newPieces, type Explained, type Piece } from './screen'
 import { explorer } from './art/village'
 import { skyship } from './art/sky-world'
@@ -241,15 +242,6 @@ export function hud(g: Game, root: HTMLElement, near?: Target, spec?: Specimen, 
   dial(g)
   proximity(g, near, spec, touched)
 }
-/** What a hand does first to each kind of thing. The lens comes after (docs/play.md). */
-const TOUCH: Partial<Record<Specimen['kind'], string>> = {
-  tree: 'Shake',
-  shrub: 'Rustle',
-  flower: 'Brush',
-  moss: 'Brush',
-  rock: 'Knock on',
-  water: 'Dip a hand in',
-}
 /**
  * The prompt for what E would do now: a creature or landmark first, then the specimen within reach. A specimen
  * is touched first and examined second, so the words follow: "Shake" a tree, then "Examine" it.
@@ -257,7 +249,7 @@ const TOUCH: Partial<Record<Specimen['kind'], string>> = {
 export function proximity(g: Game, t?: Target, s?: Specimen, touched = true) {
   const keys = document.querySelector('#keys')
   if (!keys) return
-  const verb = (s && !touched && TOUCH[s.kind]) || 'Examine'
+  const verb = (s && !touched && touchVerb(s)) || 'Examine'
   const name = t ? targetName(t) : s && g.living ? `${verb} · ${specimenName(g.living, s)}` : ''
   morph(
     keys,

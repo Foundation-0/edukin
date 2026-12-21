@@ -65,6 +65,8 @@ export interface Seed extends Point {
   by: 'hero' | 'gust' | 'kin'
   /** What follows is only for the flight and is never saved. Its speed up or down, drawn units a second. */
   vh?: number
+  /** Its own fall speed as a share of the usual one. */
+  fall?: number
   /** Where it was let go. */
   ox?: number
   oy?: number

@@ -84,8 +84,15 @@ export function plantArt(head: Head, lean = 0, tall = 7, winter = false) {
 }
 
 /** The head of a clock held up in a hand: the ball on a short stalk, hairs streaming to one side. */
-export function heldArt(stream: -1 | 0 | 1) {
+export function heldArt(stream: -1 | 0 | 1 | 'bare') {
   return cached('held:' + stream, 13, 14, ({ box, oval }) => {
+    if (stream === 'bare') {
+      // The stalk, and the little round button the seeds sat on.
+      box(6, 6, 1, 8, '#a8cc7c')
+      box(5, 4, 3, 2, '#d8d2b8')
+      box(5, 5, 3, 1, '#a08a62')
+      return
+    }
     box(6, 8, 1, 6, '#a8cc7c')
     oval(6, 4, 4, 4, '#9db4c4')
     oval(6, 4, 3, 3, '#f4fbff')
@@ -178,14 +185,59 @@ export function drawSeed(ctx: Ctx, x: number, y: number, h: number, tilt: number
   ctx.fillRect(px - 1, Math.round(y), 3, 1)
   ctx.globalAlpha = alpha
   ctx.fillStyle = '#ffffff'
-  ctx.fillRect(px - 2 + lean, py - 4, 5, 1)
-  ctx.fillRect(px - 1 + lean, py - 5, 1, 1)
-  ctx.fillRect(px + 1 + lean, py - 5, 1, 1)
+  // Its hairs stand apart with air between them, so that two seeds side by side are still two.
+  ctx.fillRect(px - 2 + lean, py - 5, 1, 1)
+  ctx.fillRect(px + lean, py - 6, 1, 1)
+  ctx.fillRect(px + 2 + lean, py - 5, 1, 1)
+  ctx.fillRect(px - 1 + lean, py - 4, 3, 1)
   ctx.fillStyle = '#dbe9f1'
-  ctx.fillRect(px - 1 + lean, py - 3, 3, 1)
+  ctx.fillRect(px + lean, py - 3, 1, 1)
   ctx.fillRect(px, py - 2, 1, 2)
   ctx.fillStyle = '#6b523a'
   ctx.fillRect(px - lean, py, 1, 2)
+  ctx.globalAlpha = 1
+}
+
+/**
+ * The hero's picture drawn a pixel or two wider, taller or leaning, with the feet where they are: for a breath in and a
+ * breath out. `way` is -1, 0 or 1, the side it leans to.
+ */
+export function drawPosed(ctx: Ctx, art: HTMLCanvasElement, x: number, y: number, p: { wide: number; tall: number; lean: number }, way: number) {
+  const left = Math.round(x) - Math.floor(art.width / 2),
+    top = Math.round(y) - art.height,
+    waist = 26
+  ctx.drawImage(art, 0, waist, art.width, art.height - waist, left, top + waist, art.width, art.height - waist)
+  ctx.drawImage(art, 0, 0, art.width, waist, left - Math.floor(p.wide / 2) + p.lean * way, top - p.tall, art.width + p.wide, waist + p.tall)
+}
+
+/** One seed still sitting on its head: only its tuft shows. */
+export function drawTuft(ctx: Ctx, x: number, y: number) {
+  const px = Math.round(x),
+    py = Math.round(y)
+  ctx.fillStyle = '#9db4c4'
+  ctx.fillRect(px - 1, py, 3, 1)
+  ctx.fillStyle = '#ffffff'
+  ctx.fillRect(px - 1, py - 1, 3, 1)
+  ctx.fillRect(px, py - 2, 1, 1)
+}
+
+/** Breath leaving the lips: short curved strokes that run outward along `dir`. `t` is seconds since it began. */
+export function drawBreath(ctx: Ctx, x: number, y: number, dir: { x: number; y: number }, t: number) {
+  if (t < 0 || t > 1.1) return
+  ctx.fillStyle = '#ffffff'
+  for (let i = 0; i < 3; i++)
+    for (const start of [0, 0.34, 0.68]) {
+      const u = (t - start - i * 0.05) / 0.42
+      if (u < 0 || u > 1) continue
+      const far = 8 + u * 24,
+        side = (i - 1) * (3 + u * 6)
+      ctx.globalAlpha = 0.75 * Math.sin(Math.PI * Math.min(1, u + 0.12)) * (1 - start * 0.6)
+      for (let k = 0; k < 4; k++) {
+        const a = far + k * 1.6,
+          c = side + (i - 1) * k * 0.4
+        ctx.fillRect(Math.round(x + dir.x * a - dir.y * c), Math.round(y + dir.y * a * 0.7 + dir.x * c), 2, 1)
+      }
+    }
   ctx.globalAlpha = 1
 }
 
@@ -216,6 +268,9 @@ type SketchIcon =
   | 'still'
   | 'mark'
   | 'float'
+  | 'knock'
+  | 'spores'
+  | 'log'
   | 'postcard'
   | 'question'
 
@@ -336,6 +391,38 @@ export function sketchArt(icon: SketchIcon) {
       for (let r = 0; r < 3; r++) for (let i = 0; i < 9; i++) box(3 + i * 2, 13 + r * 3 + (i % 2), 1, 1, blue)
       seed(9, 10)
       seed(16, 14)
+    } else if (icon === 'knock') {
+      // A dark stone with sound coming off it, and a pale one with grains falling from it.
+      oval(6, 16, 3, 3, ink)
+      oval(6, 16, 2, 2, '#8d97a6')
+      line(3, 9, 5, 8, '#f0b530')
+      line(5, 8, 8, 9, '#f0b530')
+      line(2, 6, 5, 4, '#f0b530')
+      line(5, 4, 9, 6, '#f0b530')
+      oval(17, 16, 3, 3, ink)
+      oval(17, 16, 2, 2, '#d9b27a')
+      for (const [x, y] of [[13, 19], [15, 20], [19, 20], [21, 18]]) box(x, y, 1, 1, '#b5894c')
+      ground(21)
+    } else if (icon === 'spores') {
+      box(6, 12, 3, 8, white)
+      box(6, 19, 3, 1, soft)
+      oval(7, 9, 5, 3, ink)
+      oval(7, 9, 4, 2, '#d8473c')
+      box(5, 8, 1, 1, white)
+      box(9, 9, 1, 1, white)
+      for (const [x, y] of [[12, 13], [14, 12], [14, 14], [16, 11], [17, 13], [19, 10], [20, 12], [21, 8]]) box(x, y, 1, 1, soft)
+      ground(21)
+    } else if (icon === 'log') {
+      box(4, 9, 14, 6, ink)
+      box(5, 10, 12, 4, '#a9794a')
+      box(6, 11, 8, 1, '#c99a63')
+      oval(18, 12, 2, 3, ink)
+      oval(18, 12, 1, 2, '#e8c890')
+      for (const x of [5, 11, 17]) {
+        box(x, 18, 3, 2, '#7b8190')
+        box(x + 1, 20, 1, 1, ink)
+      }
+      ground(21)
     } else if (icon === 'question') {
       // A question on a scrap of paper, with the dot still wet.
       line(8, 8, 10, 5, ink, 2)
