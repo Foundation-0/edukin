@@ -146,15 +146,44 @@ export function workSpot(f: Moment, u: Unit, to: Point, reach: number): Point | 
 }
 const SIDES = [0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6, 2, -2, 2.4, -2.4, 2.8, -2.8, Math.PI]
 
-/** The next step toward `to` that keeps out of the flames: the straight way, else the smallest turn left or right that is clear. */
-export function around(f: Moment, from: Point, to: Point): Point {
-  const base = Math.atan2(to.y - from.y, to.x - from.x),
-    far = Math.min(56, dist(from, to))
-  for (const turn of [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6, 2, -2]) {
-    const p = (k: number) => ({ x: from.x + Math.cos(base + turn) * far * k, y: from.y + Math.sin(base + turn) * far * k })
-    if ([0.33, 0.66, 1].every((k) => cellAt(f.grid, p(k)) >= 0 && !dangerAt(f, p(k)))) return p(1)
+/** Whether a straight walk between two points keeps out of danger, looked at every half cell. */
+function clearWay(f: Moment, from: Point, to: Point): boolean {
+  const n = Math.max(1, Math.ceil(dist(from, to) / 8))
+  for (let k = 1; k <= n; k++) {
+    const p = { x: from.x + ((to.x - from.x) * k) / n, y: from.y + ((to.y - from.y) * k) / n }
+    if (cellAt(f.grid, p) < 0 || dangerAt(f, p)) return false
   }
-  return from
+  return true
+}
+
+/**
+ * The next point to walk to on the way to `to` that keeps out of the flames: `to` itself when the straight way is clear,
+ * else the farthest corner it can see of the shortest way round. Null when the fire (or the water) closes every way.
+ */
+export function around(f: Moment, from: Point, to: Point): Point | null {
+  if (clearWay(f, from, to)) return to
+  const start = cellAt(f.grid, from),
+    goal = cellAt(f.grid, to)
+  if (start < 0 || goal < 0 || start === goal) return null
+  // Outward from the goal, so each cell knows the next one on its way there.
+  const next = new Map<number, number>([[goal, goal]]),
+    queue = [goal]
+  for (let q = 0; q < queue.length && !next.has(start); q++)
+    for (const j of neighbours(queue[q])) {
+      if (next.has(j) || (j !== start && dangerAt(f, cellCentre(f.grid, j)))) continue
+      next.set(j, queue[q])
+      queue.push(j)
+    }
+  if (!next.has(start)) return null
+  let at = next.get(start)!,
+    best = cellCentre(f.grid, at)
+  while (at !== goal) {
+    at = next.get(at)!
+    const p = cellCentre(f.grid, at)
+    if (!clearWay(f, from, p)) break
+    best = p
+  }
+  return best
 }
 
 const idle = (f: Moment, to?: Point): Plan => ({ kind: 'idle', to, until: f.time + 1.2 })

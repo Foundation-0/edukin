@@ -324,7 +324,9 @@ function sendTo(f: Moment, u: Unit, tap: Point) {
     }
   }
   const move = movesFor(u.species, u.moves, wants)[0]
-  const ok = move === undefined ? !dangerAt(f, to) : !!workSpot(f, u, to, reach)
+  // It can go when there is a safe spot to do it from, and a safe way there.
+  const spot = move === undefined ? (dangerAt(f, to) ? null : to) : workSpot(f, u, to, reach - 4)
+  const ok = !!spot && (dangerAt(f, u.pos) || !!around(f, u.pos, spot))
   push(f, { kind: 'sent', who: u.key, to, ok })
   if (!ok) return
   if (move === undefined) u.plan = { kind: 'come', to, until: f.time + SENT }
@@ -403,6 +405,8 @@ function sting(f: Moment, u: Unit, amount: number, by: string) {
 
 /** How much farther a move reaches when the child worked out that it would help. */
 export const WORKED_OUT = 1.6
+/** And a little wider for a place the child chose. */
+export const CHOSEN = 1.3
 
 function startWork(f: Moment, u: Unit) {
   const p = u.plan
@@ -416,7 +420,7 @@ function startWork(f: Moment, u: Unit) {
   u.cd[m] = extra ? 0 : SLOT[m].cd
   if (!extra) u.stamina -= SLOT[m].cost
   // What the child worked out lands bigger: understanding is what makes a move strong.
-  const wide = p.who === 'dash' ? WORKED_OUT : 1
+  const wide = p.who === 'dash' ? WORKED_OUT : p.who === 'sent' ? CHOSEN : 1
   const w = hazard(f, u.key, moveName(u.species, m), moveEffect(u.species, m), u.pos, p.to, (EFFECT_RADIUS[moveEffect(u.species, m)] || 14) * wide, 0, SLOT[m].windup)
   if (wide > 1) w.wide = wide
   w.move = m
@@ -552,9 +556,13 @@ function tick(f: Moment) {
         there = dist(u.pos, p.to) <= reach && !dangerAt(f, u.pos)
       // A step inside its reach, so that it is close enough when it gets there.
       const spot = there ? u.pos : workSpot(f, u, p.to, reach - 4)
-      if (!spot) u.vel = { x: 0, y: 0 }
-      else if (!there) moveUnit(f, u, around(f, u.pos, spot), dt, 1)
-      else {
+      const step = there || !spot ? null : around(f, u.pos, spot)
+      if (step) moveUnit(f, u, step, dt, 1)
+      else if (!there) {
+        u.vel = { x: 0, y: 0 }
+        // Sent, and the way has closed: it does not stand and wait, it looks for what it can do from here.
+        if (p.who === 'sent') u.thinkIn = Math.min(u.thinkIn, 0.4)
+      } else {
         u.vel = { x: 0, y: 0 }
         startWork(f, u)
       }
