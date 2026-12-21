@@ -10,7 +10,7 @@ import { surroundingsAt, DEFAULT_SEED, DEFAULT_T } from '../clash/surroundings'
 import { rainSince } from '../living/almanac'
 import type { Game } from '../game'
 import { FIRE_SETUP, FROST_COLD } from './goals'
-import { EVENT_WANTS, canHelp, coldPool, eventPossible, weatherReason } from './sim'
+import { EVENT_WANTS, canHelp, coldPool, eventPossible, guestFor, weatherReason } from './sim'
 import { windToward } from './surfaces'
 import { hash } from './paint'
 import { FIXED_SPOT, HIVES, KINDS, PLACE_WORDS, type Brewing, type EventKind, type ValleyState } from './places'
@@ -117,8 +117,9 @@ export function passLine(g: Game, b: Brewing): string {
     seed = g.living?.seed ?? DEFAULT_SEED
   const s = surroundingsAt(b.at, t0, seed)
   const k: Sky = s.sky
-  // The weather still allows it, but nobody on the team knows a move for it: say that, not a weather the player never saw.
-  if (!weatherReason(g, b.kind, b.at) && !canHelp(g, EVENT_WANTS[b.kind])) return 'None of your kin knows a move for it yet, so it passed by.'
+  // The weather still allows it, but nobody on the team knows a move for it and no wild kin of the place could help:
+  // say that, not a weather the player never saw. (When a wild helper would have come, nobody on the team lacked a move.)
+  if (!weatherReason(g, b.kind, b.at) && !canHelp(g, EVENT_WANTS[b.kind]) && !guestFor(g, b.kind)) return 'None of your kin knows a move for it yet, so it passed by.'
   if (b.kind === 'fire') {
     if (k.rain > 0) return 'The rain put the heath fire out.'
     if (k.fog) return 'Fog wet the air, and the heath fire died down.'

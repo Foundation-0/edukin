@@ -667,7 +667,7 @@ export function createMomentView(h: MomentHooks) {
       if (u && l) l.hop = { t: 0, dur: 0.5, from: { x: u.pos.x, y: u.pos.y }, to: { x: u.pos.x, y: u.pos.y } }
       h.chime('tap')
       askEl.className = 'km-ask reason right'
-      askEl.innerHTML = `<p class="km-q"><b>Good idea. ${esc(kin)} will remember it.</b></p>`
+      askEl.innerHTML = `<p class="km-q"><b>Good idea. You can try it next time.</b></p>`
       return
     }
     if (o.id !== ex.step.right) {

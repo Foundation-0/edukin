@@ -261,7 +261,7 @@ export const NEXT_IDEAS: Record<'fire' | 'flood' | 'frost', { reaction: string; 
   fire: [
     { reaction: 'wetStops', text: 'Make a wet patch in front of the fire.' },
     { reaction: 'bank', text: 'Heap up earth to hold the fire back.' },
-    { reaction: 'rainOut', text: 'Call rain over the dry grass.' },
+    { reaction: 'wetStops', text: 'Wet the grass on the side the wind blows toward.' },
   ],
   flood: [
     { reaction: 'bank', text: 'Heap up earth where the water comes in.' },

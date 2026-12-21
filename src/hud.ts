@@ -1,5 +1,5 @@
 import { level } from './skills'
-import { ALPHA, ORIGINS_ON } from './flags'
+import { ALPHA, ORIGINS_ON, airshipOpen } from './flags'
 import { chime } from './audio'
 import { REACTIONS } from './field/surfaces'
 import { PIECES, earnedPieces, isTouch, learnedIcons, mood, newPieces, type Explained, type Piece } from './screen'
@@ -54,11 +54,7 @@ export const closeIcon = svg(X),
   forward = svg(ChevronRight),
   back = svg(ArrowLeft),
   check = svg(Check, 18)
-/**
- * Whether the airship is offered yet. In the alpha it waits until the child has linked a first pattern page, so the
- * first steps stay in the valley with one question at a time; the full game offers it with the first friend.
- */
-export const airshipOpen = (g: Game) => !ALPHA || ((g as { linked?: unknown[] }).linked?.length ?? 0) > 0 || !!g.sky?.seen?.boarded
+export { airshipOpen }
 /** The goal pill: one question about the world (src/curiosity/trail.ts). */
 export function goal(g: Game) {
   return nextQuestion(g, g.position).text

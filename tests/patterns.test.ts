@@ -77,6 +77,17 @@ function fixture(): Game {
   return g
 }
 
+test('a bank or mud is never paired: the same thing works by a different mechanism in each place, or by none of the patterns', () => {
+  const g = fixture()
+  g.reactions = ['bank', 'mud', 'spread', 'rockslide']
+  ;(g as { explained?: unknown[] }).explained = [{ kin: 'stone', id: 'bank', line: 'Earth cannot burn, and water has to go around it.', t: 50 }]
+  recordSightings(g, 'Willow Banks')
+  assert.deepEqual(g.sightings!.map((s) => s.source).sort(), ['reaction:rockslide', 'reaction:spread'])
+  for (const { kind, id } of allTags()) assert.ok(!(kind === 'reaction' && (id === 'bank' || id === 'mud')), kind + ':' + id)
+  // The fast outside of a bend is found by the slow inside dropping its sand: heavy grains settle, not a difference driving a flow.
+  assert.equal(LIVING_TAGS['fast-outside'].pattern, 'heavy-settles')
+})
+
 test('sightings are recorded once, from what the game already saves, with the hero\'s place', () => {
   const g = fixture()
   g.play = { blown: {}, sown: [], firsts: { 'first-puff': 100, bogus: 5 }, tally: {} }

@@ -258,7 +258,7 @@ test('the reason shown names what the helping move really did', async () => {
     for (const e of NEED_WANTS[need]) assert.ok(whyFor(need, e).length > 10)
 })
 
-test('an event that passes because nobody can help says so, and a frost that ends is not said to be above freezing', async () => {
+test('an event that passes because nobody, not even a wild helper, can help says so, and a frost that ends is not said to be above freezing', async () => {
   const { passLine } = await import('../src/field/valley')
   const { weatherReason } = await import('../src/field/sim')
   let found = false
@@ -267,7 +267,12 @@ test('an event that passes because nobody can help says so, and a frost that end
     const at = eventSpot(g, 'fire')
     if (weatherReason(g, 'fire', at)) continue
     found = true
-    assert.match(passLine(g, { kind: 'fire', at, line: '', from: t, until: t + 60 }), /None of your kin/)
+    // A lone Voltkit has no move for a fire, but a wild Rillip of the place would have come to help: so that is not why it passed.
+    assert.doesNotMatch(passLine(g, { kind: 'fire', at, line: '', from: t, until: t + 60 }), /None of your kin/)
+    // With a worn-out Rillip on the team there is no helper and no move, and the line says so.
+    const tired = game(['volt', 'dew'], t, undefined, 0)
+    tired.team.find((m) => m.id === 'dew')!.hp = 0
+    assert.match(passLine(tired, { kind: 'fire', at, line: '', from: t, until: t + 60 }), /None of your kin/)
     const good = game(['dew', 'stone'], t)
     assert.doesNotMatch(passLine(good, { kind: 'fire', at, line: '', from: t, until: t + 60 }), /None of your kin/)
   }

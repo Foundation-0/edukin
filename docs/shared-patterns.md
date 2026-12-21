@@ -53,6 +53,7 @@ Status, alpha branch:
 
 1. **Tag everything. Built for the valley.** `src/patterns/tags.ts` gives every reaction (`REACTIONS`), first time, valley wonder, living investigation, calm need and valley event one of nine patterns and one field (fire, water, air, plants, rock, sky, animals, sparks).
    Each pattern has an invariant built with the backend's `invariant()` builder. It has a projection into every field the pattern is tagged in, and three of them name the valley invariant they match (`relatedInvariantId`).
+   An earth bank and mud keep their rows but are never paired (`UNPAIRED`): a bank works by a different mechanism wherever it lands (no fuel for a fire, a wall for a flood, firm footing, shelter), and mud fits none of the nine.
    `tests/patterns.test.ts` checks that each source key has a tag, that each pattern is seen in at least two fields and that its invariant covers them.
    Not yet tagged: the sky islands' air (thermals, ridge lift), the lessons and the garden.
 2. **"Seen this before." Built.** `src/patterns/seen.ts` records a sighting (pattern, field, source, place, time) for each saved source, and when a pattern is first seen in a second field, in another place (or, when one place is not known, at least an hour apart: `elsewhere` in `sightings.ts`), and the child is free, a small note at the top says "Seen this before!".

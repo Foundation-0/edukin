@@ -83,7 +83,7 @@ export const PATTERNS: Record<PatternKey, PatternDef> = {
     id: 'heat-hot-to-cold',
     name: 'Heat goes from hot to cold',
     line: 'Heat always moves from the hotter thing to the colder thing, until they match.',
-    wrong: ['Cold moves into the warm thing.', 'Things warm up if you just wait.'],
+    wrong: ['Cold moves into the warm thing.', 'Heat only moves when the Sun is out.'],
     relatedInvariantId: 'edumon.inv.thermal-transport-mechanisms',
     structural: 'q = -k * grad(T): heat flows from high T to low T',
     rule: 'heat flows down a temperature difference',
@@ -206,7 +206,8 @@ export const LIVING_TAGS: Record<LivingPatternId, Tag> = {
   'thin-years': t('sun-keeps-time', 'plants'),
   'cooler-ridge': t('heat-hot-to-cold', 'air'),
   'sun-and-shade': t('heat-hot-to-cold', 'rock'),
-  'fast-outside': t('difference-moves', 'water'),
+  // Its finding is that the slow water on the inside of a bend drops its sand: heavy grains settle where water slows.
+  'fast-outside': t('heavy-settles', 'water'),
   'rock-families': t('states-change', 'rock'),
   'fizzing-stone': t('states-change', 'rock'),
   'after-rain': t('heavy-settles', 'water'),
@@ -244,15 +245,26 @@ const TABLES: Record<SourceKind, Record<string, Tag>> = {
   need: NEED_TAGS,
   event: EVENT_TAGS,
 }
+/**
+ * Sources kept out of "Seen this before". An earth bank works by a different mechanism wherever it lands (fuel taken
+ * from a fire, a wall for a flood, firm footing in mud, shelter for a frightened kin), so no one pattern is true of
+ * every bank the child sees. Mud is water mixed into soil, which is none of the patterns. Their table rows stay so the
+ * book can still draw them, but they are never paired or counted as a pattern's evidence.
+ */
+export const UNPAIRED: ReadonlySet<string> = new Set(['reaction:bank', 'reaction:mud', 'need:mud'])
 /** The tag of one source, or null for an id the table does not know (including inherited keys like 'constructor'). */
 export function tagOf(kind: SourceKind, id: string): Tag | null {
   const table = TABLES[kind]
-  return Object.hasOwn(table, id) ? table[id] : null
+  return Object.hasOwn(table, id) && !UNPAIRED.has(`${kind}:${id}`) ? table[id] : null
 }
 export const sourceKinds = Object.keys(TABLES) as SourceKind[]
 /** Every tag in the table, with where it came from. */
 export function allTags(): { kind: SourceKind; id: string; tag: Tag }[] {
-  return sourceKinds.flatMap((kind) => Object.entries(TABLES[kind]).map(([id, tag]) => ({ kind, id, tag })))
+  return sourceKinds.flatMap((kind) =>
+    Object.entries(TABLES[kind])
+      .filter(([id]) => !UNPAIRED.has(`${kind}:${id}`))
+      .map(([id, tag]) => ({ kind, id, tag })),
+  )
 }
 /** The fields a pattern is seen in, according to the table. */
 export function fieldsOf(pattern: PatternKey): Field[] {

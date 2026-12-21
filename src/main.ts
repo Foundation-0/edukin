@@ -904,6 +904,12 @@ function board() {
     toast('The airship waits for you to travel with a companion. Look closely around the valley first.', 5000)
     return
   }
+  if (!airshipOpen(g)) {
+    // The alpha keeps the first steps in the valley: every way aboard waits for the first linked pattern page.
+    if (g.sky) g.sky.aboard = false
+    toast('The airship is not ready yet. There is more to find in the valley first.', 5000)
+    return
+  }
   field.stop()
   inFlight = true
   overlay.hidden = true
@@ -1447,7 +1453,7 @@ function map(showSites = false) {
         .join('')}
       <span class="you" style="left:${50 + (g.position.x / halfW) * 50}%;top:${50 + (g.position.y / halfH) * 50}%">${icon('marker')}</span>
     </div><div class="map-labels">↑ Starfall Ridge · ← Crystal Grove · Willow Banks → · Amber Orchard ↓</div>
-    ${!showSites ? action('goto:beans', 'Walk to twin bean beds', 'secondary') + action('sky', 'Fly to Skybound') : ''}`,
+    ${!showSites ? action('goto:beans', 'Walk to twin bean beds', 'secondary') + (airshipOpen(g) ? action('sky', 'Fly to Skybound') : '') : ''}`,
     'valley',
   )
   const mapCanvas = p.querySelector('canvas')!
@@ -1507,7 +1513,7 @@ function settings() {
     <p>Kin are shy. They come to you when you are patient and you learn about their part of the valley. When you work out why something happened, you can explain it to your kin, and they learn it too.</p>
     <p>Everything you find goes into your field book. Time passes while you walk: the Sun, the Moon and the weather move with the clock. Open the sky view to see them.</p>
     ${ALPHA ? '' : '<p>T opens your team, B your bag, J your journal, N your field book, Y the sky view, F fieldwork, G the Breeding Garden and M your map. K boards the airship and P opens your skill tree. Escape closes a menu.</p>'}
-    ${isTouch() || !ALPHA ? '' : '<p>Keys: T team, B bag, J journal, N field book, Y sky, M map, K airship. Escape closes a menu.</p>'}
+    ${isTouch() || !ALPHA ? '' : `<p>Keys: T team, B bag, J journal, N field book, Y sky, M map${airshipOpen(g) ? ', K airship' : ''}. Escape closes a menu.</p>`}
     <p class="saved">${notified ? 'Storage unavailable. This session lasts until you close the page.' : 'Progress saves automatically in this browser.'}</p>
     ${ALPHA ? '' : `${action('quest', 'View field goals')}<a class="action secondary" href="${roadmapUrl}">Adventure roadmap</a>`}`,
     'settings',

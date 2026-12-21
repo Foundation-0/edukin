@@ -167,6 +167,7 @@ import { taxon } from './living/taxa'
 import { wheelRpm } from './living/investigations'
 import { BEANS_AT, Reach, gapFrom, reachOf, useReach } from './living/reach'
 import { MINUTES_PER_SECOND, type Living, type Sky, type Specimen } from './living/types'
+import { airshipOpen } from './flags'
 
 const mooring = { x: -55, y: -43, id: 'airship' as const }
 const beans = { ...BEANS_AT, id: 'beans' as const }
@@ -1393,7 +1394,10 @@ export function world(
   // A wild one that has bowed and hopped away after a battle stays out of sight a while.
   const gone = new Map<Target, number>()
   const present = (t: Target) =>
-    (!((t.id as string) in species) || shownWild.has(t)) && !((gone.get(t) ?? 0) > playSeconds)
+    (!((t.id as string) in species) || shownWild.has(t)) &&
+    !((gone.get(t) ?? 0) > playSeconds) &&
+    // In the alpha the mooring is only scenery until the airship is offered (flags.airshipOpen).
+    (t.id !== 'airship' || airshipOpen(g))
   const companionHere = () => g.team.some((m) => m.id === g.lead)
   const listening = () => !!notice && notice.age < NOTICE_LISTEN
   const isThing = (t: Target | Specimen | Thing): t is Thing => 'kind' in t && (t.kind === 'sign' || t.kind === 'instrument') && !('taxon' in t)
@@ -2484,7 +2488,7 @@ export function world(
         hero.y < y && hero.y > y - height - 48 && hero.y - 38 < y - height && Math.abs(hero.x - x) < 51
       // The airship is asleep until a companion can travel with you: dim, lamps out. Then it wakes, lights its
       // lamps and glows until the first flight.
-      const awake = g.team.length > 0
+      const awake = g.team.length > 0 && airshipOpen(g)
       if (awake) {
         for (const a of [-16, 16]) {
           ctx.save()
