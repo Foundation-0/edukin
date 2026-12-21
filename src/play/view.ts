@@ -25,6 +25,8 @@ import { BOLD, FETCH_AFTER, FOLLOW, freshShy, pet, stepShy, type Emote, type Shy
 import type { Clock, Ground, Head, Play, Seed } from './types'
 import { DRIFT, downwind, gustAt, windAt } from './wind'
 import { scatter, stir } from '../stir'
+import type { Fields } from '../physics/types'
+import type { EventLog } from '../physics/log'
 
 export interface PlayHooks {
   game: Game & { living: Living; play: Play }
@@ -49,6 +51,12 @@ export interface PlayEnv {
   sky: Sky
   /** Real seconds the world has run, unpaused. */
   wall: number
+  /** Seconds on the physics clock: whole fixed steps. Everything the wind moves or leans reads this one. */
+  sim: number
+  /** The air, the rising air, the water and the ground, for bodies to read. */
+  fields: Fields
+  /** What bodies measured as it happened. */
+  log: EventLog
   cam: Point
   w: number
   h: number
@@ -216,7 +224,7 @@ export function createPlayView(hooks: PlayHooks) {
     return up * sun
   }
   const seedAir = (env: PlayEnv): SeedAir => ({
-    wind: (x, y) => windAt(env.sky.weather, x, y, env.wall),
+    wind: (x, y) => windAt(env.sky.weather, x, y, env.sim),
     lift: (x, y) => liftAt(env, x, y),
     ground: (x, y) => groundAt(env, x, y),
   })
@@ -589,7 +597,7 @@ export function createPlayView(hooks: PlayHooks) {
    */
   function tendScout(dt: number, env: PlayEnv) {
     const from = hand(env),
-      w = windAt(env.sky.weather, env.hero.x, env.hero.y, env.wall),
+      w = windAt(env.sky.weather, env.hero.x, env.hero.y, env.sim),
       speed = Math.hypot(w.x, w.y) || 1,
       reach = clamp(distance(from, landingGuess(from, HAND, w)) * 0.5, 46, 118)
     // As far downwind as open ground goes, up to where the first seeds would dip low enough to catch.
@@ -661,9 +669,56 @@ export function createPlayView(hooks: PlayHooks) {
       pal = undefined
   }
 
-  // ---------- one frame ----------
+  // ---------- one step, and one frame ----------
 
-  function update(dt: number, env: PlayEnv) {
+  /** How many wind streaks the air wants now: across the view, and close to the hero. */
+  const streakWant = (env: PlayEnv) => ({
+    want: clamp(Math.round(env.sky.weather.windSpeed * 1.15), 1, 12),
+    wantNear: clamp(Math.round(env.sky.weather.windSpeed * 0.8), 2, 6),
+  })
+
+  /**
+   * Once a drawn frame, on real time: only what belongs to the frame and not to the physics. The music hears the
+   * gust, the music's fresh notes are seen, and the save is written now and then.
+   */
+  function update(real: number, env: PlayEnv) {
+    env0 = env
+    hooks.heard?.({
+      gust: Math.max(
+        0,
+        Math.min(1, (gustAt(env.sky.weather, env.hero.x, env.hero.y, env.sim) - 0.55) / 0.9),
+      ),
+      shy: shy
+        ? {
+            trust: shy.trust,
+            close: stillAge > 1.2 && Math.hypot(shy.x - env.hero.x, shy.y - env.hero.y) < 230,
+          }
+        : undefined,
+    })
+    if (!env.reduced) {
+      const { want, wantNear } = streakWant(env)
+      // The wind's own notes in the music are seen as well as heard: one more streak sets off on each (src/stir).
+      for (const hit of stir.fresh())
+        if (hit.part === 'fig' && streaks.length < want + wantNear + 3)
+          streaks.push({
+            x: env.cam.x + scatter(hit, 0) * env.w,
+            y: env.cam.y + scatter(hit, 1) * env.h,
+            age: 0,
+            life: 1.2 + 1.2 * hit.vel,
+            trail: [],
+            id: streakId++,
+          })
+    }
+    if (minute() % 60 === 0) tidyBlown(play, minute())
+    if (dirty && (saveWait -= real) <= 0) {
+      dirty = false
+      saveWait = 4
+      hooks.persist()
+    }
+  }
+
+  /** One fixed physics step of `dt` seconds: everything that moves or keeps time. */
+  function step(dt: number, env: PlayEnv) {
     env0 = env
     const a = air(env),
       t = minute()
@@ -684,18 +739,6 @@ export function createPlayView(hooks: PlayHooks) {
     sproutAge += dt
     if (held) heldAge += dt
     stillAge = env.moving ? 0 : stillAge + dt
-    hooks.heard?.({
-      gust: Math.max(
-        0,
-        Math.min(1, (gustAt(env.sky.weather, env.hero.x, env.hero.y, env.wall) - 0.55) / 0.9),
-      ),
-      shy: shy
-        ? {
-            trust: shy.trust,
-            close: stillAge > 1.2 && Math.hypot(shy.x - env.hero.x, shy.y - env.hero.y) < 230,
-          }
-        : undefined,
-    })
     if (!env.hold) {
       // Brushing through a ripe clock sets its seeds off; a clock shut for the wet only drips.
       if (env.moving && !held) {
@@ -773,7 +816,7 @@ export function createPlayView(hooks: PlayHooks) {
       inRiver: (x, y) => y >= RIVER_HEAD.y && Math.abs(x - river(y)) < riverWidth(y),
       bend: (y) => (river(y + 6) - river(y)) / 6,
       wind: (x, y) => {
-        const w = windAt(env.sky.weather, x, y, env.wall)
+        const w = windAt(env.sky.weather, x, y, env.sim)
         return { x: w.x * DRIFT, y: w.y * DRIFT }
       },
       water: (x, y) => water(x, y),
@@ -808,7 +851,7 @@ export function createPlayView(hooks: PlayHooks) {
         continue
       }
       if (m.kind === 'leaf') {
-        const w = windAt(env.sky.weather, m.x, m.y, env.wall)
+        const w = windAt(env.sky.weather, m.x, m.y, env.sim)
         m.vx += (w.x * DRIFT * 0.6 + Math.sin(m.age * 6 + m.n) * 14 - m.vx) * Math.min(1, dt * 3)
         m.vy += (w.y * DRIFT * 0.6 - m.vy) * Math.min(1, dt * 3)
         if (m.h <= 0) m.vx = m.vy = 0
@@ -825,8 +868,7 @@ export function createPlayView(hooks: PlayHooks) {
     // (wind times DRIFT), so what is seen going by and what the seeds do are the same air. A few drift close to the
     // hero, so the wind can be read where the player stands.
     if (!env.reduced) {
-      const want = clamp(Math.round(env.sky.weather.windSpeed * 1.15), 1, 12),
-        wantNear = clamp(Math.round(env.sky.weather.windSpeed * 0.8), 2, 6)
+      const { want, wantNear } = streakWant(env)
       let nearNow = 0
       for (const s of streaks) if (s.near) nearNow++
       if (streaks.length - nearNow < want && rand() < dt * want * 0.9)
@@ -848,17 +890,6 @@ export function createPlayView(hooks: PlayHooks) {
           near: true,
           id: streakId++,
         })
-      // The wind's own notes in the music are seen as well as heard: one more streak sets off on each (src/stir).
-      for (const hit of stir.fresh())
-        if (hit.part === 'fig' && streaks.length < want + wantNear + 3)
-          streaks.push({
-            x: env.cam.x + scatter(hit, 0) * env.w,
-            y: env.cam.y + scatter(hit, 1) * env.h,
-            age: 0,
-            life: 1.2 + 1.2 * hit.vel,
-            trail: [],
-            id: streakId++,
-          })
       for (let i = streaks.length - 1; i >= 0; i--) {
         const s = streaks[i]
         s.age += dt
@@ -866,20 +897,13 @@ export function createPlayView(hooks: PlayHooks) {
           streaks.splice(i, 1)
           continue
         }
-        const w = windAt(env.sky.weather, s.x, s.y, env.wall)
+        const w = windAt(env.sky.weather, s.x, s.y, env.sim)
         s.trail.push({ x: s.x, y: s.y })
         if (s.trail.length > (s.near ? 16 : 12)) s.trail.shift()
         s.x += w.x * DRIFT * dt
         s.y += w.y * DRIFT * dt + Math.sin(s.age * 5 + i) * 3 * dt
       }
     } else streaks.length = 0
-
-    if (t % 60 === 0) tidyBlown(play, t)
-    if (dirty && (saveWait -= dt) <= 0) {
-      dirty = false
-      saveWait = 4
-      hooks.persist()
-    }
   }
 
   /** A gust lifts a few seeds off a ripe clock, upwind of whoever would enjoy them if it can. */
@@ -1047,11 +1071,11 @@ export function createPlayView(hooks: PlayHooks) {
   function lean(env: PlayEnv, x: number, y: number, id: string | undefined, limber: number): number {
     if (env.reduced) return 0
     const w = env.sky.weather,
-      g1 = gustAt(w, x, y, env.wall),
+      g1 = gustAt(w, x, y, env.sim),
       d = downwind(w.windFrom)
     // A wind along the screen leans things over; one toward or away from the viewer only makes them nod.
     let bend =
-      (d.x * (g1 - 0.55) * w.windSpeed * 0.42 + Math.sin(env.wall * 2.1 + x * 0.05) * (g1 - 0.6) * 0.7 * clamp(w.windSpeed / 4, 0, 1)) *
+      (d.x * (g1 - 0.55) * w.windSpeed * 0.42 + Math.sin(env.sim * 2.1 + x * 0.05) * (g1 - 0.6) * 0.7 * clamp(w.windSpeed / 4, 0, 1)) *
       limber
     const at = id ? shaken.get(id) : undefined
     if (at !== undefined) {
@@ -1277,6 +1301,7 @@ export function createPlayView(hooks: PlayHooks) {
 
   return {
     update,
+    step,
     things,
     air: airLayer,
     top,

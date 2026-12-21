@@ -1875,6 +1875,7 @@ if (import.meta.env.DEV)
     edumonDev: {
       g,
       play: playView.debug,
+      physics: field.physics,
       music,
       stir,
       engine: { kept, useTable },

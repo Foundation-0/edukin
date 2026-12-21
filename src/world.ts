@@ -86,7 +86,7 @@ import {
   type Mote,
   type Phase,
 } from './ceremony'
-import { LANDMARKS, PLACES, RIVER_HEAD, placeAt } from './curiosity/geography'
+import { LANDMARKS, PLACES, RIVER_HEAD, heightAt, placeAt } from './curiosity/geography'
 import { markExplored, revealAll } from './curiosity/explore'
 import { revealLine, signAnchor, signLabel, stageOf, type Spot } from './curiosity/emergence'
 import { tellRange } from './fieldwork'
@@ -149,6 +149,7 @@ import {
 import {
   airTemperature,
   dewPoint,
+  leafState,
   rainSince,
   riverFactor,
   skyAt,
@@ -168,6 +169,12 @@ import { wheelRpm } from './living/investigations'
 import { BEANS_AT, Reach, gapFrom, reachOf, useReach } from './living/reach'
 import { MINUTES_PER_SECOND, type Living, type Sky, type Specimen } from './living/types'
 import { airshipOpen } from './flags'
+import { H as STEP, MAP } from './physics/units'
+import { advance, simTime, stepper } from './physics/step'
+import { eventLog } from './physics/log'
+import { shelterIndex, type Shelter, type ShelterIndex } from './physics/air'
+import type { Patch } from './physics/heat'
+import { fieldsOf } from './physics/fields'
 
 const mooring = { x: -55, y: -43, id: 'airship' as const }
 const beans = { ...BEANS_AT, id: 'beans' as const }
@@ -555,6 +562,9 @@ export function world(
   let flow = 1,
     wet = 0,
     dewy = 0,
+    // The air at the valley floor in degrees C, and whether there is frost on the ground, for the physics fields.
+    airC = 15,
+    frosty = false,
     blooms: { bee: Placed[]; fly: Placed[] } = { bee: [], fly: [] },
     tint = [1, 1, 1],
     grey = 0,
@@ -624,6 +634,9 @@ export function world(
       since > 0 && since < 2.5 && airTemperature(rise, seed, { altitude: 0 }) - dewPoint(rise, seed) < 1.5
         ? 1 - since / 2.5
         : 0
+    airC = airTemperature(m, seed, { altitude: 0 })
+    // Frost: the air is below freezing and there is dew or rain water on the ground to freeze.
+    frosty = airC < 0 && (dewy > 0 || wet > 0)
     // The stepping stones open on a dry week at low water; Echo Cave once the lantern is in the kit.
     gate('stepping-stones', stonesOpen(flow, rainSince(m, seed, DRY_HOURS)))
     gate('echo-cave', living.kit.includes('lantern'))
@@ -3121,6 +3134,9 @@ export function world(
       facing,
       sky,
       wall,
+      sim: simTime(physStep),
+      fields,
+      log: facts,
       cam,
       w: canvas.width,
       h: canvas.height,
@@ -3167,6 +3183,87 @@ export function world(
       },
     }
   }
+  // ---------- the physics clock and the fields ----------
+
+  // Physics runs in whole fixed steps on its own clock (src/physics/step.ts), however long a drawn frame takes.
+  const physStep = stepper()
+  /** What bodies measured as it happened. Short lived, never saved. */
+  const facts = eventLog()
+  const rockSpecs = specimensOf('valley').filter((s) => s.kind === 'rock'),
+    treeSpecs = specimensOf('valley').filter((s) => s.kind === 'tree')
+  // Sunlit rock warms the air over it. A rock's patch is a little wider than the rock itself.
+  const rockPatches: Patch[] = rockSpecs.map((s) => ({ x: s.x, y: s.y, r: (s.block?.rx ?? 10) + 6, surface: 'rock' }))
+  // What breaks the wind: trees and rocks. A tree's crown is as wide as the ground it blocks and as tall as the
+  // tree was measured. A rock has no measured height, so it counts as half as tall as it is wide. A tree in leaf
+  // lets about a third of the wind through and a bare one about two thirds. The leaves change with the day of
+  // the year, so the index is made again when the day changes.
+  let shelterDay = -1,
+    shelterNow: ShelterIndex = shelterIndex([])
+  function shelters(): ShelterIndex {
+    if (sky.dayOfYear === shelterDay) return shelterNow
+    shelterDay = sky.dayOfYear
+    const list: Shelter[] = []
+    for (const s of treeSpecs) {
+      const h = s.tree?.height ?? 8
+      list.push({
+        x: s.x,
+        y: s.y,
+        r: s.block?.rx ?? 0.4 * h,
+        h,
+        porosity: leafState(s.taxon, sky.dayOfYear, s.seed).leaf >= 0.5 ? 0.35 : 0.7,
+      })
+    }
+    for (const s of rockSpecs) {
+      const r = s.block?.rx ?? 10
+      list.push({ x: s.x, y: s.y, r, h: r / MAP, porosity: 0 })
+    }
+    return (shelterNow = shelterIndex(list))
+  }
+  const fields = fieldsOf({
+    seed: living.seed,
+    sim: () => simTime(physStep),
+    minute: () => living.t,
+    breeze: () => sky.weather,
+    airC: () => airC,
+    wet: () => wet,
+    frost: () => frosty,
+    riverFactor: () => flow,
+    // Water runs on under the bridges, so a thing on the water floats through.
+    water,
+    walkable: (x, y) => paths.walkable(x, y),
+    heightAt,
+    onPath: (x, y) => trailDistance(x, y, 26) < 26,
+    river: { centre: river, half: riverWidth, curvature: bend, runs: (y) => y >= RIVER_HEAD.y },
+    patches: rockPatches,
+    get shelters() {
+      return shelters()
+    },
+  })
+
+  /** The valley's own slow movers, for one physics step. Held still when motion is reduced. */
+  function ambient(dt: number) {
+    if (events.reduced()) return
+    clock += dt
+    // Shown at 30 world units a second for each metre a second of flow, so the eye can follow it:
+    // faster than life on the map's scale, slower than a game minute.
+    for (const q of glints) {
+      q.y += flowAt(q.y, q.side / 0.85) * flow * 30 * dt
+      if (q.y > halfH + 20) q.y -= span
+    }
+    // Cloud shadows cover two world units (one metre) a second for each metre a second of wind.
+    // They surge and ebb once a bar (src/stir). Over a whole bar it comes to nothing, so the wind's speed
+    // can still be read off them.
+    const bar = stir.beat()
+    const push = sky.weather.windSpeed * 2 * dt * (bar.bar < 0 ? 1 : 1 + 0.6 * Math.cos(2 * Math.PI * bar.phase))
+    drift.x -= Math.sin(sky.weather.windFrom * RAD) * push
+    drift.y += Math.cos(sky.weather.windFrom * RAD) * push
+    flutter(dt)
+    wander(dt)
+    // The waterwheel turns faster when the river runs high after rain.
+    // Same rate as the wheel-turns reading (6 a minute at factor 1), so the eye and the count agree.
+    wheel += (dt * wheelRpm(flow) * Math.PI * 2) / 60
+  }
+
   function frame(ms: number) {
     const real = Math.min(0.25, (ms - last) / 1000),
       dt = Math.min(0.035, real)
@@ -3177,6 +3274,7 @@ export function world(
       requestAnimationFrame(frame)
     }
   }
+  /** One drawn frame. `real` is the seconds since the last one; `dt` is the same, capped, for easing the picture. */
   function runFrame(real: number, dt: number) {
     if (!events.paused()) {
       // One second of walking the world is one game minute.
@@ -3206,33 +3304,18 @@ export function world(
       grey += (target.grey - grey) * ease
       shadow += (target.shadow - shadow) * ease
       haze += (target.haze - haze) * ease
-      if (!events.reduced()) {
-        clock += dt
-        // Shown at 30 world units a second for each metre a second of flow, so the eye can follow it:
-        // faster than life on the map's scale, slower than a game minute.
-        for (const q of glints) {
-          q.y += flowAt(q.y, q.side / 0.85) * flow * 30 * dt
-          if (q.y > halfH + 20) q.y -= span
-        }
-        // Cloud shadows cover two world units (one metre) a second for each metre a second of wind.
-        // They surge and ebb once a bar (src/stir). Over a whole bar it comes to nothing, so the wind's speed
-        // can still be read off them.
-        const bar = stir.beat()
-        const push = sky.weather.windSpeed * 2 * dt * (bar.bar < 0 ? 1 : 1 + 0.6 * Math.cos(2 * Math.PI * bar.phase))
-        drift.x -= Math.sin(sky.weather.windFrom * RAD) * push
-        drift.y += Math.cos(sky.weather.windFrom * RAD) * push
-        flutter(dt)
-        wander(dt)
-        // The waterwheel turns faster when the river runs high after rain.
-        // Same rate as the wheel-turns reading (6 a minute at factor 1), so the eye and the count agree.
-        wheel += (dt * wheelRpm(flow) * Math.PI * 2) / 60
-      }
       events.battle?.update(Math.min(real, 0.1), fxEnv())
       events.moment?.update(real, momentEnv())
       events.beacons?.update(momentEnv())
       runCeremony(real)
-      update(dt)
-      events.play?.update(dt, playEnv())
+      // Everything that moves goes in whole fixed steps: none, one or a few for this frame.
+      for (let i = advance(physStep, real); i > 0; i--) {
+        ambient(STEP)
+        update(STEP)
+        events.play?.step(STEP, playEnv())
+        fields.tidy()
+      }
+      events.play?.update(real, playEnv())
       events.frame?.(walking, Math.min(real, 0.25), walking ? treading(real) : undefined, hopper())
       trod.x = hero.x
       trod.y = hero.y
@@ -3250,7 +3333,7 @@ export function world(
         while (warmed < placed.length && performance.now() < until) void placed[warmed++].art
       }
     } else if (ceremony) {
-      // A card is open over the world: the ceremony's light and confetti play on behind it.
+      // A card is open over the world: the ceremony's light and confetti play on behind it. Physics stands still.
       wall += real
       if (!events.reduced()) clock += dt
       runCeremony(real)
@@ -3389,6 +3472,39 @@ export function world(
     /** For tests: whether the world is playing a camera move of its own (a reveal or the summit view). */
     get filming() {
       return !!shot
+    },
+    /** Dev only, for the browser checks: the physics clock, the fields and the measured facts. */
+    physics: {
+      state() {
+        const ground = fields.ground(hero.x, hero.y),
+          pools = events.play?.debug.state()
+        return {
+          tick: physStep.tick,
+          sim: simTime(physStep),
+          steps: physStep.last,
+          hero: { x: hero.x, y: hero.y, vx: 0, vy: 0, grip: ground.grip, pace: 1 },
+          cam: { x: cam.x, y: cam.y },
+          pools: {
+            seeds: pools?.seeds ?? 0,
+            floaters: pools?.floaters ?? 0,
+            loose: 0,
+            jets: fields.jets.length,
+            fronts: fields.fronts.length,
+            springs: 0,
+            tracers: 0,
+          },
+        }
+      },
+      field(x: number, y: number, z = 1.3) {
+        return {
+          wind: fields.wind(x, y, z),
+          rise: fields.rise(x, y, z),
+          current: fields.current(x, y),
+          depth: fields.depth(x, y),
+          ground: fields.ground(x, y),
+        }
+      },
+      log: () => [...facts.all()],
     },
   }
   // Dev only: browser tests read the world from here (main's own dev hook has no handle on it).
