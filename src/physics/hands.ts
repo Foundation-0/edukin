@@ -91,25 +91,39 @@ export function recogniser(): Recogniser {
 
   const sample = (p: Vec, t: number): void => {
     samples.push({ x: p.x, y: p.y, t })
+    // Keep the window and the one sample just before it, so the place of the hand 80 ms ago can be read
+    // even when pointer events come slowly.
     let drop = 0
-    while (drop < samples.length - 1 && samples[drop].t < t - VEL_WINDOW) drop++
+    while (drop < samples.length - 2 && samples[drop + 1].t < t - VEL_WINDOW) drop++
     if (drop > 0) samples = samples.slice(drop)
   }
 
-  /** Mean pointer velocity over the last 80 ms, in units per second. */
+  /**
+   * Mean pointer velocity over the last 80 ms, in units per second: where the hand is now minus where it was
+   * 80 ms ago (read off the straight line between the two samples either side of that moment), over 80 ms.
+   * Early in a press the window is as long as the press so far. The answer does not depend on how often
+   * pointer events arrive.
+   */
   const velocity = (): Vec => {
     if (samples.length < 2) return { x: 0, y: 0 }
     const b = samples[samples.length - 1]
-    let a = b
-    for (const s of samples) {
-      if (s.t >= b.t - VEL_WINDOW - 1e-9) {
-        a = s
-        break
-      }
+    const t0 = b.t - VEL_WINDOW
+    let i = 0
+    while (i < samples.length - 1 && samples[i].t < t0) i++
+    let ax = samples[i].x
+    let ay = samples[i].y
+    let at = samples[i].t
+    if (i > 0) {
+      const o = samples[i - 1]
+      const span = at - o.t
+      const f = span > 1e-9 ? (t0 - o.t) / span : 1
+      ax = o.x + (ax - o.x) * f
+      ay = o.y + (ay - o.y) * f
+      at = t0
     }
-    const dt = b.t - a.t
+    const dt = b.t - at
     if (!(dt > 1e-6)) return { x: 0, y: 0 }
-    return { x: (b.x - a.x) / dt, y: (b.y - a.y) / dt }
+    return { x: (b.x - ax) / dt, y: (b.y - ay) / dt }
   }
 
   const build = (kind: Pull, phase: Phase, p: Vec, w: HandsWorld): Gesture => {
@@ -248,12 +262,16 @@ export interface Lungs {
 
 /** Advances the lungs one step and returns the exit speed in m/s (0 when not blowing or empty). */
 export function breathe(l: Lungs, blowing: boolean, pull: number, h: number): number {
+  // A broken reading (not a number) must not poison the store for good.
+  if (!(l.air >= 0)) l.air = 0
+  const dt = h > 0 ? h : 0
   if (!blowing) {
-    l.air = Math.min(1, l.air + h / LUNG_FILL)
+    l.air = Math.min(1, l.air + dt / LUNG_FILL)
     return 0
   }
-  const u = l.air > 0 ? BREATH_U0 * clamp(pull, 0, 1) * (0.4 + 0.6 * l.air) : 0
-  l.air = Math.max(0, l.air - ((LIP_A * u) / LUNG_V) * h)
+  const k = pull > 0 ? clamp(pull, 0, 1) : 0
+  const u = l.air > 0 ? BREATH_U0 * k * (0.4 + 0.6 * Math.min(1, l.air)) : 0
+  l.air = Math.max(0, l.air - ((LIP_A * u) / LUNG_V) * dt)
   return u
 }
 
@@ -288,7 +306,8 @@ function launch(dir: Vec, speed: number, loft: number): Throw {
 /** A throw along `dir`. `pull` runs 0..1 and `flick` is the hand velocity in units per second. */
 export function throwOf(dir: Vec, pull: number, flick: Vec): Throw {
   const f = Math.hypot(flick.x, flick.y)
-  const speed = Math.min(THROW_MAX, (0.9 * f) / BODY + 5 * clamp(pull, 0, 1))
+  const k = pull > 0 ? clamp(pull, 0, 1) : 0
+  const speed = Math.min(THROW_MAX, (0.9 * (f > 0 ? f : 0)) / BODY + 5 * k)
   const loft = 35 - 25 * clamp((speed - 4) / 4, 0, 1)
   return launch(dir, speed, loft)
 }

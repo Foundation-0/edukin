@@ -520,3 +520,157 @@ test('lobTo onto your own feet is a drop', () => {
   const th = lobTo({ x: 5, y: 5 }, { x: 5, y: 5 })
   assert.deepEqual([th.vx, th.vy, th.vz, th.speed], [0, 0, 0, 0])
 })
+
+// Extra checks: the numbers the spec states in words, and inputs a real device can send.
+
+test('the flick does not depend on how often pointer events arrive', () => {
+  for (const scale of SCALES) {
+    for (const hz of [240, 120, 60, 30, 8]) {
+      const w = world(scale, { held: 'loose' })
+      const r = recogniser()
+      const v = 400 // units a second
+      r.down(CHEST, 0, w)
+      let g: Gesture | null = null
+      const n = Math.round(0.5 * hz)
+      for (let i = 1; i <= n; i++) g = r.move({ x: CHEST.x + (v * i) / hz, y: CHEST.y }, i / hz, w)
+      assert.ok(g && g.kind === 'windup', `${hz} Hz`)
+      near(g.flick.x, v, 1e-6 * v, `${hz} Hz flick`)
+      near(g.flick.y, 0, 1e-9)
+      const end = r.up({ x: CHEST.x + (v * n) / hz, y: CHEST.y }, n / hz, w)
+      assert.ok(end && end.kind === 'windup')
+      near(end.flick.x, v, 1e-6 * v, `${hz} Hz flick at the lift`)
+    }
+  }
+})
+
+test('a hand that stops and sends no more events lets go with no flick, and a short stop keeps part of it', () => {
+  const w = world(2, { held: 'loose' })
+  const stop = (wait: number): number => {
+    const r = recogniser()
+    r.down(CHEST, 0, w)
+    let p = CHEST
+    for (let i = 1; i <= 18; i++) {
+      p = { x: CHEST.x + (300 * i) / 60, y: CHEST.y }
+      r.move(p, i / 60, w)
+    }
+    const g = r.up(p, 0.3 + wait, w)
+    assert.ok(g && g.kind === 'windup')
+    return g.flick.x
+  }
+  near(stop(0.2), 0, 1e-9)
+  near(stop(0.08), 0, 1e-6)
+  // Still for 40 of the last 80 ms: the mean is half the hand speed.
+  near(stop(0.04), 150, 1e-6)
+  near(stop(0), 300, 1e-6)
+})
+
+test('carry velocity is the same 80 ms mean, with direction', () => {
+  const w = world(1.44)
+  const r = recogniser()
+  r.down(ROCK, 0, w)
+  let g: Gesture | null = null
+  for (let i = 1; i <= 30; i++) g = r.move({ x: ROCK.x - 3 * i, y: ROCK.y + 4 * i }, i / 60, w)
+  assert.ok(g && g.kind === 'carry')
+  near(g.vel.x, -180, 1e-6)
+  near(g.vel.y, 240, 1e-6)
+  assert.equal(g.id, ROCK_ID)
+})
+
+test('two recognisers fed the same script give the same gestures', () => {
+  const w = world(1.44, { held: 'loose' })
+  const a = play(CHEST, { x: 0.6, y: -0.8 }, w, 500, 0.4)
+  const b = play(CHEST, { x: 0.6, y: -0.8 }, w, 500, 0.4)
+  assert.deepEqual(a, b)
+  assert.ok(a.length > 10)
+})
+
+test('the lungs empty by the closed form, at any step size', () => {
+  // d(air)/dt = -(0.4 + 0.6 air) for a full pull, so air(t) = (exp(-0.6 t) - 0.4) / 0.6.
+  const exact = (t: number): number => (Math.exp(-0.6 * t) - 0.4) / 0.6
+  near(Math.log(2.5) / 0.6, 1.527, 0.001, 'the closed form empties at 1.53 s')
+  for (const h of [H, H / 2, 2 * H]) {
+    const l: Lungs = { air: 1 }
+    const n = Math.round(1 / h)
+    for (let i = 0; i < n; i++) breathe(l, true, 1, h)
+    near(l.air, exact(1), 0.01, `air after 1 s at h = ${h}`)
+  }
+  // Two half steps and one whole step agree closely.
+  const one: Lungs = { air: 1 }
+  const two: Lungs = { air: 1 }
+  breathe(one, true, 1, H)
+  breathe(two, true, 1, H / 2)
+  breathe(two, true, 1, H / 2)
+  near(one.air, two.air, 1e-4)
+})
+
+test('the lungs survive bad readings', () => {
+  const l: Lungs = { air: 0.5 }
+  assert.equal(breathe(l, true, NaN, H), 0)
+  assert.equal(l.air, 0.5)
+  assert.equal(breathe(l, true, -2, H), 0)
+  assert.equal(l.air, 0.5)
+  breathe(l, true, 1, NaN)
+  assert.equal(l.air, 0.5)
+  breathe(l, false, 1, -1)
+  assert.equal(l.air, 0.5)
+  const bad: Lungs = { air: NaN }
+  assert.equal(breathe(bad, true, 1, H), 0)
+  assert.equal(bad.air, 0)
+  const t = throwOf({ x: 1, y: 0 }, NaN, { x: 0, y: 0 })
+  assert.equal(t.speed, 0)
+})
+
+/** Flies a throw with no drag and returns the range in units and the angle it meets the ground at, degrees. */
+function flight(th: { vx: number; vy: number; vz: number }): { range: number; angle: number } {
+  const flat = Math.hypot(th.vx, th.vy)
+  const z0 = THROW_H * BODY
+  const t = (th.vz + Math.sqrt(th.vz * th.vz + 2 * G_BODY * z0)) / G_BODY
+  const vzEnd = th.vz - G_BODY * t
+  return { range: flat * t, angle: (Math.atan2(-vzEnd, flat) * 180) / Math.PI }
+}
+
+test('the two throws the spec describes: a flat flick and a lob', () => {
+  const fast = flight(throwOf({ x: 1, y: 0 }, 1, { x: 600, y: 0 }))
+  near(fast.range, 180, 6, 'full flick range')
+  near(fast.angle, 17, 1, 'full flick meets the water at')
+  const lob = flight(throwOf({ x: 1, y: 0 }, 0.8, { x: 0, y: 0 }))
+  near(lob.range, 107, 3, 'lob range')
+  near(lob.angle, 43, 1, 'lob meets the water at')
+  // The stepped flight used above agrees with the closed form.
+  const th = throwOf({ x: 1, y: 0 }, 0.8, { x: 0, y: 0 })
+  near(land({ x: 0, y: 0 }, th).x, lob.range, 3)
+})
+
+test('lobTo is exact by the closed form, and its reach is capped', () => {
+  for (const d of [1, 10, 40, 80, 150, 300]) {
+    const th = lobTo({ x: 0, y: 0 }, { x: 0, y: -d })
+    assert.ok(th.vy < 0 && th.vx === 0)
+    near(flight(th).range, d, 1e-6 * d + 1e-9, `${d} units`)
+  }
+  const cap = flight(lobTo({ x: 0, y: 0 }, { x: 5000, y: 0 })).range
+  const capAgain = flight(lobTo({ x: 0, y: 0 }, { x: 900, y: 0 })).range
+  near(cap, capAgain, 1e-9)
+  assert.ok(cap > 350 && cap < 420, `the longest lob is about 380 units, got ${cap}`)
+})
+
+test('a tap after kin sight is a tap again, and its click is not swallowed', () => {
+  const w = world(1.44)
+  const r = recogniser()
+  r.down(KIN, 0, w)
+  assert.deepEqual(r.tick(0.6, w), { kind: 'sight' })
+  assert.equal(r.active(), null)
+  assert.equal(r.move({ x: KIN.x + 50, y: KIN.y }, 0.7, w), null, 'a pull after sight gives nothing')
+  assert.equal(r.up(KIN, 0.8, w), null)
+  assert.equal(r.swallowClick(), true)
+  assert.equal(r.swallowClick(), false)
+  r.down(OPEN, 1, w)
+  assert.deepEqual(r.up(OPEN, 1.1, w), { kind: 'tap', at: OPEN })
+  assert.equal(r.swallowClick(), false)
+})
+
+test('gestures turned off in the middle of a still press do not fire sight', () => {
+  const w = world(1.44)
+  const r = recogniser()
+  r.down(KIN, 0, w)
+  assert.equal(r.tick(1, { ...w, off: true }), null)
+})
