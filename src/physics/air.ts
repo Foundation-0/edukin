@@ -39,7 +39,9 @@ const Z_CAP = Z0 * Math.exp(PROFILE_MAX * LOG_REF)
 
 /** The share of the head-height wind that blows at `z` metres above the ground. It is 1 at `Z_REF`. */
 export function profile(z: number): number {
-  return clamp(Math.log(Math.max(z, Z_MIN) / Z0) / LOG_REF, 0, PROFILE_MAX)
+  // A height that is not a number counts as the ground, so one bad reading cannot spoil the wind.
+  if (!(z > Z_MIN)) return PROFILE_FLOOR
+  return clamp(Math.log(z / Z0) / LOG_REF, 0, PROFILE_MAX)
 }
 
 /** Integral of ln(u / Z0) du from Z_MIN to z. */
@@ -48,6 +50,7 @@ const logArea = (z: number): number => z * (Math.log(z / Z0) - 1) - Z_MIN * (Mat
 /** Mean of profile over a fall from z metres to the ground (for the kin's landing guess). */
 export function meanProfile(z: number): number {
   if (!(z > Z_MIN)) return PROFILE_FLOOR
+  if (z === Infinity) return PROFILE_MAX
   const top = Math.min(z, Z_CAP)
   let area = Z_MIN * PROFILE_FLOOR + logArea(top) / LOG_REF
   if (z > Z_CAP) area += PROFILE_MAX * (z - Z_CAP)
@@ -115,6 +118,8 @@ export function shelterIndex(list: readonly Shelter[], cell = 96): ShelterIndex 
     if (!(L > 0)) continue
     // The farthest corner of the wake from the obstacle's centre.
     const reach = Math.hypot(L, Math.max(0, s.r) + WAKE_WIDEN * L)
+    // A broken obstacle (a place or size that is not a number) shelters nothing, and must not hang the loop.
+    if (!Number.isFinite(reach) || !Number.isFinite(s.x) || !Number.isFinite(s.y)) continue
     const x0 = Math.floor((s.x - reach) / size),
       x1 = Math.floor((s.x + reach) / size),
       y0 = Math.floor((s.y - reach) / size),

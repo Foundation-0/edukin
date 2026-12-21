@@ -346,3 +346,107 @@ test('airAt puts the pieces together: height, fronts and the least of overlappin
   near(still.x, 2 * j.x, 1e-12)
   near(still.y, 2 * j.y, 1e-12)
 })
+
+test('everything is a pure function: the same question gets the same answer, in any order', () => {
+  const breeze: Breeze = { windFrom: 135, windSpeed: 6 }
+  const front: Front = { x: 10, y: 20, r: 70, gain: 0.8, born: 3, life: 9 }
+  const jet: Jet = { x: 50, y: 40, dir: { x: 0, y: 1 }, u0: 9, born: 5, life: 0.25 }
+  const shelters = shelterIndex([TREE, { x: 60, y: 80, r: 12, h: 3, porosity: 0.7 }])
+  const ask = (t: number, x: number, y: number, z: number) =>
+    airAt({ breeze, t, shelters, fronts: [front], jets: [jet] }, x, y, z)
+  const spots: [number, number, number, number][] = []
+  for (let i = 0; i < 200; i++) spots.push([3 + i / 60, (i * 37) % 160, (i * 53) % 190, (i % 9) * 0.3])
+  const first = spots.map((s) => ask(...s))
+  const again = [...spots].reverse().map((s) => ask(...s)).reverse()
+  assert.deepEqual(again, first)
+  for (const v of first) assert.ok(Number.isFinite(v.x) && Number.isFinite(v.y))
+  // The inputs are left as they were.
+  assert.deepEqual(front, { x: 10, y: 20, r: 70, gain: 0.8, born: 3, life: 9 })
+  assert.deepEqual(jet, { x: 50, y: 40, dir: { x: 0, y: 1 }, u0: 9, born: 5, life: 0.25 })
+})
+
+test('a front seen step by step is where the closed form says, whatever the step size', () => {
+  const breeze: Breeze = { windFrom: 300, windSpeed: 4 }
+  const front: Front = { x: 0, y: 0, r: 70, gain: 0.8, born: 0, life: 9 }
+  const d = downwind(breeze.windFrom)
+  const pace = breeze.windSpeed * DRIFT * 0.8
+  // Ride with the centre in steps of 1/60 and of 1/30: the gain there is the full gain at each step.
+  for (const h of [1 / 60, 1 / 30]) {
+    let cx = 0,
+      cy = 0
+    const n = Math.round(4 / h)
+    for (let i = 1; i <= n; i++) {
+      cx += d.x * pace * h
+      cy += d.y * pace * h
+      if (i * h > 0.3) near(frontGain([front], breeze, cx, cy, i * h), 1.8, 1e-9, `step ${h}`)
+    }
+    near(Math.hypot(cx, cy), pace * 4, 1e-6)
+  }
+})
+
+test('jet lengths use the BODY scale and the jet fits the stated width', () => {
+  const jet: Jet = { x: 0, y: 0, dir: { x: 1, y: 0 }, u0: 10, born: 0, life: 1 }
+  // One metre along the axis is BODY units: 10 * 6 * 0.016 / 1 = 0.96 m/s.
+  near(jetAt(jet, BODY, 0, 0.5).x, 0.96, 1e-12)
+  near(jetAt(jet, 2 * BODY, 0, 0.5).x, 0.48, 1e-12)
+  // The speed never tops the breath and never points backwards, anywhere.
+  for (let x = -20; x <= 200; x += 1.7)
+    for (let y = -40; y <= 40; y += 1.3) {
+      const v = jetAt(jet, x, y, 0.5)
+      assert.ok(v.x >= 0 && v.x <= 10 && v.y === 0, `at ${x}, ${y}`)
+    }
+  // Right beside the lips, half a lip width off the axis, the core is 1/e of the breath; well outside it is gone.
+  near(jetAt(jet, 0, (JET_D0 / 2) * BODY, 0.5).x, 10 / Math.E, 1e-9)
+  assert.ok(jetAt(jet, 0, 5, 0.5).x < 1e-12)
+  // The speed is continuous where the core ends and where the width starts to grow.
+  for (const s of [JET_K * JET_D0, JET_D0 / 2 / JET_SPREAD]) {
+    const a = jetAt(jet, (s - 1e-7) * BODY, 0.3, 0.5).x,
+      b = jetAt(jet, (s + 1e-7) * BODY, 0.3, 0.5).x
+    near(a, b, 1e-4, `seam at ${s} m`)
+  }
+  // A still breath moves nothing.
+  assert.deepEqual(jetAt({ ...jet, u0: 0 }, 10, 0, 0.5), { x: 0, y: 0 })
+})
+
+test('broken inputs do not hang or poison the field', () => {
+  const bad: Shelter[] = [
+    { x: 0, y: 0, r: 5, h: Infinity, porosity: 0 },
+    { x: NaN, y: 0, r: 5, h: 4, porosity: 0 },
+    { x: 0, y: 0, r: 5, h: 0, porosity: 0 },
+    { x: 0, y: 0, r: 5, h: -3, porosity: 0 },
+  ]
+  const index = shelterIndex([...bad, TREE])
+  assert.deepEqual(index.near(10, 0), [TREE])
+  assert.equal(shelterFactor(NaN, 0, EAST, TREE), 1)
+  assert.equal(shelterFactor(10, 0, EAST, { ...TREE, h: 0 }), 1)
+  // Porosity outside 0..1 never makes the wind stronger than open, or blow backwards.
+  for (const porosity of [-5, 3]) {
+    const f = shelterFactor(10, 0, EAST, { ...TREE, porosity })
+    assert.ok(f >= 0 && f <= 1)
+  }
+  const breeze: Breeze = { windFrom: 270, windSpeed: 3 }
+  assert.equal(frontGain([{ x: 0, y: 0, r: 0, gain: 0.8, born: 0, life: 9 }], breeze, 0, 0, 1), 1)
+  assert.equal(frontGain([{ x: 0, y: 0, r: 70, gain: 0.8, born: 0, life: 0 }], breeze, 0, 0, 0), 1)
+  // A height that is not a number reads as the ground. A height without end reads as the cap.
+  assert.equal(profile(NaN), profile(0))
+  assert.equal(meanProfile(NaN), profile(0))
+  assert.equal(profile(Infinity), 1.25)
+  assert.equal(meanProfile(Infinity), 1.25)
+  const v = airAt({ breeze, t: 1 }, 0, 0, NaN)
+  assert.ok(Number.isFinite(v.x) && Number.isFinite(v.y))
+})
+
+test('shelterIndex works across the zero lines of the map and with a tiny or bad cell size', () => {
+  const s: Shelter = { x: -3, y: -3, r: 10, h: 2, porosity: 0 }
+  for (const cell of [1, 7.5, 0, -4, NaN]) {
+    const index = shelterIndex([s], cell)
+    for (const [x, y] of [
+      [-3, -3],
+      [5, 5],
+      [-20, 4],
+      [20, -30],
+    ])
+      assert.ok(index.near(x, y).includes(s), `missed at ${x}, ${y} with cell ${cell}`)
+    assert.equal(index.near(400, 400).length, 0)
+  }
+})
