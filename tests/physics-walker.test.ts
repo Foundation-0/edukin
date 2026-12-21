@@ -9,6 +9,7 @@ import {
   hopStart,
   hopStep,
   hopTime,
+  routeWant,
   slideMove,
   slopePace,
   stepWalker,
@@ -21,7 +22,14 @@ const near = (a: number, b: number, tol: number, what = ''): void =>
   assert.ok(Math.abs(a - b) <= tol, `${what} got ${a}, wanted ${b} within ${tol}`)
 
 /** Walk along x the way the game does: legs first, then the move. Returns the distance covered. */
-function run(vel: Vel, wantAt: (i: number) => number, grip: number, steps: number, tune = HERO, pace = 1): number {
+function run(
+  vel: Vel,
+  wantAt: (i: number) => number,
+  grip: number,
+  steps: number,
+  tune = HERO,
+  pace = 1,
+): number {
   let x = 0
   for (let i = 0; i < steps; i++) {
     stepWalker(vel, { x: wantAt(i), y: 0 }, tune, pace, grip, H)
@@ -154,7 +162,12 @@ test('headwind pace', () => {
 })
 
 /** Drive toward a spot `dist` away on x, asking for arriveSpeed each step, with the game's stop rule. */
-function arrive(tune: WalkTune, grip: number, dist: number, stopRule: boolean): { x: number; max: number; v: number } {
+function arrive(
+  tune: WalkTune,
+  grip: number,
+  dist: number,
+  stopRule: boolean,
+): { x: number; max: number; v: number } {
   const vel = { vx: 0, vy: 0 }
   let x = 0
   let max = 0
@@ -221,7 +234,10 @@ test('a long walk to a spot spends most of the way at top speed', () => {
 test('slideMove moves freely in the open', () => {
   const pos: Vec = { x: 1, y: 2 }
   const vel = { vx: 60, vy: -30 }
-  assert.equal(slideMove(pos, vel, 0.5, () => true), false)
+  assert.equal(
+    slideMove(pos, vel, 0.5, () => true),
+    false,
+  )
   assert.deepEqual(pos, { x: 31, y: -13 })
   assert.deepEqual(vel, { vx: 60, vy: -30 })
 })
@@ -246,13 +262,19 @@ test('slideMove slides along a wall and zeroes the blocked part', () => {
 test('slideMove reports a full block and stops the body', () => {
   const pos: Vec = { x: 5, y: 5 }
   const vel = { vx: 60, vy: 60 }
-  assert.equal(slideMove(pos, vel, H, (x, y) => x === 5 && y === 5), true)
+  assert.equal(
+    slideMove(pos, vel, H, (x, y) => x === 5 && y === 5),
+    true,
+  )
   assert.deepEqual(pos, { x: 5, y: 5 })
   assert.deepEqual(vel, { vx: 0, vy: 0 })
   // Running straight into a wall is a full block too.
   const p2: Vec = { x: 9.9, y: 0 }
   const v2 = { vx: 60, vy: 0 }
-  assert.equal(slideMove(p2, v2, H, (x) => x <= 10), true)
+  assert.equal(
+    slideMove(p2, v2, H, (x) => x <= 10),
+    true,
+  )
   assert.deepEqual(p2, { x: 9.9, y: 0 })
   assert.deepEqual(v2, { vx: 0, vy: 0 })
 })
@@ -453,6 +475,178 @@ test('slideMove tries the whole move first, then x, then y, and never leaves a b
   assert.equal(p.y, 9)
   // A body that is not moving is not blocked.
   const still: Vec = { x: 3, y: 3 }
-  assert.equal(slideMove(still, { vx: 0, vy: 0 }, H, () => true), false)
+  assert.equal(
+    slideMove(still, { vx: 0, vy: 0 }, H, () => true),
+    false,
+  )
   assert.deepEqual(still, { x: 3, y: 3 })
+})
+
+// ---- following a route ----
+
+/** A route of points 4 units apart, as the game's path finder makes them: `legs` are [dx, dy, count] in cells. */
+function routeOf(legs: [number, number, number][]): Vec[] {
+  const out: Vec[] = []
+  let x = 0
+  let y = 0
+  for (const [dx, dy, n] of legs)
+    for (let i = 0; i < n; i++) {
+      x += dx * 4
+      y += dy * 4
+      out.push({ x, y })
+    }
+  return out
+}
+
+/** How far `p` is from the line through the route's points (starting at the origin). */
+function offRoute(p: Vec, line: Vec[]): number {
+  let best = Infinity
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1]
+    const b = line[i]
+    const vx = b.x - a.x
+    const vy = b.y - a.y
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.y - a.y) * vy) / (vx * vx + vy * vy)))
+    best = Math.min(best, Math.hypot(p.x - a.x - vx * t, p.y - a.y - vy * t))
+  }
+  return best
+}
+
+/** Walks a route the way the game does, inside a corridor `wall` units either side of it. */
+function follow(legs: [number, number, number][], grip: number, pace = 1, wall = 6) {
+  const whole = routeOf(legs)
+  const line = [{ x: 0, y: 0 }, ...whole]
+  const route = whole.map((p) => ({ ...p }))
+  const pos: Vec = { x: 0, y: 0 }
+  const vel: Vel = { vx: 0, vy: 0 }
+  let length = 0
+  for (let i = 1; i < line.length; i++)
+    length += Math.hypot(line[i].x - line[i - 1].x, line[i].y - line[i - 1].y)
+  let steps = 0
+  let off = 0
+  let bumps = 0
+  let fastest = 0
+  while (route.length && steps < 60 * 60) {
+    const want = routeWant(pos, vel, route, HERO, pace, grip)
+    assert.ok(Math.hypot(want.x, want.y) <= 1 + 1e-9, 'the want is never longer than 1')
+    stepWalker(vel, want, HERO, pace, grip, H)
+    const vx = vel.vx
+    const vy = vel.vy
+    slideMove(pos, vel, H, (x, y) => offRoute({ x, y }, line) <= wall)
+    if (vx !== vel.vx || vy !== vel.vy) bumps++
+    off = Math.max(off, offRoute(pos, line))
+    fastest = Math.max(fastest, Math.hypot(vel.vx, vel.vy))
+    steps++
+  }
+  const end = whole[whole.length - 1]
+  return {
+    done: route.length === 0,
+    time: steps * H,
+    ideal: length / (HERO.top * Math.min(1, pace)),
+    off,
+    bumps,
+    fastest,
+    miss: Math.hypot(pos.x - end.x, pos.y - end.y),
+    vel,
+  }
+}
+
+const SHAPES: Record<string, [number, number, number][]> = {
+  straight: [[1, 0, 40]],
+  corner: [
+    [1, 0, 30],
+    [0, 1, 30],
+  ],
+  hairpin: [
+    [1, 0, 30],
+    [0, 1, 4],
+    [-1, 0, 30],
+  ],
+  slant: [
+    [1, 0, 20],
+    [1, 1, 20],
+    [1, 0, 10],
+  ],
+  stairs: Array.from({ length: 40 }, (_, i): [number, number, number] => [1, i % 2, 1]),
+}
+
+test('a route is walked to its end at any grip: on the spot, at rest, without touching the sides', () => {
+  for (const [name, legs] of Object.entries(SHAPES))
+    for (const grip of [1, 0.7, 0.3])
+      for (const pace of [0.6, 1, 1.08]) {
+        const r = follow(legs, grip, pace)
+        const what = `${name} at grip ${grip} and pace ${pace}: ${JSON.stringify(r)}`
+        assert.ok(r.done, 'the walk ends, ' + what)
+        assert.ok(r.miss <= 1.5, 'within 1.5 units of the last point, ' + what)
+        assert.deepEqual(r.vel, { vx: 0, vy: 0 }, 'standing still, ' + what)
+        assert.equal(r.bumps, 0, 'it never runs into the side of a 12 unit wide way, ' + what)
+        assert.ok(r.off <= 5, 'and stays within 5 units of the route, ' + what)
+        assert.ok(
+          r.fastest <= HERO.top * Math.max(1, pace) + 1e-6,
+          'never faster than its top speed, ' + what,
+        )
+      }
+})
+
+test('bends cost little time on dry ground, and frost slows a walker for them instead of sliding it wide', () => {
+  // Dry: a straight walk loses only the start and the stop; one right angle costs well under half a second.
+  const flat = follow(SHAPES.straight, 1)
+  assert.ok(flat.time - flat.ideal < 0.35, `straight and dry: ${flat.time} against ${flat.ideal}`)
+  const dry = follow(SHAPES.corner, 1)
+  assert.ok(dry.time - dry.ideal < 0.5, `one corner, dry: ${dry.time} against ${dry.ideal}`)
+  // The path finder's stair steps (one across, one on the slant) are not bends: a dry walker keeps its pace.
+  const stairs = follow(SHAPES.stairs, 1)
+  assert.ok(stairs.time - stairs.ideal < 0.35, `stairs, dry: ${stairs.time} against ${stairs.ideal}`)
+  // Frost: the same corner takes longer than on dry ground (it has to be taken slowly), but not much more
+  // than a second longer, and with no walls at all the walker still holds the line.
+  const frost = follow(SHAPES.corner, 0.3)
+  assert.ok(
+    frost.time > dry.time + 0.3,
+    `frost is slower round the corner: ${frost.time} against ${dry.time}`,
+  )
+  assert.ok(frost.time - frost.ideal < 1.4, `but not lost: ${frost.time} against ${frost.ideal}`)
+  const open = follow(SHAPES.corner, 0.3, 1, Infinity)
+  assert.ok(open.off <= 5, `on open frost it stays within 5 units of the route (${open.off})`)
+  assert.ok(open.time - open.ideal < 1.4, `and takes no longer (${open.time} against ${open.ideal})`)
+})
+
+test('routeWant drops the points behind it, stops on the last one, and asks nothing of an empty route', () => {
+  const vel: Vel = { vx: 0, vy: 0 }
+  assert.deepEqual(routeWant({ x: 0, y: 0 }, vel, [], HERO, 1, 1), { x: 0, y: 0 })
+  // Reached (within 3 units) and passed (behind, within 7) points go; the one still ahead is headed for.
+  const route: Vec[] = [
+    { x: 2, y: 0 },
+    { x: 6, y: 0 },
+    { x: 10, y: 0 },
+    { x: 60, y: 0 },
+  ]
+  const want = routeWant({ x: 7, y: 1 }, vel, route, HERO, 1, 1)
+  assert.deepEqual(route, [
+    { x: 10, y: 0 },
+    { x: 60, y: 0 },
+  ])
+  assert.ok(want.x > 0.5 && want.y < 0, 'it heads for the next point ahead: ' + JSON.stringify(want))
+  // Far from the end on a straight way it asks for full speed, whatever the pace.
+  for (const pace of [0.6, 1, 1.08]) {
+    const far = routeWant({ x: 0, y: 0 }, vel, routeOf([[1, 0, 60]]), HERO, pace, 1)
+    near(Math.hypot(far.x, far.y), Math.min(1, 1 / pace), 1e-9, 'full speed at pace ' + pace)
+  }
+  // A zero pace or a zero grip asks for nothing and does not divide by zero.
+  for (const [pace, grip] of [
+    [0, 1],
+    [1, 0],
+  ]) {
+    const none = routeWant({ x: 0, y: 0 }, vel, routeOf([[1, 0, 60]]), HERO, pace, grip)
+    assert.ok(Number.isFinite(none.x) && Number.isFinite(none.y), 'finite at pace ' + pace + ' grip ' + grip)
+  }
+  // On the last point but still fast: not stopped yet. Slow: stopped, the route emptied, the speed zeroed.
+  const last: Vec[] = [{ x: 1, y: 0 }]
+  const fast: Vel = { vx: 30, vy: 0 }
+  routeWant({ x: 0, y: 0 }, fast, last, HERO, 1, 1)
+  assert.equal(last.length, 1)
+  assert.equal(fast.vx, 30)
+  const slow: Vel = { vx: 10, vy: 0 }
+  assert.deepEqual(routeWant({ x: 0, y: 0 }, slow, last, HERO, 1, 1), { x: 0, y: 0 })
+  assert.equal(last.length, 0)
+  assert.deepEqual(slow, { vx: 0, vy: 0 })
 })

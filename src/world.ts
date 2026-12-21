@@ -171,7 +171,7 @@ import { MINUTES_PER_SECOND, type Living, type Sky, type Specimen } from './livi
 import { airshipOpen } from './flags'
 import { AIR, H as STEP, MAP, WATER } from './physics/units'
 import { relax } from './physics/num'
-import { HERO, KIN_FOLLOW, arriveSpeed, slideMove, slopePace, stepWalker, windPace, type Vel } from './physics/walker'
+import { HERO, KIN_FOLLOW, arriveSpeed, routeWant, slideMove, slopePace, stepWalker, windPace, type Vel } from './physics/walker'
 import { camOf, camSnap, camStep } from './physics/camera'
 import { wheelStep } from './physics/water'
 import { advance, simTime, stepper } from './physics/step'
@@ -558,7 +558,9 @@ export function world(
   let feelSlope = true,
     feelWind = true,
     heroPace = 1,
-    hasMoved = false
+    hasMoved = false,
+    // How many steps in a row the hero has stood still with somewhere to walk to.
+    balked = 0
   let cam = { x: 0, y: 0 },
     previous = '',
     mouse: Point | undefined,
@@ -1841,7 +1843,7 @@ export function world(
     } else if (on && Math.abs(events.battle!.inset() - fitInset) > 40) resize()
     if (on) notice = undefined
     const held = (a: string, b: string) => Number(keys.has(a) || keys.has(b))
-    let dx = held('d', 'arrowright') - held('a', 'arrowleft'),
+    const dx = held('d', 'arrowright') - held('a', 'arrowleft'),
       dy = held('s', 'arrowdown') - held('w', 'arrowup')
     // A body moved by assignment (a test, a film shot, a battle) starts again from rest, and the view jumps with it.
     const jumped = distance(hero, lastHero) > 40
@@ -1850,60 +1852,53 @@ export function world(
     const keyed = dx !== 0 || dy !== 0
     const land = fields.ground(hero.x, hero.y),
       grip = land.grip
-    // Route points sit 4 units apart. One that is reached, or already behind, is dropped; the last one is the
-    // spot to stop on.
-    while (route.length > 1) {
-      const a = route[0],
-        b = route[1]
-      const gap = Math.hypot(a.x - hero.x, a.y - hero.y),
-        reached = gap <= 3,
-        behind = gap <= 7 && (a.x - hero.x) * (b.x - a.x) + (a.y - hero.y) * (b.y - a.y) <= 0
-      if (reached || behind) route.shift()
-      else break
-    }
-    // How far there is still to walk along the route (counted up to 90 units: enough to brake from a run).
-    let left = Infinity
-    if (route.length) {
-      const next = route[0]
-      dx = next.x - hero.x
-      dy = next.y - hero.y
-      left = Math.hypot(dx, dy)
-      for (let i = 1; i < route.length && left < 90; i++) left += distance(route[i - 1], route[i])
-      // On the spot and slow enough: stop there.
-      if (route.length === 1 && left <= 1.5 && Math.hypot(heroVel.vx, heroVel.vy) < 20) {
-        route.shift()
-        heroVel.vx = heroVel.vy = 0
-        dx = dy = 0
-      }
-    }
-    const length = Math.hypot(dx, dy)
-    const want = { x: 0, y: 0 }
-    let pace = 1
-    if (length > 0.01) {
-      // The hero faces the way it means to go, not the way it is sliding.
-      if (Math.abs(dx) > Math.abs(dy)) facing = dx > 0 ? 'right' : 'left'
-      else facing = dy > 0 ? 'down' : 'up'
-      const ux = dx / length,
-        uy = dy / length
-      // Uphill and into the wind are slower going; a gentle downhill and a tail wind help a little.
-      if (feelSlope) pace *= slopePace(land.slope.x * ux + land.slope.y * uy)
+    // What the legs are asked for, as a share of full speed: the held keys, or the way along the route.
+    let want = { x: 0, y: 0 },
+      pace = 1
+    // Uphill and into the wind are slower going; a gentle downhill and a tail wind help a little.
+    const paceToward = (ux: number, uy: number) => {
+      let k = 1
+      if (feelSlope) k *= slopePace(land.slope.x * ux + land.slope.y * uy)
       if (feelWind) {
         const air = fields.wind(hero.x, hero.y, 1.3)
-        pace *= windPace(-(air.x * ux + air.y * uy))
+        k *= windPace(-(air.x * ux + air.y * uy))
       }
-      // Walking to a spot, the legs ask for no more speed than they can shed before it.
-      const share = route.length ? Math.min(1, arriveSpeed(left, HERO, grip) / (HERO.top * pace)) : 1
-      want.x = ux * share
-      want.y = uy * share
+      return k
+    }
+    if (route.length) {
+      // Walking to a spot: the pace is read along the way to the next point still ahead, and the legs ask for no
+      // more speed than they can hold round the bends and shed before the spot (routeWant in src/physics/walker).
+      const next = route.find((q, i) => i === route.length - 1 || distance(q, hero) > 3) ?? route[0],
+        far = distance(next, hero)
+      if (far > 0.01) pace = paceToward((next.x - hero.x) / far, (next.y - hero.y) / far)
+      want = routeWant(hero, heroVel, route, HERO, pace, grip)
+    } else if (keyed) {
+      const far = Math.hypot(dx, dy)
+      want = { x: dx / far, y: dy / far }
+      pace = paceToward(want.x, want.y)
+    }
+    const length = Math.hypot(want.x, want.y)
+    if (length > 0.0001) {
+      // The hero faces the way it means to go, not the way it is sliding.
+      if (Math.abs(want.x) > Math.abs(want.y)) facing = want.x > 0 ? 'right' : 'left'
+      else facing = want.y > 0 ? 'down' : 'up'
     }
     heroPace = pace
     stepWalker(heroVel, want, HERO, pace, grip, dt)
     let pacing = Math.hypot(heroVel.vx, heroVel.vy)
     // With nothing asked of the legs, the last crawl is rounded off to standing still.
-    if (length <= 0.01 && pacing < 0.5) heroVel.vx = heroVel.vy = pacing = 0
+    if (!keyed && !route.length && pacing < 0.5) heroVel.vx = heroVel.vy = pacing = 0
     if (pacing > 0) {
       slideMove(hero, heroVel, dt, (x, y) => paths.walkable(x, y))
       pacing = Math.hypot(heroVel.vx, heroVel.vy)
+    }
+    // A hero that has stood against something for half a second on its way finds the way again from where it
+    // stands. If that does not free it in another half second, it gives the walk up.
+    if (!route.length || pacing >= 2) balked = 0
+    else if (++balked === 30) route = paths.route(hero, route[route.length - 1])
+    else if (balked >= 60) {
+      route = []
+      balked = 0
     }
     walking = keyed || route.length > 0 || pacing > 6
     if (walking) {

@@ -138,6 +138,87 @@ export function arriveSpeed(dist: number, tune: WalkTune, grip: number): number 
   return Math.min(tune.top, Math.sqrt(2 * a * (d - 0.5 * near)) - a * tau)
 }
 
+/** How close a walker must pass to a point on its route for the point to count as reached, in units. */
+const ROUTE_REACH = 3
+/** A route point this close that the walker has already gone past counts as reached too. */
+const ROUTE_PASS = 7
+/** The stretch of route either side of a point that is read to find how sharply the route bends there. */
+const ROUTE_ARM = 12
+/** A walker this close to the last point of its route, and this slow, stops on it. */
+const ARRIVE_DIST = 1.5
+const ARRIVE_SPEED = 20
+
+/**
+ * What the legs should ask for to follow `route`, a list of points a few units apart that ends where the
+ * walker means to stop. Returns the `want` for `stepWalker` (given the same tune, pace and grip).
+ *
+ * - Points the walker has reached or gone past are taken off the front of `route`.
+ * - On the last point and slow enough, the walker stops: the route is emptied, `vel` is zeroed and the want
+ *   is zero.
+ * - Otherwise the walker heads for the next point, at a speed it can hold through the bends ahead and shed
+ *   before the end.
+ *
+ * A body turning on a circle of radius R needs a sideways push of v^2 / R, and the ground gives grip * a0 at
+ * most. So a bend of radius R is taken at sqrt(grip * a0 * R) or slower, and the walker brakes to that speed
+ * before it gets there. The radius is that of the circle through the bend's corner and the points one arm
+ * (12 units) either side of it, with the walker itself standing in for route already walked. On dry ground only a sharp corner slows the hero; on frost every bend does.
+ */
+export function routeWant(pos: Vec, vel: Vel, route: Vec[], tune: WalkTune, pace: number, grip: number): Vec {
+  while (route.length > 1) {
+    const a = route[0]
+    const b = route[1]
+    const gap = Math.hypot(a.x - pos.x, a.y - pos.y)
+    const behind = (a.x - pos.x) * (b.x - a.x) + (a.y - pos.y) * (b.y - a.y) <= 0
+    if (gap <= ROUTE_REACH || (behind && gap <= ROUTE_PASS)) route.shift()
+    else break
+  }
+  if (!route.length) return { x: 0, y: 0 }
+  const dx = route[0].x - pos.x
+  const dy = route[0].y - pos.y
+  const d = Math.hypot(dx, dy)
+  if (route.length === 1 && d <= ARRIVE_DIST && Math.hypot(vel.vx, vel.vy) < ARRIVE_SPEED) {
+    route.length = 0
+    vel.vx = 0
+    vel.vy = 0
+    return { x: 0, y: 0 }
+  }
+  if (!(d > 1e-9)) return { x: 0, y: 0 }
+  const a = Math.max(0, grip) * tune.a0
+  // Nothing farther off than this can ask for less than top speed now.
+  const horizon = a > 0 ? (tune.top * tune.top) / (2 * a) + 4 * a * tune.tau * tune.tau + ROUTE_ARM : Infinity
+  let cap = tune.top
+  // How far along the route each point is from the walker, as far as the horizon.
+  const far: number[] = [d]
+  for (let i = 1; i < route.length && far[i - 1] < horizon + ROUTE_ARM; i++)
+    far.push(far[i - 1] + Math.hypot(route[i].x - route[i - 1].x, route[i].y - route[i - 1].y))
+  const n = far.length
+  for (let i = 0; i < n - 1 && far[i] < horizon; i++) {
+    // The points one arm back and one arm on along the route. Back stops at the walker, on at the route's end.
+    let j = i - 1
+    while (j >= 0 && far[i] - far[j] < ROUTE_ARM) j--
+    let k = i + 1
+    while (k < n - 1 && far[k] - far[i] < ROUTE_ARM) k++
+    const back = j < 0 ? pos : route[j]
+    const ix = route[i].x - back.x
+    const iy = route[i].y - back.y
+    const ox = route[k].x - route[i].x
+    const oy = route[k].y - route[i].y
+    const il = Math.hypot(ix, iy)
+    const ol = Math.hypot(ox, oy)
+    if (!(il > 0 && ol > 0)) continue
+    // sin of half the turn, from the cosine of the turn.
+    const half = Math.sqrt(Math.max(0, (1 - (ix * ox + iy * oy) / (il * ol)) / 2))
+    if (half < 0.05) continue
+    const bend = Math.sqrt((a * ROUTE_ARM) / (2 * half))
+    // The bend begins a little before its corner.
+    cap = Math.min(cap, Math.hypot(bend, arriveSpeed(far[i] - ROUTE_ARM / 2, tune, grip)))
+  }
+  if (n === route.length) cap = Math.min(cap, arriveSpeed(far[n - 1], tune, grip))
+  const full = tune.top * Math.max(0, pace)
+  const share = full > 0 ? Math.min(1, cap / full) : 0
+  return { x: (dx / d) * share, y: (dy / d) * share }
+}
+
 /**
  * Move `pos` by vel * h where `free` allows. Tries the full move, then x only, then y only. A blocked part of
  * the velocity is set to zero, so the body slides along a wall instead of pushing into it. Returns true when
