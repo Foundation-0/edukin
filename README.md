@@ -90,6 +90,8 @@ The browser tests use Chromium. Start Vite on port 5173 for journey, roadmap, sk
 npx playwright install chromium
 npm run play
 MOBILE=1 npm run play
+npm run frame
+MOBILE=1 npm run frame
 npm run voyage
 MOBILE=1 npm run voyage
 npm run journey
@@ -121,7 +123,7 @@ npm run curiosity
 npm run evolution
 ```
 
-`moments`, `first-moment`, `patterns`, `trail`, `living`, `curiosity` and `evolution` need a dev server: set `BASE_URL` to the game's address (`http://127.0.0.1:5173/valley/`).
+`frame`, `moments`, `first-moment`, `patterns`, `trail`, `living`, `curiosity` and `evolution` need a dev server: set `BASE_URL` to the game's address (`http://127.0.0.1:5173/valley/`).
 
 ## Playtest links
 

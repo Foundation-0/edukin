@@ -72,8 +72,9 @@ an eight-bar section, the tempo moves by at most five beats a minute in a bar, a
 
 ## The settings
 
-Settings has **Sound** and, under it, **Music**. Music plays only when both are on. With Music off, every other sound
-is exactly as it was before there was music: the chimes are at their old pitches and the airship's horn and fanfares
+Settings has **Sound** and, under it, **Music**. Music plays only when both are on. With Music off, the
+player's own footsteps are plain quiet steps on whatever is underfoot (`footsteps` in `src/audio.ts`), and every other
+sound is exactly as it was before there was music: the chimes are at their old pitches and the airship's horn and fanfares
 are in the key they were written in. The airship's old round is gone, so with Music off a flight has only those
 one-off sounds. A save from before this has no music setting and counts as on.
 
