@@ -20,7 +20,7 @@ import { BRUSH, GROWS, chooseGust, gustStamp, hash, headOf, sownClock, takesRoot
 import { FIRSTS, type FirstId } from './firsts'
 import { FLOAT_LIFE, stepFloaters, type Floater } from './floats'
 import { HAND, STALK, headShed, landingGuess, release, stepSeeds, type SeedAir } from './seeds'
-import { BOLD, FETCH_AFTER, FOLLOW, freshShy, pet, stepShy, type Emote, type Shy } from './shy'
+import { BOLD, BOUND, FETCH_AFTER, FOLLOW, RUN, freshShy, pet, stepShy, type Emote, type Shy } from './shy'
 import type { Clock, Ground, Head, Play, Seed } from './types'
 import { DRIFT, downwind, gustAt, windAt } from './wind'
 import { scatter, stir } from '../stir'
@@ -29,6 +29,19 @@ import type { EventLog, FactBy } from '../physics/log'
 import { FRONT_MAX, meanProfile, type Front } from '../physics/air'
 import { HEAD_BARE_AT, HEAD_SEEDS } from '../physics/heads'
 import { AIR, WATER } from '../physics/units'
+import { relax } from '../physics/num'
+import { staticLean, swayHz, swayPool } from '../physics/sway'
+import {
+  arriveSpeed,
+  hopStart,
+  hopStep,
+  routeWant,
+  slideMove,
+  stepWalker,
+  type Hop,
+  type Vel,
+  type WalkTune,
+} from '../physics/walker'
 
 export interface PlayHooks {
   game: Game & { living: Living; play: Play }
@@ -125,6 +138,37 @@ const ROSE_AT = 5
 const SEED_MAX = 96
 /** Seconds between the soft sounds of heads the wind empties, so a gust front over a patch is not a clatter. */
 const GUST_HUSH = 0.6
+/** Heights in metres of the air that bends a plant, carries a leaf or a puff of dust, and draws a streak. */
+const PLANT_Z = 1
+const MOTE_Z = 0.5
+const STREAK_Z = 1.5
+/** How soon a mote takes up the speed of the air round it, in seconds. */
+const MOTE_LAG = 1 / 3
+/** A brush of the hand, a foot or a kin gives a plant this much sideways speed, in pixels a second. */
+const SHOVE = 30
+/** A plant shoved once does not take a second shove for this many seconds, so one touch is one touch. */
+const SHOVE_REST = 0.25
+/** A plant nobody has drawn for this many seconds is let go, the same as its spring. */
+const UNSEEN = 2
+/**
+ * The air at a plant is read afresh once in this many steps (20 times a second), a third of the plants each step.
+ * Finding what shelters a plant is most of the cost, and its spring rounds off the difference.
+ */
+const AIR_TURNS = 3
+/** Plants at least this limber (flowers, dandelion clocks) part round a body walking through them. */
+const SOFT = 1
+/** How far to either side of a flower a body touches it. */
+const BRUSH_WIDE = 12
+/** How the lead kin trots ahead to where the seeds will come, and how a shy kin left behind follows the hero. */
+const SCOUT: WalkTune = { top: BOUND, a0: 1100, tau: 0.06 }
+const TREK: WalkTune = { top: RUN, a0: 1100, tau: 0.06 }
+/** How high the trotting kin bounces. Two such bounces take just under half a second. */
+const TROT_HOP = 4
+/** Once it waits, the kin moves again only when its place has shifted this far. */
+const SHIFT = 12
+/** Units between the footprints the hero leaves for a shy kin to follow, and the most that are kept. */
+const PRINT = 8
+const PRINTS = 600
 const bitsOf = (mask: number) => {
   let n = 0
   for (let m = mask; m; m &= m - 1) n++
@@ -153,8 +197,22 @@ export function createPlayView(hooks: PlayHooks) {
   const floaters: Floater[] = []
   const motes: Mote[] = []
   const streaks: Streak[] = []
-  /** Specimens shaken or brushed, by id, and the second it happened: they wobble for a moment. */
-  const shaken = new Map<string, number>()
+  /** Plants on the screen, each a spring that the wind and passing bodies bend (src/physics/sway.ts). */
+  const springs = swayPool()
+  /**
+   * What each of those springs belongs to: where it stands, how limber it is, the lean the air held it at when last
+   * read, when it was last drawn, when something last shoved it, and which steps read its air. Seconds are on the
+   * physics clock.
+   */
+  const leaners = new Map<string, Point & { limber: number; eq: number; seen: number; shoved: number; turn: number }>()
+  let airTurn = 0
+  /** The plants the hero, and the kin at play, are walking through now. Each is shoved once, on the way in. */
+  const amidHero = new Set<string>(),
+    amidKin = new Set<string>()
+  /** When a clock that is shut for the wet last dripped on someone brushing it, by its key. */
+  const dripped = new Map<string, number>()
+  /** Where the hero has walked, a print every few steps, newest last. A shy kin left behind follows them. */
+  const prints: Point[] = []
   /** Sown seeds already seen to have come up. */
   const risen = new Set<string>()
   /** Seeds the wind has pulled off each standing head: a bit for each one gone. Never saved; dropped when the head is bare. */
@@ -174,8 +232,14 @@ export function createPlayView(hooks: PlayHooks) {
           t: number
           look: number
           emote?: { kind: Emote; left: number }
+          vel: Vel
+          leap: Hop
+          /** Where it was sent when it stopped to wait. */
+          rest?: Point
         })
       | undefined,
+    /** The shy kin on its way after a hero who has walked far off: the prints still ahead of it, and its legs. */
+    trek: { route: Point[]; vel: Vel; stuck: number } | undefined,
     /** A clock in the hero's hand, and the clock it was taken from (it stays on its stalk, unmarked, until blown). */
     held = false,
     heldKey: string | undefined,
@@ -330,6 +394,57 @@ export function createPlayView(hooks: PlayHooks) {
     }
   }
 
+  // ---------- plants that bend ----------
+
+  /**
+   * The lean the air holds a plant at now, in pixels. The air is read a step upwind of the foot: a tree breaks the
+   * wind for what stands behind it, but it does not stand in its own lee.
+   */
+  const steady = (env: PlayEnv, x: number, y: number, limber: number) => {
+    const d = downwind(env.sky.weather.windFrom),
+      w = env.fields.wind(x - d.x, y - d.y, PLANT_Z)
+    return staticLean(w.x, Math.hypot(w.x, w.y), limber)
+  }
+  /** Something at `from` pushes a plant aside, away from itself. Only a plant on the screen has a spring to push. */
+  const shove = (id: string, from: Point, env: PlayEnv) => {
+    const p = leaners.get(id)
+    if (!p || env.sim - p.shoved < SHOVE_REST) return
+    p.shoved = env.sim
+    springs.kick(id, p.x >= from.x ? SHOVE : -SHOVE)
+  }
+  const shoveClock = (c: Clock, from: Point, env: PlayEnv) => {
+    shove(c.key, from, env)
+    if (c.patch) shove(c.patch, from, env)
+  }
+  /** A body walking through flowers parts them. `amid` remembers which it is already in. */
+  const brushPast = (at: Point, amid: Set<string>, env: PlayEnv) => {
+    for (const [id, p] of leaners) {
+      if (p.limber < SOFT) continue
+      if (Math.abs(p.x - at.x) > BRUSH_WIDE || Math.abs(p.y - at.y) > BRUSH) amid.delete(id)
+      else if (!amid.has(id)) {
+        amid.add(id)
+        shove(id, at, env)
+      }
+    }
+  }
+  /** One step of every plant on the screen: the air is read at some of them, and every spring answers. */
+  function sway(dt: number, env: PlayEnv) {
+    airTurn = (airTurn + 1) % AIR_TURNS
+    for (const [id, p] of leaners) {
+      if (env.sim - p.seen >= UNSEEN) {
+        leaners.delete(id)
+        amidHero.delete(id)
+        amidKin.delete(id)
+      } else if (p.turn === airTurn) p.eq = steady(env, p.x, p.y, p.limber)
+    }
+    springs.step(
+      dt,
+      env.sim,
+      (id) => leaners.get(id)?.eq,
+      (id) => swayHz(leaners.get(id)?.limber ?? 1),
+    )
+  }
+
   /** A clock lets its seeds go. */
   function puff(c: Clock, by: Seed['by'], env: PlayEnv, count = HEAD_SEEDS) {
     // A gust takes only some of the seeds, so that head grows back sooner than one blown bare by hand.
@@ -353,7 +468,10 @@ export function createPlayView(hooks: PlayHooks) {
       if (by === 'gust') gustHeard = env.sim
       hooks.sound('puff')
     }
-    if (c.patch) shaken.set(c.patch, env.wall)
+    // Whoever brushed the clock shoves it, and the patch it stands in. A gust needs no shove of its own: the air
+    // that took the seeds is already bending the plant.
+    const by0 = by === 'hero' ? env.hero : by === 'kin' ? (shy ?? pal) : undefined
+    if (by0) shoveClock(c, by0, env)
     if (by === 'hero') {
       sproutsLeft = 3
       first('first-puff', c)
@@ -369,7 +487,7 @@ export function createPlayView(hooks: PlayHooks) {
         c: '#bfe6ff',
       })
     hooks.sound('tok')
-    if (c.patch) shaken.set(c.patch, env.wall)
+    shoveClock(c, env.hero, env)
     first('first-damp', c)
   }
   const ripeNear = (env: PlayEnv, p: Point, within: number, atLeast = 0, fit?: (c: Clock) => boolean) => {
@@ -501,6 +619,7 @@ export function createPlayView(hooks: PlayHooks) {
   const awake = (env: PlayEnv) => env.sky.daylight && env.sky.weather.rain <= 0
   function tendShy(dt: number, env: PlayEnv) {
     if (!wantsShy()) {
+      trek = undefined
       if (shy) {
         shy = undefined
         delete play.trust
@@ -518,6 +637,7 @@ export function createPlayView(hooks: PlayHooks) {
       dirty = true
     }
     if (!awake(env)) {
+      trek = undefined
       shy.state = 'hide'
       shy.hop = 0
       shy.emote = undefined
@@ -525,6 +645,7 @@ export function createPlayView(hooks: PlayHooks) {
         mote('zed', shy.x + 5, shy.y, { h: 12, vh: 7, vx: 3, life: 1.6, c: '#dfe8ff' })
       return
     }
+    if (trek) return follow(shy, trek, dt, env)
     const before = shy.state
     const events = stepShy(shy, dt, {
       hero: env.hero,
@@ -532,6 +653,7 @@ export function createPlayView(hooks: PlayHooks) {
       seeds,
       open: env.clear,
       free: env.open,
+      grip: gripOn(env),
       seen: (p) => inView(env, p, -34),
       clock: nearClock(dt, env),
       holding: held,
@@ -597,9 +719,10 @@ export function createPlayView(hooks: PlayHooks) {
     // It has seen what is in the hero's hand.
     if (held && !shy.emote && (shy.state === 'sit' || shy.state === 'peek'))
       shy.emote = { kind: 'seed', left: 1.4 }
-    // It is curious about the player. Left far behind, it turns up again at the edge of sight and ducks into
-    // the grass there: it has been following.
-    if (shy.state === 'hide' && distance(shy, env.hero) > FOLLOW + 30 && !inView(env, shy, 60)) {
+    // It is curious about the player. Left far behind, it comes after them along the way they went, and ducks into
+    // the grass near them: it has been following.
+    // (It peeks out every few seconds while it hides, so a peek must not start the waiting again.)
+    if ((shy.state === 'hide' || shy.state === 'peek') && distance(shy, env.hero) > FOLLOW + 30 && !inView(env, shy, 60)) {
       if ((farAge += dt) > 7) {
         farAge = 0
         tagAlong(shy, env)
@@ -632,14 +755,7 @@ export function createPlayView(hooks: PlayHooks) {
       // The wind strips whole patches of heads now and then, so the nearest ripe clock is not always one the kin
       // can get to. It asks for one it has a straight open run to, if there is one.
       const from = shy,
-        run = from
-          ? (c: Clock) => {
-              const n = Math.ceil(distance(from, c) / 8)
-              for (let i = 1; i <= n; i++)
-                if (!env.open(from.x + ((c.x - from.x) * i) / n, from.y + ((c.y - from.y) * i) / n)) return false
-              return true
-            }
-          : undefined
+        run = from ? (c: Clock) => openRun(from, c, env.open) : undefined
       near = held
         ? undefined
         : ((run && (ripeNear(env, env.hero, 150, 30, run) ?? ripeNear(env, env.hero, 150, 0, run))) ??
@@ -648,8 +764,97 @@ export function createPlayView(hooks: PlayHooks) {
     }
     return near && !held ? near : undefined
   }
-  /** Brings a kin left behind to a new tuft near the hero, running in from beyond the edge of the view. */
+  /** Whether a small animal can run straight from one place to another. */
+  const openRun = (from: Point, to: Point, open: (x: number, y: number) => boolean) => {
+    const n = Math.ceil(distance(from, to) / 8)
+    for (let i = 1; i <= n; i++)
+      if (!open(from.x + ((to.x - from.x) * i) / n, from.y + ((to.y - from.y) * i) / n)) return false
+    return true
+  }
+  /** Ground a kin can cross when it follows the hero: whatever is open, and the bridges the hero went over. */
+  const crossable = (env: PlayEnv) => (x: number, y: number) => env.open(x, y) || onBridge(x, y)
+  const gripOn = (env: PlayEnv) => (x: number, y: number) => env.fields.ground(x, y).grip
+
+  /** The hero leaves a print every few steps. A hero moved by assignment has not walked, so the prints start again. */
+  function leavePrint(env: PlayEnv) {
+    const last = prints[prints.length - 1],
+      gap = last ? distance(last, env.hero) : Infinity
+    if (gap < PRINT) return
+    if (gap > 40) {
+      prints.length = 0
+      trek = undefined
+    }
+    prints.push({ x: env.hero.x, y: env.hero.y })
+    if (prints.length > PRINTS) prints.shift()
+    if (trek) trek.route.push({ x: env.hero.x, y: env.hero.y })
+  }
+  /** A kin left behind sets off after the hero on its own legs, along the prints the hero left. */
   function tagAlong(k: Shy, env: PlayEnv) {
+    const free = crossable(env)
+    // It joins the prints at the newest one it can run straight to. With none of those, at the nearest.
+    let from = -1,
+      near = Infinity,
+      nearest = 0
+    for (let i = prints.length - 1; i >= 0 && from < 0; i--) {
+      const d = distance(k, prints[i])
+      if (d < near) {
+        near = d
+        nearest = i
+      }
+      if (d < FOLLOW + 60 && openRun(k, prints[i], free)) from = i
+    }
+    trek = {
+      route: prints.slice(from < 0 ? nearest : from).map((p) => ({ x: p.x, y: p.y })),
+      vel: { vx: 0, vy: 0 },
+      stuck: 0,
+    }
+    k.state = 'home'
+  }
+  /** One step of that run. It ends at the edge of the view, where the kin makes for a tuft of grass near the hero. */
+  function follow(k: Shy, run: NonNullable<typeof trek>, dt: number, env: PlayEnv) {
+    k.t = 0
+    k.hop = 0
+    if (inView(env, k, 26) || run.route.length === 0) {
+      trek = undefined
+      const den = tuftFor(k, env)
+      Object.assign(k, { home: den, to: { ...den }, vx: run.vel.vx, vy: run.vel.vy })
+      return
+    }
+    const hold = gripOn(env)(k.x, k.y)
+    stepWalker(run.vel, routeWant(k, run.vel, run.route, TREK, 1, hold), TREK, 1, hold, dt)
+    if (Math.abs(run.vel.vx) > 1) k.face = run.vel.vx > 0 ? 1 : -1
+    slideMove(k, run.vel, dt, crossable(env))
+    run.stuck = Math.hypot(run.vel.vx, run.vel.vy) < 2 ? run.stuck + dt : 0
+    if (run.stuck > 0.5) {
+      trek = undefined
+      turnUp(k, env)
+    }
+  }
+  /** A tuft near the hero that a kin at the edge of the view can run to without passing close by the hero. */
+  function tuftFor(k: Shy, env: PlayEnv): Point {
+    const wide = (p: Point) => {
+      const dx = p.x - k.x,
+        dy = p.y - k.y,
+        at = clamp(((env.hero.x - k.x) * dx + (env.hero.y - k.y) * dy) / (dx * dx + dy * dy || 1), 0, 1)
+      return distance({ x: k.x + dx * at, y: k.y + dy * at }, env.hero) > 60 && openRun(k, p, env.open)
+    }
+    const den = firstDen(env)
+    if (env.clear(den.x, den.y) && wide(den)) return den
+    const a0 = Math.atan2(k.y - env.hero.y, k.x - env.hero.x)
+    for (const turn of [0, 0.3, -0.3, 0.7, -0.7, 1.2, -1.2])
+      for (const r of [110, 90, 130]) {
+        const p = { x: env.hero.x + Math.cos(a0 + turn) * r, y: env.hero.y + Math.sin(a0 + turn) * r }
+        if (inView(env, p, -24) && env.clear(p.x, p.y) && wide(p)) return p
+      }
+    return { x: k.x, y: k.y }
+  }
+  /**
+   * GAME RULE, not physics. A kin with no way to follow (the game was opened with the hero far off, so there are no
+   * prints, or something stands in its way) turns up beyond the edge of the view instead, where nobody can see
+   * it come, and runs in from there on its own legs.
+   */
+  function turnUp(k: Shy, env: PlayEnv) {
+    k.state = 'hide'
     const den = firstDen(env)
     if (!env.clear(den.x, den.y)) return
     const a0 = Math.atan2(den.y - env.hero.y, den.x - env.hero.x)
@@ -664,7 +869,7 @@ export function createPlayView(hooks: PlayHooks) {
         if (!ok || !inView(env, p, 26)) break
       }
       if (!ok || inView(env, p, 26)) continue
-      Object.assign(k, { x: p.x, y: p.y, home: den, to: { ...den }, state: 'home', t: 0 })
+      Object.assign(k, { x: p.x, y: p.y, home: den, to: { ...den }, state: 'home', t: 0, vx: 0, vy: 0 })
       return
     }
     // No way to run in unseen: it waits where it is and tries again later. It never pops into view.
@@ -681,6 +886,7 @@ export function createPlayView(hooks: PlayHooks) {
   /** A kin running through the clocks sets them off too. */
   function brushBy(k: Shy, env: PlayEnv) {
     if (k.state !== 'chase' && k.state !== 'flee' && k.state !== 'home') return
+    brushPast(k, amidKin, env)
     const c = ripeNear(env, k, BRUSH)
     if (c) puff(c, 'kin', env, 6)
   }
@@ -702,24 +908,49 @@ export function createPlayView(hooks: PlayHooks) {
       if (!env.open(p.x, p.y)) break
       to = p
     }
-    scout ??= { x: env.partner.x, y: env.partner.y, hop: 0, face: 1, t: 0, look: 0 }
-    scout.t += dt
-    if (!to || distance(scout, to) < 5) {
-      // Waiting: it faces the hero and bounces on the spot now and then.
-      scout.face = env.hero.x >= scout.x ? 1 : -1
-      scout.hop = (scout.t % 2.4 < 0.5 ? Math.abs(Math.sin((scout.t % 2.4) * Math.PI * 4)) : 0) * 4
-      if ((scout.look -= dt) <= 0) {
-        scout.look = 3.6
-        scout.emote = { kind: 'seed', left: 1.5 }
-      }
-    } else {
-      const d = distance(scout, to),
-        stride = Math.min(d, 142 * dt)
-      scout.face = to.x >= scout.x ? 1 : -1
-      scout.x += ((to.x - scout.x) / d) * stride
-      scout.y += ((to.y - scout.y) / d) * stride
-      scout.hop = Math.abs(Math.sin(scout.t * 9)) * 4
+    scout ??= {
+      x: env.partner.x,
+      y: env.partner.y,
+      hop: 0,
+      face: 1,
+      t: 0,
+      look: 0,
+      vel: { vx: 0, vy: 0 },
+      leap: { z: 0, vz: 0 },
     }
+    const k = scout
+    k.t += dt
+    // The wind swings, and its place with it. It does not shuffle after every little swing.
+    if (k.rest && to && distance(k.rest, to) > SHIFT) k.rest = undefined
+    if (!k.rest && (!to || distance(k, to) < 5)) k.rest = to ?? { x: k.x, y: k.y }
+    const hold = env.fields.ground(k.x, k.y).grip,
+      want = { x: 0, y: 0 }
+    if (!k.rest && to) {
+      const d = distance(k, to),
+        share = Math.min(1, arriveSpeed(d, SCOUT, hold) / SCOUT.top) / d
+      want.x = (to.x - k.x) * share
+      want.y = (to.y - k.y) * share
+      k.face = to.x >= k.x ? 1 : -1
+    }
+    stepWalker(k.vel, want, SCOUT, 1, hold, dt)
+    if (k.vel.vx || k.vel.vy) {
+      // It keeps to open ground. If it was led somewhere that is not (a bridge, a bank), it may walk off it.
+      const stray = !env.open(k.x, k.y)
+      if (slideMove(k, k.vel, dt, (x, y) => stray || env.open(x, y)) && !k.rest) k.rest = to
+      if (k.rest && Math.hypot(k.vel.vx, k.vel.vy) < 0.5) k.vel.vx = k.vel.vy = 0
+    }
+    if (k.rest) {
+      // Waiting: it faces the hero and bounces on the spot now and then.
+      k.face = env.hero.x >= k.x ? 1 : -1
+      if ((k.look -= dt) <= 0) {
+        k.look = 3.6
+        k.emote = { kind: 'seed', left: 1.5 }
+      }
+    }
+    // Each bounce is thrown and left to gravity: one after another at a trot, two in a row while it waits.
+    if (k.leap.z <= 0 && (!k.rest || k.t % 2.4 < 0.3)) k.leap.vz = hopStart(TROT_HOP)
+    if (k.leap.vz !== 0 || k.leap.z > 0) hopStep(k.leap, dt)
+    k.hop = k.leap.z
     if (scout.emote && (scout.emote.left -= dt) <= 0) scout.emote = undefined
   }
   /** Once it has joined, the Spriglet still cannot let a seed go by. */
@@ -731,7 +962,9 @@ export function createPlayView(hooks: PlayHooks) {
     if (!pal) {
       const at = scout ?? env.partner
       if (seeds.some((s) => s.age >= 0 && distance(s, at) < 150)) {
-        pal = { ...freshShy(at, 0.99), state: 'sit', home: { x: env.hero.x, y: env.hero.y } }
+        // Whatever run it was on, it goes on from that.
+        const going = scout?.vel ?? { vx: 0, vy: 0 }
+        pal = { ...freshShy(at, 0.99), state: 'sit', home: { x: env.hero.x, y: env.hero.y }, ...going }
         scout = undefined
       } else if (held) tendScout(dt, env)
       else scout = undefined
@@ -745,6 +978,7 @@ export function createPlayView(hooks: PlayHooks) {
       seeds,
       open: env.clear,
       free: env.open,
+      grip: gripOn(env),
       rand,
     })
     for (const e of events) {
@@ -771,6 +1005,25 @@ export function createPlayView(hooks: PlayHooks) {
     want: clamp(Math.round(env.sky.weather.windSpeed * 1.15), 1, 12),
     wantNear: clamp(Math.round(env.sky.weather.windSpeed * 0.8), 2, 6),
   })
+
+  /**
+   * Where a new streak sets off: of three places drawn by lot, the one where the air moves most freely. So most
+   * start in open ground rather than close behind a tree, where the air hardly moves and there is little to see.
+   */
+  const streakSpot = (env: PlayEnv, draw: () => Point): Point => {
+    let best = env.hero,
+      most = -1
+    for (let i = 0; i < 3; i++) {
+      const p = draw(),
+        w = env.fields.wind(p.x, p.y, STREAK_Z),
+        speed = Math.hypot(w.x, w.y)
+      if (speed > most) {
+        most = speed
+        best = p
+      }
+    }
+    return best
+  }
 
   /**
    * Once a drawn frame, on real time: only what belongs to the frame and not to the physics. The music hears the
@@ -833,6 +1086,10 @@ export function createPlayView(hooks: PlayHooks) {
     plopAge += dt
     sproutAge += dt
     if (held) heldAge += dt
+    leavePrint(env)
+    // Walking through flowers parts them.
+    if (env.moving) brushPast(env.hero, amidHero, env)
+    else amidHero.clear()
     stillAge = env.moving ? 0 : stillAge + dt
     if (!env.hold) {
       // Brushing through a ripe clock sets its seeds off; a clock shut for the wet only drips.
@@ -841,8 +1098,8 @@ export function createPlayView(hooks: PlayHooks) {
           if (Math.abs(c.x - env.hero.x) > BRUSH || Math.abs(c.y - env.hero.y) > BRUSH) return
           const head = headNow(c, t, a)
           if (head === 'clock') puff(c, 'hero', env)
-          else if (head === 'damp' && (shaken.get('damp:' + c.key) ?? -9) < env.wall - 3) {
-            shaken.set('damp:' + c.key, env.wall)
+          else if (head === 'damp' && (dripped.get(c.key) ?? -9) < env.sim - 3) {
+            dripped.set(c.key, env.sim)
             soggy(c, env)
           }
         })
@@ -1000,31 +1257,33 @@ export function createPlayView(hooks: PlayHooks) {
         motes.splice(i, 1)
         continue
       }
-      if (m.kind === 'leaf') {
-        const w = windAt(env.sky.weather, m.x, m.y, env.sim)
-        m.vx += (w.x * DRIFT * 0.6 + Math.sin(m.age * 6 + m.n) * 14 - m.vx) * Math.min(1, dt * 3)
-        m.vy += (w.y * DRIFT * 0.6 - m.vy) * Math.min(1, dt * 3)
-        if (m.h <= 0) m.vx = m.vy = 0
+      // Light things ride the air close to the ground: slower behind a rock, faster as a gust goes by. A leaf
+      // slips from side to side as it falls. On the ground they lie still.
+      if ((m.kind === 'leaf' || m.kind === 'dust' || m.kind === 'fluff') && m.h > 0) {
+        const w = env.fields.wind(m.x, m.y, MOTE_Z),
+          slip = m.kind === 'leaf' ? Math.sin(m.age * 6 + m.n) * 14 : 0
+        m.vx = relax(m.vx, w.x * AIR + slip, MOTE_LAG, dt)
+        m.vy = relax(m.vy, w.y * AIR, MOTE_LAG, dt)
+      } else if (m.kind === 'leaf') m.vx = m.vy = 0
+      else if (m.kind === 'dust' || m.kind === 'fluff') {
+        m.vx = relax(m.vx, 0, MOTE_LAG, dt)
+        m.vy = relax(m.vy, 0, MOTE_LAG, dt)
       }
       m.x += m.vx * dt
       m.y += m.vy * dt
       m.h = Math.max(0, m.h + m.vh * dt)
-      if (m.kind === 'dust' || m.kind === 'fluff') {
-        m.vx *= 1 - Math.min(1, dt * 3)
-        m.vy *= 1 - Math.min(1, dt * 3)
-      }
     }
-    // Streaks in the air show the wind: more of them the harder it blows. They travel at the seeds' own speed
-    // (wind times DRIFT), so what is seen going by and what the seeds do are the same air. A few drift close to the
-    // hero, so the wind can be read where the player stands.
+    // Streaks in the air show the wind: more of them the harder it blows. They ride the valley's own
+    // air at the seeds' scale, so what is seen going by and what the seeds do are the same: they slow behind a
+    // tree, rush in a gust front and bend in a breath. A few drift close to the hero, so the wind can be read
+    // where the player stands.
     if (!env.reduced) {
       const { want, wantNear } = streakWant(env)
       let nearNow = 0
       for (const s of streaks) if (s.near) nearNow++
       if (streaks.length - nearNow < want && rand() < dt * want * 0.9)
         streaks.push({
-          x: env.cam.x + rand() * env.w,
-          y: env.cam.y + rand() * env.h,
+          ...streakSpot(env, () => ({ x: env.cam.x + rand() * env.w, y: env.cam.y + rand() * env.h })),
           age: 0,
           life: 1.4 + rand() * 1.2,
           trail: [],
@@ -1032,8 +1291,10 @@ export function createPlayView(hooks: PlayHooks) {
         })
       if (nearNow < wantNear && rand() < dt * wantNear * 1.4)
         streaks.push({
-          x: env.hero.x + (rand() - 0.5) * 170,
-          y: env.hero.y - 14 + (rand() - 0.4) * 80,
+          ...streakSpot(env, () => ({
+            x: env.hero.x + (rand() - 0.5) * 170,
+            y: env.hero.y - 14 + (rand() - 0.4) * 80,
+          })),
           age: 0,
           life: 1.8 + rand() * 1.4,
           trail: [],
@@ -1047,13 +1308,14 @@ export function createPlayView(hooks: PlayHooks) {
           streaks.splice(i, 1)
           continue
         }
-        const w = windAt(env.sky.weather, s.x, s.y, env.sim)
+        const w = env.fields.wind(s.x, s.y, STREAK_Z)
         s.trail.push({ x: s.x, y: s.y })
         if (s.trail.length > (s.near ? 16 : 12)) s.trail.shift()
-        s.x += w.x * DRIFT * dt
-        s.y += w.y * DRIFT * dt + Math.sin(s.age * 5 + i) * 3 * dt
+        s.x += w.x * AIR * dt
+        s.y += w.y * AIR * dt + Math.sin(s.age * 5 + i) * 3 * dt
       }
     } else streaks.length = 0
+    sway(dt, env)
   }
 
   /**
@@ -1160,7 +1422,7 @@ export function createPlayView(hooks: PlayHooks) {
   /** The hero puts a hand to a specimen. False when it is not a thing to shake, knock, brush or dip into. */
   function touch(s: Specimen, env: PlayEnv): boolean {
     if (s.kind === 'structure' || s.kind === 'fungus' || env.hold) return false
-    shaken.set(s.id, env.wall)
+    shove(s.id, env.hero, env)
     const leaves = (n: number, colours: string[], top: number, spread: number) => {
       for (let i = 0; i < n; i++)
         mote('leaf', s.x + (rand() - 0.5) * spread, s.y, {
@@ -1295,25 +1557,21 @@ export function createPlayView(hooks: PlayHooks) {
   // ---------- drawing ----------
 
   /**
-   * How far the top of a plant or a crown leans now, in pixels, for the world to shear its picture by. It follows
-   * the gust passing over that spot, with a quick wobble on top if something has just shaken it.
+   * How far the top of a plant or a crown leans now, in pixels, for the world to shear its picture by. A plant is
+   * a spring: it bends as a gust comes over, swings past and settles, and swings when something brushes it. This
+   * only reads the spring. The springs move in `step`, so drawing twice with the clock held gives one picture.
    */
   function lean(env: PlayEnv, x: number, y: number, id: string | undefined, limber: number): number {
     if (env.reduced) return 0
-    const w = env.sky.weather,
-      g1 = gustAt(w, x, y, env.sim),
-      d = downwind(w.windFrom)
-    // A wind along the screen leans things over; one toward or away from the viewer only makes them nod.
-    let bend =
-      (d.x * (g1 - 0.55) * w.windSpeed * 0.42 + Math.sin(env.sim * 2.1 + x * 0.05) * (g1 - 0.6) * 0.7 * clamp(w.windSpeed / 4, 0, 1)) *
-      limber
-    const at = id ? shaken.get(id) : undefined
-    if (at !== undefined) {
-      const age = env.wall - at
-      if (age < 1.4) bend += Math.sin(age * 16) * 2.6 * Math.exp(-age * 3)
-      else shaken.delete(id!)
+    if (!id) return steady(env, x, y, limber)
+    let p = leaners.get(id)
+    if (!p || p.x !== x || p.y !== y || p.limber !== limber) {
+      const turn = p?.turn ?? leaners.size % AIR_TURNS
+      p = { x, y, limber, eq: steady(env, x, y, limber), seen: env.sim, shoved: p?.shoved ?? -9, turn }
+      leaners.set(id, p)
     }
-    return clamp(bend, -3, 3)
+    p.seen = env.sim
+    return springs.read(id, p.eq, env.sim)
   }
 
   function kinThing(k: Shy, env: PlayEnv): PlayThing {
@@ -1387,7 +1645,7 @@ export function createPlayView(hooks: PlayHooks) {
       if (head === 'none' && c.patch) return
       const tall = 6 + Math.floor(hash(c.x, c.y, 5) * 3),
         bend =
-          head === 'seed' || head === 'seedling' || head === 'none' ? 0 : lean(env, c.x, c.y, c.patch, 1.3)
+          head === 'seed' || head === 'seedling' || head === 'none' ? 0 : lean(env, c.x, c.y, c.key, 1.3)
       const art = plantArt(head, bend, tall, winter)
       if (pointed && c.key === pointed.key && head === 'clock') {
         const glow = glowOutline(art, `${head}:${Math.max(-2, Math.min(2, Math.round(bend)))}:${tall}:${winter}`)
@@ -1580,6 +1838,7 @@ export function createPlayView(hooks: PlayHooks) {
         pal: pal ? { state: pal.state } : undefined,
         sown: play.sown.length,
         firsts: Object.keys(play.firsts),
+        springs: springs.size(),
       }),
       clocks: () => {
         if (!env0) return []

@@ -3631,7 +3631,7 @@ export function world(
             loose: 0,
             jets: fields.jets.length,
             fronts: fields.fronts.length,
-            springs: 0,
+            springs: pools?.springs ?? 0,
             tracers: 0,
           },
         }

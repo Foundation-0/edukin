@@ -510,15 +510,22 @@ try {
     assert.ok(done.floaters === 0 || done.firsts.includes('first-water'))
     await untilMine('and it is gone after a few seconds', (f) => !f, 8000)
     // The streaks near the hero, and their speed against the wind (the kin has come over by now; they are not its business).
+    // CHANGED: the time between two looks is read off the valley's own clock, which moves the streaks. A busy machine
+    // shows fewer seconds of the valley than of the wall, and that made the wind look slower than it was.
     const ratios = []
+    const look = () =>
+      pg.evaluate(() => ({ sim: window.edumonDev.physics.state().sim, streaks: window.edumonDev.play.streaksNow() }))
     for (let k = 0; k < 8; k++) {
-      const a = await pg.evaluate(() => window.edumonDev.play.streaksNow())
+      const a = await look()
       await pg.waitForTimeout(220)
-      const b = new Map((await pg.evaluate(() => window.edumonDev.play.streaksNow())).map((q) => [q.id, q]))
-      for (const q of a) {
+      const next = await look(),
+        b = new Map(next.streaks.map((q) => [q.id, q])),
+        seconds = next.sim - a.sim
+      if (!(seconds > 0)) continue
+      for (const q of a.streaks) {
         const to = b.get(q.id)
         if (!to) continue
-        ratios.push((Math.hypot(to.x - q.x, to.y - q.y) / 0.22) / (weather.windSpeed * 7))
+        ratios.push(Math.hypot(to.x - q.x, to.y - q.y) / seconds / (weather.windSpeed * 7))
       }
     }
     assert.ok(ratios.length >= 4, 'streaks to measure: ' + ratios.length)
