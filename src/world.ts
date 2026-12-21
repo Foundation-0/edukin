@@ -169,7 +169,11 @@ import { wheelRpm } from './living/investigations'
 import { BEANS_AT, Reach, gapFrom, reachOf, useReach } from './living/reach'
 import { MINUTES_PER_SECOND, type Living, type Sky, type Specimen } from './living/types'
 import { airshipOpen } from './flags'
-import { H as STEP, MAP } from './physics/units'
+import { AIR, H as STEP, MAP, WATER } from './physics/units'
+import { relax } from './physics/num'
+import { HERO, KIN_FOLLOW, arriveSpeed, slideMove, slopePace, stepWalker, windPace, type Vel } from './physics/walker'
+import { camOf, camSnap, camStep } from './physics/camera'
+import { wheelStep } from './physics/water'
 import { advance, simTime, stepper } from './physics/step'
 import { eventLog } from './physics/log'
 import { shelterIndex, type Shelter, type ShelterIndex } from './physics/air'
@@ -378,7 +382,21 @@ function solid(art: HTMLCanvasElement, tan: number) {
 /** A thing in the world that is not a specimen but can be examined: a stirring sign or a lost instrument. */
 type Thing = Point & ({ kind: 'sign'; id: Id } | { kind: 'instrument'; id: InstrumentId })
 
-type Flier = { bee: boolean; c: string; at?: Placed; to?: Placed; p: number; wait: number; k: number }
+type Flier = {
+  bee: boolean
+  c: string
+  at?: Placed
+  to?: Placed
+  /** How far along the flight it is, 0 to 1. */
+  p: number
+  wait: number
+  k: number
+  /** Where it is over the ground while it flies, and how fast it is going. */
+  x: number
+  y: number
+  vx: number
+  vy: number
+}
 
 export function world(
   canvas: HTMLCanvasElement,
@@ -529,6 +547,18 @@ export function world(
     toldTouched = false,
     toldSpec: Specimen | undefined,
     prompt: (Point & { w: number; h: number; act: () => void }) | undefined
+  // What only lasts a moment lives here, never in the saved game: how fast the hero and the companion are
+  // moving, where the last step left them, and the spring the camera rides on.
+  const heroVel: Vel = { vx: 0, vy: 0 },
+    partnerVel: Vel = { vx: 0, vy: 0 },
+    lastHero = { x: hero.x, y: hero.y },
+    lastPartner = { x: partner.x, y: partner.y },
+    camSpring = camOf({ x: 0, y: 0 })
+  // Whether hills and wind change how fast the hero walks. Tests switch them off to measure the legs alone.
+  let feelSlope = true,
+    feelWind = true,
+    heroPace = 1,
+    hasMoved = false
   let cam = { x: 0, y: 0 },
     previous = '',
     mouse: Point | undefined,
@@ -830,6 +860,11 @@ export function world(
   function camera() {
     return fighting() ? battleCam() : camAt(shot ? shotFocus() : hero)
   }
+  /** Puts the view straight on what it should show, with no easing. */
+  function snapCam() {
+    cam = camera()
+    camSnap(camSpring, cam)
+  }
   /** Eases the camera toward the ring and, when the battle is over, back to the hero. */
   function steer(want: Point): Point {
     const on = fighting()
@@ -860,7 +895,7 @@ export function world(
     shade.canvas.width = canvas.width
     shade.canvas.height = canvas.height
     shade.imageSmoothingEnabled = false
-    cam = camera()
+    snapCam()
   }
   resize()
   window.addEventListener('resize', () => {
@@ -1257,7 +1292,7 @@ export function world(
   const fliers: Flier[] = [
     ...['#f6864f', '#f9e594', '#fff4bb', '#fc87cc', '#fcd57b', '#ffa57c'].map((c) => ({ bee: false, c })),
     ...Array.from({ length: 6 }, () => ({ bee: true, c: '#ffcf3e' })),
-  ].map((f) => ({ ...f, p: 0, wait: rand(4), k: rand(40) }))
+  ].map((f) => ({ ...f, p: 0, wait: rand(4), k: rand(40), x: 0, y: 0, vx: 0, vy: 0 }))
   // Each insect rests on a flower patch that has visitors now, then flies to another one nearby.
   // Runs once a game minute, motion or no motion: insects leave patches with no visitors and settle on
   // patches that have some.
@@ -1280,18 +1315,34 @@ export function world(
       const open = f.bee ? blooms.bee : blooms.fly
       if (!f.at) continue
       if (f.to) {
-        f.p += (dt * 46) / Math.max(30, distance(f.at, f.to))
-        if (f.p >= 1) {
+        // It steers for the flower at 46 units a second, slowing as it comes in, and the wind carries it a little
+        // off its line (three tenths of the air's own speed). Close to the flower it holds against the wind.
+        const tx = f.to.x - f.x,
+          ty = f.to.y - f.y,
+          d = Math.hypot(tx, ty)
+        if (d < 1.5) {
           f.at = f.to
           f.to = undefined
           f.wait = 2 + rand(5)
+          continue
         }
+        const air = fields.wind(f.x, f.y, 1),
+          pull = Math.min(46, d * 2) / d,
+          drift = 0.3 * AIR * Math.min(1, d / 24)
+        f.vx = relax(f.vx, tx * pull + air.x * drift, 0.25, dt)
+        f.vy = relax(f.vy, ty * pull + air.y * drift, 0.25, dt)
+        f.x += f.vx * dt
+        f.y += f.vy * dt
+        f.p = clamp(1 - d / Math.max(30, distance(f.at, f.to)), f.p, 1)
       } else if ((f.wait -= dt) <= 0) {
         const at = f.at,
           choices = open.filter((p) => p !== at && distance(p, at) < 300)
         f.to = choices[Math.floor(rand(choices.length))]
         f.p = 0
         f.wait = 2
+        f.x = at.x
+        f.y = at.y
+        f.vx = f.vy = 0
       }
     }
   }
@@ -1304,6 +1355,8 @@ export function world(
     playSeconds = 0,
     tock = 1,
     wheel = 0,
+    // How fast the wheel is turning, in radians a second. Below zero means not yet set going.
+    wheelOmega = -1,
     moisture = soilMoisture(Math.floor(living.t), living.seed)
   const seenNow = () => new Set(living.seen)
   let seen = seenNow(),
@@ -1336,18 +1389,24 @@ export function world(
     shownWild = new Set<Target>()
   let summitSeen = false
   // Where each wild companion is heading as it wanders round its spot, and how long it waits first.
-  const roam = new Map(wild.map((w) => [w, { home: { x: w.x, y: w.y }, to: { x: w.x, y: w.y }, wait: rand(4) }]))
+  const roam = new Map(wild.map((w) => [w, { home: { x: w.x, y: w.y }, to: { x: w.x, y: w.y }, wait: rand(4), vx: 0, vy: 0 }]))
   /** Wild companions amble a little round their spots on open ground, and stand still when the hero comes up. */
   function wander(dt: number) {
     for (const w of wild) {
-      if (!shownWild.has(w) || distance(hero, w) < 52 || (fighting() && events.battle!.scene.foe === w.id) || events.moment?.hides(w.id)) continue
-      const r = roam.get(w)!,
-        d = distance(w, r.to)
-      if (d > 0.5) {
-        const k = Math.min(1, (18 * dt) / d)
-        w.x += (r.to.x - w.x) * k
-        w.y += (r.to.y - w.y) * k
-      } else if ((r.wait -= dt) <= 0) {
+      const r = roam.get(w)!
+      if (!shownWild.has(w) || distance(hero, w) < 52 || (fighting() && events.battle!.scene.foe === w.id) || events.moment?.hides(w.id)) {
+        r.vx = r.vy = 0
+        continue
+      }
+      const d = distance(w, r.to)
+      // It gets going and slows down over a third of a second, ambling at 18 units a second at most.
+      const pull = d > 0.5 ? Math.min(18, d * 1.2) / d : 0
+      r.vx = relax(r.vx, (r.to.x - w.x) * pull, 0.3, dt)
+      r.vy = relax(r.vy, (r.to.y - w.y) * pull, 0.3, dt)
+      w.x += r.vx * dt
+      w.y += r.vy * dt
+      if (d > 0.5) continue
+      if ((r.wait -= dt) <= 0) {
         r.wait = 2 + rand(5)
         for (let tries = 0; tries < 6; tries++) {
           const a = rand(Math.PI * 2),
@@ -1784,27 +1843,80 @@ export function world(
     const held = (a: string, b: string) => Number(keys.has(a) || keys.has(b))
     let dx = held('d', 'arrowright') - held('a', 'arrowleft'),
       dy = held('s', 'arrowdown') - held('w', 'arrowup')
-    const speed = dt * 104
+    // A body moved by assignment (a test, a film shot, a battle) starts again from rest, and the view jumps with it.
+    const jumped = distance(hero, lastHero) > 40
+    if (jumped) heroVel.vx = heroVel.vy = 0
+    if (distance(partner, lastPartner) > 40) partnerVel.vx = partnerVel.vy = 0
+    const keyed = dx !== 0 || dy !== 0
+    const land = fields.ground(hero.x, hero.y),
+      grip = land.grip
+    // Route points sit 4 units apart. One that is reached, or already behind, is dropped; the last one is the
+    // spot to stop on.
+    while (route.length > 1) {
+      const a = route[0],
+        b = route[1]
+      const gap = Math.hypot(a.x - hero.x, a.y - hero.y),
+        reached = gap <= 3,
+        behind = gap <= 7 && (a.x - hero.x) * (b.x - a.x) + (a.y - hero.y) * (b.y - a.y) <= 0
+      if (reached || behind) route.shift()
+      else break
+    }
+    // How far there is still to walk along the route (counted up to 90 units: enough to brake from a run).
+    let left = Infinity
     if (route.length) {
       const next = route[0]
       dx = next.x - hero.x
       dy = next.y - hero.y
-      if (Math.hypot(dx, dy) <= speed + 0.02) route.shift()
+      left = Math.hypot(dx, dy)
+      for (let i = 1; i < route.length && left < 90; i++) left += distance(route[i - 1], route[i])
+      // On the spot and slow enough: stop there.
+      if (route.length === 1 && left <= 1.5 && Math.hypot(heroVel.vx, heroVel.vy) < 20) {
+        route.shift()
+        heroVel.vx = heroVel.vy = 0
+        dx = dy = 0
+      }
     }
     const length = Math.hypot(dx, dy)
-    const wasWalking = walking
-    walking = length > 0.01
-    if (walking) {
+    const want = { x: 0, y: 0 }
+    let pace = 1
+    if (length > 0.01) {
+      // The hero faces the way it means to go, not the way it is sliding.
       if (Math.abs(dx) > Math.abs(dy)) facing = dx > 0 ? 'right' : 'left'
       else facing = dy > 0 ? 'down' : 'up'
-      const m = keys.size ? speed / length : Math.min(1, speed / length)
+      const ux = dx / length,
+        uy = dy / length
+      // Uphill and into the wind are slower going; a gentle downhill and a tail wind help a little.
+      if (feelSlope) pace *= slopePace(land.slope.x * ux + land.slope.y * uy)
+      if (feelWind) {
+        const air = fields.wind(hero.x, hero.y, 1.3)
+        pace *= windPace(-(air.x * ux + air.y * uy))
+      }
+      // Walking to a spot, the legs ask for no more speed than they can shed before it.
+      const share = route.length ? Math.min(1, arriveSpeed(left, HERO, grip) / (HERO.top * pace)) : 1
+      want.x = ux * share
+      want.y = uy * share
+    }
+    heroPace = pace
+    stepWalker(heroVel, want, HERO, pace, grip, dt)
+    let pacing = Math.hypot(heroVel.vx, heroVel.vy)
+    // With nothing asked of the legs, the last crawl is rounded off to standing still.
+    if (length <= 0.01 && pacing < 0.5) heroVel.vx = heroVel.vy = pacing = 0
+    if (pacing > 0) {
+      slideMove(hero, heroVel, dt, (x, y) => paths.walkable(x, y))
+      pacing = Math.hypot(heroVel.vx, heroVel.vy)
+    }
+    walking = keyed || route.length > 0 || pacing > 6
+    if (walking) {
+      hasMoved = true
       // The hero's feet keep the music's time: two footfalls to each eighth of the bar, and the one that falls on
       // the eighth is the one the music plays (src/stir, src/music/feet.ts).
       const beat = stir.beat()
       step = beat.bar >= 0 ? (beat.bar + beat.phase) * 32 : step + dt * 9
-      if (paths.walkable(hero.x + dx * m, hero.y)) hero.x += dx * m
-      if (paths.walkable(hero.x, hero.y + dy * m)) hero.y += dy * m
-    } else if (wasWalking) events.moved()
+    } else if (hasMoved && pacing < 4) {
+      // The hero has come to a stand after moving.
+      hasMoved = false
+      events.moved()
+    }
     if (on && !walking) {
       const foe = events.battle!.scene.units.get('foe')
       if (foe) {
@@ -1821,6 +1933,7 @@ export function world(
     if (romp) {
       partner.x = romp.x
       partner.y = romp.y
+      partnerVel.vx = partnerVel.vy = 0
     } else if (notice && companionHere()) {
       // It trots over to what it noticed and sits there.
       const d = distance(partner, notice.at),
@@ -1829,14 +1942,23 @@ export function world(
         partner.x += ((notice.at.x - partner.x) / d) * stride
         partner.y += ((notice.at.y - partner.y) / d) * stride
       } else Object.assign(partner, notice.at)
+      partnerVel.vx = partnerVel.vy = 0
     } else {
-      // It keeps within 32 units of the hero, coming back at a trot after sitting somewhere.
-      const space = distance(hero, partner)
-      if (space > 32) {
-        const follow = Math.min(space - 32, 170 * dt) / space
-        partner.x += (hero.x - partner.x) * follow
-        partner.y += (hero.y - partner.y) * follow
+      // It keeps within 32 units of the hero, coming back at a trot after sitting somewhere. It walks on its own
+      // legs: it heads for the spot 32 units short of the hero and brakes to stop there.
+      const space = distance(hero, partner),
+        over = space - 32,
+        hold = fields.ground(partner.x, partner.y).grip,
+        go = { x: 0, y: 0 }
+      if (over > 0) {
+        const share = Math.min(1, arriveSpeed(over, KIN_FOLLOW, hold) / KIN_FOLLOW.top)
+        go.x = ((hero.x - partner.x) / space) * share
+        go.y = ((hero.y - partner.y) / space) * share
       }
+      stepWalker(partnerVel, go, KIN_FOLLOW, 1, hold, dt)
+      if (over <= 0 && Math.hypot(partnerVel.vx, partnerVel.vy) < 0.5) partnerVel.vx = partnerVel.vy = 0
+      partner.x += partnerVel.vx * dt
+      partner.y += partnerVel.vy * dt
     }
     if (dest && (distanceTo(dest) < 29 || !route.length)) {
       const t = dest
@@ -1891,7 +2013,24 @@ export function world(
       hover = hoverSpec = hoverThing = mouse = undefined
       canvas.style.cursor = 'crosshair'
     }
-    cam = steer(camera())
+    // The view rides a spring toward the hero. It jumps instead when a body was moved by hand, while the world
+    // films a shot of its own, around a battle (which has its own easing), and whenever motion is reduced.
+    const aim = camera()
+    if (jumped || shot || on || steerFrom || events.reduced()) {
+      camSnap(camSpring, aim)
+      cam = steer(aim)
+    } else {
+      const at = camStep(camSpring, aim, dt)
+      // The spring may not carry the view past the edge of the map.
+      cam = steer({
+        x: Math.round(Math.min(halfW - canvas.width, Math.max(-halfW, at.x))),
+        y: Math.round(Math.min(halfH - canvas.height, Math.max(-halfH - inset, at.y))),
+      })
+    }
+    lastHero.x = hero.x
+    lastHero.y = hero.y
+    lastPartner.x = partner.x
+    lastPartner.y = partner.y
   }
   const visible = (p: Point) =>
     p.x > cam.x - 75 &&
@@ -2766,14 +2905,16 @@ export function world(
     airWonders(W, H)
 
     // Smoke rises with the warm air in the flue and leans the way the wind blows.
-    const flue = { x: home.x + 25, y: home.y - 103 }
+    const flue = { x: home.x + 25, y: home.y - 103 },
+      flueAir = fields.wind(home.x + 25, home.y, 6)
     if (visible({ x: flue.x, y: home.y }))
       for (let i = 0; i < 8; i++) {
+        // It leans with the air at the chimney top (6 m up): gusts push it over and a sheltering tree lets it stand.
         const a = (clock * 0.11 + i / 8) % 1,
-          lean = weather.windSpeed * 3.2 * a
+          lean = 3.2 * a
         oval(
-          flue.x + gust.x * lean + Math.sin(a * 9 + i) * 2 * a,
-          flue.y - 36 * a + gust.y * lean * 0.6,
+          flue.x + flueAir.x * lean + Math.sin(a * 9 + i) * 2 * a,
+          flue.y - 36 * a + flueAir.y * lean * 0.6,
           1.5 + 5 * a,
           1 + 3.5 * a,
           `rgba(236,232,224,${(0.62 * (1 - a) ** 1.3).toFixed(2)})`,
@@ -2803,9 +2944,9 @@ export function world(
         // At rest its wings open and close slowly, and flick on a note of the tune (src/stir).
         flap = clamp(Math.sin(clock * 3 + f.k) + 1.6 * stir.move('wing', Math.round(f.k * 613), 0.7), -1, 1)
       if (f.to) {
-        const p = smooth(f.p)
-        x += (f.to.x + Math.sin(f.k) * 9 - x) * p + Math.sin(clock * 5 + f.k) * 4
-        y += (f.to.y - f.at.y) * p - Math.sin(Math.PI * p) * 16 + Math.cos(clock * 7 + f.k) * 3
+        // In flight it is drawn where it has flown to, lifted in an arc between the two flowers.
+        x += f.x - f.at.x + Math.sin(clock * 5 + f.k) * 4
+        y += f.y - f.at.y - Math.sin(Math.PI * f.p) * 16 + Math.cos(clock * 7 + f.k) * 3
         flap = Math.sin(clock * (f.bee ? 40 : 13) + f.k)
       }
       if (!visible({ x, y })) continue
@@ -2854,7 +2995,8 @@ export function world(
       }
     } else if (weather.rain) {
       // Drops fall at about 7 m/s, so a wind of 7 m/s tilts them 45 degrees.
-      const slant = clamp((gust.x * weather.windSpeed) / 7, -1.3, 1.3),
+      // The wind that tilts them is the air where the hero stands, 2 m up.
+      const slant = clamp(fields.wind(hero.x, hero.y, 2).x / 7, -1.3, 1.3),
         n = Math.round(clamp(40 + weather.rain * 16, 0, 340)),
         len = 9 + weather.rain * 0.5
       for (let i = 0; i < n; i++) {
@@ -3242,12 +3384,18 @@ export function world(
 
   /** The valley's own slow movers, for one physics step. Held still when motion is reduced. */
   function ambient(dt: number) {
+    // The waterwheel turns faster when the river runs high after rain, and takes a moment to pick up or lose speed.
+    // It settles on the rate of the wheel-turns reading (6 a minute at factor 1), so the eye and the count agree.
+    wheelOmega = wheelStep(wheelOmega >= 0 ? wheelOmega : (wheelRpm(flow) * Math.PI * 2) / 60, wheelRpm(flow), dt)
     if (events.reduced()) return
     clock += dt
-    // Shown at 30 world units a second for each metre a second of flow, so the eye can follow it:
-    // faster than life on the map's scale, slower than a game minute.
+    // Each glint rides the river's own current in its lane, drawn at 22 world units a second for each metre a
+    // second, the same scale as everything else that floats.
     for (const q of glints) {
-      q.y += flowAt(q.y, q.side / 0.85) * flow * 30 * dt
+      const c = fields.current(river(q.y) + q.side * (riverWidth(q.y) - 7), q.y)
+      if (c && c.y > 0) q.y += c.y * WATER * dt
+      // Above the foot of the falls there is no river to ride: it starts again there.
+      else q.y = RIVER_HEAD.y + rand(20)
       if (q.y > halfH + 20) q.y -= span
     }
     // Cloud shadows cover two world units (one metre) a second for each metre a second of wind.
@@ -3259,9 +3407,7 @@ export function world(
     drift.y += Math.cos(sky.weather.windFrom * RAD) * push
     flutter(dt)
     wander(dt)
-    // The waterwheel turns faster when the river runs high after rain.
-    // Same rate as the wheel-turns reading (6 a minute at factor 1), so the eye and the count agree.
-    wheel += (dt * wheelRpm(flow) * Math.PI * 2) / 60
+    wheel += wheelOmega * dt
   }
 
   function frame(ms: number) {
@@ -3337,7 +3483,7 @@ export function world(
       wall += real
       if (!events.reduced()) clock += dt
       runCeremony(real)
-      cam = camera()
+      snapCam()
       draw()
     }
   }
@@ -3482,7 +3628,7 @@ export function world(
           tick: physStep.tick,
           sim: simTime(physStep),
           steps: physStep.last,
-          hero: { x: hero.x, y: hero.y, vx: 0, vy: 0, grip: ground.grip, pace: 1 },
+          hero: { x: hero.x, y: hero.y, vx: heroVel.vx, vy: heroVel.vy, grip: ground.grip, pace: heroPace },
           cam: { x: cam.x, y: cam.y },
           pools: {
             seeds: pools?.seeds ?? 0,
@@ -3505,6 +3651,20 @@ export function world(
         }
       },
       log: () => [...facts.all()],
+      /** For tests: whether hills change the hero's pace. */
+      get feelSlope() {
+        return feelSlope
+      },
+      set feelSlope(on: boolean) {
+        feelSlope = !!on
+      },
+      /** For tests: whether the wind changes the hero's pace. */
+      get feelWind() {
+        return feelWind
+      },
+      set feelWind(on: boolean) {
+        feelWind = !!on
+      },
     },
   }
   // Dev only: browser tests read the world from here (main's own dev hook has no handle on it).
