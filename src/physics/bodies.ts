@@ -11,8 +11,15 @@
  */
 import type { EventLog, Fact, FactBy, FactKind } from './log'
 import { quadDrag, relax } from './num'
+import type { Vec } from './num'
 import type { Fields } from './types'
 import { AIR, BODY, G, RHO_AIR, WATER } from './units'
+
+/** The wind at a place, m/s. A reading that is not a number counts as still air, so one bad reading cannot poison a body. */
+function windAt(f: Fields, x: number, y: number, z: number): Vec {
+  const w = f.wind(x, y, z)
+  return Number.isFinite(w.x) && Number.isFinite(w.y) ? w : { x: 0, y: 0 }
+}
 
 // ---------------------------------------------------------------------------------------------------------
 // Light bodies
@@ -65,19 +72,42 @@ export type LightEnd = 'air' | 'down' | 'away'
  * step. The side to side weave is not added here; the play layer adds it as declared decoration.
  */
 export function stepLight(b: Light, h: number, f: Fields, fall: number): LightEnd {
-  const tau = fall / G
-  const z = b.h / AIR
-  const w = f.wind(b.x, b.y, z)
-  const lift = f.rise(b.x, b.y, z)
-  b.vx = relax(b.vx, w.x * AIR, tau, h)
-  b.vy = relax(b.vy, w.y * AIR, tau, h)
-  b.vh = relax(b.vh, (lift - fall) * AIR, tau, h)
-  b.x += b.vx * h
-  b.y += b.vy * h
-  b.h += b.vh * h
-  b.age += h
-  b.windSum += Math.hypot(w.x, w.y) * h
+  const x0 = b.x
+  const y0 = b.y
+  const h0 = b.h
+  if (h > 0) {
+    const tau = fall > 0 ? fall / G : 0
+    const z = b.h / AIR
+    const w = windAt(f, b.x, b.y, z)
+    const up = f.rise(b.x, b.y, z)
+    const lift = Number.isFinite(up) ? up : 0
+    const tx = w.x * AIR
+    const ty = w.y * AIR
+    const th = (lift - fall) * AIR
+    const vx = relax(b.vx, tx, tau, h)
+    const vy = relax(b.vy, ty, tau, h)
+    const vh = relax(b.vh, th, tau, h)
+    // The place moves by the exact integral of that velocity over the step: the target speed for the whole
+    // step, plus tau times the speed it had still to make up. So in a steady wind a seed lands in the same
+    // place whatever the size of the step.
+    b.x += tx * h + (b.vx - vx) * tau
+    b.y += ty * h + (b.vy - vy) * tau
+    b.h += th * h + (b.vh - vh) * tau
+    b.vx = vx
+    b.vy = vy
+    b.vh = vh
+    b.age += h
+    b.windSum += Math.hypot(w.x, w.y) * h
+  }
   if (b.h <= 0) {
+    if (h > 0 && h0 > 0) {
+      // It went a little under the ground inside this step. Wind back along the step to the moment it
+      // touched, so the landing place does not depend on where the step happened to fall.
+      const over = b.h / (b.h - h0)
+      b.x -= (b.x - x0) * over
+      b.y -= (b.y - y0) * over
+      b.age -= h * over
+    }
     b.h = 0
     if (b.lo > 0) b.lo = 0
     return 'down'
@@ -185,13 +215,13 @@ function note(log: EventLog, f: Fields, b: Heavy, kind: FactKind, extra?: Partia
 }
 
 /**
- * Move along the ground for `dt`, which must be short enough that the move is at most `SUB_MOVE` units.
+ * Move along the ground by (dx, dy), which must be at most about `SUB_MOVE` units long.
  * A wall cell blocks: the axes are tested one at a time and the blocked part of the velocity is turned
  * round and cut to `e` of itself.
  */
-function moveXY(b: Heavy, dt: number, f: Fields, e: number): void {
-  const nx = b.x + b.vx * dt
-  const ny = b.y + b.vy * dt
+function moveXY(b: Heavy, dx: number, dy: number, f: Fields, e: number): void {
+  const nx = b.x + dx
+  const ny = b.y + dy
   if (f.ground(nx, ny).kind !== 'wall') {
     b.x = nx
     b.y = ny
@@ -273,7 +303,7 @@ function stepAir(b: Heavy, h: number, f: Fields, log: EventLog, p: LooseProps): 
     const dt = subStep(b, left)
     left -= dt
     // Quadratic drag against the air it moves through, along the relative velocity, in m/s.
-    const w = f.wind(b.x, b.y, Math.max(0, b.z) / BODY)
+    const w = windAt(f, b.x, b.y, Math.max(0, b.z) / BODY)
     const rx = b.vx / BODY - w.x
     const ry = b.vy / BODY - w.y
     const rz = b.vz / BODY
@@ -288,7 +318,9 @@ function stepAir(b: Heavy, h: number, f: Fields, log: EventLog, p: LooseProps): 
     // for a steady pull, so a throw lands in the same place whatever the size of the step.
     const vz0 = b.vz
     b.vz -= G * BODY * dt
-    moveXY(b, dt, f, p.e)
+    const x0 = b.x
+    const y0 = b.y
+    moveXY(b, b.vx * dt, b.vy * dt, f, p.e)
     b.z += 0.5 * (vz0 + b.vz) * dt
     b.age += dt
     if (b.z <= 0) {
@@ -298,12 +330,11 @@ function stepAir(b: Heavy, h: number, f: Fields, log: EventLog, p: LooseProps): 
         // Going back s seconds the height was z - vz s - (g / 2) s^2. Find the s where that is zero.
         const gb = G * BODY
         const back = Math.min(dt, (-b.vz - Math.sqrt(Math.max(0, b.vz * b.vz + 2 * gb * b.z))) / gb)
-        const bx = b.x - b.vx * back
-        const by = b.y - b.vy * back
-        if (f.ground(bx, by).kind !== 'wall') {
-          b.x = bx
-          b.y = by
-        }
+        // Along the ground it goes back the same share of what it really moved (nothing, on an axis a wall
+        // blocked), so winding back can never push it into a wall.
+        const share = dt > 0 ? back / dt : 0
+        b.x -= (b.x - x0) * share
+        b.y -= (b.y - y0) * share
         b.vz += G * BODY * back
         b.age -= back
         left += back
@@ -329,6 +360,8 @@ function stepRoll(b: Heavy, h: number, f: Fields, log: EventLog, p: LooseProps):
     const resist = (p.rolls ? p.crr : p.mu) * G
     const ax = -g.slope.x * pull
     const ay = -g.slope.y * pull
+    const vx0 = b.vx
+    const vy0 = b.vy
     let vx = b.vx / BODY + ax * dt
     let vy = b.vy / BODY + ay * dt
     // The resistance works against the motion and can stop it, but never turns it round.
@@ -347,7 +380,9 @@ function stepRoll(b: Heavy, h: number, f: Fields, log: EventLog, p: LooseProps):
     }
     b.vx = vx * BODY
     b.vy = vy * BODY
-    moveXY(b, dt, f, p.e)
+    // It moves with the mean of the old and new speed, which is exact for a steady push, so the distance
+    // rolled does not depend on the size of the step.
+    moveXY(b, 0.5 * (vx0 + b.vx) * dt, 0.5 * (vy0 + b.vy) * dt, f, p.e)
     b.age += dt
   }
 }
@@ -357,18 +392,29 @@ function stepFloat(b: Heavy, h: number, f: Fields, log: EventLog, p: LooseProps)
   for (let i = 0; i < SUB_MAX && left > 0 && b.state === 'float'; i++) {
     const dt = subStep(b, left)
     left -= dt
-    const c = f.current(b.x, b.y)
-    if (!c || f.ground(b.x, b.y).kind !== 'water') {
+    const g = f.ground(b.x, b.y)
+    if (g.kind !== 'water') {
       b.vx = 0
       b.vy = 0
       b.state = 'rest'
-      note(log, f, b, 'beached', { ground: f.ground(b.x, b.y).kind })
+      note(log, f, b, 'beached', { ground: g.kind })
       return
     }
-    const w = f.wind(b.x, b.y, FLOAT_WIND_Z)
-    b.vx = relax(b.vx, (c.x + FLOAT_WINDAGE * w.x) * WATER, FLOAT_TAU, dt)
-    b.vy = relax(b.vy, (c.y + FLOAT_WINDAGE * w.y) * WATER, FLOAT_TAU, dt)
-    moveXY(b, dt, f, p.e)
+    // Water with no current reading is still water: the thing stays afloat and only the wind moves it.
+    const c = f.current(b.x, b.y)
+    const cx = c && Number.isFinite(c.x) && Number.isFinite(c.y) ? c.x : 0
+    const cy = c && Number.isFinite(c.x) && Number.isFinite(c.y) ? c.y : 0
+    const w = windAt(f, b.x, b.y, FLOAT_WIND_Z)
+    const tx = (cx + FLOAT_WINDAGE * w.x) * WATER
+    const ty = (cy + FLOAT_WINDAGE * w.y) * WATER
+    const vx = relax(b.vx, tx, FLOAT_TAU, dt)
+    const vy = relax(b.vy, ty, FLOAT_TAU, dt)
+    // The exact distance for that change of speed over the sub-step.
+    const dx = tx * dt + (b.vx - vx) * FLOAT_TAU
+    const dy = ty * dt + (b.vy - vy) * FLOAT_TAU
+    b.vx = vx
+    b.vy = vy
+    moveXY(b, dx, dy, f, p.e)
     b.age += dt
   }
 }
