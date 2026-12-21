@@ -34,7 +34,10 @@
     "afield": "node tests/afield.mjs",
     "site": "node tests/site.mjs",
     "patterns": "node --import tsx tests/patterns.mjs",
-    "trail": "node --import tsx tests/trail.mjs"
+    "trail": "node --import tsx tests/trail.mjs",
+    "physics": "node --import tsx tests/physics.mjs",
+    "walk": "node --import tsx tests/walk.mjs",
+    "motion": "node --import tsx tests/motion.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",

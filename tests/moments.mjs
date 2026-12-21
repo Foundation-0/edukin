@@ -146,7 +146,11 @@ try {
     for (const key of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']) {
       const a = await hero()
       await page.keyboard.down(key)
-      await wait(450)
+      // Held until the hero has got somewhere, not for a set time: legs take a moment to get going, and a busy
+      // machine draws few pictures in half a second. A way that is blocked is given up after a while.
+      await page
+        .waitForFunction((a) => Math.hypot(window.edumonWorld.stage.hero.x - a.x, window.edumonWorld.stage.hero.y - a.y) > 22, a, { timeout: 2500 })
+        .catch(() => {})
       await page.keyboard.up(key)
       const b = await hero()
       walked = Math.max(walked, Math.hypot(b.x - a.x, b.y - a.y))
