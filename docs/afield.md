@@ -59,8 +59,8 @@ There is no quest list. The loop is short and the player sets its order:
    as long as it is held. While it works, a ring fills round the button: how level the two are, or how full Rillip is.
    With nothing in reach the button is pale, and a press gets a hop, a look round and, now and then, a line ("Nothing
    here to hug. Walk me up to something!").
-   Touch a kin itself and it answers. With a "?" over it, it asks. Without one it leaps, calls, and is the one that
-   acts from then on. Rillip, before it can move, only shivers harder.
+   Touch a kin itself and it answers. With a "?" over it, it asks. Without one it leaps and calls. Either
+   way it is the one that acts from then on. Rillip, before it can move, only shivers harder.
 3. **The world answers.** While a hug or pour is held, the camera looks at the middle of the kin and what it touches. If
    one hides the other it turns round, from rest and back to rest, to a side three-quarter view, and stays there when
    the button is let go, so what follows can be watched and the next hug does not swing it again. A stream of warm specks runs from the
@@ -185,9 +185,9 @@ The game saves in the browser every few seconds (`afield.save.v1`). Add `?fresh`
 On the screen: the kin chips, Notes, Sound and Home sit in a top bar (two rows on a phone), with the time as a plain
 label that cannot be tapped. All of them are at least 44 px tall with 14 px text. The round buttons each have their own
 place, so none moves when Talk appears. Talk with nobody named takes the question just asked out loud, then the leading
-kin's, then the oldest. With reduced motion the view is never turned for the player, the kin do not bob or stretch, and
-panels only fade. Sound says "Sound on" only once the
-browser has let sound start; before the first touch it says "Tap to hear the valley".
+kin's, then the oldest. With reduced motion a hug cuts to its side view instead of swinging round, the kin do not bob or
+stretch, and panels only fade. Sound says "Sound on" only once the browser has let sound start; before the first touch
+it says "Tap to hear the valley".
 
 ## The reward, and what was left out on purpose
 

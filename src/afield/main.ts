@@ -488,6 +488,11 @@ async function begin() {
     if (hud.talking) return
     const id = nextTalk(game, who, asked && clock - asked.at < FRESH ? asked.id : undefined)
     if (!id) return
+    // A kin that is touched is also the one that acts from now on, whether its question is talked over or left.
+    if (who) {
+      game.lead = game.kin.findIndex((k) => k.id === who)
+      team()
+    }
     hud.notes(undefined)
     const w = WONDERS[id],
       parts = w.steps.length + 1
@@ -660,6 +665,7 @@ async function begin() {
   }
 
   // ---- What the kin are up to on their own --------------------------------------------------------
+  const drawn: Record<KinId, -1 | 1> = { ember: -1, dew: -1 }
   const lives: Record<KinId, Life> = { ember: newLife(0), dew: newLife(1.9) }
   /** When a kin next looks for something to be curious about, what has been pointed at, and the trot toward it. */
   let curious = old ? 12 : 40,
@@ -825,6 +831,9 @@ async function begin() {
     hugGap = 1,
     /** Whether the thing hugged is drawn on the left of the close look: as it is on the screen, for the whole hug. */
     lensLeft: boolean | undefined,
+    /** Who the picture is about in a talk or a hug, and how far what stands in front of them has opened, 0 to 1. */
+    star: Kin | undefined,
+    focus = 0,
     kiteOpen = 0,
     landed = 9,
     fell = 0,
@@ -952,7 +961,7 @@ async function begin() {
       beckon?.yaw,
     )
     const lowTo = talking ? 6 + hud.covered * (canvas.width < canvas.height ? 84 : 62) : 0
-    cam.low += (lowTo - cam.low) * Math.min(1, dt * 4)
+    cam.low += (lowTo - cam.low) * (quiet ? 1 : Math.min(1, dt * 4))
     const { eye, target } = viewOf(cam, hero, footing),
       forward = basis(eye, target).forward,
       under = footing(hero.x, hero.z)
@@ -1452,7 +1461,10 @@ async function begin() {
         hug = hugging && k === lead ? (has(game, 'belly-hug') ? 2 : 1) : 0,
         pose = poseOf(lives[k.id], clock, spry, hug, quiet),
         y = k.y + pose.up,
+        // Both pictures are drawn facing left, so it is a kin that faces right that has to be mirrored.
+        mirrored = k.flip === pose.round,
         s = slopeAt(k.x, k.z)
+      drawn[k.id] = mirrored ? 1 : -1
       moving.stand(
         c,
         k.x + (quiet ? 0 : shiver),
@@ -1462,8 +1474,7 @@ async function begin() {
         c.h * KIN_SIZE * pose.tall,
         0,
         0,
-        // Both pictures are drawn facing left, so it is a kin that faces right that has to be mirrored.
-        k.flip === pose.round,
+        mirrored,
         [0.8 + 0.3 * warm, 0.9 + 0.06 * warm, 1.12 - 0.3 * warm],
         [s[0], s[1], Math.max(0, y - footing(k.x, k.z))],
       )
@@ -1593,8 +1604,11 @@ async function begin() {
       hud.lens(said, halves)
     } else hud.lens(undefined)
 
-    const star = talking ? asker : acting && aim ? lead : undefined,
-      from = (w.windFrom * Math.PI) / 180
+    // What stands in front of the two in a talk or a hug opens up over a moment, and closes again the same way.
+    const wanted = talking ? asker : acting && aim ? lead : undefined
+    star = wanted ?? (focus > 0.02 ? star : undefined)
+    focus += ((wanted ? 1 : 0) - focus) * Math.min(1, dt * 6)
+    const from = (w.windFrom * Math.PI) / 180
     drift[0] -= Math.sin(from) * w.windSpeed * dt * 0.002
     drift[1] += Math.cos(from) * w.windSpeed * dt * 0.002
     renderer!.draw({
@@ -1607,7 +1621,7 @@ async function begin() {
       drift,
       bow,
       hero: [hero.x, hero.y, hero.z],
-      also: star && [star.x, star.y, star.z],
+      also: star && { at: [star.x, star.y, star.z], much: focus },
       keep: aim && (acting || changed()) ? [aim.at[0], aim.at[2]] : undefined,
       moving,
       soft,
@@ -1795,8 +1809,8 @@ async function begin() {
         aim: () => aim,
         /** Where a point of the valley lands on the screen last drawn: x and y from -1 to 1, w positive in front. */
         project: (x: number, y: number, z: number) => project(view!, [x, y, z]),
-        /** Which way a kin is drawn facing, as the camera sees it: -1 left, 1 right. */
-        facing: (id: KinId) => (game.kin.find((k) => k.id === id)!.flip ? -1 : 1),
+        /** Which way a kin was last drawn facing, as the camera sees it: -1 left, 1 right. */
+        facing: (id: KinId) => drawn[id],
         /** Where things are on the screen, in its own pixels. */
         spot: spotOf,
         lives,

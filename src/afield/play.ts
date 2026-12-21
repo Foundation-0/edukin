@@ -221,7 +221,7 @@ function clearView(
  * middle of the two, and turns round to that side view if they are not already clear of one another. When it is let
  * go, the view goes back to the hero but keeps its turn: what was done can be watched, and the next press does not
  * swing it again. A camera the player has just turned by hand, or a hero who is walking, is left alone. `quiet`
- * (reduced motion) never turns the view. `glance` is a way to look with nothing held, as when a kin is curious.
+ * (reduced motion) cuts to the side view once instead of swinging round. `glance` is a way to look with nothing held, as when a kin is curious.
  */
 export function holdFrame(
   c: Camera,
@@ -240,8 +240,13 @@ export function holdFrame(
     c.held += dt
     c.mid = f.mid
     // Whether to turn is settled once, when the kin has got up against the thing, and then kept to.
-    if (before < SETTLE && c.held >= SETTLE) c.round = !quiet && !clearView(pair, c.yaw)
+    if (before < SETTLE && c.held >= SETTLE) c.round = !clearView(pair, c.yaw)
     if (byHand) c.round = false
+    if (c.round && quiet) {
+      c.yaw = f.yaw
+      c.frame = 1
+      c.round = false
+    }
     want = c.round ? f.yaw : undefined
     c.frame += (1 - c.frame) * Math.min(1, dt * 3)
   } else {

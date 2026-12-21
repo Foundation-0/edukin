@@ -545,11 +545,17 @@ test('while a hug is held the camera eases round and looks at the middle; let go
   assert.equal(walker.frame, 0)
 })
 
-test('the camera is not turned when the two are already side by side, nor with reduced motion', () => {
+test('the camera is not turned when the two are already side by side, and with reduced motion it cuts instead of swinging', () => {
   const pair = { a: { x: 0, z: 0 }, b: { x: 40, z: 0 } },
     hold = (yaw: number, from?: { x: number; z: number }, quiet = false) => {
-      const cam = { ...newCamera(), yaw }
-      for (let i = 0; i < 180; i++) holdFrame(cam, { ...pair, from }, false, 1 / 60, quiet)
+      const cam = { ...newCamera(), yaw },
+        views = new Set([yaw])
+      for (let i = 0; i < 180; i++) {
+        holdFrame(cam, { ...pair, from }, false, 1 / 60, quiet)
+        views.add(cam.yaw)
+      }
+      // With motion kept down there is one view and then the other, and nothing in between.
+      if (quiet) assert.ok(views.size <= 2, `${views.size} views`)
       return cam.yaw
     }
   // Looking north at two things that lie east and west of each other.
@@ -557,9 +563,9 @@ test('the camera is not turned when the two are already side by side, nor with r
   assert.equal(hold(0.5), 0.5)
   // The same view with the hero standing in front of them is no good.
   assert.notEqual(hold(0, { x: 20, z: 30 }), 0)
-  // Along the line one hides the other: it turns, but never when motion is to be kept down.
-  assert.notEqual(hold(Math.PI / 2), Math.PI / 2)
-  assert.equal(hold(Math.PI / 2, undefined, true), Math.PI / 2)
+  // Along the line one hides the other, so the view goes round to the side, either way.
+  close(Math.abs(turn(hold(Math.PI / 2), Math.PI / 2)), SIDE, 0.02)
+  close(Math.abs(turn(hold(Math.PI / 2, undefined, true), Math.PI / 2)), SIDE, 1e-9)
 })
 
 test('the view lags behind a jump, so the hero is seen to go up', () => {

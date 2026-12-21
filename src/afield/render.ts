@@ -137,8 +137,8 @@ varying vec2 vUv;
 varying vec3 vTone;
 varying float vDist, vSee;
 // How much is drawn of a whole figure that stands on the line from the camera to someone who should be seen (their
-// place east and south, chest height, and a switch: 1 while walking, 2 when they are what the picture is about, and
-// then even the edge of a leaf is out of the way).
+// place east and south, chest height, and how much they are what the picture is about: 1 while walking, up to 2 in a
+// hug or a talk, when even the edge of a leaf is out of the way).
 float opened(vec4 who) {
   vec2 toThem = who.xy - uEye.xz;
   float len = max(length(toThem), 0.001);
@@ -149,7 +149,7 @@ float opened(vec4 who) {
   float wide = abs(aOff.x);
   float sight = uEye.y + (who.z - uEye.y) * clamp(along / len, 0.0, 1.0);
   if (along >= len - 8.0 || along <= -wide - 8.0 || aBase.y + aTall <= sight - 4.0) return 1.0;
-  float edge = who.w > 1.5 ? wide + 8.0 : wide * 0.7 + 2.0;
+  float edge = mix(wide * 0.7 + 2.0, wide + 8.0, who.w - 1.0);
   return smoothstep(edge, edge + 10.0, side);
 }
 void main() {
@@ -163,7 +163,7 @@ void main() {
   float see = 1.0;
   if (uSee.w > 0.0 && aTall > 0.0) {
     see = opened(uSee);
-    if (uAlso.w > 0.0) see = min(see, opened(uAlso));
+    if (uAlso.w > 0.0) see = min(see, mix(1.0, opened(uAlso), uAlso.w - 1.0));
     // A figure the camera stands beside, or inside, thins out as well: a bush is never a wall of green.
     see = min(see, smoothstep(8.0, 34.0, distance(aBase.xz, uEye.xz) - abs(aOff.x) * 0.6));
     // But never the thing a kin is busy with: that is what is being looked at. uKeep is its place and a switch.
@@ -299,8 +299,8 @@ export interface Frame {
   bow: { strength: number; toward: Vec3; cos: number }
   /** Where the hero is, so that whatever stands between them and the camera can be opened up. */
   hero: Vec3
-  /** A kin that is hugging, pouring or talking: it and the hero are then what the picture is about. */
-  also?: Vec3
+  /** A kin that is hugging, pouring or talking: it and the hero are then what the picture is about, 0 to 1. */
+  also?: { at: Vec3; much: number }
   /** Where the thing a kin is busy with stands (east and south): it is drawn whole, whatever it is in front of. */
   keep?: readonly [number, number]
   /** The hero, the kin and anything else that moves, written this frame. */
@@ -433,8 +433,8 @@ export function createRenderer(
       cut.set('uWind', f.wind)
       cut.texture('uSheet', 0, sheet)
       // Only things that stand still get out of the way of the view of the hero.
-      cut.set('uSee', f.hero[0], f.hero[2], f.hero[1] + 18, f.also ? 2 : 1)
-      if (f.also) cut.set('uAlso', f.also[0], f.also[2], f.also[1] + 9, 2)
+      cut.set('uSee', f.hero[0], f.hero[2], f.hero[1] + 18, 1 + (f.also?.much ?? 0))
+      if (f.also) cut.set('uAlso', f.also.at[0], f.also.at[2], f.also.at[1] + 9, 1 + f.also.much)
       else cut.set('uAlso', 0, 0, 0, 0)
       cut.set('uKeep', f.keep?.[0] ?? 0, f.keep?.[1] ?? 0, f.keep ? 1 : 0)
       still.draw(cut)

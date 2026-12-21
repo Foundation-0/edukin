@@ -373,8 +373,14 @@ try {
   assert.equal(await page.locator('.chip').count(), 2)
   // Pass the lead to Rillip with a real press.
   await ev(() => window.afieldDev.pause(false))
-  if (mobile) await page.locator('.chip').nth(1).tap()
-  else await page.keyboard.press('q')
+  if (mobile) {
+    // Its chip wears a "?", so the first tap hears Rillip's own question. Left for later, Rillip still leads.
+    await page.locator('.chip').nth(1).tap()
+    await tell.waitFor()
+    assert.match(await tell.textContent(), /^RillipWhy was I so slow/)
+    await tell.locator('.leave').tap()
+    await tell.waitFor({ state: 'hidden' })
+  } else await page.keyboard.press('q')
   await page.waitForFunction(() => window.afieldDev.game.kin[window.afieldDev.game.lead].id === 'dew')
   await ev(() => window.afieldDev.pause(true))
   await face(start.dew.x - 4, start.dew.z + 20, start.dew.x + 30, start.dew.z + 20)

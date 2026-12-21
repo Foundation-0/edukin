@@ -717,6 +717,10 @@ main {
   .tip {
     top: calc(max(10px, env(safe-area-inset-top)) + 106px);
   }
+  /* The close look opens where the tip is, so the tip waits until it is closed. */
+  .tip:has(+ .lens:not([hidden])) {
+    opacity: 0;
+  }
   .notes {
     top: 118px;
   }

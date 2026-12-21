@@ -223,6 +223,8 @@ export function createHud(root: HTMLElement, portraits: Record<KinId, HTMLCanvas
      * `clear` is the top of the hero's hat: if the words would sit on it they move up, though not far.
      */
     sayAt(s: Spot | undefined, clear?: Spot) {
+      // On an upright screen an open close look has the place over their heads.
+      if (upright() && shown(lens)) s = undefined
       say.classList.toggle('there', !!s)
       if (!s || say.hidden) return
       const first = roomFor(sayBox.w, sayBox.h, { x: s.x, y: s.y - 10 }, false),
