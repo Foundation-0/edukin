@@ -75,8 +75,9 @@ export const FIRSTS: Record<FirstId, First> = {
   'first-lift': {
     id: 'first-lift',
     title: 'It went up!',
-    saw: 'Over the sunny bare ground a seed stopped sinking and rose.',
-    wonder: 'What was holding it up?',
+    // Said for every way it can happen: under cloud too, for warm rock stays warm a while after the Sun has gone in.
+    saw: 'A seed stopped sinking, and went up instead.',
+    wonder: 'What was underneath it when it went up?',
     icon: 'lift',
   },
   'first-shake': {

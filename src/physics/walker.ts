@@ -33,13 +33,22 @@ export const KIN_FOLLOW: WalkTune = { top: 170, a0: 1100, tau: 0.06 }
 
 /** Tobler's flat-ground value, exp(-3.5 * 0.05), so that a grade of zero gives a pace of exactly 1. */
 const TOBLER_FLAT = Math.exp(-0.175)
+/**
+ * GAME CHOICE, not physics: the share of a drawn slope that the legs feel. The map is drawn far smaller than the
+ * hero, so its hills are packed close: half of the ground north of the meadow is steeper than 0.3, and at full
+ * strength every way across it was the same slog. At a quarter a hill is felt as a hill and never as glue.
+ */
+export const HILL_FELT = 0.25
+/** The slowest a hill makes the hero, and the quickest. */
+const HILL_MIN = 0.8,
+  HILL_MAX = 1.12
 
 /**
- * Tobler's hiking function (Tobler 1993), as a share of the flat-ground speed. `grade` is the rise per run
- * along the heading. Fastest on a gentle downhill (grade -0.05), slower up or steeply down.
+ * Tobler's hiking function (Tobler 1993), as a share of the flat-ground speed. `grade` is the drawn rise per run
+ * along the heading, of which the legs feel `HILL_FELT`. Fastest on a gentle downhill, slower up or steeply down.
  */
 export function slopePace(grade: number): number {
-  return clamp(Math.exp(-3.5 * Math.abs(grade + 0.05)) / TOBLER_FLAT, 0.6, 1.08)
+  return clamp(Math.exp(-3.5 * Math.abs(grade * HILL_FELT + 0.05)) / TOBLER_FLAT, HILL_MIN, HILL_MAX)
 }
 
 /** Drag coefficient of a walking body, its front area in m^2, and the push of the legs in newtons. */
@@ -136,6 +145,28 @@ export function arriveSpeed(dist: number, tune: WalkTune, grip: number): number 
   const near = 4 * a * tau * tau
   if (d <= near) return Math.min(tune.top, d / (4 * tau))
   return Math.min(tune.top, Math.sqrt(2 * a * (d - 0.5 * near)) - a * tau)
+}
+
+/**
+ * What the legs of a follower should ask for to keep `gap` units behind `lead`, which is moving at `leadVel`.
+ * Returns the `want` for `stepWalker` (given the same tune and grip, and a pace of 1).
+ *
+ * It asks for the leader's own speed away from it, plus what closes the gap. Asking only for what closes the gap
+ * would leave it running far enough behind for that alone to make up a walking pace. It never backs away: a
+ * leader that comes toward it is let come.
+ */
+export function followWant(pos: Vec, lead: Vec, leadVel: Vel, gap: number, tune: WalkTune, grip: number): Vec {
+  const dx = lead.x - pos.x
+  const dy = lead.y - pos.y
+  const d = Math.hypot(dx, dy)
+  if (!(d > 1e-9)) return { x: 0, y: 0 }
+  const over = d - gap
+  const away = (leadVel.vx * dx + leadVel.vy * dy) / d
+  // Inside the gap it eases off along the same line that `arriveSpeed` follows close in, so nothing jumps at the gap.
+  const close = over > 0 ? arriveSpeed(over, tune, grip) : tune.tau > 0 ? over / (4 * tune.tau) : 0
+  const ask = Math.min(tune.top, Math.max(0, away) + close)
+  if (!(ask > 0)) return { x: 0, y: 0 }
+  return { x: (dx / d) * (ask / tune.top), y: (dy / d) * (ask / tune.top) }
 }
 
 /** How close a walker must pass to a point on its route for the point to count as reached, in units. */
