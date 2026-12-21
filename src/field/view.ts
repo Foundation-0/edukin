@@ -992,6 +992,14 @@ export function createMomentView(h: MomentHooks) {
     f.puzzle = null
     askEl.hidden = true
     holdHelper()
+    // The wild kin does nothing else meanwhile, so what the child watches is the idea.
+    const w = f.units.find((u) => u.side === 'wild')
+    if (w) {
+      f.windups = f.windups.filter((x) => x.by !== w.key)
+      w.casting = null
+      w.plan = { kind: 'idle', until: f.time + TRIAL }
+      w.thinkIn = TRIAL
+    }
     const at = trialSpot(f, hero(), key)
     gd.trial = { from: time, until: time + TRIAL, hold: f.goal.calm, key, at }
     if (helper && !helper.downed) {
