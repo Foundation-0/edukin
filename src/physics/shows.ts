@@ -9,8 +9,8 @@
  *
  * Everything here is a pure function of the log and the context it is handed.
  *
- * Tags. A show's facts carry the show id as their tag, or the id plus a part name after a colon
- * (`show-lee:open`). An `until` step names the bare id and counts every fact of the show, whatever its part
+ * Tags. A show's facts carry the show id as their tag, or the id plus part names after colons
+ * (`show-lee:open`, `show-outside:far:out`). An `until` step names the bare id and counts every fact of the show, whatever its part
  * (see `tagged`). An `until` step for 'landed' is also satisfied by 'left', and one for 'floated' by
  * 'beached': the body is finished either way (see `settles`).
  *
@@ -25,7 +25,8 @@ export type ShowId = 'show-downwind' | 'show-lee' | 'show-rise' | 'show-outside'
 /** Every show, in the order they are offered. */
 export const SHOW_IDS: readonly ShowId[] = ['show-downwind', 'show-lee', 'show-rise', 'show-outside']
 
-export const isShowId = (x: unknown): x is ShowId => typeof x === 'string' && (SHOW_IDS as readonly string[]).includes(x)
+export const isShowId = (x: unknown): x is ShowId =>
+  typeof x === 'string' && (SHOW_IDS as readonly string[]).includes(x)
 
 export interface ShowCtx {
   /** Sim seconds now. */
@@ -80,8 +81,10 @@ const BANK_OUT = 12
 const TROT = 80
 /** Open air starts this far upwind of an obstacle's edge. */
 const OPEN_OUT = 25
-/** The lee spot is this far downwind of an obstacle's edge. */
-const LEE_OUT = 20
+/** The lee spot is at least this far downwind of an obstacle's centre. */
+const LEE_MIN = 20
+/** And never closer than this to its edge, so the kin stands just behind it, not inside it. */
+const LEE_EDGE = 6
 /** The grass seed is dropped this far across the wind from the rock. */
 const GRASS_OUT = 60
 /** Where the kin runs when it has no landing guess: this far downwind of the clock. */
@@ -111,7 +114,8 @@ function earned(id: ShowId, log: readonly Fact[]): boolean {
         if (f.kind === 'landed' && f.what === 'seed' && ++landed >= 2) return true
         break
       case 'show-lee':
-        if (f.kind === 'released' && f.wind !== undefined && f.open !== undefined && f.wind < 0.6 * f.open) return true
+        if (f.kind === 'released' && f.wind !== undefined && f.open !== undefined && f.wind < 0.6 * f.open)
+          return true
         break
       case 'show-rise':
         if (f.kind === 'rose' && f.what === 'seed') return true
@@ -183,13 +187,17 @@ function openSpot(ob: Vec & { r: number }, d: Vec): Vec {
 /**
  * Two leaves on one reach, one in each side lane, and a trot beside them. The river runs toward +y, so
  * across the channel is the x axis. The kin stands on the bank nearer the hero. The leaf in the lane on
- * the kin's side is tagged `:near` ("mine"), the other `:far`. On a bend the outer lane is dropped first.
+ * the kin's side is tagged `:near` ("mine"), the other `:far`. On a bend the outer lane is dropped first,
+ * and the tags gain a third part, `:out` for the leaf in the outer lane and `:in` for the other
+ * (`show-outside:far:out`). A straight reach has no outside, so its tags stop at the bank name. The
+ * confirm line reads that part: only a win by the `:out` leaf is put down to the outside of the bend.
  */
 function leafRace(reach: { x: number; y: number; half: number }, k: number, ctx: ShowCtx): ShowStep[] {
   const side = sign(ctx.hero.x - reach.x)
   // Positive k curls the channel east, so the west lane (negative n) is the quick outside.
   const outer = -LANE * sign(k)
-  const part = (n: number) => `show-outside:${sign(n) === side ? 'near' : 'far'}`
+  const part = (n: number) =>
+    `show-outside:${sign(n) === side ? 'near' : 'far'}${k === 0 ? '' : n === outer ? ':out' : ':in'}`
   const lane = (n: number): Vec => ({ x: reach.x + n * reach.half, y: reach.y })
   const bank = reach.x + side * (reach.half + BANK_OUT)
   return [
@@ -224,7 +232,9 @@ export function planShow(id: ShowId, ctx: ShowCtx): ShowStep[] | null {
       const ob = ctx.near.obstacle
       if (!ob || !d) return null
       const open = openSpot(ob, d)
-      const out = Math.max(0, ob.r) + LEE_OUT
+      // The shelter is deepest right behind the obstacle and fades along its wake, and a low rock has a
+      // short wake. So the lee seed is let go as close behind the edge as a body can stand.
+      const out = Math.max(LEE_MIN, Math.max(0, ob.r) + LEE_EDGE)
       const lee = { x: ob.x + d.x * out, y: ob.y + d.y * out }
       return [
         { do: 'go', to: open },

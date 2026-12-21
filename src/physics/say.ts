@@ -59,7 +59,8 @@ export const LINES = {
   riseNone: (): string => 'Both came down. Nothing went up this time.',
   riseYes: (): string => 'Yes. The sun warms the rock. The rock warms the air, and warm air climbs.',
   outsideFar: (a: number, b: number): string => `The far leaf won. It took ${secWord(a)}. Mine took ${b}.`,
-  outsideMine: (a: number, b: number): string => `My leaf won. It took ${secWord(b)}. The far leaf took ${a}.`,
+  outsideMine: (a: number, b: number): string =>
+    `My leaf won. It took ${secWord(b)}. The far leaf took ${a}.`,
   outsideTie: (s: number): string => `Both leaves took ${secWord(s)}.`,
   outsideStuck: (): string => 'Mine got stuck on the bank.',
   outsideFarStuck: (): string => 'The far leaf got stuck on the bank.',
@@ -69,15 +70,21 @@ export const LINES = {
 /** "Close by" for the lee fallback: both seeds came down within this many steps. */
 const CLOSE_STEPS = 4
 
-const of = (id: string, facts: readonly Fact[]): Fact[] =>
-  facts.filter((f) => f.tag === id || (f.tag !== undefined && f.tag.startsWith(id + ':')))
+/** True when the fact's tag is `tag` itself or `tag` with more parts after a colon. */
+const has = (f: Fact, tag: string): boolean =>
+  f.tag === tag || (f.tag !== undefined && f.tag.startsWith(tag + ':'))
+
+const of = (id: string, facts: readonly Fact[]): Fact[] => facts.filter((f) => has(f, id))
 
 /** The newest fact of one kind for one part of a show. */
 function newest(facts: readonly Fact[], tag: string, kind: Fact['kind']): Fact | undefined {
   let best: Fact | undefined
-  for (const f of facts) if (f.tag === tag && f.kind === kind && (!best || f.t >= best.t)) best = f
+  for (const f of facts) if (has(f, tag) && f.kind === kind && (!best || f.t >= best.t)) best = f
   return best
 }
+
+/** True for the leaf the plan put in the outer lane of a bend (see `leafRace` in shows.ts). */
+const outer = (f: Fact | undefined): boolean => !!f && !!f.tag && f.tag.endsWith(':out')
 
 const num = (v: number | undefined): v is number => typeof v === 'number' && Number.isFinite(v)
 
@@ -119,7 +126,8 @@ function read(id: ShowId, all: readonly Fact[]): { line: string; yes: string | n
       const grassDown = newest(facts, 'show-rise:grass', 'landed')
       // A grass seed that went up too, or never came down, leaves nothing honest to compare.
       if (grassUp || !grassDown) return null
-      if (rockUp) return num(grassDown.aloft) ? { line: LINES.rise(secs(grassDown.aloft)), yes: LINES.riseYes() } : null
+      if (rockUp)
+        return num(grassDown.aloft) ? { line: LINES.rise(secs(grassDown.aloft)), yes: LINES.riseYes() } : null
       return rockDown ? { line: LINES.riseNone(), yes: null } : null
     }
     case 'show-outside': {
@@ -131,14 +139,16 @@ function read(id: ShowId, all: readonly Fact[]): { line: string; yes: string | n
         const sa = secs(a)
         const sb = secs(b)
         if (sa === sb) return { line: LINES.outsideTie(sa), yes: null }
-        // The facts do not say which lane was the outer one. The plan puts one leaf in each side lane of a
-        // full bend, where the outer lane is about twice as quick, so a clear win is the outer leaf's.
+        // The reason is only given back when the winner was the leaf in the outer lane of a bend. A win
+        // on a straight reach, or by the inside leaf, is told as measured and nothing more.
         return a < b
-          ? { line: LINES.outsideFar(sa, sb), yes: LINES.outsideYes() }
-          : { line: LINES.outsideMine(sa, sb), yes: LINES.outsideYes() }
+          ? { line: LINES.outsideFar(sa, sb), yes: outer(far) ? LINES.outsideYes() : null }
+          : { line: LINES.outsideMine(sa, sb), yes: outer(mine) ? LINES.outsideYes() : null }
       }
-      if (a !== null && newest(facts, 'show-outside:near', 'beached')) return { line: LINES.outsideStuck(), yes: null }
-      if (b !== null && newest(facts, 'show-outside:far', 'beached')) return { line: LINES.outsideFarStuck(), yes: null }
+      if (a !== null && newest(facts, 'show-outside:near', 'beached'))
+        return { line: LINES.outsideStuck(), yes: null }
+      if (b !== null && newest(facts, 'show-outside:far', 'beached'))
+        return { line: LINES.outsideFarStuck(), yes: null }
       return null
     }
   }
