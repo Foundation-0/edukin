@@ -1,0 +1,635 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import {
+  AWAY_AGE,
+  AWAY_H,
+  LEAF_FALL,
+  LOOSE,
+  SEED_FALL,
+  SKIP_ANGLE,
+  SKIP_KEEP,
+  SKIP_SPEED,
+  stepHeavy,
+  stepLight,
+  type Heavy,
+  type Light,
+  type LightEnd,
+} from '../src/physics/bodies'
+import { HEAD_BARE_AT, HEAD_SEEDS, HELD_SEEDS, holdOf, lettingGo } from '../src/physics/heads'
+import { LITTER_CELL, litterIn, type LitterProbe } from '../src/physics/litter'
+import { eventLog, type EventLog, type Fact } from '../src/physics/log'
+import type { Vec } from '../src/physics/num'
+import type { Fields, GroundInfo, GroundKind } from '../src/physics/types'
+import { AIR, BODY, G, H, WATER } from '../src/physics/units'
+
+// ---------------------------------------------------------------------------------------------------------
+// Small stub worlds
+// ---------------------------------------------------------------------------------------------------------
+
+interface Stub {
+  t?: number
+  wind?: (x: number, y: number, z: number) => Vec
+  rise?: (x: number, y: number, z: number) => number
+  kind?: (x: number, y: number) => GroundKind
+  slope?: Vec
+  current?: Vec
+}
+
+function world(s: Stub = {}): Fields & { t: number } {
+  const kind = s.kind ?? (() => 'grass' as GroundKind)
+  return {
+    t: s.t ?? 0,
+    wind: s.wind ?? (() => ({ x: 0, y: 0 })),
+    rise: s.rise ?? (() => 0),
+    current: (x, y) => (kind(x, y) === 'water' ? (s.current ?? { x: 0, y: 0 }) : null),
+    depth: (x, y) => (kind(x, y) === 'water' ? 1 : 0),
+    ground: (x, y): GroundInfo => ({ kind: kind(x, y), slope: s.slope ?? { x: 0, y: 0 }, grip: 1, wet: 0 }),
+  }
+}
+
+const seed = (over: Partial<Light> = {}): Light => {
+  const b: Light = {
+    id: 1, kind: 'seed', x: 0, y: 0, h: 9, vx: 0, vy: 0, vh: 0, age: 0, n: 0, by: 'hero',
+    ox: 0, oy: 0, lo: 9, up: 0, windSum: 0, rose: false, ...over,
+  }
+  if (over.h !== undefined && over.lo === undefined) b.lo = b.h
+  if (over.x !== undefined && over.ox === undefined) b.ox = b.x
+  return b
+}
+
+/** Fly a light body until it ends, or for `maxT` seconds. */
+function fly(b: Light, f: Fields, fall: number, maxT = 200): LightEnd {
+  for (let i = 0; i < maxT / H; i++) {
+    const end = stepLight(b, H, f, fall)
+    if (end !== 'air') return end
+  }
+  return 'air'
+}
+
+const heavy = (over: Partial<Heavy> = {}): Heavy => {
+  const b: Heavy = {
+    id: 7, kind: 'pebble', state: 'air', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0,
+    skips: 0, age: 0, by: 'hero', ox: 0, oy: 0, t0: 0, ...over,
+  }
+  if (over.x !== undefined && over.ox === undefined) b.ox = b.x
+  if (over.y !== undefined && over.oy === undefined) b.oy = b.y
+  return b
+}
+
+/** A throw along +x at `speed` m/s and `deg` degrees above level, from `z` units up. */
+const thrown = (speed: number, deg: number, z: number, over: Partial<Heavy> = {}): Heavy => {
+  const a = (deg * Math.PI) / 180
+  return heavy({ z, vx: speed * Math.cos(a) * BODY, vz: speed * Math.sin(a) * BODY, ...over })
+}
+
+/** Step a heavy body for `secs`, moving the world clock along. Stops early when `until` says so. */
+function run(b: Heavy, f: Fields & { t: number }, log: EventLog, secs: number, until?: () => boolean): void {
+  for (let i = 0; i < secs / H; i++) {
+    stepHeavy(b, H, f, log)
+    f.t += H
+    if (until?.()) return
+  }
+}
+
+const kinds = (log: EventLog): string[] => log.all().map((f) => f.kind)
+const between = (v: number, lo: number, hi: number, what: string) =>
+  assert.ok(v >= lo && v <= hi, `${what}: expected ${lo}..${hi}, got ${v}`)
+
+// ---------------------------------------------------------------------------------------------------------
+// Light bodies
+// ---------------------------------------------------------------------------------------------------------
+
+test('the constants of light bodies', () => {
+  assert.equal(SEED_FALL, 3.4 / AIR)
+  assert.equal(LEAF_FALL, 1.2)
+  assert.equal(AWAY_H, 84)
+  assert.equal(AWAY_AGE, 120)
+})
+
+test('a seed takes up 95 percent of the wind within 0.25 s and falls at its fall speed', () => {
+  const U = 3
+  const f = world({ wind: () => ({ x: U, y: 0 }) })
+  const b = seed({ h: 60 })
+  for (let i = 0; i < 0.25 / H; i++) assert.equal(stepLight(b, H, f, SEED_FALL), 'air')
+  assert.ok(b.vx >= 0.95 * U * AIR, `vx ${b.vx}`)
+  assert.ok(b.vx <= U * AIR + 1e-9, 'it never outruns the air')
+  between(-b.vh, 0.95 * 3.4, 3.4 + 1e-9, 'fall speed, drawn units a second')
+  assert.equal(b.vy, 0)
+  // A second later it is simply riding the air: wind speed sideways, fall speed down.
+  for (let i = 0; i < 60; i++) stepLight(b, H, f, SEED_FALL)
+  assert.ok(Math.abs(b.vx - U * AIR) < 1e-6)
+  assert.ok(Math.abs(b.vh + 3.4) < 1e-6)
+  // The wind it felt, averaged over the flight, is the wind that blew.
+  assert.ok(Math.abs(b.windSum / b.age - U) < 1e-9)
+})
+
+test('a leaf answers more slowly than a seed and falls faster', () => {
+  const f = world({ wind: () => ({ x: 3, y: 0 }) })
+  const s = seed({ h: 60 })
+  const l = seed({ h: 60, kind: 'leaf' })
+  for (let i = 0; i < 6; i++) {
+    stepLight(s, H, f, SEED_FALL)
+    stepLight(l, H, f, LEAF_FALL)
+  }
+  assert.ok(l.vx < s.vx)
+  assert.ok(-l.vh > -s.vh)
+})
+
+test('range doubles when the wind doubles', () => {
+  const reach = (U: number): number => {
+    const b = seed()
+    assert.equal(fly(b, world({ wind: () => ({ x: U, y: 0 }) }), SEED_FALL), 'down')
+    assert.equal(b.h, 0)
+    return b.x
+  }
+  const one = reach(2)
+  const two = reach(4)
+  assert.ok(one > 20, `a seed from stalk height goes somewhere: ${one}`)
+  between(two / one, 1.8, 2.2, 'range ratio')
+})
+
+test('a finite patch of rising air lifts, then lets go, and every seed lands beyond it', () => {
+  const EDGE = 100
+  const f = world({
+    wind: () => ({ x: 2, y: 0 }),
+    rise: (x) => (x >= 0 && x <= EDGE ? 1.5 : 0),
+  })
+  for (let k = 0; k < 12; k++) {
+    const b = seed({ x: 5 + k * 5, h: 6 + (k % 4) * 3 })
+    const start = b.h
+    assert.equal(fly(b, f, SEED_FALL), 'down', `seed ${k} lands`)
+    assert.ok(b.x > EDGE, `seed ${k} lands beyond the patch, at ${b.x}`)
+    assert.ok(b.up > 3, `seed ${k} was lifted: up ${b.up}`)
+    assert.ok(b.up <= AWAY_H - start + 1e-9)
+    assert.equal(b.h, 0)
+    assert.ok(b.age < AWAY_AGE)
+  }
+})
+
+test('rising air at twice the fall speed carries a seed away, and it never lands', () => {
+  const f = world({ wind: () => ({ x: 1, y: 0.5 }), rise: () => 2 * SEED_FALL })
+  for (let k = 0; k < 6; k++) {
+    const b = seed({ h: 2 + k * 3 })
+    let end: LightEnd = 'air'
+    for (let i = 0; i < 200 / H && end === 'air'; i++) {
+      end = stepLight(b, H, f, SEED_FALL)
+      assert.notEqual(end, 'down')
+    }
+    assert.equal(end, 'away')
+    assert.ok(b.h > AWAY_H)
+  }
+})
+
+test('a seed held up by air that just matches its fall is away once it is too old', () => {
+  const b = seed({ h: 20 })
+  assert.equal(fly(b, world({ rise: () => SEED_FALL }), SEED_FALL), 'away')
+  assert.ok(b.age > AWAY_AGE && b.age < AWAY_AGE + 2 * H)
+  assert.ok(Math.abs(b.h - 20) < 1e-6)
+})
+
+test('a light body reads the wind at its own height in metres', () => {
+  const seen: number[] = []
+  const f = world({
+    wind: (_x, _y, z) => {
+      seen.push(z)
+      return { x: 0, y: 0 }
+    },
+  })
+  stepLight(seed({ h: 14 }), H, f, SEED_FALL)
+  assert.equal(seen[0], 14 / AIR)
+})
+
+// ---------------------------------------------------------------------------------------------------------
+// Heavy bodies
+// ---------------------------------------------------------------------------------------------------------
+
+test('the table of loose things', () => {
+  assert.deepEqual(LOOSE.pebble, { mass: 0.05, radius: 0.02, cd: 0.5, e: 0.35, mu: 0.6, crr: 0.08, floats: false, rolls: true })
+  assert.deepEqual(LOOSE.cone, { mass: 0.03, radius: 0.03, cd: 0.8, e: 0.25, mu: 0.6, crr: 0.15, floats: true, rolls: true })
+  assert.deepEqual(LOOSE.stick, { mass: 0.04, radius: 0.02, cd: 1.0, e: 0.2, mu: 0.5, crr: 1, floats: true, rolls: false })
+  assert.equal(SKIP_ANGLE, 20)
+  assert.equal(SKIP_SPEED, 2.5)
+  assert.equal(SKIP_KEEP, 0.8)
+})
+
+test('a slow pebble flies the range of a thrown point mass, within 3 percent', () => {
+  // At 3 m/s the drag on a pebble is tiny, so the textbook range v^2 sin(2a) / g must come out.
+  for (const deg of [30, 45, 60]) {
+    const log = eventLog()
+    const b = thrown(3, deg, 0)
+    run(b, world(), log, 3, () => log.all().length > 0)
+    const first = log.all()[0]
+    const want = ((3 * 3 * Math.sin((2 * deg * Math.PI) / 180)) / G) * BODY
+    between(first.x / want, 0.97, 1.03, `range at ${deg} degrees (want ${want}, got ${first.x})`)
+    assert.ok(Math.abs(first.angle! - deg) < 1.5, `it comes down as steeply as it went up: ${first.angle}`)
+  }
+})
+
+test('the flat flick: 8 m/s at 10 degrees from 12 units up', () => {
+  const log = eventLog()
+  const b = thrown(8, 10, 12)
+  run(b, world(), log, 3, () => log.all().length > 0)
+  const first = log.all()[0]
+  assert.equal(first.kind, 'bounced')
+  between(first.x, 160, 200, 'travel')
+  between(first.angle!, 15, 20, 'angle to the ground')
+  assert.equal(first.far, first.x)
+  assert.deepEqual(first.from, { x: 0, y: 0 })
+  assert.equal(first.id, 7)
+  assert.equal(first.what, 'pebble')
+  assert.equal(first.by, 'hero')
+  between(first.aloft!, 0.3, 0.45, 'seconds in the air')
+})
+
+test('the lob: 4 m/s at 35 degrees from 12 units up', () => {
+  const log = eventLog()
+  const b = thrown(4, 35, 12)
+  run(b, world(), log, 3, () => log.all().length > 0)
+  const first = log.all()[0]
+  between(first.x, 95, 120, 'travel')
+  between(first.angle!, 40, 46, 'angle to the ground')
+})
+
+test('over water the flat flick skips and then sinks', () => {
+  const log = eventLog()
+  const f = world({ kind: () => 'water' })
+  const b = thrown(8, 10, 12)
+  run(b, f, log, 10)
+  const ks = kinds(log)
+  const skips = log.all().filter((x) => x.kind === 'skipped')
+  assert.ok(skips.length >= 1, `skipped at least once: ${ks}`)
+  skips.forEach((s, i) => {
+    assert.equal(s.count, i + 1)
+    assert.ok(s.angle! < SKIP_ANGLE)
+    assert.ok(s.speed! > SKIP_SPEED)
+    if (i > 0) {
+      assert.ok(s.x > skips[i - 1].x, 'each skip is further on')
+      between(s.speed! / skips[i - 1].speed!, SKIP_KEEP - 0.03, SKIP_KEEP, 'speed kept by a skip')
+    }
+  })
+  assert.equal(b.skips, skips.length)
+  assert.deepEqual(ks.slice(-2), ['splashed', 'sank'])
+  assert.equal(ks.indexOf('splashed'), ks.length - 2, 'one splash, after the last skip')
+  assert.equal(b.state, 'sunk')
+  // Sunk things stay put.
+  const at = { x: b.x, y: b.y }
+  run(b, f, log, 1)
+  assert.deepEqual({ x: b.x, y: b.y }, at)
+  assert.equal(log.all().length, ks.length)
+})
+
+test('over water the lob splashes and sinks with no skip', () => {
+  const log = eventLog()
+  const b = thrown(4, 35, 12)
+  run(b, world({ kind: () => 'water' }), log, 5)
+  assert.deepEqual(kinds(log), ['splashed', 'sank'])
+  assert.equal(b.skips, 0)
+  assert.equal(b.state, 'sunk')
+  between(log.all()[0].angle!, 40, 46, 'entry angle')
+})
+
+test('only pebbles skip: a flat thrown cone splashes and floats', () => {
+  const log = eventLog()
+  const b = thrown(8, 10, 12, { kind: 'cone' })
+  run(b, world({ kind: () => 'water' }), log, 2)
+  assert.deepEqual(kinds(log), ['splashed'])
+  assert.equal(b.state, 'float')
+})
+
+test('a stick floats with the current and beaches where it meets the bank', () => {
+  const BANK = 260
+  const log = eventLog()
+  const f = world({ kind: (x) => (x < BANK ? 'water' : 'grass'), current: { x: 0.5, y: 0 } })
+  const b = thrown(3, 40, 12, { kind: 'stick' })
+  run(b, f, log, 1.5)
+  assert.deepEqual(kinds(log), ['splashed'])
+  assert.equal(b.state, 'float')
+  assert.equal(b.z, 0)
+  const wet = log.all()[0]
+  // Give it time to take up the water's speed, then it must ride at the current, drawn at WATER scale.
+  run(b, f, log, 2)
+  assert.equal(b.state, 'float')
+  assert.ok(Math.abs(b.vx - 0.5 * WATER) < 0.05, `drift ${b.vx}`)
+  run(b, f, log, 60, () => b.state !== 'float')
+  assert.equal(b.state, 'rest')
+  assert.deepEqual(kinds(log), ['splashed', 'beached'])
+  const beached = log.last('beached')!
+  between(beached.x, BANK, BANK + 3, 'it stops at the bank')
+  between(beached.aloft!, (BANK - wet.x) / (0.5 * WATER) - 2, (BANK - wet.x) / (0.5 * WATER) + 2, 'seconds on the water')
+  assert.equal(beached.what, 'stick')
+  assert.ok(beached.t > wet.t)
+  // At rest it does nothing more.
+  run(b, f, log, 1)
+  assert.equal(kinds(log).length, 2)
+})
+
+test('wind over the water nudges a floating thing a little', () => {
+  const log = eventLog()
+  const f = world({ kind: () => 'water', wind: () => ({ x: 0, y: 5 }), current: { x: 0.4, y: 0 } })
+  const b = heavy({ kind: 'cone', state: 'float' })
+  run(b, f, log, 3)
+  assert.ok(Math.abs(b.vx - 0.4 * WATER) < 0.01)
+  assert.ok(Math.abs(b.vy - 0.03 * 5 * WATER) < 0.01)
+})
+
+test('a pebble rolls down a 0.2 slope at (5/7) g slope minus rolling resistance', () => {
+  const log = eventLog()
+  // The slope vector points uphill, so the pebble must run toward -x.
+  const f = world({ slope: { x: 0.2, y: 0 } })
+  const b = heavy({ state: 'roll', x: 500 })
+  run(b, f, log, 1)
+  const want = (5 / 7) * G * 0.2 - LOOSE.pebble.crr * G
+  assert.ok(b.vx < 0, 'downhill')
+  between(-b.vx / BODY / want, 0.9, 1.1, 'acceleration against the law')
+  between((500 - b.x) / BODY / (0.5 * want), 0.9, 1.1, 'distance in the first second')
+  assert.equal(b.state, 'roll')
+  assert.equal(b.vy, 0)
+  assert.equal(b.z, 0)
+})
+
+test('a stick slides and does not roll: on a gentle slope it stays at rest', () => {
+  const log = eventLog()
+  const f = world({ slope: { x: 0.2, y: 0 } })
+  const b = heavy({ kind: 'stick', state: 'roll', x: 500 })
+  run(b, f, log, 0.5)
+  assert.equal(b.state, 'rest')
+  assert.equal(b.x, 500)
+  assert.deepEqual(kinds(log), ['rested'])
+  // On a slope steeper than its friction it slides at g (slope - mu).
+  const steep = world({ slope: { x: 0.8, y: 0 } })
+  const s = heavy({ kind: 'stick', state: 'roll', x: 500 })
+  run(s, steep, eventLog(), 1)
+  between(-s.vx / BODY / (G * (0.8 - LOOSE.stick.mu)), 0.9, 1.1, 'sliding acceleration')
+})
+
+test('a rolling pebble on flat ground slows at crr g and rests', () => {
+  const log = eventLog()
+  const f = world()
+  const v0 = 1.2
+  const b = heavy({ state: 'roll', vx: v0 * BODY })
+  run(b, f, log, 10, () => b.state === 'rest')
+  assert.equal(b.state, 'rest')
+  assert.deepEqual(kinds(log), ['rested'])
+  const stop = (v0 * v0) / (2 * LOOSE.pebble.crr * G)
+  between(b.x / BODY / stop, 0.9, 1.1, 'stopping distance')
+  between(log.all()[0].aloft! / (v0 / (LOOSE.pebble.crr * G)), 0.9, 1.1, 'stopping time')
+  assert.equal(b.vx, 0)
+})
+
+test('a pebble that rolls into water splashes and sinks', () => {
+  const log = eventLog()
+  const b = heavy({ state: 'roll', vx: 1.5 * BODY })
+  run(b, world({ kind: (x) => (x > 30 ? 'water' : 'grass') }), log, 3)
+  assert.deepEqual(kinds(log), ['splashed', 'sank'])
+  assert.equal(b.state, 'sunk')
+})
+
+test('each bounce reaches e squared of the height before', () => {
+  // The cone is dropped from lower: it is light and wide, so on a long fall the air takes some of its speed,
+  // and its second bounce is too small to be a bounce at all.
+  for (const [kind, drop, want] of [['pebble', 120, 3], ['cone', 30, 2]] as const) {
+    const e = LOOSE[kind].e
+    const log = eventLog()
+    const f = world()
+    const b = heavy({ kind, z: drop })
+    const tops: number[] = [b.z]
+    let top = 0
+    let seen = 0
+    for (let i = 0; i < 5 / H && b.state === 'air'; i++) {
+      stepHeavy(b, H, f, log)
+      const n = log.all().filter((x) => x.kind === 'bounced').length
+      if (n > seen) {
+        if (seen > 0) tops.push(top)
+        seen = n
+        top = 0
+      }
+      top = Math.max(top, b.z)
+    }
+    assert.ok(tops.length >= want, `${kind} bounced enough: ${tops}`)
+    for (let i = 1; i < want; i++) between(tops[i] / tops[i - 1] / (e * e), 0.9, 1.1, `${kind} bounce ${i}`)
+    // In the end it stops bouncing, rolls and rests where it fell.
+    run(b, f, log, 5)
+    assert.equal(b.state, 'rest')
+    assert.deepEqual(kinds(log).slice(-2), ['rolled', 'rested'])
+    assert.equal(b.x, 0)
+  }
+})
+
+test('a bounce rubs speed off along the ground: mu (1 + e) times the downward speed', () => {
+  const log = eventLog()
+  const b = thrown(4, 35, 12)
+  let before = { vx: b.vx, vz: b.vz }
+  const f = world()
+  for (let i = 0; i < 200 && log.all().length === 0; i++) {
+    before = { vx: b.vx, vz: b.vz }
+    stepHeavy(b, H, f, log)
+  }
+  const { e, mu } = LOOSE.pebble
+  const hit = log.all()[0]
+  const down = hit.speed! * Math.tan((hit.angle! * Math.PI) / 180)
+  assert.ok(Math.abs(b.vx / BODY - (hit.speed! - mu * (1 + e) * down)) < 0.05, `after ${b.vx / BODY}`)
+  assert.ok(b.vx > 0 && b.vx < before.vx)
+  // A steep drop with little sideways speed loses all of it and never turns round.
+  const log2 = eventLog()
+  const c = heavy({ z: 120, vx: 0.3 * BODY })
+  run(c, world(), log2, 2, () => log2.all().length > 0)
+  assert.equal(c.vx, 0)
+})
+
+test('a pebble thrown at 480 units a second never gets through a wall 4 units thick', () => {
+  const WALL = 300
+  const kind = (x: number): GroundKind => (x >= WALL && x < WALL + 4 ? 'wall' : 'grass')
+  for (let k = 0; k < 40; k++) {
+    const log = eventLog()
+    const f = world({ kind })
+    const tilt = ((k % 5) - 2) * 0.3
+    const b = heavy({
+      x: 120 + k * 0.731, y: k * 1.7, z: 20 + (k % 3) * 20,
+      vx: 480 * Math.cos(tilt), vy: 480 * Math.sin(tilt), vz: (k % 4) * 60,
+    })
+    let bouncedBack = false
+    for (let i = 0; i < 6 / H; i++) {
+      stepHeavy(b, H, f, log)
+      assert.ok(b.x < WALL, `throw ${k} is at ${b.x} after step ${i}`)
+      if (b.vx < 0) bouncedBack = true
+    }
+    assert.ok(bouncedBack, `throw ${k} met the wall and came back`)
+    assert.equal(b.state, 'rest')
+    assert.notEqual(f.ground(b.x, b.y).kind, 'wall')
+  }
+})
+
+test('a wall turns back only the blocked part, and keeps e of it', () => {
+  const log = eventLog()
+  const f = world({ kind: (x) => (x >= 50 && x < 54 ? 'wall' : 'grass') })
+  const b = heavy({ x: 49, z: 600, vx: 120, vy: 90 })
+  stepHeavy(b, H, f, log)
+  assert.ok(b.vx < 0)
+  between(-b.vx / 120, LOOSE.pebble.e - 0.01, LOOSE.pebble.e, 'blocked part kept')
+  between(b.vy / 90, 0.99, 1, 'free part kept')
+  assert.ok(b.x < 50)
+})
+
+test('the air drags a thrown thing toward the wind', () => {
+  // In still air a fast pebble falls a little short of the drag-free range, never beyond it.
+  const log = eventLog()
+  const b = thrown(8, 10, 12)
+  run(b, world(), log, 2, () => log.all().length > 0)
+  const vx = 8 * Math.cos((10 * Math.PI) / 180)
+  const vz = 8 * Math.sin((10 * Math.PI) / 180)
+  const free = ((vx * (vz + Math.sqrt(vz * vz + 2 * G * 0.2))) / G) * BODY
+  assert.ok(log.all()[0].x < free && log.all()[0].x > 0.95 * free)
+  // A cone dropped in a side wind is carried downwind.
+  const log2 = eventLog()
+  const c = heavy({ kind: 'cone', z: 240 })
+  run(c, world({ wind: () => ({ x: 0, y: 6 }) }), log2, 3, () => log2.all().length > 0)
+  assert.ok(c.y > 1, `carried ${c.y}`)
+  assert.ok(Math.abs(c.x) < 1e-9)
+})
+
+test('held, resting and sunk things do nothing, and the same throw always ends the same', () => {
+  for (const state of ['held', 'rest', 'sunk'] as const) {
+    const log = eventLog()
+    const b = heavy({ state, z: 10, vx: 50, vz: 50 })
+    const was = { ...b }
+    run(b, world(), log, 1)
+    assert.deepEqual(b, was)
+    assert.equal(log.all().length, 0)
+  }
+  const end = (): Heavy => {
+    const b = thrown(6, 25, 12, { vy: 40 })
+    run(b, world({ wind: (x, y) => ({ x: Math.sin(x / 40), y: Math.cos(y / 30) }) }), eventLog(), 8)
+    return b
+  }
+  assert.deepEqual(end(), end())
+})
+
+test('every fact carries who, what, where from, how long and how far', () => {
+  const log = eventLog()
+  const f = world({ t: 100 })
+  const b = thrown(5, 30, 12, { id: 42, by: 'kin', x: 40, y: 60, vy: 30, t0: 100 })
+  run(b, f, log, 8)
+  const all = log.all()
+  assert.ok(all.length >= 3)
+  assert.equal(all.at(-1)!.kind, 'rested')
+  let last = 100
+  for (const x of all as Fact[]) {
+    assert.equal(x.id, 42)
+    assert.equal(x.what, 'pebble')
+    assert.equal(x.by, 'kin')
+    assert.deepEqual(x.from, { x: 40, y: 60 })
+    assert.ok(Math.abs(x.far! - Math.hypot(x.x - 40, x.y - 60)) < 1e-9)
+    assert.ok(x.aloft! > 0)
+    assert.ok(x.t >= last && x.t <= 108)
+    last = x.t
+  }
+  assert.equal(all.at(-1)!.x, b.x)
+})
+
+// ---------------------------------------------------------------------------------------------------------
+// Dandelion heads
+// ---------------------------------------------------------------------------------------------------------
+
+test('holds: a gust thins a head, a gust front takes most, a full breath empties a held clock', () => {
+  assert.equal(HEAD_SEEDS, 11)
+  assert.equal(HELD_SEEDS, 13)
+  assert.equal(HEAD_BARE_AT, 7)
+  const MEAN = 4
+  let gust = 0
+  let front = 0
+  let calm = 0
+  for (let k = 0; k < 200; k++) {
+    const key = 'head:' + k * 37 + ':' + (k % 9)
+    calm += lettingGo(key, 0, HEAD_SEEDS, MEAN, MEAN).length
+    gust += lettingGo(key, 0, HEAD_SEEDS, 1.45 * MEAN, MEAN).length
+    front += lettingGo(key, 0, HEAD_SEEDS, 1.8 * 1.45 * MEAN, MEAN).length
+    assert.equal(lettingGo(key, 0, HELD_SEEDS, 10, MEAN, true).length, HELD_SEEDS)
+  }
+  const all = 200 * HEAD_SEEDS
+  assert.equal(calm, 0, 'the mean wind of the hour frees nothing')
+  between(gust / all, 0.15, 0.35, 'share freed by an ordinary gust')
+  assert.ok(front / all >= 0.7, `share freed by a gust front: ${front / all}`)
+})
+
+test('holdOf follows the stated rule and repeats', () => {
+  for (let i = 0; i < HEAD_SEEDS; i++) {
+    const calm = holdOf('a', i, 0)
+    between(calm, 3.2, 4.8, 'base hold')
+    assert.equal(holdOf('a', i, 0), calm)
+    assert.equal(holdOf('a', i, 2), calm, 'below 3.2 / 1.3 the mean wind does not matter')
+    assert.ok(Math.abs(holdOf('a', i, 6) - (calm * 1.3 * 6) / 3.2) < 1e-9)
+    assert.equal(holdOf('a', i, 6, true), calm, 'a held clock uses the base hold')
+  }
+  const set = new Set(Array.from({ length: HEAD_SEEDS }, (_, i) => holdOf('a', i, 0)))
+  assert.ok(set.size > 8, 'seeds on one head differ')
+})
+
+test('lettingGo never returns a seed that has already gone', () => {
+  for (let k = 0; k < 60; k++) {
+    const key = 'k' + k
+    const mask = (k * 2654435761) & ((1 << HELD_SEEDS) - 1)
+    const out = lettingGo(key, mask, HELD_SEEDS, 99, 4)
+    for (const i of out) {
+      assert.ok(i >= 0 && i < HELD_SEEDS)
+      assert.equal(mask & (1 << i), 0)
+    }
+    let clear = 0
+    for (let i = 0; i < HELD_SEEDS; i++) if (!(mask & (1 << i))) clear++
+    assert.equal(out.length, clear, 'a very strong wind takes every seed that is left')
+    assert.deepEqual(lettingGo(key, (1 << HELD_SEEDS) - 1, HELD_SEEDS, 99, 4), [])
+    assert.deepEqual(lettingGo(key, 0, HELD_SEEDS, 0, 4), [])
+  }
+})
+
+// ---------------------------------------------------------------------------------------------------------
+// Litter
+// ---------------------------------------------------------------------------------------------------------
+
+const probeOf = (p: Partial<LitterProbe>) => (): LitterProbe => ({
+  ground: 'grass', underTree: false, underConifer: false, nearWater: false, ...p,
+})
+
+test('litter repeats for the same seed and stays inside its cell', () => {
+  assert.equal(LITTER_CELL, 128)
+  const probe = probeOf({ underTree: true })
+  const counts = [0, 0, 0]
+  let differs = false
+  for (let cx = -6; cx < 6; cx++) {
+    for (let cy = -6; cy < 6; cy++) {
+      const a = litterIn(cx, cy, 77, probe)
+      assert.deepEqual(litterIn(cx, cy, 77, probe), a)
+      assert.ok(a.length <= 2)
+      counts[a.length]++
+      a.forEach((it) => {
+        assert.ok(it.x >= cx * LITTER_CELL && it.x < (cx + 1) * LITTER_CELL, `x ${it.x} in cell ${cx}`)
+        assert.ok(it.y >= cy * LITTER_CELL && it.y < (cy + 1) * LITTER_CELL, `y ${it.y} in cell ${cy}`)
+        assert.match(it.key, new RegExp(`^${it.kind}:${cx}:${cy}:[01]$`))
+      })
+      assert.equal(new Set(a.map((it) => it.key)).size, a.length)
+      if (JSON.stringify(litterIn(cx, cy, 78, probe)) !== JSON.stringify(a)) differs = true
+    }
+  }
+  assert.ok(counts[0] > 20 && counts[1] > 20 && counts[2] > 20, `none, one and two all happen: ${counts}`)
+  assert.ok(differs, 'another world seed lays things elsewhere')
+})
+
+test('litter respects the probe', () => {
+  const kindsIn = (p: Partial<LitterProbe>): Set<string> => {
+    const out = new Set<string>()
+    for (let cx = 0; cx < 20; cx++) for (let cy = 0; cy < 20; cy++) litterIn(cx, cy, 5, probeOf(p)).forEach((it) => out.add(it.kind))
+    return out
+  }
+  assert.deepEqual([...kindsIn({ underTree: true })].sort(), ['leaf', 'stick'])
+  assert.deepEqual([...kindsIn({ underConifer: true })], ['cone'])
+  assert.deepEqual([...kindsIn({ underTree: true, underConifer: true })].sort(), ['cone', 'leaf', 'stick'])
+  assert.deepEqual([...kindsIn({ ground: 'sand' })], ['pebble'])
+  assert.deepEqual([...kindsIn({ ground: 'path' })], ['pebble'])
+  assert.deepEqual([...kindsIn({ nearWater: true })], ['pebble'])
+  assert.equal(kindsIn({}).size, 0, 'open grass has none')
+  assert.equal(kindsIn({ ground: 'rock' }).size, 0)
+  assert.equal(kindsIn({ ground: 'water', underTree: true, nearWater: true }).size, 0)
+  assert.equal(kindsIn({ ground: 'wall', underConifer: true }).size, 0)
+  // The probe is asked about the very place the thing is put.
+  const half = (x: number): LitterProbe => ({ ground: x < 640 ? 'water' : 'sand', underTree: false, underConifer: false, nearWater: true })
+  for (let cx = 0; cx < 10; cx++) for (let cy = 0; cy < 10; cy++) litterIn(cx, cy, 9, half).forEach((it) => assert.ok(it.x >= 640))
+})
