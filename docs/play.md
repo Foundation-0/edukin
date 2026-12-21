@@ -157,6 +157,16 @@ seeds are carried well above where they were let go, a sketch goes into the fiel
 question "What was underneath them when they went up?" The sketch says only that they rose. It may have been sunny
 rock or a cliff in the wind, and which it was is left for the child to look down and see.
 
+The first second of flight says one thing: "Drag to fly, or tap an island". The goal, the dials and the buttons unfold
+once the child has steered for a moment. Nothing on the screen gives advice about flying. The docking ring does it: it
+warms as the ship comes in too fast, the rope hand waves the ship off, and a bump rocks the ship and blows the clock.
+A guardian leans out of its island as the ship comes near, and shows what it wants in a bubble.
+
+An island that is put right comes to life before anything else happens. The pumped water runs down to the orchard and
+the trees fill, the three bells ring as one and the swallows come home, and the signal crosses to the night ferry, which
+answers. Only then is there a button to meet the guardian. Three guardians send three threads of light that part the
+storm. The lighthouse stays dark until the child lights it.
+
 Two things were taken away so the sky can be looked at:
 
 - The pill that named the air the ship was in ("Thermal! Warm air lifts you") is gone. The seeds, the kin and the
@@ -183,6 +193,9 @@ Two things were taken away so the sky can be looked at:
 | `src/play/sketchbook.ts` | The Sketches page. |
 | `src/art/play.ts` | The pictures. |
 | `src/sky/tufts.ts` | Seeds let go from the airship: what the air is doing at a point, and a seed's flight in it. Pure. |
+| `src/sky/cine.ts` | When each thing happens in the airship's scenes. Pure. |
+| `src/sky/bloom.ts` | Draws a repaired sky island coming to life. |
+| `src/sky/greet.ts` | Draws a guardian looking out for the ship, and what it wants. |
 
 The world calls the view through one optional `play` entry, the same way it calls battles and moments. Rules have unit
 tests in `tests/play.test.ts` and `tests/meadow.test.ts`. `tests/play.mjs` plays the opening in a browser, then a second game for
@@ -231,10 +244,9 @@ This is one slice, built to prove the rules. Parts of the game still have the ol
   the world the way seeds were: measure a shadow by standing in it, read the river by floating something on it.
 - **Kin moments** still use a calm bar and a command strip, though the "why did that work?" step after a moment
   only asks about what the team really did.
-- **The airship** has its kin and its seeds, but the flight around them is the old one: a small side-on sky with
-  chevrons painted on the rising air, a bar of advice along the bottom ("Too fast! Face the wind to slow down") and a
-  large banner the first time the ship nears an island, which can cover the seeds. The chevrons should go once the
-  seeds have been watched by real children and found to be enough. The sky duels and trials are untouched.
+- **The airship** still flies a small side-on sky with chevrons painted on the rising air. The chevrons should go once
+  the seeds have been watched by real children and found to be enough. The three island puzzles are still panels over
+  the sky, though what they change happens out on the island. The sky duels are untouched.
 - **Other kin** still emerge from instrument readings. Each needs its own toy, as the Spriglet has seeds: stones to
   stack or skim for Shardle, a stream to dam for Rillip, shadows for Horolune.
 - **Wonders** still end in a card of facts for a child who taps the postcard chip, and specimen name labels still sit

@@ -52,6 +52,8 @@ In [Skybound](../src/sky/flight.ts), east is positive. The gauge shows the eastw
 
 The pools conserve drops during transfers. The beacon uses a fixed number of drops per pulse to illustrate pumped storage. Its light output is a game effect.
 
+The bells of Bellwater hang over the pools like glasses with water in them: the fuller the pool, the lower its note. Water on the wall of a glass gives it more to move, so it swings more slowly when tapped. The notes themselves are picked from the scale the music is in, and the strip of waves shows fewer, wider waves for a lower note, not a measured frequency. Three equal pools give one note. Lantern Peak's signal is seen from the front by the pilot and from behind by the ferry, so left and right change places. The windmill, the pears that need a drop each, the ferry's answer and the storm that parts are story.
+
 ## The living valley
 
 Sunleaf Valley sits at 45 degrees north. One second of walking is one valley minute, a year has 365 days and a new game starts at 08:00 on 15 May, when the trees are in leaf and the insects are flying. A save from before keeps its own clock.
@@ -445,7 +447,7 @@ What is changed for play:
 * Seeds are symbols, drawn far larger than life like everything small in the valley, and they fly much too far. A real seed let go at grass height mostly lands within a few metres. In the game a strong breeze carries one over a hundred metres on the map so that a child can watch it go.
 * Growth is far too fast. A sown seed shows two leaves within the hour, flowers the next day and carries a clock the day after. A real dandelion takes two months or more. A head that has lost its seeds is ripe again in six hours.
 * A head holds eleven seeds. A real one holds a hundred or more.
-* The clock at the airship's bow holds fourteen seeds and is ripe again in three and a half seconds. The pull toward the middle of a warm column and the turn round it are game choices, made so that the column's shape can be seen.
+* The clock at the airship's bow holds fourteen seeds and is ripe again in a little over two seconds. The pull toward the middle of a warm column and the turn round it are game choices, made so that the column's shape can be seen.
 * The first morning of a new game is picked to be dry and breezy. The weather seed is moved on until the first six hours have no rain, fog or dew and a wind between 2.6 and 7.5 m/s. After that the weather is untouched.
 
 ### What the drawings leave out
