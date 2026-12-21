@@ -515,6 +515,13 @@ export function openLens(panel: HTMLElement, g: Game, s: Specimen, hooks: LensHo
       if (res.grade === 'off') {
         if (st.type === 'choice') run.missed = true
         say(res.hint, false)
+        // When the hint reads the child's own note back, that note lights up once.
+        for (const li of stage.parentElement!.querySelectorAll<HTMLElement>('.lens-notes li')) {
+          li.classList.remove('is-named')
+          void li.offsetWidth
+          const note = run.notes[[...li.parentElement!.children].indexOf(li)]
+          li.classList.toggle('is-named', !!note && res.hint.toLowerCase().includes(`"${bare(note.text).toLowerCase()}"`))
+        }
         hooks.chime('wrong')
         widget.classList.remove('is-miss')
         void widget.offsetWidth
@@ -974,8 +981,10 @@ export function openLens(panel: HTMLElement, g: Game, s: Specimen, hooks: LensHo
           const k = Number(button.dataset.k)
           if (settle(k, [{ label: st.label, text: st.choices[k] }])) button.classList.add('is-right')
           else if (!locked) {
+            // A tried idea stays readable, with an eye where its letter was: looked at, not crossed out.
             button.disabled = true
-            button.querySelector('span')!.textContent = '×'
+            button.setAttribute('aria-label', `${st.choices[k]}, tried`)
+            button.querySelector('span')!.innerHTML = svg(Eye, 18)
             buttons.find((b) => !b.disabled)?.focus({ preventScroll: true })
           }
         }

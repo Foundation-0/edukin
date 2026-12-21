@@ -21,5 +21,6 @@ test('only measured runs wear an exact or close badge', () => {
   assert.equal(badgeFor([{ type: 'gauge' }, { type: 'calc' }], 'exact', false), 'Exact reading')
   assert.equal(badgeFor([{ type: 'count' }], 'close', false), 'Close reading')
   assert.equal(badgeFor([{ type: 'choice' }, { type: 'apply' }], 'exact', false), null)
-  assert.equal(badgeFor([{ type: 'choice' }], 'exact', true), 'Done with a hint')
+  // It used to say "Done with a hint", which reads like a mark taken off. Looking again is what the child did.
+  assert.equal(badgeFor([{ type: 'choice' }], 'exact', true), 'Looked twice')
 })
