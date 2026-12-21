@@ -142,8 +142,11 @@ try {
   await page.getByText(/Teach Spriglet why/).waitFor()
   await press('[data-do="close"]')
   await press('[data-do="sky"]')
-  // The first takeoff plays before the sky controls appear.
-  await page.locator('.sk-bar [data-sky="chart"]').waitFor({ timeout: 25000 })
+  // The first takeoff plays, and the sky controls appear once the ship has been steered for a moment.
+  await page.locator('.sk-keys').waitFor({ timeout: 25000 })
+  await page.keyboard.down('d')
+  await page.locator('.sk-bar [data-sky="chart"]').waitFor()
+  await page.keyboard.up('d')
   await press('.sk-bar [data-sky="chart"]')
   await press('[data-sky="fly:0"]')
   await page.locator('[data-sky="trial:0"]').waitFor({ timeout: 18000 })
@@ -152,7 +155,11 @@ try {
   await press('[data-step="turns-up"]')
   await press('[data-step="turns-up"]')
   await press('[data-check]')
+  // The pump runs, and then the orchard drinks in front of the child before the guardian is met.
+  await page.getByText('Every pear had a drink!').waitFor()
   await press('[data-check]')
+  await page.locator('.vy-go').waitFor()
+  await press('.vy-go')
   await page.locator('.sk-pit .flow-still').waitFor()
   await collect()
   assert.equal((await save()).sky.duel.wild, 27)
