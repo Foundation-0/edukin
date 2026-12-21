@@ -31,6 +31,7 @@ import {
 } from '../src/play/shy'
 import { freshPlay, restorePlay } from '../src/play/save'
 import type { Seed } from '../src/play/types'
+import { AIR } from '../src/physics/units'
 
 /** A steady stream of numbers from 0 up to 1, the same every run. */
 const dice = (seed = 7) => {
@@ -132,8 +133,8 @@ test('rising air keeps a seed up, and every seed comes down in the end', () => {
   // taken it past the edge it sinks again and lands, beyond the patch.
   const patch: SeedAir = {
     wind: () => ({ x: 3, y: 0 }),
-    // Twice the fall speed, for x from 20 to 80 and below a height of 50 drawn units (z is in metres).
-    lift: (x, _y, z = 0) => (x >= 20 && x <= 80 && z * DRIFT < 50 ? FALL * 2 : 0),
+    // Twice the fall speed, for x from 20 to 80 and below a height of 50 drawn units (z is in metres, AIR units each).
+    lift: (x, _y, z = 0) => (x >= 20 && x <= 80 && z * AIR < 50 ? FALL * 2 : 0),
     ground: () => 'grass',
   }
   const over = release({ x: 0, y: 0 }, STALK, 20, 'hero', dice())

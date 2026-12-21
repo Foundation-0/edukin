@@ -53,6 +53,11 @@ try {
   assert.ok(Math.abs(first.sim - first.tick / 60) < 1e-9, 'the sim clock is the step count over 60')
   assert.ok(first.hero.grip >= 0.3 && first.hero.grip <= 1, 'the hero has a grip on the ground: ' + first.hero.grip)
 
+  // A new game starts quiet: until the opening gust sets off (a little over 4 s in) no head has let a seed go.
+  const early = await page.evaluate(() => ({ sim: window.edumonDev.physics.state().sim, facts: window.edumonDev.physics.log() }))
+  if (early.sim < 3.5)
+    assert.equal(early.facts.filter((f) => f.kind === 'released' || f.kind === 'stripped').length, 0, 'no seed has left a head in the quiet start')
+
   // 300 drawn frames, read from inside the page so no time is lost between the page and this script.
   const run = await page.evaluate(
     () =>

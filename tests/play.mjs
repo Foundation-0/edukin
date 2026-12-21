@@ -270,7 +270,13 @@ try {
       await tapWorld({ x: clock.x, y: clock.y - 7 })
       const got = await maybe((s) => s.held || joined(s), 14000)
       if (!got?.held) continue
-      assert.ok(got.firsts.length >= 1)
+      // CHANGED for a physical reason. This line used to say that something had been found by now
+      // (`got.firsts.length >= 1`). It held only because the hero, walking at the kin a moment ago, brushed
+      // through a ripe clock on the way. The opening gust is now a front of faster air that travels on over the
+      // den, and each seed in its way lets go when the air beats its own hold, so the heads on that walk can be
+      // empty before the hero reaches them (about one run in five). What is true at this point is that a clock
+      // is in the hand. That its seeds are a discovery is checked where they fly, below ('first-puff').
+      assert.equal(got.held, true, 'the clock is in the hand')
     }
     // Carry it upwind of the kin: far enough off not to frighten it, near enough for the seeds to reach.
     for (let aim = 0; aim < 3; aim++) {

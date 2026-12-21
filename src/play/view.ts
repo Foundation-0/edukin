@@ -121,6 +121,10 @@ const FLOAT_Z = 0.1
 const FRONT_PACE = 0.8
 /** A seed has risen once it is this far above the lowest point of its flight, drawn units. */
 const ROSE_AT = 5
+/** The most seeds in the air at once. Past this the oldest goes, a seed of the wind's before one a hand let go. */
+const SEED_MAX = 96
+/** Seconds between the soft sounds of heads the wind empties, so a gust front over a patch is not a clatter. */
+const GUST_HUSH = 0.6
 const bitsOf = (mask: number) => {
   let n = 0
   for (let m = mask; m; m &= m - 1) n++
@@ -186,6 +190,10 @@ export function createPlayView(hooks: PlayHooks) {
     helped: { clock: Clock; at: number } | undefined,
     shedWait = 0,
     shedTurn = 0,
+    /** The opening gust of a new game has set off (see `quietStart`). */
+    opened = false,
+    /** The sim second a head the wind emptied was last heard. */
+    gustHeard = -9,
     saveWait = 0,
     dirty = false,
     catchRun = 0,
@@ -295,6 +303,33 @@ export function createPlayView(hooks: PlayHooks) {
       })
   }
 
+  const leftFact = (env: PlayEnv, s: Seed) =>
+    env.log.push({
+      kind: 'left',
+      t: env.sim,
+      id: s.n,
+      what: 'seed',
+      by: factBy(s.by),
+      x: s.x,
+      y: s.y,
+      from: { x: s.ox ?? s.x, y: s.oy ?? s.y },
+      aloft: Math.max(0, s.age),
+      far: Math.hypot(s.x - (s.ox ?? s.x), s.y - (s.oy ?? s.y)),
+      wind: s.age > 0 ? (s.sum ?? 0) / s.age : 0,
+      up: s.up ?? 0,
+    })
+  /**
+   * Seeds join those in the air. There is room for `SEED_MAX`. Past that the oldest is lost to sight and written
+   * down as having left: one the wind took first, so that a seed the child or a kin let go is the last to go.
+   */
+  const fly = (env: PlayEnv, fresh: Seed[]) => {
+    seeds.push(...fresh)
+    while (seeds.length > SEED_MAX) {
+      const wild = seeds.findIndex((s) => s.by === 'gust')
+      leftFact(env, seeds.splice(wild < 0 ? 0 : wild, 1)[0])
+    }
+  }
+
   /** A clock lets its seeds go. */
   function puff(c: Clock, by: Seed['by'], env: PlayEnv, count = HEAD_SEEDS) {
     // A gust takes only some of the seeds, so that head grows back sooner than one blown bare by hand.
@@ -303,7 +338,7 @@ export function createPlayView(hooks: PlayHooks) {
     // Seeds the wind has already pulled off this head are not there to fly again.
     count = Math.min(count, HEAD_SEEDS - bitsOf(shed.get(c.key) ?? 0))
     shed.delete(c.key)
-    seeds.push(...release({ x: c.x, y: c.y }, STALK, count, by, rand))
+    fly(env, release({ x: c.x, y: c.y }, STALK, count, by, rand))
     logRelease(env, c, STALK_Z, by, count)
     for (let i = 0; i < 9; i++)
       mote('fluff', c.x + (rand() - 0.5) * 8, c.y, {
@@ -313,7 +348,11 @@ export function createPlayView(hooks: PlayHooks) {
         life: 0.3 + rand() * 0.35,
         h: STALK + rand() * 4,
       })
-    if (inView(env, c)) hooks.sound('puff')
+    // A gust front can empty a whole patch within a second or two: that is heard as one soft sound, not many.
+    if (inView(env, c) && (by !== 'gust' || env.sim - gustHeard >= GUST_HUSH)) {
+      if (by === 'gust') gustHeard = env.sim
+      hooks.sound('puff')
+    }
     if (c.patch) shaken.set(c.patch, env.wall)
     if (by === 'hero') {
       sproutsLeft = 3
@@ -375,7 +414,7 @@ export function createPlayView(hooks: PlayHooks) {
     const f = env.facing,
       push = { x: f === 'left' ? -16 : f === 'right' ? 16 : 0, y: f === 'up' ? -12 : f === 'down' ? 12 : 0 }
     const from = hand(env)
-    seeds.push(...release(from, HAND, HEAD_SEEDS + 2, 'hero', rand, push))
+    fly(env, release(from, HAND, HEAD_SEEDS + 2, 'hero', rand, push))
     logRelease(env, from, HAND / AIR, 'hero', HEAD_SEEDS + 2)
     for (let i = 0; i < 12; i++)
       mote('fluff', from.x, from.y, {
@@ -819,7 +858,7 @@ export function createPlayView(hooks: PlayHooks) {
         helped = undefined
         if (headNow(c, t, a) === 'clock') puff(c, 'gust', env, 6)
       }
-      shedHeads(env, a, t)
+      if (!quietStart(env)) shedHeads(env, a, t)
       pointed = undefined
       tendShy(dt, env)
       tendPal(dt, env)
@@ -830,23 +869,8 @@ export function createPlayView(hooks: PlayHooks) {
     }
 
     // Seeds fly on, and come down.
-    const down = stepSeeds(seeds, dt, seedAir(env), (s) => {
-      // It climbed out of the meadow, or stayed up too long to follow. It did not land.
-      env.log.push({
-        kind: 'left',
-        t: env.sim,
-        id: s.n,
-        what: 'seed',
-        by: factBy(s.by),
-        x: s.x,
-        y: s.y,
-        from: { x: s.ox ?? s.x, y: s.oy ?? s.y },
-        aloft: s.age,
-        far: Math.hypot(s.x - (s.ox ?? s.x), s.y - (s.oy ?? s.y)),
-        wind: s.age > 0 ? (s.sum ?? 0) / s.age : 0,
-        up: s.up ?? 0,
-      })
-    })
+    // A seed that climbed out of the meadow, or stayed up too long to follow, did not land: it left.
+    const down = stepSeeds(seeds, dt, seedAir(env), (s) => leftFact(env, s))
     for (const s of seeds) {
       // A seed that has climbed above the lowest point of its flight was lifted by rising air: written down once.
       if (!s.rose && (s.up ?? 0) >= ROSE_AT) {
@@ -1061,7 +1085,7 @@ export function createPlayView(hooks: PlayHooks) {
         shed.set(c.key, mask)
         puff(c, 'gust', env)
       } else {
-        seeds.push(...release({ x: c.x, y: c.y }, STALK, going.length, 'gust', rand))
+        fly(env, release({ x: c.x, y: c.y }, STALK, going.length, 'gust', rand))
         logRelease(env, c, STALK_Z, 'gust', going.length)
       }
       env.log.push({
@@ -1078,6 +1102,19 @@ export function createPlayView(hooks: PlayHooks) {
       })
     }
   }
+
+  /**
+   * GAME RULE, not physics (pacing: the opening is a quiet start, then the helped gust, then the kin's leap). In a
+   * new game, while the shy kin is awake and has caught nothing yet, the heads keep every seed until the opening
+   * gust has set off. Without this the loosest seeds of the heads round the den let go in the first second, and
+   * the kin has leapt before the gust comes.
+   */
+  const quietStart = (env: PlayEnv) =>
+    !opened &&
+    wantsShy() &&
+    play.firsts['first-catch'] === undefined &&
+    awake(env) &&
+    (shy ? shy.caught === 0 : !shyChecked)
 
   /** A gust front sets off upwind of a ripe clock, upwind of whoever would enjoy its seeds if it can. */
   function strayGust(env: PlayEnv, a: Air) {
@@ -1111,8 +1148,10 @@ export function createPlayView(hooks: PlayHooks) {
     // HELPED, and said so (docs: game choices): at the opening of a new game the chosen head lets six seeds go
     // when the middle of the front reaches it, whatever their holds. The front would free most of them anyway;
     // this makes sure the shy kin's first seeds come.
-    if (opening)
+    if (opening) {
+      opened = true
       helped = { clock: best, at: env.sim + lead / (env.sky.weather.windSpeed * DRIFT * FRONT_PACE) }
+    }
   }
 
   // ---------- what the hands do ----------
