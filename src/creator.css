@@ -24,6 +24,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  position: relative;
+  overflow: hidden;
   gap: 18px;
   padding: 10px 0 14px;
   border-radius: 12px;
@@ -37,9 +39,19 @@
   height: 152px;
   image-rendering: pixelated;
 }
+/* Someone in the grass, at the edge of the picture. */
+.cc-ears {
+  position: absolute;
+  left: 6px;
+  bottom: 0;
+  width: 60px;
+  height: 68px;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
 .cc-turn {
-  width: 42px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
   border: 2px solid var(--ink);
   border-radius: 50%;
   background: #fffdf0;
@@ -63,7 +75,7 @@
   font: 400 22px/1 var(--display);
 }
 .cc-choice {
-  min-height: 38px;
+  min-height: 44px;
   padding: 5px 12px;
   border: 2px solid var(--ink);
   border-radius: 999px;
@@ -96,10 +108,27 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   min-height: 0;
   padding: 0;
+}
+/* A shape is chosen by its picture, with its name small underneath. */
+.cc-pictures .cc-choice {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 3px;
+  width: 76px;
+  padding: 4px 2px 6px;
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 1;
+}
+.cc-pictures canvas {
+  width: 48px;
+  height: 48px;
+  image-rendering: pixelated;
 }
 .cc-swatches .cc-choice[aria-pressed='true'] {
   background: #fffdf0;
@@ -151,12 +180,13 @@
     width: 75px;
     height: 95px;
   }
-  .cc-turn {
-    width: 36px;
-    height: 36px;
+  .cc-ears {
+    left: 2px;
+    width: 45px;
+    height: 51px;
   }
   .cc-actions .action {
-    min-height: 40px;
+    min-height: 44px;
     padding: 6px 12px;
     font-size: 22px;
   }
@@ -165,6 +195,10 @@
   .cc-choice {
     padding: 5px 10px;
     font-size: 14px;
+  }
+  .cc-pictures .cc-choice {
+    width: 70px;
+    padding: 4px 1px 6px;
   }
 }
 html.quiet .cc-choice,

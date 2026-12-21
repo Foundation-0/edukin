@@ -1,0 +1,101 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { createQueue, readMs } from '../src/says'
+
+/** A queue with a clock the test turns by hand. */
+function stage() {
+  let t = 0,
+    due: { at: number; fn: () => void } | undefined
+  const seen: string[] = []
+  const q = createQueue({
+    show: (text) => void seen.push(`${t} ${text}`),
+    hide: () => void seen.push(`${t} -`),
+    now: () => t,
+    after(ms, fn) {
+      const mine = (due = { at: t + ms, fn })
+      return () => {
+        if (due === mine) due = undefined
+      }
+    },
+  })
+  return {
+    q,
+    seen,
+    to(end: number) {
+      while (due && due.at <= end) {
+        const now = due
+        due = undefined
+        t = now.at
+        now.fn()
+      }
+      t = end
+    },
+  }
+}
+const LONG = 'The needle shakes by a dark, heavy boulder. Is something in it pulling? Walk round it and watch the needle.'
+
+test('the time to read a line grows with its words, up to nine seconds', () => {
+  assert.equal(readMs('Old Mill'), 1400 + 660)
+  assert.equal(readMs(LONG), 1400 + 330 * 20)
+  assert.equal(readMs(LONG + LONG), 9000)
+})
+
+test('a long question is not snatched away by news, nor by a place name', () => {
+  const s = stage()
+  s.q.say(LONG, 7000, 'answer')
+  s.to(1000)
+  s.q.say('Frost is forming by the pond.')
+  s.q.say('Old Mill', 2500, 'place')
+  s.to(readMs(LONG) - 1)
+  assert.deepEqual(s.seen, ['0 ' + LONG])
+  s.to(readMs(LONG))
+  assert.equal(s.q.text, 'Frost is forming by the pond.')
+  s.to(30000)
+  assert.equal(s.seen.length, 3, 'the place name was dropped, not kept for later')
+  assert.match(s.seen[2], / -$/)
+})
+
+test('what the child asked for shows at once, and news that was waiting still gets its turn', () => {
+  const s = stage()
+  s.q.say('One old line.')
+  s.q.say('Two old line.')
+  s.q.say(LONG, 7000, 'answer')
+  assert.equal(s.q.text, LONG)
+  s.q.next()
+  assert.equal(s.q.text, 'Two old line.')
+})
+
+test('a line stays as long as it was given when nothing waits, and never less than it takes to read', () => {
+  const s = stage()
+  s.q.say('Old Mill', 6000)
+  s.to(5999)
+  assert.equal(s.q.text, 'Old Mill')
+  s.to(6000)
+  assert.equal(s.q.text, '')
+  s.q.say(LONG, 100)
+  s.to(6000 + readMs(LONG) - 1)
+  assert.equal(s.q.text, LONG)
+})
+
+test('news that comes when the line has already been read does not wait', () => {
+  const s = stage()
+  s.q.say('Old Mill', 9000)
+  s.to(3000)
+  s.q.say('A bell rings.')
+  assert.equal(s.q.text, 'A bell rings.')
+})
+
+test('repeats are not queued, two may wait at most, and clearing forgets them all', () => {
+  const s = stage()
+  s.q.say('a')
+  for (const x of ['b', 'b', 'c', 'd', 'a']) s.q.say(x)
+  s.q.next()
+  assert.equal(s.q.text, 'c', 'the oldest waiting line made room')
+  s.q.next()
+  assert.equal(s.q.text, 'd')
+  s.q.say('e')
+  s.q.clear()
+  assert.equal(s.q.text, '')
+  s.to(60000)
+  assert.equal(s.q.text, '')
+})

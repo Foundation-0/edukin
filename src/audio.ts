@@ -13,6 +13,8 @@ const notes = {
   heal: [392, 587, 784, 1175],
   run: [640, 452, 320],
   off: [220],
+  /** A panel put away: the two notes of a tap, falling. */
+  shut: [660, 520],
 }
 
 /* ---------- pure helpers (unit tested) ---------- */
@@ -636,6 +638,45 @@ function blip(c: AudioContext, at: number, a: number, b: number, len: number, pe
   v.connect(c.destination)
   o.start(at)
   o.stop(at + len + 0.02)
+}
+
+/** What each ground says to a foot when no music is there to say it: noise through a filter, with a knock on wood. */
+const STEPS = {
+  grass: { type: 'lowpass', freq: 700, len: 0.09, peak: 0.012 },
+  path: { type: 'bandpass', freq: 1400, len: 0.05, peak: 0.012 },
+  stone: { type: 'bandpass', freq: 2000, len: 0.04, peak: 0.012 },
+  wood: { type: 'lowpass', freq: 900, len: 0.06, peak: 0.012 },
+  water: { type: 'bandpass', freq: 1100, len: 0.14, peak: 0.014 },
+  snow: { type: 'highpass', freq: 2600, len: 0.1, peak: 0.008 },
+} as const
+/** Seconds between one foot and the next. */
+const STRIDE = 0.32
+/** Plays a quiet step for each footfall of a walk. Called every frame with whether the player walks, and on what. */
+export function footsteps(step: (ground: keyof typeof STEPS, left: boolean) => void = playStep) {
+  let since = 0,
+    left = false
+  return (walking: boolean, seconds: number, ground: keyof typeof STEPS = 'grass') => {
+    // The first foot comes down soon after setting off, not a whole stride later.
+    if (!walking) return void (since = STRIDE * 0.7)
+    since += seconds
+    if (since < STRIDE) return
+    since %= STRIDE
+    left = !left
+    step(ground, left)
+  }
+}
+function playStep(ground: keyof typeof STEPS, left: boolean) {
+  if (!on) return
+  try {
+    const c = audio()
+    if (!c) return
+    const s = STEPS[ground],
+      t = c.currentTime + 0.005
+    burst(c, t, s.len, s.peak, s.type, s.freq * (left ? 1 : 0.88), 0.8)
+    if (ground === 'wood') blip(c, t, left ? 240 : 210, 120, 0.05, 0.02, 'triangle', false)
+  } catch {
+    /* The walk goes on if the device has no audio output. */
+  }
 }
 
 /**

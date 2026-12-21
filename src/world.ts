@@ -295,6 +295,8 @@ type Mob = Sprite & {
   /** The stepping stones: the one just stepped on lights (src/stir). */
   stepping?: boolean
 }
+/** Seconds the hero's one hop on arriving takes. */
+const HOP = 0.42
 const runs = new WeakMap<HTMLCanvasElement, Int16Array>()
 const solids = new WeakMap<HTMLCanvasElement, { level: number; pad: number; art: HTMLCanvasElement }>()
 /**
@@ -525,6 +527,7 @@ export function world(
   // hero can walk out; a hero standing on a wall steps to the nearest open ground.
   Object.assign(hero, settleOnLoad(paths, hero, () => stampBoxes(paths, blocks)))
   const partner = { x: hero.x - 32, y: hero.y + 7 }
+  let hopEnds = 0
   const keys = new Set<string>()
   let facing: 'down' | 'up' | 'right' | 'left' = 'down',
     step = 0,
@@ -2824,8 +2827,13 @@ export function world(
       const env = momentEnv()
       for (const u of events.moment.units(env)) mobs.push({ x: u.x, y: u.y, art: noArt, scale: 1, cast: undefined, priority: u.y, paint: () => u.paint(ctx) })
     }
+    // One glad hop, when the explorer first lands in the valley. The shadow stays on the ground.
+    const up = wall < hopEnds ? Math.round(9 * Math.sin((Math.PI * (hopEnds - wall)) / HOP)) : 0
     mobs.push({
       ...hero,
+      y: hero.y - up,
+      priority: hero.y,
+      ground: hero.y,
       art: explorer(facing, walking ? [1, 0, 2, 0][Math.floor(step) % 4] : 0),
       scale: 1,
       cast: 'round',
@@ -3182,7 +3190,7 @@ export function world(
     // Names that hover under a mouse left where it was stay quiet for a few seconds after a card or the creator closes.
     if (covered) hoverQuiet = wall + 3
     // The join's celebration is the child's moment too: no name labels on top of it.
-    const labelsOff = !!scene || !!ceremony || covered || !!events.moment?.active || document.body.classList.contains('celebrating')
+    const labelsOff = !!scene || !!ceremony || covered || !!events.moment?.active || document.body.classList.contains('celebrating') || document.body.classList.contains('asking')
     if (labelsOff) {
       // No name labels while a fight is on, a moment is on, a companion changes or a card is open.
     } else if (hover && wall < hoverQuiet) {
@@ -3236,7 +3244,8 @@ export function world(
         w = label(thing.x, thing.y - lift, thingName(thing)),
         th = thing
       if (th === nearThing) prompt = { x: labelAt.x, y: labelAt.y - 3.5, w, h: 17, act: () => examine(th) }
-    } else if (nearSpec && !hover) {
+    } else if (nearSpec && !hover && !(nearSpec.kind === 'flower' && events.play && events.play.sinceBlow(wall) < 4)) {
+      // (Just after a blow the seeds are what there is to look at, not the name of the plant they came from.)
       const p = above(nearSpec),
         w = label(p.x, p.y, specimenName(living, nearSpec)),
         s = nearSpec
@@ -3600,6 +3609,10 @@ export function world(
         x: r.left + ((p.x - cam.x) * canvas.clientWidth) / canvas.width,
         y: r.top + ((p.y - cam.y) * canvas.clientHeight) / canvas.height,
       }
+    },
+    /** The hero gives one small hop on the spot. */
+    hop() {
+      hopEnds = wall + HOP
     },
     startCeremony,
     endCeremony,
