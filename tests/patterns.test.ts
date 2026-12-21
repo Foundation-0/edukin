@@ -16,6 +16,7 @@ import {
   PATTERNS,
   PATTERN_KEYS,
   REACTION_TAGS,
+  UNPAIRED,
   WONDER_TAGS,
   allTags,
   fieldLens,
@@ -24,10 +25,11 @@ import {
   patternInvariant,
   patternInvariants,
   tagOf,
+  thingOf,
 } from '../src/patterns/tags'
 import { EDUMON_INVARIANT_IDS, getFeynmanTeachBackTriggerForEvent, listEdumonFeynmanTeachBackTriggers } from '../src/backend/edumon-bridge'
 import { restoreLinked, restoreSightings } from '../src/patterns/save'
-import { APART, byField, choicesFor, link, readyPair, recordSightings, sightingsOf } from '../src/patterns/sightings'
+import { APART, byField, choicesFor, link, readyPair, recordSightings, sightingsOf, tryPair } from '../src/patterns/sightings'
 import { ids as companionIds } from '../src/game'
 import { lessons } from '../src/lessons'
 import { origins } from '../src/origin-rules'
@@ -213,6 +215,67 @@ test('sightings and links survive a save and load, and damaged ones are dropped'
   const clean = loadGame(s)!
   assert.equal(clean.sightings, undefined)
   assert.equal(clean.linked, undefined)
+})
+
+test('a clock that shuts in the wet is not living where its needs are met, so it is never paired with a friend', () => {
+  const g = fixture()
+  g.play = { blown: {}, sown: [], firsts: { 'first-friend': 100 }, tally: {} }
+  recordSightings(g, 'Sunleaf Meadow')
+  g.play.firsts['first-damp'] = 400
+  recordSightings(g, 'Willow Banks')
+  assert.deepEqual(g.sightings!.map((s) => s.source), ['first:first-friend'])
+  assert.equal(readyPair(g), null)
+  // Three measured patterns stand on another cause than the one they sit by, so they are kept out as well.
+  for (const id of ['cooler-ridge', 'fizzing-stone', 'thunder-distance']) assert.ok(UNPAIRED.has('living:' + id), id)
+})
+
+test('the same thing seen twice is not a pair: a dandelion seed is one thing in the meadow and by the river', () => {
+  const g = fixture()
+  g.play = { blown: {}, sown: [], firsts: { 'first-puff': 100 }, tally: {} }
+  recordSightings(g, 'Sunleaf Meadow')
+  g.play.firsts['first-far'] = 400
+  recordSightings(g, 'Willow Banks')
+  assert.equal(thingOf('first:first-puff'), thingOf('first:first-far'))
+  assert.equal(readyPair(g), null, 'seeds and seeds')
+  g.play.firsts['first-shake'] = 500
+  recordSightings(g, 'Reed Pond')
+  const pair = readyPair(g)!
+  assert.equal(pair.pattern, 'wind-carries')
+  assert.notEqual(thingOf(pair.a.source), thingOf(pair.b.source), 'seeds and leaves')
+})
+
+test('a story told to a kin is the thing it tells of, not a second thing', () => {
+  assert.equal(thingOf('told:pip:steam'), thingOf('reaction:steam'))
+  assert.notEqual(thingOf('reaction:drift'), thingOf('reaction:steam'))
+})
+
+test('every wrong idea gets its own short reply, which tests the idea and does not hand over the answer', () => {
+  const seen = new Set<string>()
+  for (const p of PATTERN_KEYS)
+    for (const c of choicesFor(p)) {
+      if (c.right) {
+        assert.equal(c.reply, '')
+        continue
+      }
+      assert.ok(!seen.has(c.reply), 'its own words: ' + c.reply)
+      seen.add(c.reply)
+      const n = c.reply.split(/[.?!](?:\s|$)/).filter(Boolean).length
+      assert.ok(n >= 1 && n <= 3 && c.reply.length > 20 && c.reply.length <= 170, c.reply)
+      assert.ok(!c.reply.toLowerCase().includes(PATTERNS[p].name.toLowerCase()), 'gives it away: ' + c.reply)
+      assert.doesNotMatch(c.reply, /not quite|wrong|does not fit|—/i)
+    }
+})
+
+test('picking an idea: a wrong one replies and links nothing, the right one links', () => {
+  const g = fixture()
+  const c = choicesFor('wind-carries')
+  const wrong = c.findIndex((x) => !x.right),
+    right = c.findIndex((x) => x.right)
+  assert.equal(tryPair(g, 'wind-carries', wrong).reply, c[wrong].reply)
+  assert.equal(g.linked, undefined)
+  assert.equal(tryPair(g, 'wind-carries', 9).right, false, 'no such idea')
+  assert.equal(tryPair(g, 'wind-carries', right).right, true)
+  assert.deepEqual(g.linked, ['wind-carries'])
 })
 
 // ---- Plain words in every prompt the player can see -----------------------------------------------------------------

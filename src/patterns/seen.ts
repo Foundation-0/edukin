@@ -8,7 +8,7 @@ import type { Game } from '../game'
 import { chime } from '../audio'
 import { sightingPicture } from './pictures'
 import { FIELD_NAMES, type PatternKey } from './tags'
-import { choicesFor, link, readyPair, recordSightings, sightingTitle, type Pair, type Sighting } from './sightings'
+import { choicesFor, readyPair, recordSightings, sightingTitle, tryPair, type Pair, type Sighting } from './sightings'
 
 export interface TickOptions {
   /** The child is doing something else: a card, a moment, a battle, a ceremony. */
@@ -16,7 +16,8 @@ export interface TickOptions {
   /** The name of the part of the valley the hero is in. */
   here: string
   persist(): void
-  openBook(tab: string): void
+  /** Opens the field book on a tab, at the element with this id when one is given. */
+  openBook(tab: string, at?: string): void
 }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
@@ -38,7 +39,8 @@ function figure(s: Sighting): string {
     <b>${esc(sightingTitle(s))}</b><small>${esc(FIELD_NAMES[s.field])}${s.place ? `, ${esc(s.place)}` : ''}</small></figure>`
 }
 
-function burst(reduced: boolean) {
+/** The motes that fly when a child works out what two things share: the card and the book's page both let them go. */
+export function burst(reduced: boolean) {
   if (reduced) return
   const box = document.createElement('div')
   box.className = 'seen-burst'
@@ -89,7 +91,7 @@ function peek(g: Game, pair: Pair, opts: TickOptions) {
   chime('tap')
 }
 
-function show(g: Game, pair: Pair, opts: TickOptions) {
+function show(g: Game, pair: Pair, opts: Pick<TickOptions, 'persist' | 'openBook'>) {
   const el = document.createElement('section')
   el.className = 'seen'
   el.setAttribute('role', 'dialog')
@@ -114,25 +116,42 @@ function show(g: Game, pair: Pair, opts: TickOptions) {
     const button = t.closest<HTMLButtonElement>('[data-i]')
     if (!button || button.disabled) return
     const choice = choices[Number(button.dataset.i)]
-    if (choice.right) {
-      link(g, pair.pattern)
+    if (tryPair(g, pair.pattern, Number(button.dataset.i)).right) {
       opts.persist()
       chime('learn')
       burst(document.documentElement.classList.contains('quiet'))
       close()
-      opts.openBook('patterns')
+      opts.openBook('patterns', 'fb-pg-' + pair.pattern)
       return
     }
-    // A wrong idea does not fit the pictures: point back at them, and let the child pick again (no answer given away).
+    // A wrong idea is taken seriously: it gets a test of that very idea, and the child picks again (the answer is
+    // never given away).
     chime('miss')
     button.disabled = true
-    why.textContent = 'That idea does not fit both pictures. Look at them again. What made each one happen?'
+    // The reply sits right under the idea it answers.
+    button.after(why)
+    why.textContent = choice.reply
+    why.scrollIntoView({ block: 'nearest' })
+    el.querySelector<HTMLButtonElement>('[data-i]:enabled')?.focus({ preventScroll: true })
   })
   document.body.append(el)
   card = el
   // Focus the card, not an answer, so Enter never picks one by accident.
   el.tabIndex = -1
   el.focus({ preventScroll: true })
+}
+
+/**
+ * Opens the card at once, because the child asked for it (the trail's question). A pair set aside with "Later" is
+ * offered again. False when there is nothing yet to compare.
+ */
+export function openPair(g: Game, opts: Pick<TickOptions, 'persist' | 'openBook'>): boolean {
+  const pair = readyPair(g)
+  if (!pair) return false
+  close()
+  later.delete(pair.pattern)
+  show(g, pair, opts)
+  return true
 }
 
 /**
