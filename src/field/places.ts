@@ -10,6 +10,7 @@
  *   frost  The Reed Pond hollow: cold air is heavy, so on a still clear night it sinks and pools in low ground.
  *          It protects the young willow cuttings.
  */
+import type { Trace } from './traces'
 import type { Point } from './types'
 
 export type EventKind = 'fire' | 'flood' | 'frost'
@@ -30,6 +31,10 @@ export interface Brewing {
 export interface ValleyState {
   day: number
   brewing: Brewing | null
+  /** The last event that rose: its kind and the game minute. Not in older saves. */
+  last?: { kind: EventKind; t: number }
+  /** What past events left on the ground (see traces.ts). Not in older saves. */
+  traces?: Trace[]
 }
 
 export const KINDS: EventKind[] = ['fire', 'flood', 'frost']
@@ -43,8 +48,8 @@ export const FLOOD_SPOT: Point = { x: 290, y: 356 }
 /** Where the frost's moment is centred; the willow cuttings stand in a small bed a little south-east of it, on the pond's north-west shore. */
 export const FROST_SPOT: Point = { x: -704, y: 486 }
 
-/** The cuttings stand in two rows of two, as the frost goal lays them out from the moment's centre. */
-export const cuttingAt = (spot: Point, i: number): Point => ({ x: spot.x + 40 + (i % 2) * 22, y: spot.y + 20 + Math.floor(i / 2) * 22 })
+/** The cuttings stand in two rows of two, with room for a kin to work on one and not its neighbour. */
+export const cuttingAt = (spot: Point, i: number): Point => ({ x: spot.x + 40 + (i % 2) * 34, y: spot.y + 20 + Math.floor(i / 2) * 30 })
 export const CUTTINGS: Point[] = [0, 1, 2, 3].map((i) => cuttingAt(FROST_SPOT, i))
 
 /** The three skeps of the hive cluster. */

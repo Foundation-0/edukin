@@ -42,7 +42,7 @@ export function lessonFor(g: Pick<Game, 'taught'>, allies: number, touch = false
       if (allies < 2) continue
       const keys = allies === 2 ? '1 or 2' : '1, 2 or 3'
       const came = `${NUMBER_WORD[Math.min(3, allies)]} kin came this time.`
-      return { id, line: touch ? `${came} Tap a kin to choose who goes.` : `${came} ${press} ${keys} to choose who goes.` }
+      return { id, line: touch ? `${came} Tap a kin, then tap where it should help.` : `${came} ${press} ${keys} to choose one. Press it again where you want it to help.` }
     }
     // On a touch screen the buttons carry words, so the line names the word on the button.
     if (id === 'come') return { id, line: touch ? 'Tap Come to call your kin back to you.' : 'Press Q to call your kin back to you.' }

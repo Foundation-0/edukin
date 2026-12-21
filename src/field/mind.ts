@@ -128,6 +128,35 @@ export function standSpot(u: Unit, to: Point, reach: number): Point {
   return { x: to.x + ((u.pos.x - to.x) / d) * reach, y: to.y + ((u.pos.y - to.y) / d) * reach }
 }
 
+/**
+ * A safe place to work on `to` from: the usual spot when it is safe, else the nearest one round the target (a kin that
+ * has the fire between it and its work goes round to the other side). Null when every side is dangerous.
+ */
+export function workSpot(f: Moment, u: Unit, to: Point, reach: number): Point | null {
+  const straight = standSpot(u, to, reach)
+  if (!dangerAt(f, straight)) return straight
+  const base = Math.atan2(u.pos.y - to.y, u.pos.x - to.x)
+  // A little inside its reach, so it is close enough when it gets there.
+  for (const far of [reach * 0.9, reach * 0.6])
+    for (const turn of SIDES) {
+      const p = { x: to.x + Math.cos(base + turn) * far, y: to.y + Math.sin(base + turn) * far }
+      if (cellAt(f.grid, p) >= 0 && !dangerAt(f, p)) return p
+    }
+  return null
+}
+const SIDES = [0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6, 2, -2, 2.4, -2.4, 2.8, -2.8, Math.PI]
+
+/** The next step toward `to` that keeps out of the flames: the straight way, else the smallest turn left or right that is clear. */
+export function around(f: Moment, from: Point, to: Point): Point {
+  const base = Math.atan2(to.y - from.y, to.x - from.x),
+    far = Math.min(56, dist(from, to))
+  for (const turn of [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6, 2, -2]) {
+    const p = (k: number) => ({ x: from.x + Math.cos(base + turn) * far * k, y: from.y + Math.sin(base + turn) * far * k })
+    if ([0.33, 0.66, 1].every((k) => cellAt(f.grid, p(k)) >= 0 && !dangerAt(f, p(k)))) return p(1)
+  }
+  return from
+}
+
 const idle = (f: Moment, to?: Point): Plan => ({ kind: 'idle', to, until: f.time + 1.2 })
 
 /** The plan for one unit, from the goal's objectives. Called about once a second. */
@@ -146,20 +175,34 @@ export function decide(f: Moment, u: Unit, objectives: Objective[]): Plan {
   }
   // Work toward an objective this kin can serve.
   const ranked = [...objectives].sort((a, b) => b.urgency - a.urgency || dist(a.at, u.pos) - dist(b.at, u.pos))
+  let detour: Point | null = null,
+    busy = false
   for (const o of ranked) {
-    // Never walk into the flames or charged water to do a job: the spot it would stand on must be safe.
-    if (dangerAt(f, standSpot(u, o.at, t.reach * 0.8))) continue
-    const options = movesFor(u.species, u.moves, o.wants).filter((m) => u.cd[m] <= 0 && u.stamina >= SLOT[m].cost)
-    if (!options.length) continue
+    // Never walk into the flames or charged water to do a job: the spot it would stand on must be safe. With the fire in
+    // the way it goes round to the other side, unless there is something else it can do from here.
+    if (dangerAt(f, standSpot(u, o.at, t.reach * 0.8))) {
+      const spot = !detour && movesFor(u.species, u.moves, o.wants).length ? workSpot(f, u, o.at, t.reach * 0.8) : null
+      if (spot) detour = around(f, u.pos, spot)
+      continue
+    }
+    const fits = movesFor(u.species, u.moves, o.wants)
+    const options = fits.filter((m) => u.cd[m] <= 0 && u.stamina >= SLOT[m].cost)
+    if (!options.length) {
+      busy ||= fits.length > 0
+      continue
+    }
     // Prefer the signature slot when it fits, else the quickest ready one.
     const move = options.includes(3) ? 3 : options[0]
     return { kind: 'work', move, to: o.at, who: o.id, until }
   }
+  if (detour) return { kind: 'move', to: detour, until }
   // Nothing to do: tempers differ.
   if (u.temper === 'curious') {
     const b = betterSpot(f, u)
     if (b) return { kind: 'move', to: b.at, until }
   }
+  // Getting its breath back between two goes at the same job: it waits by the job.
+  if (busy) return idle(f)
   // Stay near the player.
   const home = { x: f.player.x + (u.key.charCodeAt(0) % 5) * 12 - 24, y: f.player.y + 20 }
   if (dist(u.pos, home) > 60 && u.temper !== 'bold') return { kind: 'move', to: home, until }

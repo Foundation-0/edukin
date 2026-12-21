@@ -544,13 +544,15 @@ export function revealLine(g: Game, id: Id, at: Spot): string | undefined {
 }
 
 /** What the child has explained to this kin so far (saved by the explain step as `g.explained`), read structurally. */
-function explainedTo(g: Game, id: Id): string[] {
+export function explainedTo(g: Game, id: Id): string[] {
   const raw = (g as { explained?: unknown }).explained
   const out: string[] = []
   if (Array.isArray(raw))
     for (const e of raw)
       if (e && typeof e === 'object' && (e as { kin?: unknown }).kin === id) {
-        const what = (e as { id?: unknown }).id
+        const id = (e as { id?: unknown }).id
+        // Every calm is saved under one id, but shade for a hot kin and wind for a lost one are different ideas.
+        const what = id === 'calm' ? 'calm:' + String((e as { line?: unknown }).line) : id
         if (typeof what === 'string' && !out.includes(what)) out.push(what)
       }
   return out

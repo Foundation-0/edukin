@@ -22,7 +22,18 @@ export function goalWords(goal: Exclude<Goal, { kind: 'calm' }>, score: number):
   }
   const alive = goal.seedlings.filter((s) => !s.lost).length
   const noun = cuttings(goal) ? 'Cuttings' : 'Seedlings'
-  return { title: `${noun} ${alive} of ${goal.seedlings.length}`, sub: 'Keep them warm through the night' }
+  return { title: `${noun} ${alive} of ${goal.seedlings.length}`, sub: 'Keep the cold off them' }
+}
+
+/** What could be seen side by side: a helped one that came through next to a bare one that froze. Empty when it was not so. */
+function beside(goal: Extract<Goal, { kind: 'frost' }>): string {
+  const lost = goal.seedlings.filter((s) => s.lost),
+    up = goal.seedlings.filter((s) => !s.lost)
+  if (!lost.length || !up.length || lost.some((s) => s.cover > 0 || s.spray > 0 || s.rock)) return ''
+  const froze = lost.length === 1 ? 'The bare one froze.' : 'The bare ones froze.'
+  if (up.every((s) => s.cover > 0)) return ` The covered ones did not freeze. ${froze}`
+  if (up.every((s) => s.spray > 0)) return ` The ones your kin sprayed came through. ${froze}`
+  return ''
 }
 
 /** The end card: a title and one line saying what was saved. */
@@ -39,8 +50,8 @@ export function endWords(goal: Exclude<Goal, { kind: 'calm' }>, won: boolean, sc
   const alive = goal.seedlings.filter((s) => !s.lost).length
   const noun = cuttings(goal) ? 'willow cuttings' : 'seedlings'
   return {
-    title: won ? (cuttings(goal) ? 'The cuttings made it through the night' : 'The seedlings made it through the night') : 'The frost was too hard',
-    line: `${alive} of ${goal.seedlings.length} ${noun} saved.`,
+    title: won ? (cuttings(goal) ? 'The cuttings came through the hard frost' : 'The seedlings came through the hard frost') : 'The frost was too hard',
+    line: `${alive} of ${goal.seedlings.length} ${noun} saved.${beside(goal)}`,
   }
 }
 

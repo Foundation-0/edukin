@@ -311,13 +311,15 @@ export interface EffectOpts {
   by: string
   flint?: boolean
   wire?: boolean
+  /** How much farther than usual the move reaches (1 when not given). */
+  wide?: number
 }
 export const EFFECT_RADIUS: Record<Effect, number> = { ignite: 14, drench: 20, mist: 36, flood: 30, zap: 16, roll: 10, vines: 20, gust: 40, warm: 22, bank: 20, cover: 0, shade: 0, soothe: 0, none: 0 }
 
 /** A move lands on the land at `at`. Changes the surfaces and tells the player which reactions happened. */
 export function applyEffect(f: Moment, e: Effect, at: Point, o: EffectOpts) {
   const g = f.grid
-  const cells = cellsWithin(g, at, EFFECT_RADIUS[e])
+  const cells = cellsWithin(g, at, EFFECT_RADIUS[e] * (o.wide ?? 1))
   const cold = f.sky.air < 0
   switch (e) {
     case 'ignite': {
@@ -443,7 +445,7 @@ export function applyEffect(f: Moment, e: Effect, at: Point, o: EffectOpts) {
       if (sl >= 0.08 && (g.downX[i] || g.downY[i])) {
         f.rolls.push({ pos: { ...at }, dir: { x: g.downX[i], y: g.downY[i] }, life: 2.4, hit: [], by: o.by })
         tell(f, 'rockslide', at)
-      } else if (g.ground[i] !== 'water') setGround(f, i, 'rocks')
+      } else for (const c of o.wide ? cells : [i]) if (g.ground[c] !== 'water') setGround(f, c, 'rocks')
       break
     }
     case 'bank': {
@@ -519,6 +521,8 @@ export function stepRolls(f: Moment, dt: number) {
 /** Advances the land by dt seconds: fire spreads and burns out, rain puts it out, gas drifts and fades. */
 /** How fast a grass fire spreads: the chance per half second that a burning cell lights a dry neighbour (before wind). */
 export const FIRE_TUNE = { spread: 0.14 }
+/** Burnt ground stays black for as long as a fire can last, so what was lost can be seen at the end. */
+const ASH_SECONDS = 130
 
 export function tickSurfaces(f: Moment, dt: number) {
   const g = f.grid
@@ -535,10 +539,10 @@ export function tickSurfaces(f: Moment, dt: number) {
     if (k === 'fire') {
       g.timer[i] -= dt
       if (f.sky.rain > 0 && hash(f.rng ^ 77, i * 977 + Math.floor(f.time * 20)) < (clamp(0.25 + 0.25 * f.sky.rain, 0, 0.9) * dt)) {
-        setGround(f, i, 'ash', 20)
+        setGround(f, i, 'ash', ASH_SECONDS)
         tell(f, 'rainOut', cellCentre(g, i))
       } else if (g.timer[i] <= 0) {
-        setGround(f, i, 'ash', 20)
+        setGround(f, i, 'ash', ASH_SECONDS)
         tell(f, 'ash', cellCentre(g, i))
       }
     } else if (k === 'vines' || k === 'ash') {
