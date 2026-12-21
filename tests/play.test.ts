@@ -22,6 +22,9 @@ import {
   STILL_CAP,
   TRUST_SEED,
   freshShy,
+  BOUND,
+  CREEP,
+  RUN,
   pet,
   shyRadius,
   stepShy,
@@ -32,6 +35,7 @@ import {
 import { freshPlay, restorePlay } from '../src/play/save'
 import type { Seed } from '../src/play/types'
 import { AIR } from '../src/physics/units'
+import { hopTime } from '../src/physics/walker'
 
 /** A steady stream of numbers from 0 up to 1, the same every run. */
 const dice = (seed = 7) => {
@@ -468,4 +472,207 @@ test('a new game looks for a first morning that is dry, bright and breezy', () =
   }
   assert.ok(moved > 0, 'some mornings are not fine, and those are passed over')
   assert.equal(fineStart(fineStart(7, t), t), fineStart(7, t), 'a fine one is kept')
+})
+
+/** One fright: the hero strides at a wild kin from the west. Gives its track, step by step. */
+function fright() {
+  const s = freshShy({ x: 0, y: 0 })
+  const hero = { x: -140, y: 0 }
+  const track: { state: string; x: number; y: number; hop: number; speed: number }[] = []
+  let px = s.x,
+    py = s.y
+  live(s, 6, { hero, moving: true, rand: dice(7) }, (t, w) => {
+    track.push({ state: s.state, x: s.x, y: s.y, hop: s.hop, speed: Math.hypot(s.x - px, s.y - py) * 60 })
+    px = s.x
+    py = s.y
+    w.moving = t < 1.5
+    if (w.moving) hero.x += 104 / 60
+  })
+  return track
+}
+
+test('a shy kin runs on real legs: it takes a moment to get going and never outruns its gait', () => {
+  const track = fright()
+  const flee = track.findIndex((p) => p.state === 'flee')
+  assert.ok(flee >= 0, 'it bolted')
+  const fast = Math.max(...track.map((p) => p.speed))
+  assert.ok(fast <= RUN * 1.02, 'never faster than a run: ' + fast.toFixed(1))
+  assert.ok(fast > RUN * 0.95, 'and it does get up to a run: ' + fast.toFixed(1))
+  // From rest it is at nine tenths of a run within a fifth of a second, but not in its first step.
+  const quick = track.findIndex((p, i) => i > flee && p.speed >= RUN * 0.9)
+  assert.ok(quick > flee + 2, 'it does not start at full speed')
+  assert.ok((quick - flee) / 60 <= 0.2, 'up to speed in ' + ((quick - flee) / 60).toFixed(3) + ' s')
+  assert.ok(
+    track[flee + 2].speed < RUN * 0.5,
+    'its first strides are slow: ' + track[flee + 2].speed.toFixed(1),
+  )
+  // Its bounds are thrown and fall: never higher than the gait throws them, and down between each.
+  const hops = track.filter((p) => p.state === 'flee').map((p) => p.hop)
+  assert.ok(Math.max(...hops) <= 4 + 1e-9 && Math.max(...hops) > 3.5, 'bounds about 4 high')
+  assert.ok(hops.filter((h) => h === 0).length >= 3, 'and it touches the ground between them')
+
+  // Creeping up to someone who keeps still, it keeps to a creep and stops where it meant to.
+  const s = freshShy({ x: 0, y: 0 })
+  let px = s.x,
+    py = s.y,
+    top = 0,
+    crept = 0
+  live(s, 20, { hero: { x: 180, y: 0 } }, () => {
+    const v = Math.hypot(s.x - px, s.y - py) * 60
+    if (s.state === 'come') {
+      top = Math.max(top, v)
+      crept++
+    }
+    px = s.x
+    py = s.y
+  })
+  assert.ok(crept > 0, 'it crept closer')
+  assert.ok(top <= CREEP * 1.02 && top > CREEP * 0.9, 'at a creep, no faster: ' + top.toFixed(1))
+  assert.ok(Math.hypot(s.vx ?? 0, s.vy ?? 0) === 0, 'and it is standing still at the end')
+})
+
+test('the same fright twice is the same run, step for step', () => {
+  assert.deepEqual(fright(), fright())
+})
+
+test('a pounce is a thrown leap: 15 high, and down again in 0.45 s', () => {
+  // A seed far too high to catch, so the whole leap is seen.
+  const seed: Seed = { x: 10, y: 0, h: 60, vx: 0, vy: 0, age: 1, n: 1, by: 'hero' }
+  const s: Shy = { ...freshShy({ x: 0, y: 0 }, 0.3), state: 'pounce', after: 1 }
+  let steps = 0,
+    peak = 0,
+    last = 0,
+    falls = 0
+  const world: ShyWorld = {
+    hero: { x: 0, y: 400 },
+    moving: false,
+    seeds: [seed],
+    open: () => true,
+    rand: dice(3),
+  }
+  while (s.state === 'pounce' && steps < 200) {
+    stepShy(s, 1 / 60, world)
+    if (s.state !== 'pounce') break
+    steps++
+    peak = Math.max(peak, s.hop)
+    if (s.hop < last) falls++
+    last = s.hop
+  }
+  assert.ok(Math.abs(steps / 60 - 0.45) <= 0.02, 'it lasts ' + (steps / 60).toFixed(3) + ' s')
+  assert.ok(Math.abs(hopTime(15) - 0.45) < 0.005, 'which is what gravity gives a leap that high')
+  assert.ok(Math.abs(peak - 15) <= 0.5, 'and peaks at ' + peak.toFixed(2))
+  assert.ok(falls > 8, 'up, and then down')
+  assert.ok(
+    Math.abs(s.x - 20) < 1.5 && Math.abs(s.y) < 1e-9,
+    'it flew straight, and as far again past the top',
+  )
+})
+
+test('it leaps at where a drifting seed will be, not where it is', () => {
+  // A seed 12 units to the east drifts north at 21 units a second. A leap aimed at where the seed is now
+  // would come down about 9 units behind it (21 times the 0.45 s of the leap).
+  const seed: Seed = { x: 12, y: 0, h: 13, vx: 0, vy: 21, age: 1, n: 1, by: 'hero' }
+  const s: Shy = { ...freshShy({ x: 0, y: 0 }, 0.3), state: 'pounce', after: 1 }
+  const world: ShyWorld = {
+    hero: { x: 0, y: 400 },
+    moving: false,
+    seeds: [seed],
+    open: () => true,
+    rand: dice(3),
+  }
+  const start = { x: seed.x, y: seed.y }
+  let caught: Seed | undefined,
+    t = 0,
+    heading = 0
+  while (!caught && t < 0.6) {
+    seed.x += seed.vx / 60
+    seed.y += seed.vy / 60
+    const e = stepShy(s, 1 / 60, world).find((q) => q.kind === 'caught')
+    t += 1 / 60
+    if (t < 0.03) heading = Math.atan2(s.vy ?? 0, s.vx ?? 0)
+    if (e && e.kind === 'caught') caught = e.seed
+  }
+  assert.ok(caught, 'it caught the seed')
+  assert.ok(
+    t >= 0.4 * hopTime(15) && t <= 0.5 * hopTime(15) + 1 / 60,
+    'near the top of the leap: ' + t.toFixed(3),
+  )
+  const off = Math.hypot(s.x - caught.x, s.y - caught.y)
+  // The two meet at the top of the leap. It snaps a moment before that, with the seed a snout's length ahead.
+  assert.ok(off < 3, 'and was all but under it: ' + off.toFixed(2))
+  // The seed has drifted one step by the time it takes off.
+  const lead = Math.atan2(21 / 60 + 21 * (hopTime(15) / 2), start.x)
+  assert.ok(
+    Math.abs(heading - lead) < 0.01,
+    'it took off ahead of the seed, by ' + heading.toFixed(3) + ' rad',
+  )
+  assert.ok(Math.hypot(caught.x - start.x, caught.y - start.y) > 3, 'the seed had moved on by then')
+  assert.ok(21 * hopTime(15) > 9, 'a leap at where the seed had been would have ended 9 units behind')
+})
+
+test('under a seed still too high to leap at, a shy kin keeps step with it and does not dart to and fro', () => {
+  const seed: Seed = { x: 60, y: 0, h: 40, vx: 8, vy: 3, age: 1, n: 1, by: 'hero' }
+  const s = freshShy({ x: 0, y: 0 }, 0.3)
+  let turns = 0,
+    face = s.face,
+    apart = 0,
+    top = 0
+  live(s, 6, { hero: { x: 0, y: 400 }, seeds: [seed] }, (t) => {
+    const from = { x: s.x, y: s.y, vx: s.vx ?? 0, vy: s.vy ?? 0 }
+    top = Math.max(top, Math.hypot(from.vx, from.vy))
+    seed.x += seed.vx / 60
+    seed.y += seed.vy / 60
+    if (s.face !== face) turns++
+    face = s.face
+    if (t > 1.5) apart = Math.max(apart, Math.hypot(s.x - seed.x, s.y - seed.y))
+  })
+  assert.equal(s.state, 'chase', 'it is still waiting for the seed to sink')
+  assert.equal(turns, 0, 'it never turned about')
+  assert.ok(apart < 2, 'it stayed under the seed: ' + apart.toFixed(2))
+  assert.ok(top <= BOUND * 1.02 && top > BOUND * 0.9, 'at a bound, no faster: ' + top.toFixed(1))
+})
+
+test('with water in the way a shy kin that is won over sits down on the bank and calls, wherever it started', () => {
+  for (const x of [0, 0.3, 20, -37]) {
+    const bank = (_x: number, y: number) => !(y > 40 && y < 90)
+    const s = freshShy({ x, y: 0 }, 1)
+    let sat = 0,
+      wet = false
+    live(s, 6, { hero: { x: 0, y: 120 }, open: bank, free: bank }, () => {
+      if (s.state === 'sit') sat++
+      if (!bank(s.x, s.y)) wet = true
+    })
+    assert.ok(sat > 60, 'from ' + x + ' it sat and called: ' + sat + ' steps')
+    assert.ok(!wet, 'and never stepped into the water')
+    assert.ok(s.y > 36, 'as near as the bank lets it get')
+  }
+})
+
+test('on frost a shy kin is slower to get going, and still stops on the spot it was making for', () => {
+  const run = (grip: number) => {
+    const s: Shy = {
+      ...freshShy({ x: 0, y: 0 }),
+      state: 'home',
+      to: { x: 150, y: 0 },
+      home: { x: 150, y: 0 },
+    }
+    let quick = 0,
+      far = 0,
+      jump = 0,
+      px = s.x
+    live(s, 4, { hero: { x: 150, y: 400 }, grip: () => grip }, (t) => {
+      if (!quick && (s.vx ?? 0) >= BOUND * 0.9) quick = t
+      far = Math.max(far, s.x)
+      jump = Math.max(jump, Math.abs(s.x - px) * 60)
+      px = s.x
+    })
+    return { s, quick, far, jump }
+  }
+  const dry = run(1),
+    frost = run(0.3)
+  assert.ok(dry.quick > 0 && frost.quick > dry.quick * 2, 'frost holds its feet less well')
+  for (const r of [dry, frost]) {
+    assert.ok(r.far < 151 && Math.abs(r.s.x - 150) <= 1.5, 'it stopped on the spot: ' + r.s.x.toFixed(2))
+    assert.ok(r.jump <= BOUND * 1.02, 'and never jumped along: ' + r.jump.toFixed(1))
+  }
 })

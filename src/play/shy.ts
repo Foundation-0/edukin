@@ -11,9 +11,22 @@
  * So the quick way to its heart is to send seeds its way, which means standing where the wind will carry them to
  * it. The player works out which way the wind blows because they want something, not because a card asked.
  *
+ * It moves on real legs: they push toward a wanted speed and the ground limits the push, so it speeds up, leans
+ * into a stop and slides along a bank. Its bounds and its leap are thrown under gravity.
+ *
  * Rules only. `stepShy` moves it on by a slice of time and says what happened; the view draws it.
  */
 import { distance, type Point } from '../land'
+import {
+  arriveSpeed,
+  hopStart,
+  hopStep,
+  hopTime,
+  slideMove,
+  stepWalker,
+  type Vel,
+  type WalkTune,
+} from '../physics/walker'
 import type { Seed } from './types'
 
 export type ShyState =
@@ -68,6 +81,12 @@ export interface Shy extends Point {
   capT: number
   /** A cooldown, in seconds, before a stroke counts for anything again. */
   petWait: number
+  /** How fast it is moving over the ground and upward, in units a second. Not saved: it starts from rest. */
+  vx?: number
+  vy?: number
+  vz?: number
+  /** How high the hop it is in will go. The next one is thrown as it lands, or at once if what it is doing changes. */
+  apex?: number
 }
 
 export type ShyEvent =
@@ -99,6 +118,8 @@ export interface ShyWorld {
   clock?: Point
   /** The hero already has a clock in hand. */
   holding?: boolean
+  /** How well the ground holds its feet there, 1 on dry grass down to 0.3 on frost. Without it, 1. */
+  grip?: (x: number, y: number) => number
   rand: () => number
 }
 
@@ -108,9 +129,9 @@ export const SHY_NEAR = 24
 /** How far it sees a seed, how far from home it will go, and how fast it moves. */
 export const SIGHT = 170
 export const LEASH = 170
-const RUN = 172
-const BOUND = 142
-const CREEP = 62
+export const RUN = 172
+export const BOUND = 142
+export const CREEP = 62
 /**
  * Trust for the first of the player's seeds it catches in one chase, for each more in the same chase, and for one
  * the wind brought. A whole head of seeds is one gift, however many of them it snaps up. A gift on top of all
@@ -140,6 +161,19 @@ const PET_WAIT = 3
 const NEAR = 46
 /** The longest it runs from a fright before it goes to ground wherever it has got to. */
 const FLIGHT = 2.6
+/** How hard its legs can push on dry ground (units a second squared), and how late they answer (seconds). */
+const LEG_PUSH = 1400
+const LEG_LAG = 0.05
+/** How high it leaps at a seed, and the fastest it can throw itself forward in that leap. */
+const LEAP_APEX = 15
+const LEAP_SPEED = BOUND * 1.3
+/** Close enough to a place, and slow enough, to count as standing on it. */
+const THERE = 1.5
+const THERE_SPEED = 20
+/** With water or a wall in the way, it is as near as it can get once it is this close to level with the place. */
+const LEVEL = 1
+/** The speed of a spot on the ground. */
+const STILL: Vel = { vx: 0, vy: 0 }
 
 export const shyRadius = (trust: number) => SHY_FAR + (SHY_NEAR - SHY_FAR) * Math.min(1, Math.max(0, trust))
 
@@ -170,39 +204,92 @@ const enter = (s: Shy, state: ShyState) => {
   s.state = state
   s.t = 0
   s.hop = 0
+  s.vz = 0
+  s.apex = undefined
+}
+const anywhere = () => true
+const gripAt = (s: Shy, w: ShyWorld) => w.grip?.(s.x, s.y) ?? 1
+/** Down on the ground again, at once. */
+const land = (s: Shy) => {
+  s.hop = 0
+  s.vz = 0
+  s.apex = undefined
+}
+/**
+ * The bounce of its gait: a hop thrown to `apex` and left to gravity, with the next one starting as it lands.
+ */
+function bound(s: Shy, apex: number, dt: number) {
+  if (!(apex > 0)) return land(s)
+  if (!(s.hop > 0) || s.apex === undefined) {
+    s.hop = 0
+    s.vz = hopStart(apex)
+    s.apex = apex
+  }
+  const hp = { z: s.hop, vz: s.vz ?? 0 }
+  hopStep(hp, dt)
+  s.hop = hp.z
+  s.vz = hp.vz
 }
 const show = (s: Shy, kind: Emote, left = 1.6) => {
   s.emote = { kind, left }
 }
 /**
- * Walks toward `to` at `speed`. True once it is there, or as near as the ground lets it get: it never steps
- * into water or through a wall, and slides along one instead.
+ * Runs toward `to` with `speed` as its top speed. Its legs push toward that speed as hard as the ground lets
+ * them, so it takes a moment to get going and to stop. It never steps into water or through a wall, and slides
+ * along one instead.
+ *
+ * With `pace` left out it runs straight through the place. With `pace` it slows as it nears the place, down to
+ * the place's own speed: `STILL` for a spot on the ground, so that it stops on it, or a seed's drift, so that it
+ * trots along under the seed. The answer is true once it stands on a still place, or as near as the ground
+ * lets it get.
  */
-function go(s: Shy, to: Point, speed: number, dt: number, free?: (x: number, y: number) => boolean) {
-  const d = distance(s, to),
-    stride = speed * dt
-  if (Math.abs(to.x - s.x) > 1.5) s.face = to.x > s.x ? 1 : -1
-  if (d <= stride) {
-    if (free && !free(to.x, to.y)) return true
-    s.x = to.x
-    s.y = to.y
+function go(
+  s: Shy,
+  to: Point,
+  speed: number,
+  dt: number,
+  w: ShyWorld,
+  free: ((x: number, y: number) => boolean) | undefined,
+  pace?: Vel,
+) {
+  const dx = to.x - s.x,
+    dy = to.y - s.y,
+    d = Math.hypot(dx, dy),
+    vel = { vx: s.vx ?? 0, vy: s.vy ?? 0 },
+    tune: WalkTune = { top: speed, a0: LEG_PUSH, tau: LEG_LAG },
+    grip = gripAt(s, w)
+  if (Math.abs(dx) > 1.5) s.face = dx > 0 ? 1 : -1
+  if (pace === STILL && d <= THERE && Math.hypot(vel.vx, vel.vy) < THERE_SPEED) {
+    s.vx = s.vy = 0
     return true
   }
-  const dx = ((to.x - s.x) / d) * stride,
-    dy = ((to.y - s.y) / d) * stride
-  if (!free || free(s.x + dx, s.y + dy)) {
-    s.x += dx
-    s.y += dy
-    return false
-  }
-  // Blocked: slide along the bank or the wall, but never past the place it is making for, or it would shuttle
-  // to and fro beside it for ever.
-  const sx = Math.sign(to.x - s.x) * Math.min(stride, Math.abs(to.x - s.x)),
-    sy = Math.sign(to.y - s.y) * Math.min(stride, Math.abs(to.y - s.y))
-  if (Math.abs(sx) > 0.5 && free(s.x + sx, s.y)) s.x += sx
-  else if (Math.abs(sy) > 0.5 && free(s.x, s.y + sy)) s.y += sy
-  else return true
+  const toward = d > 1e-9 ? (pace ? arriveSpeed(d, tune, grip) : speed) / d : 0,
+    want = {
+      x: (dx * toward + (pace?.vx ?? 0)) / speed,
+      y: (dy * toward + (pace?.vy ?? 0)) / speed,
+    }
+  stepWalker(vel, want, tune, 1, grip, dt)
+  const { vx, vy } = vel,
+    held = slideMove(s, vel, dt, free ?? anywhere)
+  s.vx = vel.vx
+  s.vy = vel.vy
+  // As near as the ground lets it get: it pushes at the place and cannot move, or it has slid along the bank
+  // until it is level with the place. Being carried into a wall on its way somewhere else does not count.
+  if (held) return vx * dx + vy * dy > 0
+  if (vel.vy !== vy) return vy * dy > 0 && Math.abs(to.x - s.x) <= LEVEL
+  if (vel.vx !== vx) return vx * dx > 0 && Math.abs(to.y - s.y) <= LEVEL
   return false
+}
+
+/** Nothing is asking it to run: its legs bring it to a stop, as hard as the ground lets them. */
+function halt(s: Shy, dt: number, w: ShyWorld) {
+  if (!s.vx && !s.vy) return
+  const vel = { vx: s.vx ?? 0, vy: s.vy ?? 0 }
+  stepWalker(vel, { x: 0, y: 0 }, { top: RUN, a0: LEG_PUSH, tau: LEG_LAG }, 1, gripAt(s, w), dt)
+  if (Math.hypot(vel.vx, vel.vy) < 0.5) vel.vx = vel.vy = 0
+  else slideMove(s, vel, dt, w.free ?? anywhere)
+  s.vx = vel.vx
+  s.vy = vel.vy
 }
 
 /** Whether it can run straight from `a` to `b` without meeting water or a wall. */
@@ -276,6 +363,17 @@ export function pet(s: Shy): 'purr' | 'bolt' {
 /** Moves the kin on by `dt` seconds. */
 export function stepShy(s: Shy, dt: number, w: ShyWorld): ShyEvent[] {
   const out: ShyEvent[] = []
+  // Whether its legs were given somewhere to run to in this step. If not, they bring it to a stop.
+  let ran = false
+  const run = (
+    to: Point,
+    speed: number,
+    free: ((x: number, y: number) => boolean) | undefined,
+    pace?: Vel,
+  ) => {
+    ran = true
+    return go(s, to, speed, dt, w, free, pace)
+  }
   s.t += dt
   s.petWait = Math.max(0, s.petWait - dt)
   if (s.emote && (s.emote.left -= dt) <= 0) s.emote = undefined
@@ -329,7 +427,10 @@ export function stepShy(s: Shy, dt: number, w: ShyWorld): ShyEvent[] {
         break
       }
       // Once it is bold, or the hero has kept still a while, it comes closer by itself.
-      if ((s.trust >= BOLD && s.t > 2 && far < FOLLOW) || (s.calm > 4 && s.t > 1.5 && far > ring + 30 && far < FOLLOW)) {
+      if (
+        (s.trust >= BOLD && s.t > 2 && far < FOLLOW) ||
+        (s.calm > 4 && s.t > 1.5 && far > ring + 30 && far < FOLLOW)
+      ) {
         const want = Math.max(s.trust >= BOLD ? 34 : ring + 14, 30),
           a = Math.atan2(s.y - w.hero.y, s.x - w.hero.x)
         let spot: Point | undefined
@@ -358,8 +459,8 @@ export function stepShy(s: Shy, dt: number, w: ShyWorld): ShyEvent[] {
       break
     }
     case 'flee': {
-      s.hop = Math.abs(Math.sin(s.t * 13)) * 4
-      if (!s.to || go(s, s.to, RUN, dt, w.free) || s.t > FLIGHT) {
+      bound(s, 4, dt)
+      if (!s.to || run(s.to, RUN, w.free, STILL) || s.t > FLIGHT) {
         // Where it went to ground is where it lives now.
         s.home = { x: s.x, y: s.y }
         s.wait = 2 + w.rand() * 2
@@ -368,8 +469,8 @@ export function stepShy(s: Shy, dt: number, w: ShyWorld): ShyEvent[] {
       break
     }
     case 'home': {
-      s.hop = Math.abs(Math.sin(s.t * 9)) * 4
-      if (!s.to || go(s, s.to, BOUND, dt, w.free) || s.t > 6) enter(s, 'hide')
+      bound(s, 4, dt)
+      if (!s.to || run(s.to, BOUND, w.free, STILL) || s.t > 6) enter(s, 'hide')
       break
     }
     case 'chase': {
@@ -393,9 +494,10 @@ export function stepShy(s: Shy, dt: number, w: ShyWorld): ShyEvent[] {
       // It runs for where the seed will be in a moment, not where it is.
       const lead = Math.min(0.5, distance(s, seed) / 260),
         aim = { x: seed.x + seed.vx * lead, y: seed.y + seed.vy * lead }
-      s.hop = Math.abs(Math.sin(s.t * 9)) * 5
+      bound(s, 5, dt)
       // Over water or a hedge the seed is out of reach: it runs as near as it can and watches it go.
-      go(s, aim, BOUND, dt, w.free ?? w.open)
+      // Under a seed still too high to leap at, it keeps step with it and waits for it to sink.
+      run(aim, BOUND, w.free ?? w.open, seed)
       if (distance(s, seed) < 15 && seed.h < 17) {
         enter(s, 'pounce')
         out.push({ kind: 'leapt' })
@@ -403,12 +505,35 @@ export function stepShy(s: Shy, dt: number, w: ShyWorld): ShyEvent[] {
       break
     }
     case 'pounce': {
-      // A leap of four tenths of a second, highest in the middle, where it snaps at the seed.
-      const LEAP = 0.42,
-        k = Math.min(1, s.t / LEAP)
-      s.hop = Math.sin(Math.PI * k) * 15
-      const seed = w.seeds.find((q) => q.n === s.after)
-      if (seed) go(s, seed, BOUND * 0.8, dt, w.free)
+      // A leap thrown under gravity: up to 15 high and down again in under half a second. It throws itself
+      // at where the seed will be at the top of the leap, not where the seed is now, and cannot steer in the air.
+      const flight = hopTime(LEAP_APEX),
+        k = Math.min(1, s.t / flight),
+        seed = w.seeds.find((q) => q.n === s.after)
+      ran = true
+      if (s.apex !== LEAP_APEX) {
+        s.apex = LEAP_APEX
+        s.hop = 0
+        s.vz = hopStart(LEAP_APEX)
+        if (seed) {
+          const half = flight / 2,
+            lx = (seed.x + seed.vx * half - s.x) / half,
+            ly = (seed.y + seed.vy * half - s.y) / half,
+            sp = Math.hypot(lx, ly),
+            cut = sp > LEAP_SPEED ? LEAP_SPEED / sp : 1
+          s.vx = lx * cut
+          s.vy = ly * cut
+          if (Math.abs(lx) > 1) s.face = lx > 0 ? 1 : -1
+        }
+      }
+      const hp = { z: s.hop, vz: s.vz ?? 0 },
+        down = hopStep(hp, dt) || k >= 1
+      s.hop = hp.z
+      s.vz = hp.vz
+      const vel = { vx: s.vx ?? 0, vy: s.vy ?? 0 }
+      slideMove(s, vel, dt, w.free ?? anywhere)
+      s.vx = vel.vx
+      s.vy = vel.vy
       if (seed && k >= 0.4 && distance(s, seed) < 13 && Math.abs(seed.h - s.hop) < 12) {
         w.seeds.splice(w.seeds.indexOf(seed), 1)
         s.got++
@@ -424,8 +549,8 @@ export function stepShy(s: Shy, dt: number, w: ShyWorld): ShyEvent[] {
         out.push({ kind: 'caught', seed })
         s.after = undefined
       }
-      if (k >= 1) {
-        s.hop = 0
+      if (down) {
+        land(s)
         if (wanted(s, w)) enter(s, 'chase')
         else if (s.got) enter(s, 'joy')
         else {
@@ -437,8 +562,8 @@ export function stepShy(s: Shy, dt: number, w: ShyWorld): ShyEvent[] {
       break
     }
     case 'joy': {
-      // Two happy bounces, looking at whoever sent the seeds.
-      s.hop = Math.abs(Math.sin(s.t * 7)) * 8 * Math.max(0, 1 - s.t / 1.3)
+      // Happy bounces, each thrown a little lower than the last, looking at whoever sent the seeds.
+      bound(s, 8 * Math.max(0, 1 - s.t / 1.3), dt)
       if (far > 4) s.face = w.hero.x > s.x ? 1 : -1
       if (s.t > 1.3) {
         s.got = 0
@@ -482,12 +607,12 @@ export function stepShy(s: Shy, dt: number, w: ShyWorld): ShyEvent[] {
       }
       if (w.moving && far < ring + 20 && s.trust < 1) {
         // It waits to see what the hero does.
-        s.hop = 0
+        land(s)
         break
       }
-      s.hop = Math.abs(Math.sin(s.t * 8)) * 2.5
-      if (go(s, s.to, s.trust >= 1 ? BOUND : CREEP, dt, w.free)) {
-        s.hop = 0
+      bound(s, 2.5, dt)
+      if (run(s.to, s.trust >= 1 ? BOUND : CREEP, w.free, STILL)) {
+        land(s)
         if (s.trust >= 1) {
           show(s, 'heart', 1.6)
           // At the player's side, the last happy bounce. With water or a wall between them it has come as near
@@ -572,17 +697,18 @@ export function stepShy(s: Shy, dt: number, w: ShyWorld): ShyEvent[] {
     case 'nudge': {
       // It bounds up to the clock, hops at it three times, looking from it to the hero, and goes back to sit.
       if (s.to) {
-        s.hop = Math.abs(Math.sin(s.t * 9)) * 4
-        if (go(s, s.to, BOUND, dt, w.free) || s.t > 5) {
+        bound(s, 4, dt)
+        if (run(s.to, BOUND, w.free, STILL) || s.t > 5) {
           s.to = undefined
           s.t = 0
+          land(s)
         }
         break
       }
-      s.hop = Math.abs(Math.sin(s.t * 8)) * 8
+      bound(s, 8, dt)
       if (w.clock) s.face = w.clock.x > s.x ? 1 : -1
       if (s.t > 1.5) {
-        s.hop = 0
+        land(s)
         s.look = 'hero'
         s.sitT = 0
         s.to = undefined
@@ -599,8 +725,8 @@ export function stepShy(s: Shy, dt: number, w: ShyWorld): ShyEvent[] {
         break
       }
       s.to = { x: c.x, y: c.y }
-      s.hop = Math.abs(Math.sin(s.t * 12)) * 4
-      go(s, s.to, RUN, dt, w.free)
+      bound(s, 4, dt)
+      run(s.to, RUN, w.free)
       if (distance(s, c) < 9) {
         show(s, 'seed', 4)
         out.push({ kind: 'took', at: { x: c.x, y: c.y } })
@@ -616,11 +742,11 @@ export function stepShy(s: Shy, dt: number, w: ShyWorld): ShyEvent[] {
     }
     case 'carry': {
       // It trots to the hero with the clock held up, and puts it down at their feet.
-      s.hop = Math.abs(Math.sin(s.t * 9)) * 3
+      bound(s, 3, dt)
       const want = { x: w.hero.x + (s.x < w.hero.x ? -12 : 12), y: w.hero.y }
-      go(s, want, RUN * 0.7, dt, w.free)
+      run(want, RUN * 0.7, w.free, STILL)
       if (distance(s, w.hero) < 16 || s.t > 14) {
-        s.hop = 0
+        land(s)
         s.capT = 0
         s.sitT = 0
         out.push({ kind: 'gave', at: { x: s.x, y: s.y } })
@@ -630,5 +756,6 @@ export function stepShy(s: Shy, dt: number, w: ShyWorld): ShyEvent[] {
       break
     }
   }
+  if (!ran) halt(s, dt, w)
   return out
 }
