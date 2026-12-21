@@ -182,7 +182,7 @@ const EXTRA_SPEC: Partial<Record<InvestigationId, Record<string, 'number' | 'str
 
 function cleanReading(raw: unknown): Reading | null {
   if (!isObject(raw)) return null
-  const { n, investigation, specimen: id, t, value, unit, grade, extra } = raw
+  const { n, investigation, specimen: id, t, value, unit, grade, extra, mine } = raw
   if (!Number.isSafeInteger(n) || (n as number) < 1) return null
   if (!has(INVESTIGATIONS, investigation)) return null
   if (typeof id !== 'string') return null
@@ -213,6 +213,7 @@ function cleanReading(raw: unknown): Reading | null {
     }
     if (Object.keys(kept).length) reading.extra = kept
   }
+  if (typeof mine === 'string' && mine.length > 0 && mine.length <= 120) reading.mine = mine
   return reading
 }
 

@@ -118,6 +118,13 @@ export interface WonderDef {
   relates?: (TaxonId | InvestigationId)[]
 }
 
+/** The kin that asked a question, the specimen it was looking at (its id) and the minute. */
+export interface Asked {
+  who: Id
+  at: string
+  t: Minutes
+}
+
 /** Saved per game as `g.curiosity`. All fields optional-safe for old saves. */
 export interface Curiosity {
   /** Minute each species emerged (or 0 for species carried over from an old save). */
@@ -134,6 +141,11 @@ export interface Curiosity {
   places: PlaceId[]
   /** Wonderings (questions) heard, by investigation or pattern id they lead to. */
   wonderings: (InvestigationId | PatternId)[]
+  /**
+   * Who asked each question, about which specimen, and when, so the book can lead the child back to it. Optional:
+   * older saves have only the question.
+   */
+  asked?: Partial<Record<InvestigationId | PatternId, Asked>>
   /**
    * Minute each species' learning was first all done. Once stamped it stays ready even if old readings are
    * later trimmed from the log. Optional: older saves have none.

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { loadGame, newGame, saveGame, ids, type Game, type Id } from '../src/game'
 import { level } from '../src/skills'
 import { instruments, earned, pending, claim, pickFruit } from '../src/living/kit'
-import { patterns, progress, conclude, livingMarks } from '../src/living/patterns'
+import { patterns, progress, conclude, livingMarks, wouldFill } from '../src/living/patterns'
+import { invites, replies } from '../src/living/patternwords'
 import { remark } from '../src/living/remarks'
 import { plan, record, availability } from '../src/living/investigations'
 import { specimensOf, fruitState, stoneRing, hollowDepth } from '../src/living/specimens'
@@ -584,6 +585,7 @@ test('a wrong pattern answer points at the evidence, never prints the explanatio
   const miss = conclude(g, 'rock-families', (p.conclusion.answer + 1) % 3)
   assert.equal(miss.ok, false)
   assert.ok(!miss.message.includes(p.conclusion.why))
+  assert.ok(miss.message.startsWith(replies['rock-families'][(p.conclusion.answer + 1) % 3]), 'it answers that very idea')
   const before = g.team.map((m) => `${m.level}:${m.xp}`)
   const hit = conclude(g, 'rock-families', p.conclusion.answer)
   assert.equal(hit.ok, true)
@@ -592,7 +594,8 @@ test('a wrong pattern answer points at the evidence, never prints the explanatio
     before,
     'no XP after a miss',
   )
-  assert.match(hit.message, /no XP/)
+  // The alpha never shows XP anywhere, so the words no longer bring it up. The rule above (none after a miss) holds.
+  assert.doesNotMatch(hit.message, /XP/)
   assert.ok(hit.message.includes(p.conclusion.why))
   assert.ok(g.living!.patterns.includes('rock-families'))
   for (const q of Object.values(patterns)) assert.ok(!/\.\./.test(q.fairness), q.id)
@@ -1102,4 +1105,40 @@ test('the shrub stage hint is the same whichever stage is right', () => {
     }
     assert.equal(hints.size <= 1, true, `${id}: ${[...hints].join(' | ')}`)
   }
+})
+
+test('every slot has an invitation that asks or suggests, and every wrong idea has its own reply', () => {
+  const sentences = (x: string) => x.split(/[.?!](?:\s|$)/).filter(Boolean).length
+  const plain = (x: string) => !/—|\.\.|Not quite|wrong|incorrect/i.test(x)
+  for (const p of Object.values(patterns)) {
+    assert.equal(invites[p.id].length, p.slots.length, p.id)
+    for (const x of invites[p.id]) assert.ok(x.length > 15 && x.length <= 130 && plain(x), x)
+    assert.equal(replies[p.id].length, p.conclusion.choices.length, p.id)
+    replies[p.id].forEach((x, i) => {
+      if (i === p.conclusion.answer) return assert.equal(x, '', p.id)
+      assert.ok(x.length > 20 && sentences(x) <= 3 && plain(x), x)
+      assert.ok(!x.includes(p.conclusion.choices[p.conclusion.answer]), 'gives the answer away: ' + x)
+    })
+    const said = replies[p.id].filter(Boolean)
+    assert.equal(new Set(said).size, said.length, 'each idea gets its own reply: ' + p.id)
+  }
+})
+
+test('a pattern with something missing says which reading comes next, and knows a reading that would fill it', () => {
+  const l = freshLiving(SEED)
+  l.kit = [...FULL]
+  const granite = first((s) => s.taxon === 'granite'),
+    basalt = first((s) => s.taxon === 'basalt')
+  const start = progressOf(l, 'rock-families')
+  assert.deepEqual(start.next, { slot: 0, invite: invites['rock-families'][0] })
+  const t = when((t) => can('rock-look', granite)(t) && can('rock-look', basalt)(t))
+  take(l, 'rock-look', granite, t)
+  const p = progressOf(l, 'rock-families')
+  assert.equal(p.next?.slot, 1)
+  const other = { ...l, readings: [] as Living['readings'] }
+  take(other, 'rock-look', basalt, t + 1)
+  assert.equal(wouldFill(p, other.readings[0], SEED), false, 'another once-molten rock is no help')
+  const sand = first((s) => s.taxon === 'sandstone')
+  take(other, 'rock-look', sand, when(can('rock-look', sand)))
+  assert.equal(wouldFill(p, other.readings[1], SEED), true, 'a rock made of old sand is')
 })

@@ -26,6 +26,8 @@ import { skyAt } from './almanac'
 import { DAY } from './types'
 import type { Pattern, PatternId, PatternProgress, PatternSlot, Reading, Living } from './types'
 import { LORE } from '../curiosity/lore'
+import { ALPHA } from '../flags'
+import { invites, replies } from './patternwords'
 import { DECEMBER_SUNRISE, EQUINOX_SUNRISE, JUNE_SUNRISE } from './specimens'
 
 const src = (label: string, url: string) => ({ label, url })
@@ -832,6 +834,21 @@ function search(rule: Rule, pools: Reading[][], ctx: Ctx): { set: Reading[] | nu
   return { set: go(0), why: firstWhy }
 }
 
+/**
+ * Whether this reading, taken now, would fill the next empty slot of a pattern and sit fairly beside the readings it
+ * already has. The book asks this before it offers to walk the child somewhere, so the walk is never for nothing.
+ */
+export function wouldFill(p: PatternProgress, r: Reading, seed: number): boolean {
+  if (!p.next) return false
+  const rule = rules[p.pattern.id]
+  if (!rule.fits(p.next.slot, r)) return false
+  const set = p.filled.map((x, i) => (i === p.next!.slot ? r : x))
+  // With a slot still empty after this one the set cannot be judged yet, except that one thing never fills two slots.
+  return set.every((x): x is Reading => !!x)
+    ? rule.fair(set as Reading[], { seed }) === null
+    : !(timeless.has(p.pattern.id) && p.filled.some((x) => x?.specimen === r.specimen))
+}
+
 /** One entry per pattern, in a fixed order, with the newest fair set of readings filled in when there is one. */
 export function progress(living: Living): PatternProgress[] {
   return order.map((id) => {
@@ -849,12 +866,19 @@ export function progress(living: Living): PatternProgress[] {
     // One reading never fills two slots: each slot takes the newest reading that no earlier slot holds.
     const filled: (Reading | null)[] = []
     for (const pool of pools) filled.push(pool.find((r) => !filled.includes(r)) ?? null)
-    const s = pattern.slots[filled.indexOf(null)]
-    return { pattern, filled, blocked: `Still needed: ${s.label.toLowerCase()} (${s.wants}).`, found }
+    const at = filled.indexOf(null),
+      s = pattern.slots[at]
+    return {
+      pattern,
+      filled,
+      blocked: `Still needed: ${s.label.toLowerCase()} (${s.wants}).`,
+      next: { slot: at, invite: invites[id][at] },
+      found,
+    }
   })
 }
 
-/** Where to look again after a wrong prediction. Points at the evidence and never says the answer. */
+/** Where to look again after a wrong idea has had its reply. Points at the evidence and never says the answer. */
 const lookAt: Record<PatternId, string> = {
   'noon-shadow': 'Compare the length of your three shadows, and which way each one points.',
   'one-sun': 'Compare the two tree shadows with each other, then with the stick shadows. Which is longer?',
@@ -886,9 +910,10 @@ export function noteMiss(living: Living, key: string): void {
 export const hasMissed = (living: Living, key: string): boolean => missed.get(living)?.has(key) ?? false
 
 /**
- * Answers the conclusion. A wrong answer points back at the readings and costs nothing, but a pattern found
- * after a miss pays no XP: the prediction is where the learning is. A first-time right answer to a ready
- * pattern records it once and rewards the whole team.
+ * Answers the conclusion. A wrong idea gets a reply to that very idea, then points back at the readings, and costs
+ * nothing, but a pattern found after a miss pays no XP: the prediction is where the learning is. A first-time right
+ * answer to a ready pattern records it once and rewards the whole team. The alpha shows no XP anywhere, so there the
+ * message never speaks of it: the first words after a discovery are the discovery.
  */
 export function conclude(g: Game, id: PatternId, choice: number): { ok: boolean; message: string } {
   const living = g.living,
@@ -901,10 +926,12 @@ export function conclude(g: Game, id: PatternId, choice: number): { ok: boolean;
   const key = `pattern:${id}`
   if (choice !== pattern.conclusion.answer) {
     noteMiss(living, key)
-    return { ok: false, message: `Not quite. ${lookAt[id]} Then try another prediction.` }
+    return { ok: false, message: [replies[id][choice], lookAt[id]].filter(Boolean).join(' ') }
   }
   living.patterns.push(id)
-  const guessed = hasMissed(living, key)
+  const guessed = hasMissed(living, key),
+    paid = guessed ? [] : fieldXp(g)
+  if (ALPHA) return { ok: true, message: `You worked it out: ${pattern.title}. ${pattern.conclusion.why}` }
   return {
     ok: true,
     message: [
@@ -914,7 +941,7 @@ export function conclude(g: Game, id: PatternId, choice: number): { ok: boolean;
       guessed
         ? 'You found it on a later try, so there is no XP this time.'
         : 'Everyone on your team gains 3 XP.',
-      ...(guessed ? [] : fieldXp(g)),
+      ...paid,
     ].join(' '),
   }
 }

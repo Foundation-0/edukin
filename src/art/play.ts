@@ -217,6 +217,7 @@ type SketchIcon =
   | 'mark'
   | 'float'
   | 'postcard'
+  | 'question'
 
 /**
  * A page-corner sketch for the field book, as if the child had drawn it: brown pencil on cream paper with one
@@ -335,6 +336,14 @@ export function sketchArt(icon: SketchIcon) {
       for (let r = 0; r < 3; r++) for (let i = 0; i < 9; i++) box(3 + i * 2, 13 + r * 3 + (i % 2), 1, 1, blue)
       seed(9, 10)
       seed(16, 14)
+    } else if (icon === 'question') {
+      // A question on a scrap of paper, with the dot still wet.
+      line(8, 8, 10, 5, ink, 2)
+      line(10, 5, 14, 5, ink, 2)
+      line(14, 5, 15, 9, ink, 2)
+      line(15, 9, 11, 13, ink, 2)
+      box(11, 13, 2, 2, ink)
+      box(11, 18, 2, 2, green)
     } else {
       // A postcard of something seen in the sky: a sun and a small bow of colour over the hills, and a stamp.
       box(3, 5, 18, 14, white)
