@@ -106,15 +106,17 @@ const exchange = (wind: number): number => 5.7 + 3.8 * Math.max(0, wind)
 export function replay(surface: Surface, forcing: (minute: number) => Forcing, minute: number, span = SPAN_MIN): number {
   const p = SURFACES[surface]
   const end = Math.floor(minute / STEP_MIN) * STEP_MIN
-  const steps = Math.max(0, Math.round(span / STEP_MIN))
+  const steps = Math.max(0, Math.round(finite(span, SPAN_MIN) / STEP_MIN))
   const dt = STEP_MIN * 60
   let theta = 0
   for (let k = steps; k > 0; k--) {
+    // A broken reading counts as none: no sun, still air, dry ground, clear sky. The heat stays a number.
     const f = forcing(end - k * STEP_MIN)
-    const b = p.bDry + (p.bWet - p.bDry) * unit(f.wet)
-    const loss = exchange(f.wind) / b + p.deep
-    const l0 = 60 * (1 - f.cover) + 20 * f.cover
-    const ss = ((1 - p.albedo) * f.sun - l0) / loss
+    const cover = unit(finite(f.cover, 0))
+    const b = p.bDry + (p.bWet - p.bDry) * unit(finite(f.wet, 0))
+    const loss = exchange(finite(f.wind, 0)) / b + p.deep
+    const l0 = 60 * (1 - cover) + 20 * cover
+    const ss = ((1 - p.albedo) * Math.max(0, finite(f.sun, 0)) - l0) / loss
     theta = ss + (theta - ss) * Math.exp((-dt * loss) / p.capacity)
   }
   return theta

@@ -242,3 +242,102 @@ test('the almanac heat is finite and rock runs warmer than grass on some sunlit 
   }
   assert.ok(warmer > 0)
 })
+
+test('two exact steps match the closed form, and the split of the time makes no difference', () => {
+  // The update is the exact answer for a held forcing, so 2 steps of 10 minutes equal 1 step of 20 minutes
+  // worked out by hand, and 60 steps equal 1 step of 600 minutes. A stepping error would show here.
+  const f = fixed(60)
+  for (const s of ['grass', 'soil', 'rock'] as const) {
+    const p = SURFACES[s]
+    const loss = HC / p.bDry + p.deep
+    const ss = ((1 - p.albedo) * f.sun - 60) / loss
+    for (const minutes of [20, 70, 600]) {
+      const exact = ss * (1 - Math.exp((-minutes * 60 * loss) / p.capacity))
+      const got = replay(s, () => f, minutes, minutes)
+      assert.ok(Math.abs(got - exact) < 1e-9, `${s} after ${minutes} min: ${got} against ${exact}`)
+    }
+  }
+})
+
+test('the slab time constants are C over the loss, in seconds', () => {
+  // After one time constant a cold slab has covered 1 - 1/e of the way. Rock: 2.0e5 / 29.1 W/m^2/K = 6873 s,
+  // so after 110 minutes (6600 s) it sits just under that mark, and after 120 minutes just over.
+  const f = fixed(60)
+  const mark = (1 - Math.exp(-1)) * (((1 - 0.25) * f.sun - 60) / (HC + 12))
+  assert.ok(replay('rock', () => f, 110, 110) < mark)
+  assert.ok(replay('rock', () => f, 120, 120) > mark)
+})
+
+test('signs: sun warms, night cools below the air, wind and cloud act the right way', () => {
+  const day = fixed(60)
+  for (const s of ['grass', 'soil', 'rock'] as const) {
+    assert.ok(steady(s, day) > 0, s)
+    assert.ok(steady(s, NIGHT) < 0, `${s} at night loses heat to the sky`)
+    // More wind carries the heat off faster, so the ground sits closer to the air.
+    assert.ok(steady(s, { ...day, wind: 9 }) < steady(s, day), s)
+    // Cloud at night keeps the ground warmer than a clear night.
+    assert.ok(steady(s, { ...NIGHT, cover: 1 }) > steady(s, NIGHT), s)
+  }
+  // Rock gives the most heat, grass the least.
+  assert.ok(flux('rock', day) > flux('soil', day) && flux('soil', day) > flux('grass', day))
+})
+
+test('rock still gives a small rise in the first hour after sunset, and none once the night has settled', () => {
+  const day = fixed(60)
+  const cut = (m: number): Forcing => (m < 600 ? day : NIGHT)
+  const riseAfter = (after: number) => {
+    const th = (s: Surface) => replay(s, cut, 600 + after, 600 + after)
+    return plumeSpeed(HC * th('rock') - HC * th('grass'), 1.3, 20)
+  }
+  // Grass cools in minutes and rock in hours, so the gap between them stays open for a while after dark.
+  // (Right after a sudden cut the gap is even wider than at midday, because the grass drops away at once.)
+  assert.ok(riseAfter(60) > 0)
+  assert.ok(riseAfter(60) < 1.2)
+  assert.ok(riseAfter(240) < riseAfter(60))
+  assert.equal(riseAfter(600), 0)
+})
+
+test('a broken forcing reading never turns the heat into NaN, and a wild span cannot hang', () => {
+  const bad: Forcing[] = [
+    { sun: NaN, airC: NaN, wind: NaN, wet: NaN, cover: NaN },
+    { sun: -500, airC: 20, wind: -4, wet: 7, cover: 9 },
+    { sun: Infinity, airC: 20, wind: Infinity, wet: -3, cover: -2 },
+  ]
+  for (const f of bad) {
+    for (const s of ['grass', 'soil', 'rock'] as const) {
+      const v = replay(s, () => f, 600, 600)
+      assert.ok(Number.isFinite(v), `${s}: ${v}`)
+    }
+  }
+  const f = fixed(60)
+  assert.equal(replay('rock', () => f, 500, Infinity), replay('rock', () => f, 500))
+  assert.equal(replay('rock', () => f, 500, NaN), replay('rock', () => f, 500))
+  assert.equal(replay('rock', () => f, 500, -30), 0)
+  for (const m of [NaN, -55, 1e9]) assert.ok(Number.isFinite(excessAt('rock', m, 1)), `minute ${m}`)
+  // A missing or broken number never gives a rise.
+  assert.equal(plumeSpeed(NaN, 1.3, 20), 0)
+  assert.equal(plumeSpeed(130, NaN, 20), 0)
+  assert.equal(plumeSpeed(130, 1.3, NaN), 0)
+  assert.equal(plumeSpeed(130, 1.3, -300), 0)
+  const patches: Patch[] = [{ x: 0, y: 0, r: 10, surface: 'rock' }]
+  assert.equal(riseAt(patches, { grass: 0, soil: 0, rock: 130 }, 20, 0, 0, 1.3, { x: NaN, y: 0 }), 0)
+})
+
+test('the almanac rise over rock is finite, never negative, and reaches seed fall speed on some summer day', () => {
+  let best = 0
+  for (let m = 0; m < 1440 * 6; m += 10) {
+    const t = 172 * 1440 + m
+    const w = plumeSpeed(heatFlux('rock', t, 1) - heatFlux('grass', t, 1), 1.3, forcingAt(t, 1).airC)
+    assert.ok(Number.isFinite(w) && w >= 0)
+    if (w > best) best = w
+  }
+  assert.ok(best > SEED_FALL && best < 1.2, `best rise ${best}`)
+})
+
+test('forcingAt reads the sun in degrees: high at midsummer noon, zero at midnight', () => {
+  const noon = forcingAt(172 * 1440 + 12 * 60, 1)
+  const midnight = forcingAt(172 * 1440, 1)
+  assert.equal(midnight.sun, 0)
+  // Clear sky ceiling at this sun height is under 880; full cloud leaves a quarter of it.
+  assert.ok(noon.sun > 100 && noon.sun < 880, `noon sun ${noon.sun}`)
+})
