@@ -238,7 +238,7 @@ Simplified or unsourced:
 * Patterns check that the child's own readings agree with the conclusion. One Sun: a pair whose shadows come out backwards (the Sun moved between the two trees) is refused. Thirsty trees: each tree's distance to the water is logged, and the two other trees must stand at least 20 m farther out than the willow or alder.
 
   The cool ridge: both shade readings within 15 minutes, because the air itself drifts by up to about 1.6 °C an hour and the height signal is only 1.4 to 1.8 °C. Warm wings: both counts in a wind of 8 m/s or less, the wind at which the game halves visits.
-* A wrong pattern answer points back at the readings and does not give the explanation. A pattern found after a wrong try pays no XP. The record of wrong tries is kept in memory only, so a reload clears it.
+* A wrong pattern answer gets a reply to that very idea, points back at the readings and does not give the explanation. A pattern found after a wrong try pays no XP. The record of wrong tries is kept in memory only, so a reload clears it.
 * Picking wild fruit tells the player to eat wild food only with an adult who knows the plant. Picked fruit, hips and nuts go to the team as Sunberries.
 
 ### Species and rocks

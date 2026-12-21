@@ -185,7 +185,7 @@ Old saves keep the instruments they had. A lesson still earns the matching one f
 | Lantern | On a nail by the Old Mill door | Found only | Light for Echo Cave and for timing its drips |
 | Pond net and tray | At the edge of Reed Pond | Found only | What lives in a pond, counted in a white tray |
 
-A [pattern](../src/living/patterns.ts) fills from the newest readings in the log that fit. It names its fairness rule and says what is still missing. When the set is fair, the player picks the conclusion from three. Each pattern names the companion who cares most about it. A wrong conclusion gets a pointer back to the readings and not the explanation. A pattern found after a wrong try pays no XP.
+A [pattern](../src/living/patterns.ts) fills from the newest readings in the log that fit. It names its fairness rule and says what is still missing. When the set is fair, the player picks the conclusion from three. Each pattern names the companion who cares most about it. A wrong conclusion gets a reply to that very idea and a pointer back to the readings, not the explanation. A pattern found after a wrong try pays no XP.
 
 | Pattern | Readings | Fair when | Conclusion | Companion |
 | --- | --- | --- | --- | --- |
@@ -345,7 +345,7 @@ The floating "?" markers are gone. The world hints and does not label.
 * Things in the world carry no name labels. Only the thing the player can examine now (the E target) is labelled.
 * A thing that has been examined tells again only when something new has opened, such as a season, the weather, the hour or a new instrument. This counts once for each kind, so the valley stays calm.
 * Every 20 to 60 seconds the lead companion trots to the most interesting thing within about 65 m that the player has not examined and sits facing it. A big thought bubble shows a leaf, stone, drop, sun, spark or star for 12 seconds, and never words.
-* Pressing E or tapping the companion while the bubble shows makes it wonder aloud, in a speech card. The question never holds its answer. It goes in the field book's Wonderings page, and it ticks when the player has a matching reading or pattern.
+* Pressing E or tapping the companion while the bubble shows makes it wonder aloud, in a speech bubble over its head, with a button that walks to the thing itself. The question never holds its answer. It is kept in the field book under "Things we wondered", with the way to go and try it, and the player's own reading or pattern is written under it as the answer. (With `#full` it is a card, and the question goes on the Wonderings page.)
 * An instrument lying in the grass can be examined from about 13 m. Before the first companion, the hand lens glints toward the nearest plants for two minutes.
 
 ### The wider valley, the field book and sound
