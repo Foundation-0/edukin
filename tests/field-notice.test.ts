@@ -406,3 +406,10 @@ test('in an event the first question is about the event, and its right answer do
     }
   assert.ok(asked >= 12, 'questions were asked: ' + asked)
 })
+
+test('in a fire nobody is asked what a puddle does when earth is piled beside it', () => {
+  const f = eventMoment(['stone'], 'fire')
+  set(f, at(f, 18, 0), 'puddle')
+  const p = openPuzzle(f, f.player)
+  assert.ok(!p || !/puddle/.test(p.steps[0].prompt), p?.steps[0].prompt)
+})

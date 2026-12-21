@@ -587,6 +587,12 @@ function tick(f: Moment) {
         u.pos = { x: u.pos.x + v.x * (min - d) * 0.5, y: u.pos.y + v.y * (min - d) * 0.5 }
       }
     }
+    // Nobody stands on a young plant.
+    if (f.goal.kind === 'frost')
+      for (const s of f.goal.seedlings) {
+        const d = dist(u.pos, s.at)
+        if (d > 0 && d < 20) u.pos = { x: u.pos.x + ((u.pos.x - s.at.x) / d) * (20 - d), y: u.pos.y + ((u.pos.y - s.at.y) / d) * (20 - d) }
+      }
     clampToGrid(f, u)
     // Standing in fire or charged water stings.
     // A kin that was just stung gets a moment to step out before the ground stings it again.

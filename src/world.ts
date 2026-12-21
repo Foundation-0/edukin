@@ -1132,6 +1132,7 @@ export function world(
   canvas.addEventListener('pointermove', (e) => {
     if (e.pointerType === 'touch' || fighting()) return
     mouse = toWorld(e)
+    if (events.moment?.active) events.moment.aim(mouse)
     const under = pick(mouse)
     ;({ t: hover, s: hoverSpec } = under)
     hoverThing = under.th
@@ -1472,7 +1473,8 @@ export function world(
     !((gone.get(t) ?? 0) > playSeconds) &&
     // In the alpha the mooring is only scenery until the airship is offered (flags.airshipOpen).
     (t.id !== 'airship' || airshipOpen(g))
-  const companionHere = () => g.team.some((m) => m.id === g.lead)
+  // In a kin moment the lead kin is out there with the others, drawn by the moment, so it does not follow the hero too.
+  const companionHere = () => g.team.some((m) => m.id === g.lead) && !events.moment?.hides(g.lead)
   const listening = () => !!notice && notice.age < NOTICE_LISTEN
   const isThing = (t: Target | Specimen | Thing): t is Thing => 'kind' in t && (t.kind === 'sign' || t.kind === 'instrument') && !('taxon' in t)
   function motion(): Motion {
@@ -1863,7 +1865,7 @@ export function world(
         const air = fields.wind(hero.x, hero.y, 1.3)
         k *= windPace(-(air.x * ux + air.y * uy))
       }
-      return k
+      return k * (events.moment?.wade() ?? 1)
     }
     if (route.length) {
       // Walking to a spot: the pace is read along the way to the next point still ahead, and the legs ask for no
@@ -1891,6 +1893,16 @@ export function world(
     if (pacing > 0) {
       slideMove(hero, heroVel, dt, (x, y) => paths.walkable(x, y))
       pacing = Math.hypot(heroVel.vx, heroVel.vy)
+    }
+    // Flames send the hero back a step (see shove in field/view).
+    const shove = events.moment?.shove()
+    if (shove) {
+      stop()
+      heroVel.vx = heroVel.vy = 0
+      const far = distance(shove, hero),
+        by = far > 0.5 ? Math.min(1, (190 * dt) / far) : 1
+      hero.x += (shove.x - hero.x) * by
+      hero.y += (shove.y - hero.y) * by
     }
     // A hero that has stood against something for half a second on its way finds the way again from where it
     // stands. If that does not free it in another half second, it gives the walk up.
@@ -2453,7 +2465,7 @@ export function world(
     const battle = fighting() ? events.battle!.scene : undefined
     /** How much a thing that hangs over the ring (a crown, a roof) fades while a battle is on: down to 30%. */
     const fade = (m: Placed) => {
-      if (events.moment?.active && m.cast !== 'flat') {
+      if (events.moment?.shown && m.cast !== 'flat') {
         const k = m.specimen.kind
         if (k === 'tree' || k === 'structure' || k === 'shrub') {
           const f = events.moment.fadeFor({ x: m.x, y: m.y, w: m.art.width * m.scale, h: m.art.height * m.scale })
@@ -2820,7 +2832,7 @@ export function world(
         mobs.push({ x: u.x, y: u.y, art: noArt, scale: 1, cast: undefined, priority: u.y, paint: () => drawUnit(ctx, scene, u, still) })
     }
     if (events.beacons) for (const t of events.beacons.things(momentEnv())) mobs.push({ x: t.x, y: t.y, art: noArt, scale: 1, cast: undefined, priority: t.y, paint: () => t.paint(ctx) })
-    if (events.moment?.active) {
+    if (events.moment?.shown) {
       const env = momentEnv()
       for (const u of events.moment.units(env)) mobs.push({ x: u.x, y: u.y, art: noArt, scale: 1, cast: undefined, priority: u.y, paint: () => u.paint(ctx) })
     }
@@ -2859,7 +2871,7 @@ export function world(
     // The ring is painted on the ground, under every creature and everything standing in the valley.
     if (scene) drawRing(ctx, scene, still)
     events.beacons?.ground(ctx, momentEnv())
-    if (events.moment?.active) events.moment.ground(ctx, momentEnv())
+    if (events.moment?.shown) events.moment.ground(ctx, momentEnv())
     mobs.sort((a, b) => (a.priority ?? a.y) - (b.priority ?? b.y))
     for (const m of mobs) {
       if (m.paint) m.paint()
@@ -2892,7 +2904,7 @@ export function world(
     }
     for (const cue of cues) cue()
     events.beacons?.air(ctx, momentEnv())
-    if (events.moment?.active) events.moment.air(ctx, momentEnv())
+    if (events.moment?.shown) events.moment.air(ctx, momentEnv())
     // A companion showing itself for the first time, over everything so it cannot be missed.
     if (reveal) drawReveal(ctx, reveal.id, reveal.spot.x, reveal.spot.y, Math.max(0, reveal.age) / REVEAL_SECONDS)
     // Before the first companion, the hand lens glints toward the nearest plants so nobody is lost.
@@ -3201,7 +3213,7 @@ export function world(
     }
     if (!labelsOff) for (const mark of marks) mark()
     events.beacons?.top(ctx, momentEnv(), wild.filter((p) => shownWild.has(p) && (gone.get(p) ?? 0) <= playSeconds && !events.moment?.hides(p.id)))
-    if (events.moment?.active) events.moment.top(ctx, momentEnv())
+    if (events.moment?.shown) events.moment.top(ctx, momentEnv())
     if (scene) {
       // The plates and the moves play over the lit scene.
       drawOverlay(ctx, scene, still)
@@ -3572,6 +3584,8 @@ export function world(
       if (home) (home.home = { ...best }), (home.to = { ...best })
       return best
     },
+    /** Where the lead companion stands. */
+    partnerAt: (): Point => ({ x: partner.x, y: partner.y }),
     /** Stands the lead companion at a spot (a kin that has just come over stays where it was). */
     placePartner(p: Point) {
       partner.x = p.x

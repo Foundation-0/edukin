@@ -191,15 +191,14 @@ export function guideHint(p: Puzzle, choice: string, helperName: string): string
 export function trialSpot(f: Moment, hero: Point, key: string): Point {
   const w = f.units.find((u) => u.side === 'wild')
   const from = w ? w.pos : f.centre
-  let dx = hero.x - from.x,
-    dy = hero.y - from.y
-  const d = Math.hypot(dx, dy) || 1
-  dx /= d
-  dy /= d
-  const side = key === 'rock' ? 1 : -1
+  const dx = hero.x - from.x,
+    dy = hero.y - from.y,
+    d = Math.hypot(dx, dy) || 1
   const o = f.grid.origin
-  const x = from.x + (key === 'rock' ? -dy * side : dx) * 34,
-    y = from.y + (key === 'rock' ? dx * side : dy) * 34
+  // The Sun patch lies on the hero's side. The rock lies on the other side and a little nearer the screen, so the kin does
+  // not stand in front of it.
+  const x = key === 'rock' ? from.x + (dx > 0 ? -32 : 32) : from.x + (dx / d) * 34,
+    y = key === 'rock' ? from.y + 12 : from.y + (dy / d) * 34
   return { x: Math.min(o.x + 24 * 16 - 8, Math.max(o.x + 8, x)), y: Math.min(o.y + 24 * 16 - 8, Math.max(o.y + 8, y)) }
 }
 

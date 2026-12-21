@@ -7,7 +7,7 @@ import { CUTTINGS, FLOOD_SPOT, FROST_SPOT, HIVES, NESTS, HIVE_SKEPS, NEST_TREES,
 import { NEXT_AFTER, REACH, WAIT, brew, eventSpot, passLine, resetValleyClock, rise, tickValley } from '../src/field/valley'
 import { eventPossible, startEvent, coldPool, weatherReason } from '../src/field/sim'
 import { TEACH } from '../src/field/teach'
-import { TRACE_TIMES, addTrace, traceOf, traceStage } from '../src/field/traces'
+import { FROZE, TRACE_TIMES, addTrace, traceOf, traceStage } from '../src/field/traces'
 import { game } from './field-helpers'
 import { PRESETS, playtestGame } from '../src/playtest'
 import { endWords, goalWords } from '../src/field/words'
@@ -170,10 +170,23 @@ test('burnt and flooded ground is remembered: it greens over, goes, and survives
   g.valley = { day: 3, brewing: null, last: { kind: 'fire', t: 90 }, traces: addTrace([{ ...x, t: 1 }], x) }
   assert.equal(g.valley.traces!.length, 1, 'the newer fire takes the place of the older')
   assert.deepEqual(roundTrip(g)!.valley, g.valley)
-  for (const bad of [{ ...x, kind: 'frost' }, { ...x, cells: [9999] }, { ...x, cells: [] }, { ...x, origin: null }, { ...x, t: 'now' }, 4]) {
+  for (const bad of [{ ...x, kind: 'moon' }, { ...x, cells: [9999] }, { ...x, cells: [] }, { ...x, origin: null }, { ...x, t: 'now' }, 4]) {
     const r = roundTrip(g, (raw) => ((raw.valley as Record<string, unknown>).traces = [bad]))!
     assert.equal(r.valley!.traces, undefined)
     assert.equal(r.valley!.day, 3)
   }
   assert.equal(roundTrip(g, (raw) => ((raw.valley as Record<string, unknown>).last = { kind: 'moon', t: 5 }))!.valley!.last, undefined)
+})
+
+test('after a frost night the covers stay on the cuttings for half a day, and one that froze hangs brown', () => {
+  const g = playtestGame(preset('frost'))
+  const f = startEvent(g, 'frost', eventSpot(g, 'frost'), { force: true })!
+  assert.ok(f.goal.kind === 'frost')
+  if (f.goal.kind !== 'frost') return
+  f.goal.seedlings.forEach((s, i) => ((s.cover = i < 2 ? 20 : 0), (s.lost = i === 3)))
+  const x = traceOf(f, [], 50)!
+  assert.deepEqual([x.kind, x.cells], ['frost', [0, 1, FROZE + 3]], 'only what was really covered or really froze')
+  assert.deepEqual([0, TRACE_TIMES.covers, TRACE_TIMES.gone].map((d) => traceStage(x, 50 + d)), ['covers', 'bare', null])
+  g.valley = { day: 3, brewing: null, traces: addTrace(undefined, x) }
+  assert.deepEqual(roundTrip(g)!.valley, g.valley)
 })

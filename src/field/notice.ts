@@ -128,7 +128,7 @@ const VERB: Record<string, string> = {
   ignite: 'heats',
   drench: 'splashes',
   mist: 'breathes out over',
-  flood: 'floods',
+  flood: 'pours water over',
   roll: 'pushes stones onto',
   vines: 'helps things grow on',
   warm: 'warms',
@@ -197,6 +197,8 @@ function feeders(f: Moment, ft: Feature): Feeder[] {
       if (effect === 'none') continue
       // Nobody is asked about making more fire while a fire burns, or about heating the river while it rises.
       if (effect === 'ignite' && (key === 'fire' || (key === 'flood' && ft.kind === 'river'))) continue
+      // Pouring water into a river shows nothing worth wondering about.
+      if ((effect === 'drench' || effect === 'flood') && ft.kind === 'river') continue
       const o = previewOutcome(f, u, m, ft.at)
       if (!o.reaction && !o.fire) continue
       let main = o.reaction,
@@ -290,6 +292,8 @@ function pointed(f: Moment, ft: Feature, x: Feeder): { prompt: string; right: st
     return { prompt: `If ${who} wets ${ft.label} in front of the fire, what will the fire do?`, right: 'It stops there', wrong: ['It burns the wet ones too', 'It grows taller'] }
   }
   if (x.reaction !== 'bank') return null
+  // In a fire a puddle is not what matters: earth is for the dry ground in front of the flames.
+  if (f.goal.kind === 'fire' && ft.kind === 'puddle') return 'skip'
   if (ft.kind === 'puddle' || ft.kind === 'river')
     return { prompt: `If ${who} piles earth beside ${ft.label}, what will the water do?`, right: 'It has to go around', wrong: ['It flows straight on', 'It all soaks in'] }
   if (f.goal.kind === 'fire' && (ft.kind === 'leaves' || ft.kind === 'plants')) {

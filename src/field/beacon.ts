@@ -19,9 +19,10 @@ import type { Game } from '../game'
 import { needFor } from './goals'
 import { CUTTINGS, FROST_SPOT, HIVE_SKEPS, NEST_TREES, type EventKind } from './places'
 import { nextQuestion, noteSeeds, pillShown, type Question } from '../curiosity/trail'
-import { hash } from './paint'
+import { hash, paintPlant } from './paint'
 import { windToward } from './surfaces'
-import type { Point } from './types'
+import { FROZE, traceStage, type Trace, type TraceStage } from './traces'
+import { CELL, COLS, ROWS, type Point } from './types'
 import type { ViewEnv } from './view'
 
 type Ctx = CanvasRenderingContext2D
@@ -99,15 +100,60 @@ function paintWillow(ctx: Ctx, x: number, y: number, t: number, still: boolean, 
   rect(ctx, x + 1, y - 17, 2, 2, '#bcd9e0')
 }
 
-/** A willow cutting: a short stick pushed into the ground with two new leaves and a tie. */
-function paintCutting(ctx: Ctx, x: number, y: number, t: number, still: boolean, k: number) {
-  blob(ctx, x, y + 1, 6, 2.4, 'rgba(70,46,26,0.5)')
-  rect(ctx, x - 1, y - 11, 2, 11, '#7a5230')
-  rect(ctx, x - 3, y - 4, 6, 1, '#d9c28a')
-  const w = still ? 0 : Math.sin(t * 2 + k) * 0.6
-  rect(ctx, x - 4 + w, y - 13, 4, 2, '#9ccf5a')
-  rect(ctx, x + w, y - 15, 4, 2, '#b5e070')
-  rect(ctx, x - 1, y - 12, 2, 1, '#6f9c4a')
+// ---- What an event left behind (see traces.ts) -----------------------------------------------------------------
+
+/** The ground that burned: black, then with green tips coming up through it, then a patch greener than the rest. */
+function paintBurnt(ctx: Ctx, x: Trace, stage: TraceStage, t: number, still: boolean) {
+  for (const i of x.cells) {
+    const cx = x.origin.x + (i % COLS) * CELL + CELL / 2 + (hash(i, 9) - 0.5) * 6,
+      cy = x.origin.y + Math.floor(i / COLS) * CELL + CELL / 2 + (hash(i, 8) - 0.5) * 7,
+      // Patches of many sizes, so it reads as one burnt place and not as a grid of spots.
+      rx = 8 + hash(i, 5) * 7,
+      ry = 6 + hash(i, 6) * 4
+    if (stage === 'green') blob(ctx, cx, cy, rx, ry, 'rgba(96,168,66,0.4)')
+    else {
+      blob(ctx, cx, cy, rx, ry, stage === 'ash' ? 'rgba(40,37,42,0.62)' : 'rgba(46,44,42,0.42)')
+      if (hash(i, 3) < 0.5) rect(ctx, cx - 5 + hash(i, 4) * 8, cy - 2, 2, 1, 'rgba(206,200,192,0.6)')
+      // Burnt stalks still stand here and there.
+      if (hash(i, 5) < 0.35) rect(ctx, cx + 3, cy - 4, 1, 5, '#201c20')
+    }
+    if (stage === 'ash') continue
+    const n = stage === 'tips' ? 2 : 4
+    for (let k = 0; k < n; k++) {
+      const gx = cx - 6 + hash(i, 20 + k) * 12,
+        gy = cy - 2 + hash(i, 30 + k) * 6,
+        tall = stage === 'tips' ? 3 : 5 + Math.round(hash(i, 40 + k) * 2),
+        sway = still || stage === 'tips' ? 0 : Math.round(Math.sin(t * 1.6 + i + k) * 0.7)
+      rect(ctx, gx, gy - tall, 1, tall, k % 2 ? '#8fdc52' : '#a9ee6a')
+      rect(ctx, gx + 1 + sway, gy - tall - 1, 1, 2, '#c4f58a')
+    }
+  }
+}
+/** The ground the river covered: a skin of mud, and a line of twigs where the water stopped. */
+function paintSilt(ctx: Ctx, x: Trace, dry: boolean) {
+  const wet = new Set(x.cells)
+  ctx.globalAlpha = dry ? 0.5 : 1
+  for (const i of x.cells) {
+    const col = i % COLS,
+      row = Math.floor(i / COLS),
+      cx = x.origin.x + col * CELL + CELL / 2,
+      cy = x.origin.y + row * CELL + CELL / 2
+    blob(ctx, cx, cy, 10.5, 8, 'rgba(122,92,58,0.4)')
+    if (hash(i, 7) < 0.4) rect(ctx, cx - 4, cy + 1, 4, 1, dry ? 'rgba(78,56,34,0.7)' : 'rgba(226,206,168,0.6)')
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const c = col + dx,
+        r = row + dy
+      if (c < 0 || r < 0 || c >= COLS || r >= ROWS || wet.has(r * COLS + c)) continue
+      for (let k = 0; k < 2; k++) {
+        const along = (hash(i, 50 + k + dx * 3 + dy) - 0.5) * 14,
+          px = cx + dx * 9 + (dx ? 0 : along),
+          py = cy + dy * 9 + (dy ? 0 : along)
+        rect(ctx, px - 3, py, 5, 1, '#6b4a2a')
+        rect(ctx, px, py - 1, 3, 1, '#8a6238')
+      }
+    }
+  }
+  ctx.globalAlpha = 1
 }
 
 // ---- The signs ---------------------------------------------------------------------------------------------------
@@ -261,13 +307,28 @@ export function createBeacons(h: BeaconHooks) {
     HIVE_SKEPS.forEach((p, k) => inView(env, p, 40) && out.push({ x: p.x, y: p.y, paint: (c) => paintHive(c, p.x, p.y, env.wall, still, k) }))
     NEST_TREES.forEach((p, k) => inView(env, p, 50) && out.push({ x: p.x, y: p.y, paint: (c) => paintWillow(c, p.x, p.y, env.wall, still, k) }))
     // While a frost night is on, the moment draws the cuttings itself, with their thermometers.
-    if (!(g.moment?.goal.kind === 'frost'))
-      CUTTINGS.forEach((p, k) => inView(env, p, 30) && out.push({ x: p.x, y: p.y, paint: (c) => paintCutting(c, p.x, p.y, env.wall, still, k) }))
+    if (!(g.moment?.goal.kind === 'frost')) {
+      const night = g.valley?.traces?.find((x) => x.kind === 'frost')
+      const stage = night ? traceStage(night, clock().t) : null
+      const cold = { temp: 4, spray: 0, hurt: 0, cover: 0, lost: false }
+      CUTTINGS.forEach((p, k) => {
+        if (!inView(env, p, 30)) return
+        const look = { ...cold, at: p, lost: !!stage && night!.cells.includes(FROZE + k), cover: stage === 'covers' && night!.cells.includes(k) ? 60 : 0 }
+        out.push({ x: p.x, y: p.y, paint: (c) => paintPlant(c, look, env.wall, still, k) })
+      })
+    }
     return out
   }
 
-  /** Under the kin: the band of high water and the white wash of frost. */
+  /** Under the kin: what past events left on the ground, the band of high water and the white wash of frost. */
   function ground(ctx: Ctx, env: ViewEnv) {
+    for (const x of g.valley?.traces ?? []) {
+      const stage = traceStage(x, clock().t)
+      if (!stage || !inView(env, { x: x.origin.x + 192, y: x.origin.y + 192 }, 200)) continue
+      if (x.kind === 'frost') continue // drawn with the cuttings
+      if (stage === 'mud' || stage === 'dry') paintSilt(ctx, x, stage === 'dry')
+      else paintBurnt(ctx, x, stage, env.wall, h.reduced())
+    }
     const b = brewing()
     if (!b || moment()) return
     if (b.kind === 'flood' && inView(env, b.at, 380)) paintBand(ctx, b.at, env.wall, h.reduced())
