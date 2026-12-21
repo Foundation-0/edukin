@@ -134,10 +134,10 @@ export interface Camera {
   frame: number
   /** The middle of the two of them on the ground, while a hug or pour is held. */
   mid: [number, number]
-  /** How fast it is turning for a hug (radians a second), how long the hug has been held, and the way it looked before. */
+  /** How fast it is turning for a hug (radians a second), how long the hug has been held, and whether it has to turn. */
   spin: number
   held: number
-  back?: number
+  round: boolean
   /** The height it looks at. It trails the hero's own, so that a jump is seen to go up. */
   look?: number
   /** Units it looks below the hero, which lifts them up the picture, clear of a talk along the foot of the screen. */
@@ -152,6 +152,7 @@ export const newCamera = (): Camera => ({
   mid: [0, 0],
   spin: 0,
   held: 0,
+  round: false,
   low: 0,
 })
 
@@ -165,13 +166,12 @@ export const SIDE = 1.2,
   SPIN = 1.4,
   SPIN_UP = 5
 
-/** Turns the camera toward `want` from rest and back to rest, never with a jerk. True once it is there. */
+/** Turns the camera toward `want` from rest and back to rest, never with a jerk. */
 function turnTo(c: Camera, want: number, dt: number) {
   const off = turn(c.yaw, want),
     speed = clamp(off * 3.5, -SPIN, SPIN)
   c.spin += clamp(speed - c.spin, -SPIN_UP * dt, SPIN_UP * dt)
   c.yaw += c.spin * dt
-  return Math.abs(off) < 0.01 && Math.abs(c.spin) < 0.05
 }
 
 /**
@@ -219,9 +219,9 @@ function clearView(
 /**
  * While a hug or pour is held (`pair` is the kin and what it is touching, and `from` the hero) the camera looks at the
  * middle of the two, and turns round to that side view if they are not already clear of one another. When it is let
- * go, the view goes back to the hero and turns back to the way it looked before, so "up" still leads where it did. A
- * camera the player has just turned by hand, or a hero who is walking, is left alone. `quiet` (reduced motion) never
- * turns the view. `glance` is a way to look with nothing held, as when a kin is curious about something over there.
+ * go, the view goes back to the hero but keeps its turn: what was done can be watched, and the next press does not
+ * swing it again. A camera the player has just turned by hand, or a hero who is walking, is left alone. `quiet`
+ * (reduced motion) never turns the view. `glance` is a way to look with nothing held, as when a kin is curious.
  */
 export function holdFrame(
   c: Camera,
@@ -233,29 +233,27 @@ export function holdFrame(
   glance?: number,
 ) {
   const byHand = c.idle <= 1.2
+  let want = quiet || walking || byHand ? undefined : glance
   if (pair && !walking) {
     const f = framing(pair.a, pair.b, c.yaw, pair.from),
       before = c.held
     c.held += dt
     c.mid = f.mid
-    // Whether to turn is settled once, as the kin has got up against the thing, and then kept to.
-    if (before < SETTLE && c.held >= SETTLE && !quiet && !byHand && !clearView(pair, c.yaw)) c.back ??= c.yaw
-    if (byHand) c.back = undefined
-    if (c.back !== undefined && c.held >= SETTLE) turnTo(c, f.yaw, dt)
-    else c.spin = 0
+    // Whether to turn is settled once, when the kin has got up against the thing, and then kept to.
+    if (before < SETTLE && c.held >= SETTLE) c.round = !quiet && !clearView(pair, c.yaw)
+    if (byHand) c.round = false
+    want = c.round ? f.yaw : undefined
     c.frame += (1 - c.frame) * Math.min(1, dt * 3)
   } else {
     c.held = 0
-    if (walking || byHand) c.back = undefined
-    if (glance !== undefined) {
-      c.back = undefined
-      turnTo(c, glance, dt)
-    } else if (c.back === undefined) {
-      // Let a turn that was under way run out rather than stop dead, unless a hand has taken over.
-      c.spin = byHand ? 0 : c.spin * Math.exp(-8 * dt)
-      c.yaw += c.spin * dt
-    } else if (turnTo(c, c.back, dt)) c.back = undefined
+    c.round = false
     c.frame += (0 - c.frame) * Math.min(1, dt * 2)
+  }
+  if (want !== undefined) turnTo(c, want, dt)
+  else {
+    // A turn that was under way runs out rather than stopping dead, unless a hand has taken over.
+    c.spin = byHand ? 0 : c.spin * Math.exp(-8 * dt)
+    c.yaw += c.spin * dt
   }
 }
 

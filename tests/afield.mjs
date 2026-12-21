@@ -12,6 +12,9 @@
 //   7. the close look opens and says what the bits are doing;
 //   8. nothing sounds before the first touch, the music plays after it, and Sound off stops it;
 //   9. what has been found is still there after the page is loaded again.
+// Along the way: a kin faces what it is doing, a tap on a kin answers, no button moves when another appears, a press
+// with nothing to do is answered, the thumb's stick is drawn and towed, and after a talk a kin is curious about
+// something else.
 //
 // The page is driven two ways. Real key presses and touches prove the hands work. Everything that has to take a
 // known time is stepped through the page's own clock (the dev build's `afieldDev`), so a slow machine cannot
@@ -142,6 +145,17 @@ try {
     `the fire is at ${first.x}, ${first.y}`,
   )
   assert.ok(await page.locator('.tip').isVisible(), 'no walking tip at the start')
+  // Cindrift looks at the fire it is talking about, whichever side of it that is on the screen.
+  await run(1)
+  const looks = await ev(() => {
+    const d = window.afieldDev,
+      k = d.game.kin[0]
+    return {
+      facing: d.facing('ember'),
+      side: Math.sign(d.spot(d.hearth.x, d.hearth.y, d.hearth.z).x - d.spot(k.x, k.y, k.z).x),
+    }
+  })
+  assert.equal(looks.facing, looks.side, 'Cindrift has its back to the fire')
   assert.equal(
     await page.locator('.sound').textContent(),
     'Tap to hear the valley',
@@ -162,7 +176,21 @@ try {
     await touch('touchStart', [{ x: 80, y: 600 }])
     await touch('touchMove', [{ x: 80, y: 540 }])
     await page.waitForTimeout(1500)
+    // The stick is drawn under the thumb. A thumb that went further than its ring has towed the ring along, so that
+    // coming back one ring's width stands the hero still, and a little more turns them round.
+    const ring = page.locator('.stick'),
+      ringAt = async () => {
+        const b = await ring.boundingBox()
+        return { x: b.x + b.width / 2, y: b.y + b.height / 2 }
+      }
+    assert.ok(await ring.isVisible(), 'no stick is drawn under the thumb')
+    assert.ok(!(await ring.getAttribute('class')).includes('hint'))
+    await touch('touchMove', [{ x: 80, y: 400 }])
+    await page.waitForFunction(() => parseFloat(document.querySelector('.stick').style.top) < 460)
+    const towed = await ringAt()
+    assert.ok(Math.abs(towed.y - 446) < 3 && Math.abs(towed.x - 80) < 3, JSON.stringify(towed))
     await touch('touchEnd', [])
+    await ring.waitFor({ state: 'hidden' })
   } else {
     await page.keyboard.down('w')
     await page.waitForTimeout(1500)
@@ -197,7 +225,13 @@ try {
   // (The hero was set down from another hillside: a moment to land.)
   await run(2.5)
   assert.equal(await page.locator('.prompt').textContent(), 'Hearth stones')
-  const cold = await state()
+  const cold = await state(),
+    places = async () => {
+      const at = {}
+      for (const name of ['big', 'jump', 'look']) at[name] = await page.locator('.pad .' + name).boundingBox()
+      return at
+    },
+    buttons = await places()
   if (mobile) {
     // The big button, held with a thumb.
     const b = await page.locator('.pad .big').boundingBox()
@@ -221,12 +255,49 @@ try {
   assert.equal(warm.wonders['warmth-moves'], 'open')
   assert.match(await page.locator('.say').textContent(), /Why\?/)
   assert.equal(await page.locator('.chip em').count(), 1, 'the kin with a question is not marked')
+  // Talk has come, and nothing under the thumb has moved to make room for it.
+  assert.ok(await page.locator('.pad .talk').isVisible())
+  assert.deepEqual(await places(), buttons, 'the buttons moved when Talk appeared')
+  // In the hug Cindrift faces the stones.
+  await run(0.5, ['KeyE'])
+  const hugs = await ev(() => {
+    const d = window.afieldDev,
+      k = d.game.kin[0]
+    return {
+      facing: d.facing('ember'),
+      side: d.spot(d.hearth.x, d.hearth.y, d.hearth.z).x - d.spot(k.x, k.y, k.z).x,
+    }
+  })
+  assert.ok(Math.abs(hugs.side) < 6 || hugs.facing === Math.sign(hugs.side), 'it hugs with its back')
 
   // ---- 4. The talk ----
   const tell = page.locator('.tell')
+  // A finger or the mouse on Cindrift itself, with its "?" over it, opens the talk. (T and the Talk button do too.)
+  const kinSpot = (i) =>
+    ev((i) => {
+      const d = window.afieldDev,
+        k = d.game.kin[i]
+      d.step(1 / 30)
+      return d.spot(k.x, k.y + 12, k.z)
+    }, i)
+  const tapAt = (s) => (mobile ? page.touchscreen.tap(s.x, s.y) : page.mouse.click(s.x, s.y))
+  await tapAt(await kinSpot(0))
+  await tell.waitFor()
+  await tell.locator('.leave').click()
+  await tell.waitFor({ state: 'hidden' })
   if (mobile) await page.locator('.pad .talk').tap()
   else await page.keyboard.press('t')
   await tell.waitFor()
+  // The two who are talking stay in sight above the words.
+  await run(1.5)
+  const seen = await ev(() => {
+      const d = window.afieldDev,
+        k = d.game.kin[0]
+      return [d.spot(k.x, k.y, k.z), d.spot(d.hero.x, d.hero.y, d.hero.z)]
+    }),
+    words = await tell.boundingBox()
+  for (const s of seen)
+    assert.ok(s && s.x > 0 && s.x < size.width && s.y < words.y, `hidden by the talk: ${JSON.stringify(s)}`)
   const choices = tell.locator('.choices button')
   assert.equal(await choices.count(), 3)
   // Find an answer that does not fit, by what the kin says back: it is offered another go, and the answer is
@@ -237,7 +308,12 @@ try {
     if (await next.count()) {
       const label = await next.textContent()
       if (label === 'Think again') wrongs++
+      // In the first talk every reply has a moving picture beside it.
+      if (label === 'Think again' || label === 'Go on')
+        assert.ok(await tell.locator('.show canvas').isVisible(), 'the reply shows nothing')
       await next.click()
+      // (A panel fades for a moment before it is gone.)
+      if (label === 'Off we go') await tell.waitFor({ state: 'hidden' })
       if (label === 'Think again') assert.ok((await tell.locator('.choices button.tried').count()) >= 1)
       continue
     }
@@ -259,7 +335,30 @@ try {
   assert.match(await notes.locator('section').textContent(), /jiggling/)
   assert.match(await notes.locator('.knack').textContent(), /Belly hug/)
   await notes.locator('.leave').click()
-  assert.ok(await notes.isHidden(), 'the notebook would not shut')
+  await notes.waitFor({ state: 'hidden' })
+
+  // ---- 4b. What next: a few seconds after the talk Cindrift trots toward something and wonders about it ----
+  await face(H.x + 60, H.z + 60, H.x, H.z)
+  await run(9)
+  const next = await page.locator('.say').textContent()
+  assert.match(next, /^Cindrift.*(fire|river|rocks|stone)/, `nothing was said after the talk: ${next}`)
+  // Touched with nothing to ask, it hops and calls, and nothing opens.
+  await tapAt(await kinSpot(0))
+  assert.ok((await ev(() => window.afieldDev.lives.ember.leap)) > 0, 'a touched kin did not answer')
+  assert.ok(await tell.isHidden())
+  // The big button with nothing in reach is pale, and a press of it is answered.
+  await ev(() => {
+    const d = window.afieldDev
+    d.game.rocks.away = d.game.rocks.splice(0)
+  })
+  await run(0.3)
+  assert.ok((await page.locator('.pad .big').getAttribute('class')).includes('idle'))
+  await run(0.2, ['KeyE'])
+  assert.match(await page.locator('.say').textContent(), /Nothing here to hug/)
+  await ev(() => {
+    const d = window.afieldDev
+    d.game.rocks.push(...d.game.rocks.away)
+  })
 
   // ---- 5. The cold kin by the river ----
   await face(H.x + 28, H.z + 14, H.x, H.z)
@@ -289,6 +388,8 @@ try {
   const dry = await state()
   await run(4, ['KeyE'])
   const wet = await state()
+  // What the water is doing is said at the stones: how hot they were, how warm they are, and that they are drying.
+  assert.match(await page.locator('.prompt').textContent(), /^Hearth stones \d+° to \d+° · drying$/)
   assert.ok(wet.hearth.wet > 0 && wet.hearth.temp < dry.hearth.temp - 3 && wet.dew.cups < dry.dew.cups - 3)
   await run(20)
   assert.equal((await state()).wonders['wet-cools'], 'open', 'the wet stones drying cold went unnoticed')
@@ -330,6 +431,10 @@ try {
   else await page.keyboard.press('l')
   await lens.waitFor()
   await page.waitForFunction(() => document.querySelector('.lens p').textContent.length > 20)
+  assert.ok(
+    await lens.locator('p').evaluate((e) => parseFloat(getComputedStyle(e).fontSize) >= 14),
+    'the words of the close look are too small',
+  )
   assert.match(await lens.locator('p').textContent(), /bits/)
   if (mobile) await page.locator('.pad button', { hasText: 'Look close' }).tap()
   else await page.keyboard.press('l')
@@ -371,7 +476,7 @@ try {
   for (const b of await page.locator('.top button, .top a').all()) {
     const r = await b.boundingBox(),
       font = await b.evaluate((e) => parseFloat(getComputedStyle(e).fontSize))
-    assert.ok(r.height >= 39.5 && font >= 14, `a chip is too small: ${r.height}px tall, ${font}px text`)
+    assert.ok(r.height >= 43.5 && font >= 14, `a chip is too small: ${r.height}px tall, ${font}px text`)
     assert.ok(r.x >= 0 && r.x + r.width <= size.width, 'a chip runs off the screen')
   }
   assert.match(await page.locator('a.home').getAttribute('href'), /\.\.\/index\.html$/)

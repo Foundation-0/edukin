@@ -130,10 +130,28 @@ attribute float aTall;
 uniform mat4 uView;
 uniform vec3 uEye, uRight;
 uniform vec4 uSee;
+uniform vec4 uAlso;
+uniform vec3 uKeep;
 uniform float uTime, uWind;
 varying vec2 vUv;
 varying vec3 vTone;
 varying float vDist, vSee;
+// How much is drawn of a whole figure that stands on the line from the camera to someone who should be seen (their
+// place east and south, chest height, and a switch: 1 while walking, 2 when they are what the picture is about, and
+// then even the edge of a leaf is out of the way).
+float opened(vec4 who) {
+  vec2 toThem = who.xy - uEye.xz;
+  float len = max(length(toThem), 0.001);
+  vec2 dir = toThem / len;
+  vec2 rel = aBase.xz - uEye.xz;
+  float along = dot(rel, dir);
+  float side = abs(rel.x * dir.y - rel.y * dir.x);
+  float wide = abs(aOff.x);
+  float sight = uEye.y + (who.z - uEye.y) * clamp(along / len, 0.0, 1.0);
+  if (along >= len - 8.0 || along <= -wide - 8.0 || aBase.y + aTall <= sight - 4.0) return 1.0;
+  float edge = who.w > 1.5 ? wide + 8.0 : wide * 0.7 + 2.0;
+  return smoothstep(edge, edge + 10.0, side);
+}
 void main() {
   float lean = aSway.x * uWind * (sin(uTime * 1.9 + aSway.y) * 0.6 + sin(uTime * 0.7 + aSway.y * 1.7) + 0.5);
   vec3 p = aBase + uRight * (aOff.x + lean) + vec3(0.0, aOff.y, 0.0);
@@ -141,21 +159,15 @@ void main() {
   vTone = aTone;
   vDist = distance(p, uEye);
   // A whole figure that stands on the line from the camera to the hero, and is tall enough to hide them, fades
-  // out: the nearer the line, the less of it is drawn. uSee is the hero's place (x, z, chest height) and a switch.
+  // out: the nearer the line, the less of it is drawn. uSee is the hero, and uAlso a kin that is hugging or talking.
   float see = 1.0;
   if (uSee.w > 0.0 && aTall > 0.0) {
-    vec2 toHero = uSee.xy - uEye.xz;
-    float len = max(length(toHero), 0.001);
-    vec2 dir = toHero / len;
-    vec2 rel = aBase.xz - uEye.xz;
-    float along = dot(rel, dir);
-    float side = abs(rel.x * dir.y - rel.y * dir.x);
-    float wide = abs(aOff.x);
-    float sight = uEye.y + (uSee.z - uEye.y) * clamp(along / len, 0.0, 1.0);
-    if (along < len - 8.0 && along > -wide - 8.0 && aBase.y + aTall > sight - 4.0)
-      see = smoothstep(wide * 0.7 + 2.0, wide * 0.7 + 12.0, side);
+    see = opened(uSee);
+    if (uAlso.w > 0.0) see = min(see, opened(uAlso));
     // A figure the camera stands beside, or inside, thins out as well: a bush is never a wall of green.
-    see = min(see, smoothstep(8.0, 34.0, length(rel) - wide * 0.6));
+    see = min(see, smoothstep(8.0, 34.0, distance(aBase.xz, uEye.xz) - abs(aOff.x) * 0.6));
+    // But never the thing a kin is busy with: that is what is being looked at. uKeep is its place and a switch.
+    if (uKeep.z > 0.0 && distance(aBase.xz, uKeep.xy) < 1.0) see = 1.0;
   }
   vSee = see;
   gl_Position = uView * vec4(p, 1.0);
@@ -287,6 +299,10 @@ export interface Frame {
   bow: { strength: number; toward: Vec3; cos: number }
   /** Where the hero is, so that whatever stands between them and the camera can be opened up. */
   hero: Vec3
+  /** A kin that is hugging, pouring or talking: it and the hero are then what the picture is about. */
+  also?: Vec3
+  /** Where the thing a kin is busy with stands (east and south): it is drawn whole, whatever it is in front of. */
+  keep?: readonly [number, number]
   /** The hero, the kin and anything else that moves, written this frame. */
   moving: Figures
   /** Mist, steam and dust (drawn over what is behind them), and light (added to it). */
@@ -417,7 +433,10 @@ export function createRenderer(
       cut.set('uWind', f.wind)
       cut.texture('uSheet', 0, sheet)
       // Only things that stand still get out of the way of the view of the hero.
-      cut.set('uSee', f.hero[0], f.hero[2], f.hero[1] + 18, 1)
+      cut.set('uSee', f.hero[0], f.hero[2], f.hero[1] + 18, f.also ? 2 : 1)
+      if (f.also) cut.set('uAlso', f.also[0], f.also[2], f.also[1] + 9, 2)
+      else cut.set('uAlso', 0, 0, 0, 0)
+      cut.set('uKeep', f.keep?.[0] ?? 0, f.keep?.[1] ?? 0, f.keep ? 1 : 0)
       still.draw(cut)
       cut.set('uSee', 0, 0, 0, 0)
       moving.draw(cut)

@@ -500,7 +500,7 @@ test('a hug is framed from the side: the camera looks across the line between ki
   assert.equal(framing(kin, kin, 1.3).yaw, 1.3)
 })
 
-test('while a hug is held the camera eases round and looks at the middle; let go and it turns back', () => {
+test('while a hug is held the camera eases round and looks at the middle; let go and it eases back', () => {
   const h = newHero(0, 0, 0),
     pair = { a: { x: 0, z: 0 }, b: { x: 30, z: 20 } },
     line = Math.atan2(30, -20),
@@ -528,10 +528,14 @@ test('while a hug is held the camera eases round and looks at the middle; let go
   assert.ok(jerk < 0.2, `its speed jumped by ${jerk} in one frame`)
   const { target } = viewOf(cam, h, () => 0)
   assert.ok(target[0] > 8 && target[2] > 5, 'the camera still looks at the hero alone')
-  // Let go: the view goes back to where "up" led before the hug, and to the hero.
+  // Let go: the view goes back to the hero but stays turned, and a second hug does not swing it again.
+  const turned = cam.yaw
   for (let i = 0; i < 400; i++) holdFrame(cam, undefined, false, 1 / 60)
   assert.ok(cam.frame < 0.01)
-  close(turn(cam.yaw, start), 0, 0.02)
+  close(cam.yaw, turned, 0.01)
+  const again = cam.yaw
+  for (let i = 0; i < 120; i++) holdFrame(cam, pair, false, 1 / 60)
+  assert.equal(cam.yaw, again)
   // A player turning the camera by hand keeps their turn; a walking hero is not framed.
   const hand = { ...newCamera(), yaw: start, idle: 0 }
   holdFrame(hand, pair, false, 1)

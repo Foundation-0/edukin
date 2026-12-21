@@ -68,7 +68,7 @@ export function showAt(id: ShowId, t: number): Show {
     case 'borrow':
       return alone('in the Sun', '#7fa05a', mix(16, 32, k))
     case 'wrapped':
-      return alone('stone in a coat', ROCK, 10)
+      return alone('wrapped stone', ROCK, 10)
     case 'both-ways': {
       // First the warm rock, then the cool one: the jiggling runs the other way.
       const second = t % (2 * RUN) >= RUN

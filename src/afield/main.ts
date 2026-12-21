@@ -517,8 +517,6 @@ async function begin() {
             lives[k.id].leap = LEAP
           }
           curious = clock + 6
-          // The hero has turned to the kin, so the view stays where the talk left it.
-          cam.back = undefined
           if (WONDER_ORDER.every((x) => game.wonders[x] === 'told')) later(4, () => remark('told'))
           save()
         }
@@ -1435,8 +1433,8 @@ async function begin() {
       if (q.body.wet > 0.02)
         puddle(
           q.x,
-          q.z + (q === hearth ? 4 : 3),
-          (q === hearth ? 17 : q.tall * 0.9) * (0.35 + 0.65 * Math.min(1, Math.sqrt(q.body.wet / 3))),
+          q.z + 2,
+          (q === hearth ? 27 : q.tall * 0.9 + 9) * (0.35 + 0.65 * Math.min(1, Math.sqrt(q.body.wet / 3))),
         )
     for (const p of game.patches)
       if (p.body.wet > 0.02) puddle(p.x, p.z, 4 + 11 * Math.min(1, Math.sqrt(p.body.wet / 3)))
@@ -1551,12 +1549,24 @@ async function begin() {
     const [words, verb] = talking ? ['', 'Hug'] : promptOf(lead)
     hud.prompt(words, verb)
     // The words about a thing stand at its foot; what a kin says stands over its head.
-    hud.promptAt(
-      words && aim ? spotOf(aim.at[0], footing(aim.at[0], aim.at[2]) - 4, aim.at[2] + 6) : undefined,
-    )
+    let foot: Spot | undefined
+    if (words && aim) {
+      // A little toward the camera from the middle of the thing, and clear of the water if it is wet.
+      const near = aim.kind !== 'water' && aim.body.wet > 0.02 ? 25 : 9,
+        dx = eye[0] - aim.at[0],
+        dz = eye[2] - aim.at[2],
+        d = Math.hypot(dx, dz) || 1,
+        x = aim.at[0] + (dx / d) * near,
+        z = aim.at[2] + (dz / d) * near
+      foot = spotOf(x, footing(x, z) - 3, z)
+    }
+    hud.promptAt(foot)
     if (hud.saying && speaker)
       hud.sayAt(
-        spotOf(speaker.x, headOf(speaker) + (asking.has(speaker.id) ? 17 : 3), speaker.z),
+        // From under a kite the kin is far below: its words go to the foot of the screen, off the hero.
+        hero.grounded
+          ? spotOf(speaker.x, headOf(speaker) + (asking.has(speaker.id) ? 17 : 3), speaker.z)
+          : undefined,
         spotOf(hero.x, hero.y + hc.h + 1, hero.z),
       )
     hud.up(hero.grounded ? 'Jump' : 'Kite')
@@ -1583,7 +1593,8 @@ async function begin() {
       hud.lens(said, halves)
     } else hud.lens(undefined)
 
-    const from = (w.windFrom * Math.PI) / 180
+    const star = talking ? asker : acting && aim ? lead : undefined,
+      from = (w.windFrom * Math.PI) / 180
     drift[0] -= Math.sin(from) * w.windSpeed * dt * 0.002
     drift[1] += Math.cos(from) * w.windSpeed * dt * 0.002
     renderer!.draw({
@@ -1596,6 +1607,8 @@ async function begin() {
       drift,
       bow,
       hero: [hero.x, hero.y, hero.z],
+      also: star && [star.x, star.y, star.z],
+      keep: aim && (acting || changed()) ? [aim.at[0], aim.at[2]] : undefined,
       moving,
       soft,
       bright,
