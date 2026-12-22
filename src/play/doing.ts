@@ -17,6 +17,8 @@ export type Act =
   | 'another'
   /** The companion is wondering about something: it points at it, or has a picture of it over its head. */
   | 'ask'
+  /** It has asked, and its question is up: the words are those of the question's own button. */
+  | 'follow'
   /** A sign, a tool in the grass or some other loose thing, a landmark. */
   | 'look'
   | 'take'
@@ -61,6 +63,7 @@ export function doingWords(d: Doing): string {
       return on('Look at')
     case 'take':
       return on('Pick up')
+    case 'follow':
     case 'visit':
       return d.name ?? ''
     case 'touch':

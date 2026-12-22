@@ -121,7 +121,7 @@ export interface PlayEnv {
   late?: number
   /** How near a tap must come, in world units, when a finger made it. A mouse is exact: 0. */
   finger?: number
-  /** Something else has the companion or the child's eye: a thing it has noticed, a celebration. */
+  /** Something else has the companion or the child's eye: a thing it has noticed, its question, a celebration. */
   noticing?: boolean
   /** A note of the page is up. A show already begun goes on under it, but none begins. */
   reading?: boolean
@@ -2636,9 +2636,11 @@ export function createPlayView(hooks: PlayHooks) {
     on?: string,
     /** The tap is on the picture of something big: a specimen, a sign, a landmark. */
     big = !!on,
+    /** The tap is close to the hero and yet not for the hand: on a kin, a sign, a tool or a landmark beside them. */
+    past = false,
   ): boolean | PlayWalk {
     if (env.hold) return false
-    if (held && onHand(p, env)) {
+    if (held && !past && onHand(p, env)) {
       blow(env)
       return true
     }
@@ -2651,8 +2653,8 @@ export function createPlayView(hooks: PlayHooks) {
     }
     if (loose.held) {
       // On the hero: let it fall. On a sign or the companion: that is what is meant. Anywhere else: a lob to that spot.
-      if (onHand(p, env)) return drop(env)
-      if (beat < 16) return false
+      if (!past && onHand(p, env)) return drop(env)
+      if (past || beat < 16) return false
       const dx = p.x - env.hero.x,
         dy = p.y - env.hero.y
       throwIt(env, lobTo(throwFrom(env, { x: dx, y: dy }), p), undefined, true)
@@ -3314,16 +3316,16 @@ export function createPlayView(hooks: PlayHooks) {
     },
     /**
      * Whether a press here is on one of play's own things: what is in the hand, a clock in the grass, a loose thing, the
-     * shy kin.
+     * shy kin. `past` is as in `tap`.
      */
-    over: (p: Point, env: PlayEnv) =>
+    over: (p: Point, env: PlayEnv, past = false) =>
       !env.hold &&
-      (onHand(p, env) ||
+      ((!past && onHand(p, env)) ||
         onShy(p) ||
         (!held && !loose.held && (!!clockUnder(p, env) || !!looseUnder(p, env)))),
-    /** With empty hands: a pebble lobbed into the water at a spot. */
+    /** A pebble from between the feet, lobbed into the water at a spot. A clock in the hand stays there. */
     lob: (to: Point, env: PlayEnv) => {
-      if (env.hold || held || loose.held) return
+      if (env.hold || loose.held) return
       look(env, to)
       if (loose.lob(looseWorld(env), hand(env), to)) hooks.sound('puff')
     },

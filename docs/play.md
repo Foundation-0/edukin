@@ -155,8 +155,8 @@ downwind, water rings. What everything answers is in `src/play/answers.ts`:
 A second tap on the same thing, or a tap on its name
 label, opens the lens as before. Nothing in the lens has been removed.
 
-A tap on open water throws a pebble there, picked up from between the hero's feet. If the water is too far to reach, the
-hero walks to the bank first. The
+A tap on open water throws a pebble there, picked up from between the hero's feet, also with a seed head in the hand,
+which stays in it. If the water is too far to reach, the hero walks to the bank first. The
 splash and the flight are the physics core's own, and the rings are part of the water's surface: on the river they
 slide downstream at the pace a floating seed does, and on the pond they stay where they are. A seed boat close to the
 splash is pushed off by it. Nobody says any of this. A tap on the planks of a bridge crosses it.
@@ -181,8 +181,13 @@ thing to carry it, and pull anywhere else and I follow your finger.*
 
 - A flat pebble flicked hard at the water skips, and each skip is a note higher. A gentle throw or a stick does not. How
   things fly, bounce, roll, skip, sink and float is the physics core's ([physics.md](physics.md)).
-- A tap on the picture of a plant, a flag or a sign means that. A small thing in front of it is meant only when the tap is
-  right on it, and nothing is strewn at the foot of a flag, a sign or an instrument.
+- A tap on the picture of a plant, a flag or a sign means that. A plant, a rock or bare ground is a spot to throw at with a
+  thing in the hand. A sign, a tool, a landmark, a flag or a kin is not: the hero goes to it, or strokes the kin, and keeps
+  what is in the hand.
+- A tap close to the hero is on the companion, and not on the hand, when it is on the companion's body and nearer to that
+  than to the hero.
+- A small thing in front of a picture is meant only when the tap is right on it, and nothing is
+  strewn at the foot of a flag, a sign or an instrument.
 - What comes down on a bridge lies on the planks. What floats goes through under them, out of sight and out of reach.
 - While something is in the hand, E, the big button and the light are about that and nothing else: "Blow", or
   "Throw · Pebble".
@@ -216,6 +221,8 @@ There are four of these shows (`src/physics/shows.ts`):
 - Then it asks why. The three answers are buttons beside the canvas (keys 1 to 3), and the valley goes on behind them. A
   wrong idea a body can test is tried out in front of the child, then the other two answers stay. The right one is
   said back, saved in the sketchbook ("I worked it out"), and linked to its pattern's page.
+- One question at a time: while the kin's other question is up over its head (`src/play/askaloud.ts`) no show begins, and one
+  that is only a thought is let go.
 - One voice at a time: the page's own chips wait while the kin thinks or talks. Its line still answers what the child
   touches while the kin only thinks. While the kin talks and asks, the line waits, and has its whole time afterwards
   (`src/says.ts`). A card the child opens comes before the kin's question.
@@ -230,7 +237,8 @@ What the child taps is what the game lights, names, walks to and acts on, all th
   thing, its lit outline and the key itself all come from that one answer, so they cannot disagree. The button names
   the act and the thing: "Shake · Silver birch", "Dip a hand in · River", "Examine · Rock", "Blow". While the hero is on
   the way it already says what will happen there. When the companion is wondering about something it says "Ask" and the
-  kin's name.
+  kin's name. While its question is up over its head, E and the button are for that question ("Let's look"), until the
+  child takes a step, taps something else or has a thing in the hand.
 - **One light.** The thing the hand means has a steady gold outline (a sign or a tool stands in a pool of light), and the
   glints that say "look here" elsewhere are quiet meanwhile. There is one name on the valley at a time, and a name that
   had to move aside keeps hold of its owner by a thread.
