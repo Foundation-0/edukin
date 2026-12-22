@@ -141,22 +141,38 @@ try {
   // Let go just upwind of the middle of the river, so the wind sets it down on the water.
   const gap = riverWidth(wet.y)
   assert.ok(gap > 12, 'the river is wide enough there to aim at: ' + gap)
-  const breeze = await page.evaluate((p) => window.edumonDev.physics.field(p.x, p.y, 0.4).wind, wet)
-  const before = await page.evaluate(() => window.edumonDev.play.seeds().map((q) => q.n))
-  // A seed let go from the check's height (2 to 6 units) is in the air for a second or so; 7 units a second for
-  // each m/s of wind.
-  await page.evaluate((p) => window.edumonDev.play.dropSeed(p.x, p.y), { x: wet.x - breeze.x * 7, y: wet.y - breeze.y * 7 })
-  const mine = (await page.evaluate(() => window.edumonDev.play.seeds())).find((q) => q.by === 'hero' && !before.includes(q.n))
-  assert.ok(mine, 'the seed is in the air')
-  // Both counts in one go: a seed can come down between two questions.
-  const [inAir, inView] = await page.evaluate(() => [window.edumonDev.physics.state().pools, window.edumonDev.play.state()])
-  assert.ok(inAir.seeds >= 1, 'the physics state counts the seeds in the air: ' + inAir.seeds)
-  assert.equal(inAir.seeds, inView.seeds, 'and it is the same count the play view gives')
+  let mine, f0
   const afloat = async () => (await page.evaluate(() => window.edumonDev.play.floating())).find((f) => f.n === mine.n)
-  let f0
-  for (let i = 0; i < 80 && !f0; i++) {
-    f0 = await afloat()
-    if (!f0) await page.waitForTimeout(100)
+  // A gust carries about one seed in seven right across, and the shy kin catches a few, so there may be another.
+  for (let go = 0; go < 5 && !f0; go++) {
+    const breeze = await page.evaluate((p) => window.edumonDev.physics.field(p.x, p.y, 0.4).wind, wet)
+    const before = await page.evaluate(() => window.edumonDev.play.seeds().map((q) => q.n))
+    // A seed let go from the check's height (2 to 6 units) is in the air for a second or so; 7 units a second for
+    // each m/s of wind.
+    await page.evaluate((p) => window.edumonDev.play.dropSeed(p.x, p.y), { x: wet.x - breeze.x * 7, y: wet.y - breeze.y * 7 })
+    mine = (await page.evaluate(() => window.edumonDev.play.seeds())).find((q) => q.by === 'hero' && !before.includes(q.n))
+    assert.ok(mine, 'the seed is in the air')
+    // Both counts in one go: a seed can come down between two questions.
+    const [inAir, inView] = await page.evaluate(() => [window.edumonDev.physics.state().pools, window.edumonDev.play.state()])
+    assert.ok(inAir.seeds >= 1, 'the physics state counts the seeds in the air: ' + inAir.seeds)
+    assert.equal(inAir.seeds, inView.seeds, 'and it is the same count the play view gives')
+    // What became of it: on the water, on the ground, or caught in the air by the shy kin.
+    let end
+    for (let i = 0; i < 80 && !f0 && !end; i++) {
+      f0 = await afloat()
+      end = await page.evaluate((n) => {
+        const { physics, play } = window.edumonDev
+        if (play.floating().some((f) => f.n === n) || play.seeds().some((q) => q.n === n)) return
+        const down = physics.log().find((f) => f.kind === 'landed' && f.id === n)
+        return down ?? { kind: 'caught', kin: play.state().shy?.state }
+      }, mine.n)
+      if (!f0 && !end) await page.waitForTimeout(100)
+    }
+    if (f0) break
+    assert.ok(end, 'the seed came to an end')
+    assert.notEqual(end.ground, 'water', 'a seed that came down on the water floats: ' + JSON.stringify(end))
+    if (end.kind === 'caught') assert.ok(['pounce', 'joy', 'chase'].includes(end.kin), 'only the shy kin takes a seed out of the air: ' + end.kin)
+    console.log(end.kind === 'caught' ? '     the shy kin caught a seed over the river' : `     a gust took a seed ${end.far.toFixed(0)} units, over the river to the ${end.ground}`)
   }
   assert.ok(f0, 'the seed came down on the river and floats')
   const onWater = await page.evaluate(() => window.edumonDev.physics.state().pools)
