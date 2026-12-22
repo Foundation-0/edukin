@@ -2668,7 +2668,9 @@ export function world(
         art = creature(f.id, shownEvolved(mate, g)),
         s = 0.7,
         y = f.y - lift
-      mobs.push({ x: f.x, y, art, scale: s, flip: f.flip, priority: f.y, cast: 'round', ground: f.y })
+      // Many come out under a tree or behind a rock. While it is welcomed the newcomer is drawn in front of that.
+      const front = staying && f === tail.line.at(-1) ? 60 : 0
+      mobs.push({ x: f.x, y, art, scale: s, flip: f.flip, priority: f.y + front, cast: 'round', ground: f.y })
       if (ceremony || ready?.id !== f.id) return
       mobs.push({ x: f.x, y: f.y, art: noArt, scale: 1, priority: f.y - 0.01, paint: () => drawReady(ctx, f.id, Math.round(f.x), Math.round(y), s * art.height, wall, still) })
       cues.push(() => drawBang(ctx, f.x, y - s * art.height - 7, wall, still))
