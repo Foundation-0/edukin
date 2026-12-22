@@ -203,40 +203,68 @@ try {
     }
     return null
   }
+  /**
+   * A tap this near to the hero's body (world units) means the hero, and with a clock in the hand it blows: SELF_R in
+   * src/physics/hands.ts and a little more. While the hero walks, the way covered between the look and the tap counts
+   * too, which on a busy machine is a good stretch.
+   */
+  const selfR = (walking) => (walking ? 60 : 27)
+  const onHero = (p, hero, walking) => Math.hypot(p.x - hero.x, p.y - (hero.y - 12)) < selfR(walking)
+  /** The hero has come to a stop: where the hero is now is where the hero will be when the tap lands. */
+  const rested = async (ms = 6000) => {
+    const end = Date.now() + ms
+    let s = await state()
+    while (Date.now() < end) {
+      await page.waitForTimeout(150)
+      const next = await state()
+      if (far(next.hero, s.hero) < 0.5) return next
+      s = next
+    }
+    return s
+  }
   /** A tap on the ground at a world point, or as near to it as the screen and the buttons on it allow. */
-  const tapGround = async (p, s) => {
+  const tapGround = async (p, s, walking = false) => {
     const x = Math.min(Math.max(p.x, s.camera.x + 20), s.camera.x + s.view.w - 20),
       y = Math.min(Math.max(p.y, s.camera.y + 20), s.camera.y + s.view.h - 20)
     const at = await page.evaluate(
-      ({ to, hero }) => {
+      ({ to, hero, self }) => {
         const w = window.edumonWorld,
           a = w.toScreen(to),
-          h = w.toScreen(hero)
-        // Step back toward the hero until the point is on the valley itself, not on a button drawn over it.
+          h = w.toScreen(hero),
+          body = w.toScreen({ x: hero.x, y: hero.y - 12 }),
+          edge = w.toScreen({ x: hero.x + self, y: hero.y - 12 }).x - body.x
+        // Step back toward the hero until the point is on the valley itself, not on a button drawn over it, and
+        // never as far back as the hero: that would be a breath and not a walk.
         for (let k = 0; k <= 6; k++) {
           const x = a.x + ((h.x - a.x) * k) / 8,
             y = a.y + ((h.y - a.y) * k) / 8
+          if (Math.hypot(x - body.x, y - body.y) < edge) break
           if (document.elementFromPoint(x, y)?.id === 'world') return { x, y }
         }
         return null
       },
-      { to: { x, y }, hero: s.hero },
+      { to: { x, y }, hero: s.hero, self: selfR(walking) },
     )
     if (at) await (mobile ? page.touchscreen.tap(at.x, at.y) : page.mouse.click(at.x, at.y))
   }
   /** Walks to a world point with taps on the ground, however far off the screen it is. */
   const walkTo = async (p, near, ms) => {
     const end = Date.now() + ms
-    let s = await state()
-    while (Date.now() < end && far(s.hero, p) > near && !s.team.includes('pip')) {
-      await tapGround(p, s)
+    let s = await state(),
+      walking = false
+    // A place under the hero's own hand has been reached: one more tap there would blow the clock on the way, and with
+    // two or three of those the kin was won over before any seed had been watched.
+    while (Date.now() < end && far(s.hero, p) > near && !onHero(p, s.hero, walking) && !s.team.includes('pip')) {
+      await tapGround(p, s, walking)
       await page.waitForTimeout(650)
       // A tap on the way can fall on a landmark, which has a card of its own. Close it and walk on.
       if (!(await overlayHidden())) {
         await page.keyboard.press('Escape')
         await page.waitForTimeout(300)
       }
-      s = await state()
+      const next = await state()
+      walking = far(next.hero, s.hero) > 1
+      s = next
     }
     return s
   }
@@ -321,7 +349,8 @@ try {
       const now = await state()
       if (!now.shy || far(now.shy, kin) < 40) break
     }
-    s = await state()
+    // Standing still first: a breath is a tap on the hero, and it has to land where the hero is.
+    s = await rested()
     if (joined(s)) break
     if (!s.held) continue
     await page.waitForTimeout(400)
@@ -330,7 +359,8 @@ try {
       await page.keyboard.press('Escape')
       await page.waitForTimeout(300)
     }
-    trustBefore = (await state()).shy?.trust ?? trustBefore
+    s = await state()
+    trustBefore = s.shy?.trust ?? trustBefore
     // Blow: E, or on a phone a tap on the hero.
     if (mobile) await tapWorld({ x: s.hero.x, y: s.hero.y - 12 })
     else await page.keyboard.press('e')
