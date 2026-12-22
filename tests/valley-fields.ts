@@ -1,0 +1,96 @@
+/**
+ * The real valley as the physics modules meet it: the land, the rocks and trees that break the wind, the walls
+ * and the river, with the almanac's own weather for any game minute. Put together the way src/world.ts does it,
+ * so that a rule can be tested on the map the child walks on and not only on a small made up world.
+ */
+import { heightAt, RIVER_HEAD } from '../src/curiosity/geography'
+import { onBridge, river, riverWidth, Trails, water } from '../src/land'
+import { airTemperature, leafState, riverFactor, skyAt } from '../src/living/almanac'
+import { specimenBlocks, specimensOf, trailDistance } from '../src/living/specimens'
+import type { Sky } from '../src/living/types'
+import { shelterIndex, type Shelter } from '../src/physics/air'
+import { fieldsOf, type LiveFields } from '../src/physics/fields'
+import type { Patch } from '../src/physics/heat'
+import { MAP } from '../src/physics/units'
+import type { RiverGeom } from '../src/physics/water'
+
+/** The same curvature the world reads off the river's centre line. */
+export function bend(y: number): number {
+  const d1 = (river(y + 2) - river(y - 2)) / 4
+  const d2 = (river(y + 6) - 2 * river(y) + river(y - 6)) / 36
+  return d2 / (1 + d1 * d1) ** 1.5
+}
+export const RIVER: RiverGeom = {
+  centre: river,
+  half: riverWidth,
+  curvature: bend,
+  runs: (y) => y >= RIVER_HEAD.y,
+}
+
+const specs = specimensOf('valley')
+const paths = new Trails(specimenBlocks('valley'))
+export const walkable = (x: number, y: number): boolean => paths.walkable(x, y)
+export const ROCKS: Patch[] = specs
+  .filter((s) => s.kind === 'rock')
+  .map((s) => ({ x: s.x, y: s.y, r: (s.block?.rx ?? 10) + 6, surface: 'rock' }))
+
+export type Obstacle = Shelter & { kind: 'tree' | 'rock' }
+/** What breaks the wind on a day of the year. */
+export function obstacles(day: number): Obstacle[] {
+  const out: Obstacle[] = []
+  for (const s of specs) {
+    if (s.kind === 'tree') {
+      const h = s.tree?.height ?? 8
+      const porosity = leafState(s.taxon, day, s.seed).leaf >= 0.5 ? 0.35 : 0.7
+      out.push({ kind: 'tree', x: s.x, y: s.y, r: s.block?.rx ?? 0.4 * h, h, porosity })
+    } else if (s.kind === 'rock') {
+      const r = s.block?.rx ?? 10
+      out.push({ kind: 'rock', x: s.x, y: s.y, r, h: r / MAP, porosity: 0 })
+    }
+  }
+  return out
+}
+
+export interface Valley {
+  sky: Sky
+  obstacles: Obstacle[]
+  /** The unit vector the wind blows toward. */
+  down: { x: number; y: number }
+  /** The fields as they are at a sim second. Each call gives its own. */
+  at(sim: () => number): LiveFields & { deck(x: number, y: number): boolean }
+}
+
+/** The valley at one game minute of one save. */
+export function valley(seed: number, minute: number): Valley {
+  const sky = skyAt(minute, seed)
+  const airC = airTemperature(minute, seed, { altitude: 0 })
+  const flow = riverFactor(minute, seed)
+  const list = obstacles(sky.dayOfYear)
+  const shelters = shelterIndex(list)
+  const from = (sky.weather.windFrom * Math.PI) / 180
+  return {
+    sky,
+    obstacles: list,
+    down: { x: -Math.sin(from), y: Math.cos(from) },
+    at(sim) {
+      const f = fieldsOf({
+        seed,
+        sim,
+        minute: () => minute,
+        breeze: () => sky.weather,
+        airC: () => airC,
+        wet: () => 0,
+        frost: () => false,
+        riverFactor: () => flow,
+        water,
+        walkable,
+        heightAt,
+        onPath: (x, y) => trailDistance(x, y, 26) < 26,
+        river: RIVER,
+        patches: ROCKS,
+        shelters,
+      })
+      return Object.assign(f, { deck: onBridge })
+    },
+  }
+}
