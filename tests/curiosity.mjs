@@ -493,7 +493,11 @@ try {
     // The air wobbles over a rock while the Sun warms it, and not in the dark or under cloud.
     await t.press(page.locator('.fieldbook [data-act="close"]'))
     const { t: now, seed } = await page.evaluate(() => {
-      const { living } = window.edumonDev.g
+      const { g } = window.edumonDev,
+        { living } = g
+      // Cindrift came along for the kin page above. Here it is still in hiding.
+      g.team = g.team.filter((m) => m.id !== 'ember')
+      delete g.curiosity.emerged.ember
       living.readings.push({ ...living.readings.at(-1), n: 9003, investigation: 'air-temp', value: 11, unit: '°C' })
       return { t: living.t, seed: living.seed }
     })
