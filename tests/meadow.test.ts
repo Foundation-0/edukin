@@ -758,10 +758,56 @@ test('kin sight lasts four seconds, rests two, and draws no more than 48 marks',
   assert.ok(m.view.sight(m.env))
 })
 
+test('the child can turn while E is down: the throw and the breath go the way the hero looks', () => {
+  const m = field()
+  m.view.debug.drop('pebble', 6, 3)
+  m.run(0.1)
+  m.view.interact(m.env, 'take')
+  m.view.interact(m.env)
+  m.run(0.3)
+  m.env.facing = 'up'
+  m.run(0.3)
+  m.view.interactUp(m.env)
+  const dir = m.facts('thrown')[0].dir!
+  assert.ok(Math.abs(dir.x) < 1e-6 && dir.y < -0.99, 'thrown up the screen, the way the hero turned')
+  // The same for a breath: a leaf to the south stirs only once the hero looks that way.
+  const n = field({ wind: 0 })
+  const id = n.view.debug.drop('leaf', 0, 22)
+  n.run(0.1)
+  n.view.breathe(n.env)
+  n.run(0.3)
+  assert.equal(n.thing(id).state, 'rest')
+  n.env.facing = 'down'
+  n.run(0.5)
+  assert.ok(n.thing(id).y > 26, 'it scuds away: ' + n.thing(id).y)
+})
+
+test('a standing clock that the breath over the clock in the hand also strips is written down as the child\u2019s', () => {
+  const m = field()
+  // Past the quiet start of a new game, when no wind takes a standing head yet.
+  m.g.play.firsts['first-catch'] = 1
+  m.besideClock(16)
+  m.view.interact(m.env, 'pick')
+  const ripe = m.view.debug.clocks().filter((q) => q.head === 'clock')
+  // Another clock to stand a step west of, whatever it is.
+  const c = ripe.sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y))[0]
+  Object.assign(m.env.hero, { x: c.x - 20, y: c.y })
+  m.run(0.6)
+  assert.equal(m.facts('stripped').length, 0, 'the light wind alone takes nothing')
+  m.view.interact(m.env)
+  m.run(0.6)
+  const shed = m.facts('stripped')
+  assert.ok(shed.some((f) => Math.hypot(f.x - c.x, f.y - c.y) < 1), 'the breath reaches it')
+  assert.ok(shed.every((f) => f.by === 'hero'), 'and the wind is not given the credit')
+})
+
 test('less motion changes nothing about a throw or a breath', () => {
   const tell = (reduced: boolean) => {
     const m = field({ reduced, river: 60 })
     numbers.next = 0
+    // The view does not follow the hero in quite the same way with less motion. Here it misses the splash, whose drops
+    // are then never drawn, and that must not change where one seed goes.
+    if (reduced) m.env.cam.x -= 170
     m.view.debug.drop('pebble', 6, 3)
     m.run(0.1)
     m.view.interact(m.env, 'take')
@@ -770,7 +816,17 @@ test('less motion changes nothing about a throw or a breath', () => {
     m.view.interactUp(m.env)
     m.view.hand({ kind: 'breath', phase: 'start', dir: EAST, pull: 0.5 }, m.env)
     m.run(3)
-    return JSON.stringify(m.env.log.all())
+    m.view.hand({ kind: 'breath', phase: 'end', dir: EAST, pull: 0.5 }, m.env)
+    assert.ok(m.facts('splashed').length > 0, 'the pebble went into the river')
+    // A clock blown afterwards: its seeds use the shared dice, and fly to the same places.
+    m.besideClock(16)
+    m.view.interact(m.env, 'pick')
+    m.run(1.5)
+    m.view.interact(m.env)
+    m.view.interactUp(m.env)
+    m.run(1)
+    assert.ok(m.view.debug.seeds().length >= 8)
+    return JSON.stringify([m.env.log.all(), m.view.debug.seeds()])
   }
   assert.equal(tell(true), tell(false))
 })

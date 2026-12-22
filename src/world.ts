@@ -381,9 +381,9 @@ function solid(art: HTMLCanvasElement, tan: number) {
   return next
 }
 
-/** A thing in the world that is not a specimen but can be examined: a stirring sign or a lost instrument. */
 /** A drawn button: its middle, its size and what a tap on it does. */
 type Chip = Point & { w: number; h: number; act: () => void }
+/** A thing in the world that is not a specimen but can be examined: a stirring sign or a lost instrument. */
 type Thing = Point & ({ kind: 'sign'; id: Id } | { kind: 'instrument'; id: InstrumentId })
 
 type Flier = {
@@ -1164,6 +1164,8 @@ export function world(
   const inSeconds = () => performance.now() / 1000
   function onGesture(m: Gesture | null) {
     if (!m || m.kind === 'tap' || !events.play) return
+    // Something took the valley since the finger went down: a card, a moment, a battle.
+    if (handsOff()) return letGoHands()
     if (m.kind === 'sight') {
       sight()
       return
@@ -1986,9 +1988,10 @@ export function world(
       const far = distance(leadTo, hero)
       if (far > 6) {
         const ux = (leadTo.x - hero.x) / far,
-          uy = (leadTo.y - hero.y) / far,
-          share = Math.min(1, arriveSpeed(far - 4, HERO, grip) / HERO.top)
+          uy = (leadTo.y - hero.y) / far
         pace = paceToward(ux, uy)
+        // The legs take a share of what this ground lets them do (see arriveSpeed).
+        const share = Math.min(1, arriveSpeed(far - 4, HERO, grip) / (HERO.top * pace))
         want = { x: ux * share, y: uy * share }
         led = true
       }
@@ -3306,8 +3309,10 @@ export function world(
     if (covered) hoverQuiet = wall + 3
     // The join's celebration is the child's moment too: no name labels on top of it.
     const labelsOff = !!scene || !!ceremony || covered || !!events.moment?.active || document.body.classList.contains('celebrating')
-    if (labelsOff) {
-      // No name labels while a fight is on, a moment is on, a companion changes or a card is open.
+    // A name would cover the breath or the way a throw is about to go.
+    const busy = !!events.play?.busy
+    if (labelsOff || busy) {
+      // No name labels while a fight is on, a moment is on, a companion changes, a card is open or the hands are at work.
     } else if (hover && wall < hoverQuiet) {
       // nothing yet
     } else if (hover) {
@@ -3332,7 +3337,7 @@ export function world(
     }
     events.play?.top(ctx, penv)
     prompt = undefined
-    const thing = labelsOff ? undefined : (nearThing ?? hoverThing)
+    const thing = labelsOff || busy ? undefined : (nearThing ?? hoverThing)
     // What the hands could do now. The chip for a clock or a loose thing yields to anything nearer that E would act on.
     const ripe = labelsOff || !events.play || events.play.inHand !== 'none' ? undefined : events.play.reach(penv)
     const handy =
@@ -3350,7 +3355,7 @@ export function world(
               specimen: nearSpec ? { gap: gap(nearSpec), patch: !!ripe?.patch && ripe.patch === nearSpec.id } : undefined,
             }),
           )
-    if (labelsOff) {
+    if (labelsOff || busy) {
       // nothing
     } else if (handy) {
       // Something for the hands: a clock to pick, a breath to blow, a pebble to throw or let fall.
@@ -3650,8 +3655,8 @@ export function world(
       return attended && attended.id === nearSpec?.id && wall - attended.at < 12 ? attended.id : null
     },
     interact,
-    /** E has come up: a breath may end, and a wound-up arm lets go. */
-    interactUp: () => events.play?.interactUp(playEnv()),
+    /** E has come up: a breath may end, and a wound-up arm lets go. Under a card nothing is thrown: the hand keeps it. */
+    interactUp: () => (handsOff() ? events.play?.letGo() : events.play?.interactUp(playEnv())),
     /** Lets fall what is in the hand. False when there is nothing to drop. */
     drop: () => !handsOff() && !!events.play?.drop(playEnv()),
     sight,

@@ -117,8 +117,8 @@ export type Loose = ReturnType<typeof createLoose>
 export function createLoose() {
   /** Every thing ever looked at, by its key, so it is the same thing with the same id when the hero comes back. */
   const known = new Map<string, LooseThing>()
-  /** The keys in each litter cell already looked over. */
-  const cells = new Map<string, string[]>()
+  /** The litter cells already looked over. */
+  const cells = new Set<string>()
   let near: LooseThing[] = [],
     queue: { cx: number; cy: number }[] = [],
     looked: Point | undefined,
@@ -171,10 +171,7 @@ export function createLoose() {
         found = [0, 1].flatMap((lay) =>
           litterIn(c.cx, c.cy, w.seed + lay * 7919, w.probe).map((it) => ({ ...it, key: it.key + ':' + lay })),
         )
-      cells.set(
-        c.cx + ':' + c.cy,
-        found.map((it) => it.key),
-      )
+      cells.add(c.cx + ':' + c.cy)
       for (const it of found) if (!known.has(it.key)) make(it.key, it.kind, it.x, it.y)
       if (found.length) stale = true
     }

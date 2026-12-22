@@ -248,8 +248,9 @@ export function createPlayView(hooks: PlayHooks) {
   /** Not the save's dice: play may fall differently each time. */
   const rand = dice(0x9e3779b9)
   /**
-   * The dice of the drawn wind streaks, kept apart from the others. How many streaks there are depends on the music
-   * and on the reduced motion setting, and neither may change what the seeds, the gusts and the kin do.
+   * The dice of what is only drawn, and only where it can be seen: wind streaks, dust, splashes. They are kept apart
+   * from the others. How many of these there are depends on the music, on the reduced motion setting and on where the
+   * view happens to be, and none of that may change what the seeds, the gusts and the kin do.
    */
   const airRand = dice(0x6d2b79f5)
 
@@ -368,7 +369,7 @@ export function createPlayView(hooks: PlayHooks) {
     sightAt = -99
   const amidHand = new Set<string>()
   /** What kin sight draws: one for each place of a grid round the hero. */
-  const tracers: (Point & { n: number; age: number; v: Point; wet: boolean; rise: number; on: boolean })[] = []
+  const tracers: (Point & { n: number; age: number; v: Point; wet: boolean; rise: number })[] = []
 
   const air = (env: PlayEnv): Air => ({
     dayOfYear: env.sky.dayOfYear,
@@ -457,10 +458,10 @@ export function createPlayView(hooks: PlayHooks) {
   }
   const dust = (x: number, y: number, n = 4) => {
     for (let i = 0; i < n; i++)
-      mote('dust', x + (rand() - 0.5) * 8, y + (rand() - 0.5) * 3, {
-        vx: (rand() - 0.5) * 26,
-        vh: 6 + rand() * 8,
-        life: 0.4 + rand() * 0.25,
+      mote('dust', x + (airRand() - 0.5) * 8, y + (airRand() - 0.5) * 3, {
+        vx: (airRand() - 0.5) * 26,
+        vh: 6 + airRand() * 8,
+        life: 0.4 + airRand() * 0.25,
         c: '#e9dfb8',
       })
   }
@@ -668,6 +669,8 @@ export function createPlayView(hooks: PlayHooks) {
   /** One step of the lungs, and of the breath leaving the lips. The breath is a jet in the air that every body feels. */
   function breathing(dt: number, env: PlayEnv, a: Air, t: number) {
     if (breath?.over && env.sim - breath.since >= BREATH_MIN) breath = undefined
+    // A breath from the keys goes where the hero looks, also when the child turns while E is down.
+    if (breath?.key) breath.dir = ahead(env)
     const u = breathe(lungs, !!breath, breath?.pull ?? 0, dt)
     puffing = u
     if (breath && u > 0) {
@@ -834,6 +837,15 @@ export function createPlayView(hooks: PlayHooks) {
       p = { x: env.hero.x + (dir.x / d) * 9, y: env.hero.y + (dir.y / d) * 6 }
     return env.fields.ground(p.x, p.y).kind === 'wall' ? { x: env.hero.x, y: env.hero.y } : p
   }
+  /**
+   * The throw that E makes after being held this many seconds. The longer the arm is drawn back, the more of a flick
+   * is in it. A full second is as hard as a child can throw.
+   */
+  function keyThrow(dir: Point, seconds: number): Throw {
+    const k = clamp(seconds, KEY_TOSS, 1),
+      flick = KEY_FLICK * k * k
+    return throwOf(dir, k, { x: dir.x * flick, y: dir.y * flick })
+  }
   /** Throws what is in the hand. One thrown thing is in the air at a time: the next one waits for it to come down. */
   function throwIt(env: PlayEnv, t: Throw, from?: Point) {
     const kind = loose.held?.kind
@@ -869,17 +881,17 @@ export function createPlayView(hooks: PlayHooks) {
       else hooks.sound('plop')
       for (let i = 0; i < (big ? 3 : 2); i++) mote('ring', f.x, f.y, { life: 0.6 + i * 0.25, c: '#e9fbff' })
       for (let i = 0; i < (f.what === 'leaf' ? 0 : 6); i++)
-        mote('drip', f.x + (rand() - 0.5) * 8, f.y, {
-          vx: (rand() - 0.5) * 40,
-          vh: 18 + rand() * 26,
-          life: 0.22 + rand() * 0.16,
+        mote('drip', f.x + (airRand() - 0.5) * 8, f.y, {
+          vx: (airRand() - 0.5) * 40,
+          vh: 18 + airRand() * 26,
+          life: 0.22 + airRand() * 0.16,
           c: '#e9fbff',
         })
     }
   }
 
   /** The hands stop what they are doing: a moment, a battle or a card has the valley, or the window lost the keys. */
-  function idleHands(_env?: PlayEnv) {
+  function idleHands() {
     breath = windup = carry = waiting = leading = flick = undefined
   }
 
@@ -892,7 +904,7 @@ export function createPlayView(hooks: PlayHooks) {
 
   /** A finger or the mouse does something with the valley. */
   function gesture(m: Gesture, env: PlayEnv) {
-    if (env.hold) return idleHands(env)
+    if (env.hold) return idleHands()
     if (m.kind === 'breath') {
       if (m.phase === 'end') {
         if (breath && !breath.key) breath.over = true
@@ -950,7 +962,7 @@ export function createPlayView(hooks: PlayHooks) {
     if (loose.held) {
       heldAge += dt
       if (waiting && !loose.flying) throwIt(env, waiting)
-      if (windup?.key) windup.pull = Math.min(1, env.sim - windup.since)
+      if (windup?.key) Object.assign(windup, { dir: ahead(env), pull: Math.min(1, env.sim - windup.since) })
       if (carry) {
         // The thing hangs on a spring from the finger, no farther from the hero than an arm can reach.
         const cx = env.hero.x,
@@ -988,7 +1000,7 @@ export function createPlayView(hooks: PlayHooks) {
     sightAt = env.sim
     tracers.length = 0
     for (let n = 0; n < 48; n++)
-      tracers.push({ x: 0, y: 0, n, age: SIGHT_RIDE * hash2(n, 3), v: { x: 0, y: 0 }, wet: false, rise: 0, on: false })
+      tracers.push({ x: 0, y: 0, n, age: SIGHT_RIDE * hash2(n, 3), v: { x: 0, y: 0 }, wet: false, rise: 0 })
     for (const q of tracers) setOut(q, env)
     hooks.sound('chirp')
     return true
@@ -997,7 +1009,6 @@ export function createPlayView(hooks: PlayHooks) {
   function setOut(q: (typeof tracers)[number], env: PlayEnv) {
     q.x = (Math.round(env.hero.x / SIGHT_GRID) + (q.n % 8) - 3.5) * SIGHT_GRID
     q.y = (Math.round(env.hero.y / SIGHT_GRID) + Math.floor(q.n / 8) - 2.5) * SIGHT_GRID
-    q.on = true
     feel(q, env)
   }
   /** Reads the same fields every body in the valley moves by. */
@@ -1120,7 +1131,7 @@ export function createPlayView(hooks: PlayHooks) {
       shy.state = 'hide'
       shy.hop = 0
       shy.emote = undefined
-      if (inView(env, shy) && rand() < dt * 0.5)
+      if (inView(env, shy) && airRand() < dt * 0.5)
         mote('zed', shy.x + 5, shy.y, { h: 12, vh: 7, vx: 3, life: 1.6, c: '#dfe8ff' })
       return
     }
@@ -1580,7 +1591,7 @@ export function createPlayView(hooks: PlayHooks) {
     if (env.moving) brushPast(env.hero, amidHero, env)
     else amidHero.clear()
     stillAge = env.moving ? 0 : stillAge + dt
-    if (env.hold) idleHands(env)
+    if (env.hold) idleHands()
     handsStep(dt, env, a, t)
     if (!env.hold) {
       // Brushing through a ripe clock sets its seeds off; a clock shut for the wet only drips.
@@ -1828,7 +1839,9 @@ export function createPlayView(hooks: PlayHooks) {
     for (let i = Math.min(SHED_EACH, watched.length); i > 0; i--) {
       const c = watched[(shedTurn = (shedTurn + 1) % watched.length)]
       if (headNow(c, t, a) !== 'clock') continue
-      shedHead(c, env, 'gust')
+      // While a breath blows over it, what goes is the child's doing and not the wind's.
+      const v = jet ? jetAt(jet, c.x, c.y, env.sim) : undefined
+      shedHead(c, env, v && Math.hypot(v.x, v.y) >= 1 ? 'hero' : 'gust')
     }
   }
   /** The seeds whose hold the air at one standing head beats let go of it. */
@@ -2023,11 +2036,9 @@ export function createPlayView(hooks: PlayHooks) {
   function interactUp(env: PlayEnv) {
     if (breath?.key) breath.over = true
     if (windup?.key) {
-      const { dir, since } = windup,
-        k = clamp(env.sim - since, KEY_TOSS, 1)
+      const t = keyThrow(ahead(env), env.sim - windup.since)
       windup = undefined
-      // The longer the arm is drawn back, the more of a flick is in it. A full second is as hard as a child can throw.
-      throwIt(env, throwOf(dir, k, { x: dir.x * KEY_FLICK * k * k, y: dir.y * KEY_FLICK * k * k }))
+      throwIt(env, t)
     }
   }
   /**
@@ -2210,8 +2221,7 @@ export function createPlayView(hooks: PlayHooks) {
         } else dropShadow(ctx, q.x, q.y, q.z, q.kind === 'stick' ? 7 : 4)
         const y = q.y - 3 - q.z + bob
         if (offered) {
-          const frame = 0,
-            glow = glowOutline(looseArt(q.kind, q.id, frame), `loose:${q.kind}:${q.id % 6}`)
+          const glow = glowOutline(looseArt(q.kind, q.id), `loose:${q.kind}:${q.id % 6}`)
           ctx.save()
           ctx.translate(Math.round(q.x), Math.round(y))
           if (q.kind !== 'pebble') ctx.rotate(Math.round(lie / (Math.PI / 8)) * (Math.PI / 8))
@@ -2391,13 +2401,13 @@ export function createPlayView(hooks: PlayHooks) {
     }
     if (windup) {
       // The first part of the way it would go if it were let go now. The rest is for the child to guess.
-      const t = windup.key
-          ? throwOf(windup.dir, Math.max(KEY_TOSS, windup.pull), {
-              x: windup.dir.x * KEY_FLICK * windup.pull * windup.pull,
-              y: windup.dir.y * KEY_FLICK * windup.pull * windup.pull,
-            })
-          : throwOf(windup.dir, windup.pull, { x: 0, y: 0 }),
-        at = throwFrom(env, windup.dir),
+      const at = throwFrom(env, windup.dir),
+        t = skim(
+          windup.key ? keyThrow(windup.dir, windup.pull) : throwOf(windup.dir, windup.pull, { x: 0, y: 0 }),
+          q.kind,
+          at,
+          env.fields,
+        ),
         fall = (t.vz + Math.sqrt(t.vz * t.vz + 2 * G_BODY * HAND_UP)) / G_BODY
       if (windup.key || windup.pull >= THINK_AGAIN)
         for (let i = 1; i <= 7; i++) {
@@ -2599,6 +2609,10 @@ export function createPlayView(hooks: PlayHooks) {
     get inHand(): 'none' | 'clock' | 'loose' {
       return held ? 'clock' : loose.held ? 'loose' : 'none'
     },
+    /** The hands are at work: blowing, carrying, or drawn back to throw. Names in the world keep out of the way. */
+    get busy() {
+      return !!(breath || windup || carry)
+    },
     /** For the browser checks and playtest links. */
     debug: {
       state: () => ({
@@ -2630,7 +2644,7 @@ export function createPlayView(hooks: PlayHooks) {
         loose: loose.list().length,
         holding: held ? 'clock' : (loose.held?.kind ?? 'none'),
         lungs: lungs.air,
-        tracers: tracers.filter((q) => q.on).length,
+        tracers: tracers.length,
       }),
       /** The loose things about the hero: what each is, where it lies and what it is doing. */
       looseNow: () => loose.list().map((q) => ({ id: q.id, kind: q.kind, state: q.state, x: q.x, y: q.y, z: q.z })),

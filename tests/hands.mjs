@@ -6,7 +6,7 @@
 //   2. with a clock in the hand, a pull from the hero sheds the seeds and lets the stalk fall;
 //   3. E still does the same: 8 seeds or more in the air, and the hand is empty;
 //   4. empty handed, a pull from the hero toward a standing clock within 18 units sheds that one;
-//   5. a pebble is picked up, thrown, and lies still in the end;
+//   5. a pebble is picked up, kept in the hand when a card opens over a drawn back arm, thrown, and lies still in the end;
 //   6. a flat throw over the river skips, and a stick thrown in splashes and floats;
 //   7. a thing on the ground is pulled along by the finger, and stays in the hand when it is brought to the hero;
 //   8. a press on open ground, pulled, leads the hero after the finger;
@@ -189,6 +189,16 @@ try {
   await until(state, (s) => s.holding === 'pebble', 3000, 'a tap picks the pebble up')
   await wait(300)
   await shot('hold')
+  // A card opens while E is down. The key coming up under it throws nothing, and neither does closing it.
+  await page.keyboard.down('e')
+  await wait(300)
+  await page.keyboard.press('y')
+  await page.locator('.paper.skyview').waitFor()
+  await page.keyboard.up('e')
+  await page.keyboard.press('Escape')
+  await page.locator('.paper.skyview').waitFor({ state: 'detached' })
+  await wait(300)
+  assert.equal((await state()).holding, 'pebble', 'the hand keeps the pebble under a card')
   before = await state()
   await finger.pull(chest(before.hero), { x: -1, y: 0.1 }, 48, 6, 40)
   await wait(400)

@@ -1,7 +1,8 @@
 /**
  * What E does when several things are in reach: the nearest thing wins. A clock the hero is holding is always for
- * blowing, and a loose thing in the hand (a pebble, a stick) is always for throwing. A ripe clock is for picking only when nothing else the player might mean is nearer: a sign, an
- * instrument, a landmark, a kin that is wondering, or a specimen (other than the very patch the clock grows in).
+ * blowing, and a loose thing in the hand (a pebble, a stick) is always for throwing. A ripe clock is for picking only
+ * when nothing else the player might mean is nearer: a sign, an instrument, a landmark, a kin that is wondering, or a
+ * specimen (other than the very patch the clock grows in).
  * A loose thing is for picking up only when it is the nearest thing of all.
  *
  * Rules only, so the node tests can check them (the world gathers the distances).
