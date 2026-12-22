@@ -7,6 +7,7 @@ import { eventLog, type Fact } from '../src/physics/log'
 import { EXPLAINS, LINES, steps } from '../src/physics/say'
 import { SHOW_FIRST_AFTER, SHOW_FORGET, SHOW_GAP, SHOW_WAIT } from '../src/physics/shows'
 import { H } from '../src/physics/units'
+import { REST_GAP } from '../src/play/calm'
 import { restorePlay } from '../src/play/save'
 import type { AskRow } from '../src/play/show'
 import { createPlayView, type PlayEnv, type PlayHooks } from '../src/play/view'
@@ -139,8 +140,11 @@ test('a wonder nobody answers fades, is not counted, and comes back after the ga
   assert.deepEqual(m.said, [])
   m.env.log.push(landed(1))
   m.env.log.push(landed(2))
+  // The gap of 90 seconds is one budget for everything loud now (src/play/calm.ts), counted from start to start. From
+  // the end of one to the start of the next there are 45 seconds of quiet at the least.
   const again = m.until(() => m.show(), SHOW_GAP + 5, 'it wonders again')
-  assert.ok(again > SHOW_GAP - 2, `${again} s later`)
+  assert.ok(faded + again > SHOW_GAP - 2, `${faded + again} s after the first began`)
+  assert.ok(again > REST_GAP, `${again} s after it was over`)
   // Walking off ends it at once.
   m.env.hero = { x: m.env.hero.x + 260, y: m.env.hero.y }
   m.step(2)

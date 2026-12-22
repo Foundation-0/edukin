@@ -629,6 +629,8 @@ function befriend(id: Id, at: Point) {
   emerge(g, id, t)
   join(g, id, t)
   field.placePartner(at)
+  // A friend is made: the companion keeps what it has to show for later (src/play/calm.ts).
+  playView.outside()
   persist()
   if (g.audio && !music.playing()) playMotif(LORE[id].sound)
   // The loudest moment of the first minutes: motes, a rising chime, a heart and its name in big letters. The
@@ -697,6 +699,7 @@ function sawWonder(id: WonderId, _strength: number, at?: Point) {
   if (!wonderChips.includes(id)) wonderChips.push(id)
   // Before the first friend the valley stays quiet: the sighting is kept and nothing more is said.
   if (!g.team.length || !at) return
+  playView.outside()
   // The sighting itself is the reward: a burst and a chime where it is, the companion turns to look (the world
   // does that), and a postcard of it lifts into the field book like a sketch. The card is only if they tap the chip.
   const spot = field.toScreen({ x: at.x, y: at.y - (WONDERS[id].where === 'sky' ? 96 : 30) })
@@ -807,7 +810,13 @@ function airshipChip() {
 }
 /** What waits for a free screen: queued cards first, then the next wonder chip. */
 function pump() {
-  patternsTick(g, { busy: busy() || telling.asking, here: region(g.position), persist, openBook: fieldbook })
+  patternsTick(g, {
+    busy: busy() || telling.asking,
+    here: region(g.position),
+    persist,
+    openBook: fieldbook,
+    noted: () => playView.outside(),
+  })
   // A companion can become ready between cards (a pattern worked out in the world), so the rule is checked here.
   if (!g.battle && !ceremonyOn && evolveReady(g).length) persist()
   evolveChip()

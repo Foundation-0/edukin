@@ -52,6 +52,22 @@ export function stampSway(ctx: Ctx, sprite: Sprite, sway: number, rooted = 0) {
   if (!done) return lean(ctx, sprite, sway, rooted)
   ctx.drawImage(done.canvas, Math.round(x) - half - reach, Math.round(y) - h)
 }
+/**
+ * The same picture held another way: squashed or drawn up, leaning about its feet, shifted a little (see `Pose` in
+ * src/play/kinlife.ts). With `sway` its top streams in the wind besides.
+ */
+export function stampPosed(ctx: Ctx, sprite: Sprite, pose: { sy: number; rot: number; dx: number }, sway = 0, rooted = 0) {
+  const at = { ...sprite, x: 0, y: 0 },
+    h = Math.max(1, Math.round(sprite.art.height * sprite.scale))
+  ctx.save()
+  ctx.translate(Math.round(sprite.x + pose.dx), Math.round(sprite.y))
+  if (pose.rot) ctx.rotate(pose.rot)
+  // Whole pixels tall, so that a squashed picture keeps clean rows.
+  ctx.scale(1, Math.round(h * pose.sy) / h)
+  if (sway) stampSway(ctx, at, sway, rooted)
+  else stamp(ctx, at)
+  ctx.restore()
+}
 /** Where the level bands of a picture `h` tall begin: band `i` runs from `cut(i)` to `cut(i + 1)`. */
 const bandsOf = (h: number) => Math.min(12, Math.max(2, Math.floor(h / 3)))
 /**

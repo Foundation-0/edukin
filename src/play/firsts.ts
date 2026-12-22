@@ -16,6 +16,7 @@ export type FirstId =
   | 'first-landing'
   | 'first-water'
   | 'first-sky'
+  | 'first-remembered'
 
 export interface First {
   id: FirstId
@@ -26,7 +27,7 @@ export interface First {
   /** A question it leaves open, to wonder about. Never answered here. */
   wonder: string
   /** What the sketch shows (drawn in the field book). */
-  icon: 'seeds' | 'leap' | 'sprout' | 'kin' | 'far' | 'damp' | 'lift' | 'leaf' | 'still' | 'mark' | 'float'
+  icon: 'seeds' | 'leap' | 'sprout' | 'kin' | 'far' | 'damp' | 'lift' | 'leaf' | 'still' | 'mark' | 'float' | 'remember'
 }
 
 export const FIRSTS: Record<FirstId, First> = {
@@ -113,6 +114,13 @@ export const FIRSTS: Record<FirstId, First> = {
     saw: 'Up in the airship, the seeds from a clock did not fall. They went up and up.',
     wonder: 'What was underneath them when they went up?',
     icon: 'lift',
+  },
+  'first-remembered': {
+    id: 'first-remembered',
+    title: 'It remembered',
+    saw: 'I told it something. Later it did it all by itself.',
+    wonder: 'What else will it remember?',
+    icon: 'remember',
   },
 }
 

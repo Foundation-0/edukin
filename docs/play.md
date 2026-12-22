@@ -106,6 +106,35 @@ The old way (name three plants, meet it by an oak) still works, for anyone who g
 Once it has joined, it still chases every seed. When the player picks a clock it bounds off downwind and waits where
 the seeds will come over. It is predicting, and showing its prediction with its feet.
 
+### What it was told, it does
+
+Something a child explains to a kin becomes what that kin does from then on. About three hours of the valley later,
+when the moment is there, it looks at the child, hops twice, and does it, in full view, with nothing written on the
+screen. If it works out, a sketch flies to the book: "I told it something. Later it did it all by itself." After that
+it does it whenever it is time, without ceremony. Another kin that was not told goes on in its own way.
+
+| Explained | Before | After |
+|---|---|---|
+| Seeds go with the wind | It waits half way for the seeds of the clock in your hand | It waits where they really come down. Now and then it shakes a clock itself and races the seeds |
+| It is still behind a tree | In a gust it stands low where it is, its ears flying | It runs to the stillest air within reach and sits one step beside the best place, which is yours |
+| Warm air goes up over a rock | It chases any seed | It plucks one, lets go of it over a warm rock and looks after it with its whole head |
+| Water is quicker round the outside | It throws its stick in at its feet, where the water is slow | It throws it into the outer lane and runs along with it |
+| Rocks hold the warmth of the day | At dusk it lies down wherever you are | At dusk it lies on a rock, as long as that is warmer than the grass |
+
+Sit down in the still air with it, or beside the rock, and it leans on you, for as long as you like.
+
+It can go wrong, because the wind and the water are the real ones: a seed can fall, a stick can land on the bank. Then
+nothing is written down and it tries again another time. In a thunderstorm no kin goes to a tree, whatever it was told.
+It goes to the cottage door if that is near, and otherwise it presses up against the child.
+
+Only these five ideas have something to do. What a child explains after a kin moment (steam, sound, and so on) is kept
+in the book with their words, as before, and changes nothing in what a kin does yet. The exception is the warm rock.
+
+**One thing at a time.** Whatever the companion does that asks to be looked at goes through one budget
+(`src/play/calm.ts`): 45 seconds of quiet after the last one, 90 seconds between two loud things, two minutes between
+two tender ones, five in ten minutes at the most, and ten hours of the valley between two that are new. A wonder in the
+sky, a friend made and "Seen this before" count as well, and a notice of the companion's waits its turn.
+
 ### Touch first, lens second
 
 A tap on a tree, a shrub, a flower patch, a rock or the water now touches it. Trees shed leaves or blossom that drift
@@ -114,7 +143,7 @@ label, opens the lens as before. Nothing in the lens has been removed.
 
 ### First times
 
-There are twelve things the game notices the first time they happen: the first puff of seeds, the first of the child's
+The game notices some things the first time they happen: the first puff of seeds, the first of the child's
 own seeds the kin catches, the first seed that floats away on the river, the first time keeping still brought the kin closer, the first seeds carried up
 past the airship, and so on. When one happens,
 a small sketch lifts off the spot and drifts into the field book. Nothing opens. The very first sketch of a game
@@ -175,6 +204,11 @@ Two things were taken away so the sky can be looked at:
 | `src/play/shy.ts` | The shy kin's behaviour and trust. Pure. |
 | `src/play/morning.ts` | The fine first morning. Pure. |
 | `src/play/firsts.ts` | The first times and their words. |
+| `src/play/calm.ts` | One thing at a time: when something may ask to be looked at, and sketches waiting to fly. Pure. |
+| `src/play/kinlife.ts` | What a kin's body feels, and how it stands. Pure. |
+| `src/play/habits.ts` | What a kin was told, when it is time for it, the steps of it, where the air is still, and whether it worked. Pure. |
+| `src/play/life.ts` | Runs those steps with the body of the companion. |
+| `src/play/legs.ts` | How a kin trots, hops and turns, for the shows and for what it does by itself. |
 | `src/play/save.ts` | The saved record (`game.play`) and its cleaning on load. |
 | `src/play/view.ts` | Draws all of it in the valley and takes taps. |
 | `src/play/floats.ts` | A seed floating on water. Pure. |
@@ -185,7 +219,9 @@ Two things were taken away so the sky can be looked at:
 | `src/sky/tufts.ts` | Seeds let go from the airship: what the air is doing at a point, and a seed's flight in it. Pure. |
 
 The world calls the view through one optional `play` entry, the same way it calls battles and moments. Rules have unit
-tests in `tests/play.test.ts` and `tests/meadow.test.ts`. `tests/play.mjs` plays the opening in a browser, then a second game for
+tests in `tests/play.test.ts` and `tests/meadow.test.ts`. What the companion does by itself is tested in
+`tests/calm.test.ts`, `tests/habits.test.ts` and `tests/life.test.ts`, and in a browser in `tests/kin.mjs`. Everything it leads a
+child to read goes through `tests/warm-words.test.ts`. `tests/play.mjs` plays the opening in a browser, then a second game for
 the kin that asks, hops, and fetches a clock, and for seeds that float. The airship's seeds are drawn by
 `src/sky/airfx.ts` and stepped by `src/sky/flight.ts`. Their rules are tested in `tests/sky-tufts.test.ts`, and
 `tests/voyage.mjs` blows a clock in a warm column and in open air.

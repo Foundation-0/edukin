@@ -216,6 +216,7 @@ type SketchIcon =
   | 'still'
   | 'mark'
   | 'float'
+  | 'remember'
   | 'postcard'
 
 /**
@@ -335,6 +336,17 @@ export function sketchArt(icon: SketchIcon) {
       for (let r = 0; r < 3; r++) for (let i = 0; i < 9; i++) box(3 + i * 2, 13 + r * 3 + (i % 2), 1, 1, blue)
       seed(9, 10)
       seed(16, 14)
+    } else if (icon === 'remember') {
+      // The kin by itself in the lee of a tree, with the wind going by over it.
+      box(5, 11, 2, 9, '#8a6238')
+      oval(6, 8, 4, 4, green)
+      oval(5, 7, 2, 2, '#9fd27a')
+      kin(14, 17)
+      line(11, 5, 20, 5, blue)
+      line(13, 8, 21, 8, blue)
+      box(20, 4, 1, 1, blue)
+      box(1, 9, 1, 1, blue)
+      ground(21)
     } else {
       // A postcard of something seen in the sky: a sun and a small bow of colour over the hills, and a stamp.
       box(3, 5, 18, 14, white)

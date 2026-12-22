@@ -28,6 +28,11 @@ export interface Play {
   tally: Record<string, number>
   /** The kin's own small experiments that the child has explained. Those are not offered again. */
   shown?: ShowId[]
+  /**
+   * Ideas the child explained that a kin has since used by itself, with the child looking on: `kin:idea`, and the game
+   * minute of the first time (see `habits.ts`).
+   */
+  habits?: Record<string, number>
 }
 
 export interface Sown extends Point {

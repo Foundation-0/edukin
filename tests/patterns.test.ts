@@ -24,6 +24,7 @@ import {
   patternInvariant,
   patternInvariants,
   tagOf,
+  UNTAGGED,
 } from '../src/patterns/tags'
 import { EDUMON_INVARIANT_IDS, getFeynmanTeachBackTriggerForEvent, listEdumonFeynmanTeachBackTriggers } from '../src/backend/edumon-bridge'
 import { SHOW_IDS } from '../src/physics/shows'
@@ -35,9 +36,12 @@ import { origins } from '../src/origin-rules'
 
 const keysOf = (o: object) => Object.keys(o).sort()
 
-test('every reaction, first time, wonder, living pattern, calm need and valley event has a tag', () => {
+test('every reaction, wonder, living pattern, calm need and valley event has a tag, and every first time that shows a pattern', () => {
   assert.deepEqual(keysOf(REACTION_TAGS), keysOf(REACTIONS))
-  assert.deepEqual(keysOf(FIRST_TAGS), keysOf(FIRSTS))
+  // Tagged plus untagged is every first time. Some of them (a friend that remembers what it was told) show none of the
+  // patterns, and a tag would claim a likeness that is not there. Each is in one list or the other, never in both.
+  assert.deepEqual([...Object.keys(FIRST_TAGS), ...UNTAGGED].sort(), keysOf(FIRSTS))
+  for (const id of UNTAGGED) assert.equal(tagOf('first', id), null, id)
   assert.deepEqual(keysOf(WONDER_TAGS), keysOf(WONDERS))
   assert.deepEqual(keysOf(LIVING_TAGS), keysOf(living))
   assert.deepEqual(keysOf(NEED_TAGS), ['coldwet', 'fog', 'fright', 'hot', 'mud'])

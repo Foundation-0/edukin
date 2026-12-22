@@ -341,7 +341,7 @@ function wanted(s: Shy, w: ShyWorld): Seed | undefined {
     near = SIGHT
   for (const seed of w.seeds) {
     // A seed the companion let go to watch where it falls is not for chasing.
-    if (seed.by === 'show' || seed.age < 0 || distance(seed, s.home) > LEASH + 60) continue
+    if (seed.by === 'show' || (seed.by === 'kin' && seed.tag) || seed.age < 0 || distance(seed, s.home) > LEASH + 60) continue
     const d = distance(seed, s)
     if (d < near) {
       near = d

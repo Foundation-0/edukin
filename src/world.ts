@@ -2,10 +2,12 @@ import { beanSprite } from './art/valley-lab'
 import { freshBeds } from './bean-model'
 import { skyship, skyshipDusk } from './art/sky-world'
 import { active, awaitingEvolution, canEncounter, evolved, shownEvolved, species, type Game, type Id } from './game'
-import { dress, lookOf, stamp, stampSway, scenery, STAKE_GAP, type Motion, type Placed, type Sprite } from './scenery'
+import { dress, lookOf, stamp, stampPosed, stampSway, scenery, STAKE_GAP, type Motion, type Placed, type Sprite } from './scenery'
 import type { PlayEnv, PlayView } from './play/view'
 import type { ShowGround } from './play/show'
 import type { ShowId } from './physics/shows'
+import type { HabitId } from './play/habits'
+import type { Pose } from './play/kinlife'
 import { chooseInteraction } from './play/priority'
 import { recogniser, type Gesture, type HandsWorld } from './physics/hands'
 import type { LooseKind } from './physics/bodies'
@@ -292,6 +294,8 @@ type Mob = Sprite & {
   /** Pixels its top leans in the wind, and how much of its height (from the foot) stays put. */
   sway?: number
   rooted?: number
+  /** How it holds itself: lower or taller than its picture, leaning about its feet, or shifted a little. */
+  pose?: Pose
   /** A plant whose leaves stir with the music (src/stir): its own number and what kind it is. */
   leafy?: { seed: number; kind: Leafy }
   /** A stone with crystal faces that wink with the music (src/stir): its own number. */
@@ -1554,11 +1558,14 @@ export function world(
     }
     return true
   }
-  /** Open ground where a small animal can be seen whole: nothing drawn in front hides its body or its ears. */
-  function seenHere(x: number, y: number) {
+  /**
+   * Open ground where a small animal can be seen whole: nothing drawn in front hides its body or its ears. With `low`
+   * flowers and grass count too, for one that lies down.
+   */
+  function seenHere(x: number, y: number, low = false) {
     if (!openHere(x, y)) return false
     for (const p of placed) {
-      if (p.y <= y + 2 || p.y - y > 260 || Math.abs(p.x - x) > 120 || p.cast === 'flat') continue
+      if (p.y <= y + 2 || p.y - y > 260 || Math.abs(p.x - x) > 120 || (p.cast === 'flat' && !low)) continue
       for (const [dx, dy] of [
         [0, -14],
         [-8, -9],
@@ -1757,7 +1764,7 @@ export function world(
     }
     // The lead companion notices something now and then.
     // Not in the middle of a small experiment of its own, nor just ahead of one (src/play/show.ts).
-    if (companionHere() && !reveal && !notice && !events.play?.showing() && (noticeWait -= 1) <= 0) {
+    if (companionHere() && !reveal && !notice && !events.play?.showing() && (noticeWait -= 1) <= 0 && (events.play?.mayNotice() ?? true)) {
       const candidates = inReach
         .filter((s) => distance(s, partner) <= NOTICE_RANGE && !seen.has(s.id) && standable(s))
         .filter((s) => s.taxon !== 'cottage' && s.taxon !== 'signpost' && questionFor(s.taxon, [], 0, 0))
@@ -1779,7 +1786,7 @@ export function world(
     for (const w of watch.update(happening, inView)) {
       // The companion turns to look at it too, the way the hero is facing, for a few seconds.
       if (companionHere() && (facing === 'left' || facing === 'right')) {
-        lookFlip = facing === 'left'
+        lookFlip = facing === 'right'
         lookUntil = wall + 4
       }
       events.wonder?.(w.id, w.strength, { x: hero.x, y: hero.y })
@@ -2061,7 +2068,9 @@ export function world(
     if (romp) {
       partner.x = romp.x
       partner.y = romp.y
-      partnerVel.vx = partnerVel.vy = 0
+      // It goes on at the speed it had when play lets go of it.
+      partnerVel.vx = romp.vx
+      partnerVel.vy = romp.vy
     } else if (notice && companionHere()) {
       // It trots over to what it noticed and sits there.
       const d = distance(partner, notice.at),
@@ -2703,9 +2712,14 @@ export function world(
         flying = id === 'volt' || id === 'luna',
         sitting = isPet && !!notice && distance({ x, y }, notice.at) < 2
       const romp = isPet ? events.play?.partner() : undefined
-      const bent = romp?.bent ?? 0
+      // Braced in a gust, or on its way up again (src/play/kinlife.ts).
+      const stance = isPet ? events.play?.stance() : undefined
+      const bent = romp?.bent || stance?.bent || 0
+      const pose = romp?.pose ?? stance?.pose
       const hop = romp
         ? romp.hop
+        : stance?.still
+        ? 0
         : flying
           ? 4 + phase * (sitting ? 0.5 : 2)
           : sitting
@@ -2715,11 +2729,12 @@ export function world(
               Math.max(0, isPet && bar.bar >= 0 ? Math.sin(bar.phase * 4 * Math.PI) : Math.sin(clock * 3.4 + (isPet ? 0 : x))) *
               (isPet && (walking || !!notice) ? 3 : 1.5)
       const art = creature(id, isPet && shownEvolved(active(g), g))
+      // Every kin is painted looking west, so the picture is turned round for one that looks east.
       // The companion turns to look at what it has noticed, and sits still once it is there.
       const flip = romp
-        ? romp.face < 0
+        ? romp.face > 0
         : isPet && notice
-          ? notice.s.x < x
+          ? notice.s.x > x
           : isPet && wall < lookUntil
             ? lookFlip
             : x < hero.x
@@ -2727,9 +2742,11 @@ export function world(
         // The ceremony paints this companion itself (see below).
         return y - s * art.height
       }
+      // Sitting or lying beside the child it is in front of them: it is the smaller of the two.
+      const priority = romp?.pose && romp.pose.sy < 0.95 ? y + 10 : y
       // The companion is the tune (docs/music.md): it lifts a little on each note it sings (src/stir).
       const sung = isPet ? Math.round(2.4 * stir.voice(id)) : 0
-      mobs.push({ x, y: y - hop - sung, art, scale: s, flip, priority: y, cast: 'round', ground: y, ...(bent ? { sway: bent, rooted: 0.45 } : {}) })
+      mobs.push({ x, y: y - hop - sung, art, scale: s, flip, priority, cast: 'round', ground: y, ...(bent ? { sway: bent, rooted: 0.45 } : {}), ...(pose ? { pose } : {}) })
       if (isPet && !ceremony && ready?.id === id) {
         // Ready to grow: a soft pulsing light behind it, sparkles, and a "!" over its head.
         const top = y - hop - s * art.height,
@@ -2813,7 +2830,8 @@ export function world(
       if (fighting() && events.battle!.scene.foe === p.id) continue
       if (events.moment?.hides(p.id)) continue
       const { x, y, id } = p,
-        flip = x > hero.x
+        // The picture looks west, and a wild one looks at whoever comes near.
+        flip = x < hero.x
       mobs.push({
         x,
         y,
@@ -3000,6 +3018,7 @@ export function world(
     mobs.sort((a, b) => (a.priority ?? a.y) - (b.priority ?? b.y))
     for (const m of mobs) {
       if (m.paint) m.paint()
+      else if (m.pose) stampPosed(ctx, m, m.pose, m.sway ?? 0, m.rooted)
       else if (m.sway) stampSway(ctx, m, m.sway, m.rooted)
       else stamp(ctx, m)
       if (m.leafy) rustle(ctx, m, m.sway ?? 0, m.rooted ?? 0, m.leafy.seed, m.leafy.kind, light, blow)
@@ -3444,6 +3463,7 @@ export function world(
       clear: seenHere,
       lead: companionHere() && !fighting() ? g.lead : undefined,
       partner,
+      partnerVel,
       hold: fighting() || !!events.moment?.active || !!ceremony || !!shot || !!reveal,
       noticing: !!notice || document.body.classList.contains('celebrating'),
       reading: !!document.getElementById('notice')?.textContent,
@@ -3496,9 +3516,21 @@ export function world(
   const rockSpecs = specimensOf('valley').filter((s) => s.kind === 'rock'),
     treeSpecs = specimensOf('valley').filter((s) => s.kind === 'tree')
   /** The trees as things that break the wind, for the day of the year it is. */
-  let treeShelter: Shelter[] = []
+  let treeShelter: Shelter[] = [],
+    /** And the rocks with them. */
+    allShelter: Shelter[] = []
   // Sunlit rock warms the air over it. A rock's patch is a little wider than the rock itself.
-  const rockPatches: Patch[] = rockSpecs.map((s) => ({ x: s.x, y: s.y, r: (s.block?.rx ?? 10) + 6, surface: 'rock' }))
+  const rockPatches: (Patch & { readonly top?: number })[] = rockSpecs.map((s) => ({
+    x: s.x,
+    y: s.y,
+    r: (s.block?.rx ?? 10) + 6,
+    surface: 'rock',
+    /** How far up the screen its top is drawn, for a kin that lies on it. */
+    get top() {
+      const p = where.get(s.id)
+      return p && p.art.height * p.scale * 0.7
+    },
+  }))
   // What breaks the wind: trees and rocks. A tree's crown is as wide as the ground it blocks and as tall as the
   // tree was measured. A rock has no measured height, so it counts as half as tall as it is wide. A tree in leaf
   // lets about a third of the wind through and a bare one about two thirds. The leaves change with the day of
@@ -3524,6 +3556,7 @@ export function world(
       const r = s.block?.rx ?? 10
       list.push({ x: s.x, y: s.y, r, h: r / MAP, porosity: 0 })
     }
+    allShelter = list
     return (shelterNow = shelterIndex(list))
   }
   /** What the companion can try things out at, and how it gets there on foot. */
@@ -3533,10 +3566,14 @@ export function world(
       return treeShelter
     },
     rocks: rockPatches,
+    get shelter() {
+      shelters()
+      return allShelter
+    },
     curve: bend,
     // The cottage and the moored airship are no specimens, so `seenHere` does not know of them.
-    clear: (x, y) =>
-      seenHere(x, y) &&
+    clear: (x, y, low) =>
+      seenHere(x, y, low) &&
       ![
         { x: home.x, y: home.y, wide: 66, tall: 120 },
         { ...mooring, wide: 42, tall: 66 },
@@ -3837,6 +3874,10 @@ export function world(
       },
       /** Starts one of the companion's own small experiments, whatever has been earned. False when its place is not in reach. */
       show: (id: ShowId) => !!events.play?.show(id, playEnv()),
+      /** Has the companion do one of the things it was told, or the before form of it, with all the waiting done. False when its place is not in reach. */
+      habit: (id: HabitId) => !!events.play?.habit(id, playEnv()),
+      /** Sends a gust front to a spot. */
+      gust: (x: number, y: number) => !!events.play?.gust(x, y, playEnv()),
       field(x: number, y: number, z = 1.3) {
         return {
           wind: fields.wind(x, y, z),

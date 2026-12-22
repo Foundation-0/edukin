@@ -166,8 +166,14 @@ export const REACTION_TAGS: Record<string, Tag> = {
   drift: t('wind-carries', 'air'),
 }
 
-/** Every first time in play/firsts. */
-export const FIRST_TAGS: Record<FirstId, Tag> = {
+/**
+ * First times that show none of the patterns. Tagging them all the same would claim a likeness that is not there, so
+ * they are left out of `FIRST_TAGS`, and one of them is never recorded as a sighting (`tagOf` gives null for it).
+ */
+export type Untagged = 'first-remembered'
+export const UNTAGGED: readonly FirstId[] = ['first-remembered'] satisfies Untagged[]
+/** Every other first time in play/firsts. */
+export const FIRST_TAGS: Record<Exclude<FirstId, Untagged>, Tag> = {
   'first-puff': t('wind-carries', 'plants'),
   'first-catch': t('wind-carries', 'animals'),
   'first-sprout': t('needs-met', 'plants'),

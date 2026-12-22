@@ -1,6 +1,8 @@
 /** Play's part of the save: made fresh, and restored strictly so that a damaged record never costs the game. */
 import { halfH, halfW } from '../land'
 import { isShowId, type ShowId } from '../physics/shows'
+import { ids, type Id } from '../game'
+import { isHabitId } from './habits'
 import { SOWN_MAX } from './clocks'
 import { FIRST_ORDER } from './firsts'
 import type { Play, Sown } from './types'
@@ -12,8 +14,18 @@ const onMap = (x: unknown, y: unknown) =>
   typeof x === 'number' && typeof y === 'number' && Math.abs(x) <= halfW && Math.abs(y) <= halfH
 const KEY = /^[a-z]:[\w:.-]{1,60}$/
 
+/** A companion there really is, a colon, and an idea a kin can act on. */
+const HABIT = {
+  test(key: string) {
+    const [kin, id, ...more] = key.split(':')
+    return !more.length && (ids as string[]).includes(kin as Id) && isHabitId(id)
+  },
+}
+/** Six kin with five ideas each. */
+const HABITS_MAX = 30
+
 /** A record of numbers under short plain keys, with anything else left out. */
-function numbers(raw: unknown, key: RegExp, limit: number): Record<string, number> {
+function numbers(raw: unknown, key: { test(key: string): boolean }, limit: number): Record<string, number> {
   const out: Record<string, number> = {}
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out
   let n = 0
@@ -50,6 +62,8 @@ export function restorePlay(raw: unknown): Play {
     const shown = [...new Set((r.shown as unknown[]).filter((id): id is ShowId => isShowId(id)))]
     if (shown.length) play.shown = shown
   }
+  const habits = numbers(r.habits, HABIT, HABITS_MAX)
+  if (Object.keys(habits).length) play.habits = habits
   const den = r.den as { x?: unknown; y?: unknown } | undefined
   if (den && onMap(den.x, den.y)) play.den = { x: den.x as number, y: den.y as number }
   return play

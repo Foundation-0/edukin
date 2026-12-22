@@ -33,6 +33,8 @@ import {
   type ShyWorld,
 } from '../src/play/shy'
 import { freshPlay, restorePlay } from '../src/play/save'
+import { HABIT_IDS } from '../src/play/habits'
+import { ids } from '../src/game'
 import type { Seed } from '../src/play/types'
 import { AIR } from '../src/physics/units'
 import { hopTime } from '../src/physics/walker'
@@ -765,5 +767,40 @@ test('on frost a shy kin is slower to get going, and still stops on the spot it 
   for (const r of [dry, frost]) {
     assert.ok(r.far < 151 && Math.abs(r.s.x - 150) <= 1.5, 'it stopped on the spot: ' + r.s.x.toFixed(2))
     assert.ok(r.jump <= BOUND * 1.02, 'and never jumped along: ' + r.jump.toFixed(1))
+  }
+})
+
+test('what a kin has used by itself is kept, and anything that is not an idea of a real companion is dropped', () => {
+  const good = { 'pip:show-lee': 200000, 'ember:rockHeat': 0, 'luna:show-outside': 12.5 }
+  assert.deepEqual(restorePlay({ habits: good }).habits, good)
+  assert.deepEqual(
+    restorePlay({
+      habits: {
+        ...good,
+        'pip:show-nothing': 1,
+        'rex:show-lee': 1,
+        pip: 1,
+        'show-lee': 1,
+        'pip:show-lee:more': 1,
+        'constructor:show-lee': 1,
+        'pip:constructor': 1,
+        'dew:show-lee': -1,
+        'volt:show-lee': Number.NaN,
+        'stone:show-lee': '7',
+        'luna:show-rise': Infinity,
+      },
+    }).habits,
+    good,
+  )
+  // Every kin with every idea fits, and no more than that is read.
+  const all = Object.fromEntries(ids.flatMap((k) => HABIT_IDS.map((h, i) => [`${k}:${h}`, i])))
+  assert.equal(Object.keys(all).length, 30)
+  assert.deepEqual(restorePlay({ habits: all }).habits, all)
+  // A save from before has none, and none is made up. A damaged one costs nothing else.
+  assert.ok(!('habits' in restorePlay({ firsts: { 'first-puff': 12 } })))
+  for (const habits of [null, 7, 'x', [], [1], {}, { a: 1 }]) {
+    const p = restorePlay({ habits, trust: 0.5 })
+    assert.ok(!('habits' in p))
+    assert.equal(p.trust, 0.5)
   }
 })

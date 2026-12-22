@@ -17,6 +17,8 @@ export interface TickOptions {
   here: string
   persist(): void
   openBook(tab: string): void
+  /** The small note has come up at the top of the screen. */
+  noted?(): void
 }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
@@ -87,6 +89,7 @@ function peek(g: Game, pair: Pair, opts: TickOptions) {
   document.body.append(el)
   card = el
   chime('tap')
+  opts.noted?.()
 }
 
 function show(g: Game, pair: Pair, opts: TickOptions) {

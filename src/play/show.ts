@@ -14,7 +14,7 @@
  * Nothing here is saved but what the child explained (`g.explained`) and the shows that are done (`play.shown`).
  */
 import type { Point } from '../land'
-import { bridges, distance, halfH, onBridge, river, riverWidth } from '../land'
+import { bridges, distance, halfH, river, riverWidth } from '../land'
 import { stepHeavy, stepLight, LEAF_FALL, type Heavy, type Light } from '../physics/bodies'
 import type { EventLog, Fact } from '../physics/log'
 import { EXPLAINS, confirmFor, lineFor, steps as stepsOf } from '../physics/say'
@@ -25,7 +25,6 @@ import {
   RACE,
   SHOW_FIRST_AFTER,
   SHOW_FORGET,
-  SHOW_GAP,
   SHOW_WAIT,
   dueShow,
   planShow,
@@ -41,7 +40,7 @@ import { meanProfile, type Shelter } from '../physics/air'
 import type { Fields } from '../physics/types'
 import { AIR, MAP, WATER } from '../physics/units'
 import { bendK } from '../physics/water'
-import { KIN_FOLLOW, hopStart, hopStep, routeWant, slideMove, stepWalker, type Hop, type Vel } from '../physics/walker'
+import { TROT_HOP, hopUp, legsFrom, lookAt, walk, type Legs } from './legs'
 import type { Clock } from './types'
 import type { PlayEnv } from './view'
 import { FALL, HAND, STALK, landingGuess } from './seeds'
@@ -51,12 +50,14 @@ import { downwind } from './wind'
 export interface ShowGround {
   /** The trees, as things that break the wind. */
   trees: readonly Shelter[]
-  /** The bare rock that the sun warms, with the air over it. */
-  rocks: readonly (Point & { r: number })[]
+  /** Everything that breaks the wind: the trees, and the rocks. */
+  shelter?: readonly Shelter[]
+  /** The bare rock that the sun warms, with the air over it, and how high its top is drawn if it can be lain on. */
+  rocks: readonly (Point & { r: number; top?: number })[]
   /** Signed curvature of the river's centre line. Positive curls toward the east. */
   curve: (y: number) => number
   /** A small animal can stand here and be seen whole, with no tree, roof or ship in front of it. */
-  clear: (x: number, y: number) => boolean
+  clear: (x: number, y: number, low?: boolean) => boolean
   /** A way on foot from one place to another, round what is in between. It ends as near as feet can get. */
   route: (from: Point, to: Point) => Point[]
 }
@@ -90,6 +91,11 @@ export interface ShowHost {
   /** The kin begins to wonder, or has done with it. */
   wonder: (on: boolean) => void
   ask: (row: AskRow | null) => void
+  /** The attention budget (src/play/calm.ts): when the last loud thing began, whether one may now, and that one has or is over. */
+  loudAt: () => number
+  mayBegin: (env: PlayEnv) => boolean
+  begun: (id: ShowId, env: PlayEnv) => void
+  over: () => void
   /** The child told the kin why. */
   told: (id: ShowId, line: string, env: PlayEnv) => void
 }
@@ -129,21 +135,13 @@ export interface StepRow {
   n: number
 }
 
-interface Body extends Point {
-  vel: Vel
-  leap: Hop
-  face: 1 | -1
-  route: Point[] | undefined
-  stuck: number
-}
-
 interface Live {
   id: ShowId
   /** The companion whose show it is. Another one in the lead has not seen any of it. */
   kin: PlayEnv['lead']
   phase: Phase
   ctx: ShowCtx
-  body: Body
+  body: Legs
   place: Point
   /** It has stopped by its place, or as near as it will go. */
   settled: boolean
@@ -218,7 +216,6 @@ const WITH = 60
 /** How near a kin must have got to a thing to do something with it. A leaf is tossed further. */
 const TOUCH = 48
 const TOSS = 95
-const TROT_HOP = 4
 const GLAD_HOP = 12
 /** Seconds the kin waits for the child to walk to a guess, and how long standing still means "here". */
 const GUESS_WAIT = 12
@@ -260,7 +257,7 @@ export const sayFor = (text: string) => Math.max(4, 0.35 * text.split(/\s+/).fil
 /** How far a seed let go from the hand at `at` would fly in the air of this moment. */
 const flight = (env: PlayEnv, at: Point) => drift(env, at, () => false).far
 /** How much height it would gain, as far as it matters: up to `want`, or until it has left the warm ground behind. */
-function climb(env: PlayEnv, at: Point, want = CLIMB): number {
+export function climb(env: PlayEnv, at: Point, want = CLIMB): number {
   let low = HAND,
     up = 0
   drift(env, at, (h, far) => {
@@ -371,7 +368,6 @@ export function createShows(host: ShowHost) {
   let live: Live | undefined,
     /** The sim second the companion first followed. */
     joinedAt: number | null = null,
-    lastAt = -1e9,
     /** A show is due and waits only for the hands or for a notice to be over. */
     waiting = false,
     tick = 0,
@@ -448,7 +444,7 @@ export function createShows(host: ShowHost) {
     return {
       t: env.sim,
       joinedAt: env.lead ? joinedAt : null,
-      lastShowAt: lastAt,
+      lastShowAt: host.loudAt(),
       busy,
       hero,
       down,
@@ -560,7 +556,7 @@ export function createShows(host: ShowHost) {
   function begin(id: ShowId, ctx: ShowCtx, env: PlayEnv): boolean {
     const place = placeOf(id, ctx)
     if (!place) return false
-    lastAt = env.sim
+    host.begun(id, env)
     waiting = false
     leaves = []
     live = {
@@ -570,15 +566,7 @@ export function createShows(host: ShowHost) {
       ctx,
       place: { x: place.x, y: place.y },
       settled: false,
-      body: {
-        x: env.partner.x,
-        y: env.partner.y,
-        vel: { vx: 0, vy: 0 },
-        leap: { z: 0, vz: 0 },
-        face: place.x >= env.partner.x ? 1 : -1,
-        route: undefined,
-        stuck: 0,
-      },
+      body: legsFrom(env, place.x >= env.partner.x ? 1 : -1),
       age: 0,
       waited: 0,
       alone: 0,
@@ -607,13 +595,13 @@ export function createShows(host: ShowHost) {
     return true
   }
   /** It is over, with nothing said about that: the kin goes back to the hero's side. */
-  function end(env?: PlayEnv) {
+  function end() {
     if (!live) return
+    host.over()
     if (live.phase === 'wonder') host.wonder(false)
     if (live.line) host.say('')
     if (live.row) host.ask(null)
     live = undefined
-    if (env) lastAt = env.sim
   }
   const phase = (l: Live, to: Phase) => {
     if (l.phase === 'wonder') host.wonder(false)
@@ -629,47 +617,6 @@ export function createShows(host: ShowHost) {
   function hush(l: Live) {
     if (l.line) host.say('')
     l.line = ''
-  }
-
-  // ---------- the kin's body ----------
-
-  const hopUp = (b: Body, high: number) => {
-    if (b.leap.z <= 0) b.leap.vz = hopStart(high)
-  }
-  /** One step of the legs. `to` is where it is going; without one it stands. True once it is there, or cannot get nearer. */
-  function walk(b: Body, to: Point | undefined, env: PlayEnv, dt: number): boolean {
-    const grip = env.fields.ground(b.x, b.y).grip
-    let there = true
-    if (to) {
-      // The way ends on the spot itself when feet can stand on it, else as near as they can get.
-      if (!b.route) {
-        const way = env.ground?.route(b, to) ?? []
-        if (env.open(to.x, to.y) || !way.length) way.push({ x: to.x, y: to.y })
-        b.route = way
-        b.stuck = 0
-      }
-      const want = routeWant(b, b.vel, b.route, KIN_FOLLOW, 1, grip)
-      there = b.route.length === 0
-      stepWalker(b.vel, want, KIN_FOLLOW, 1, grip, dt)
-    } else stepWalker(b.vel, { x: 0, y: 0 }, KIN_FOLLOW, 1, grip, dt)
-    const speed = Math.hypot(b.vel.vx, b.vel.vy)
-    if (speed > 0.5) {
-      // Open ground, and the bridges the hero goes over. Led somewhere that is neither, it may walk off it.
-      const free = (x: number, y: number) => env.open(x, y) || onBridge(x, y),
-        stray = !free(b.x, b.y)
-      slideMove(b, b.vel, dt, (x, y) => stray || free(x, y))
-      if (Math.abs(b.vel.vx) > 4) b.face = b.vel.vx > 0 ? 1 : -1
-      if (!there && speed > 30) hopUp(b, TROT_HOP)
-    } else b.vel.vx = b.vel.vy = 0
-    if (to && !there) {
-      b.stuck = Math.hypot(b.vel.vx, b.vel.vy) < 6 ? b.stuck + dt : 0
-      if (b.stuck > 0.6) there = true
-    }
-    if (b.leap.vz !== 0 || b.leap.z > 0) hopStep(b.leap, dt)
-    return there
-  }
-  const lookAt = (b: Body, p: Point) => {
-    if (Math.abs(p.x - b.x) > 3) b.face = p.x > b.x ? 1 : -1
   }
 
   // ---------- leaves on the river ----------
@@ -795,8 +742,8 @@ export function createShows(host: ShowHost) {
     return l.body
   }
   /** This run cannot be finished. A show ends there. A try that belongs to the question only leads back to it. */
-  function giveUp(l: Live, env: PlayEnv) {
-    if (l.why === 'show') return end(env)
+  function giveUp(l: Live) {
+    if (l.why === 'show') return end()
     l.back = false
     l.alone = 0
     offer(l)
@@ -862,7 +809,7 @@ export function createShows(host: ShowHost) {
           l.alone += dt
           l.stepAge = 0
           if (!hidden && l.alone % 1.6 < dt) hopUp(b, TROT_HOP + 3)
-          if (l.alone > SHOW_FORGET) giveUp(l, env)
+          if (l.alone > SHOW_FORGET) giveUp(l)
           return
         }
         if (l.alone > 0) {
@@ -885,12 +832,12 @@ export function createShows(host: ShowHost) {
           walk(b, undefined, env, dt)
           return
         }
-        if (distance(b, at) > (s.do === 'drop' && s.what === 'leaf' ? TOSS : TOUCH)) return giveUp(l, env)
+        if (distance(b, at) > (s.do === 'drop' && s.what === 'leaf' ? TOSS : TOUCH)) return giveUp(l)
         hopUp(b, TROT_HOP + 2)
         if (s.do === 'shake') {
           // The wind may have emptied the head by now. Another one close by will do, else there is nothing to show.
           const c = host.clockNear(env, at, 12)
-          if (!c) return giveUp(l, env)
+          if (!c) return giveUp(l)
           for (const n of host.shake(env, c, 3, s.tag)) l.mine.add(n)
         } else if (s.what === 'seed') l.mine.add(host.seed(env, at, s.h, s.tag))
         else dropLeaf(l, at, s.h, s.tag)
@@ -979,7 +926,7 @@ export function createShows(host: ShowHost) {
       l.tell = line
       return phase(l, 'said')
     }
-    if (!line) return end(env)
+    if (!line) return end()
     l.facts = facts
     layRows(l, facts)
     l.tell = line
@@ -1085,14 +1032,14 @@ export function createShows(host: ShowHost) {
   function step(dt: number, env: PlayEnv) {
     if (env.lead) joinedAt ??= env.sim
     if (leaves.length) floatLeaves(dt, env)
-    if (live && (env.hold || env.lead !== live.kin)) end(env)
+    if (live && (env.hold || env.lead !== live.kin)) end()
     if (!live) {
       picked = undefined
       if ((tick += dt) < 1) return
       tick = 0
       waiting = false
       if (!env.lead || env.hold || joinedAt === null) return
-      if (env.sim - joinedAt < SHOW_FIRST_AFTER || env.sim - lastAt < SHOW_GAP) return
+      if (env.sim - joinedAt < SHOW_FIRST_AFTER || !host.mayBegin(env)) return
       // Asked as if the kin were free, so that a notice does not begin just ahead of a show that is due.
       const ctx = context(env, false, Math.floor(env.sim)),
         id = dueShow(env.log.all(), host.shown(), ctx)
@@ -1110,8 +1057,8 @@ export function createShows(host: ShowHost) {
     if (l.thought && (l.thought.left -= dt) <= 0) l.thought = undefined
     if (l.phase === 'wonder') {
       // The child has a game of its own in hand: the kin would rather play that.
-      if (host.handsBusy() || env.noticing) return end(env)
-      if (off > AWAY || l.age > SHOW_FORGET + (off > WITH ? 0 : SHOW_WAIT)) return end(env)
+      if (host.handsBusy() || env.noticing) return end()
+      if (off > AWAY || l.age > SHOW_FORGET + (off > WITH ? 0 : SHOW_WAIT)) return end()
       if (!l.chose) {
         l.chose = { x: env.hero.x, y: env.hero.y }
         // Not far under the child, where the notes of the page come up, unless there is nowhere else.
@@ -1126,7 +1073,7 @@ export function createShows(host: ShowHost) {
       return
     }
     // It may have run a long way for the show, and has to come all that way back before it can say a word.
-    if (off > (l.phase === 'run' || l.coming || l.tell ? LOST : AWAY + 40)) return end(env)
+    if (off > (l.phase === 'run' || l.coming || l.tell ? LOST : AWAY + 40)) return end()
     if (l.phase === 'run') return running(l, dt, env)
     // From here on the kin stands by the child and talks. If the show took it off somewhere, it comes back first.
     if (l.phase !== 'predict') comeBy(l, off, env, dt)
@@ -1143,7 +1090,7 @@ export function createShows(host: ShowHost) {
       if (l.age < l.hold) return
       if (l.why === 'test') return offer(l)
       // Nothing was seen that has a reason to find: the kin leaves it at what it measured.
-      if (confirmFor(l.id, l.facts) === null) return end(env)
+      if (confirmFor(l.id, l.facts) === null) return end()
       const predict = EXPLAINS[l.id].predict
       if (!predict || !canGuess(l)) return offer(l)
       speak(l, predict)
@@ -1153,7 +1100,7 @@ export function createShows(host: ShowHost) {
       return
     }
     if (l.phase === 'predict') {
-      if (off > AWAY) return end(env)
+      if (off > AWAY) return end()
       if (env.moving) {
         l.went = true
         l.stood = 0
@@ -1178,7 +1125,7 @@ export function createShows(host: ShowHost) {
     }
     if (l.phase === 'ask') {
       // The child walked off from the question, whether or not the kin has trotted after it.
-      if (l.row && (off > AWAY || distance(env.hero, l.asked ?? env.hero) > AWAY)) return end(env)
+      if (l.row && (off > AWAY || distance(env.hero, l.asked ?? env.hero) > AWAY)) return end()
       if (picked !== undefined) {
         const i = picked
         picked = undefined
@@ -1187,7 +1134,7 @@ export function createShows(host: ShowHost) {
       if (!l.row && l.tilt <= 0 && (!l.coming || l.age > 6)) openRow(l, env)
       return
     }
-    if (l.phase === 'confirm' && l.age >= l.hold) end(env)
+    if (l.phase === 'confirm' && l.age >= l.hold) end()
   }
 
   /** The talking kin walks to a place by the child where neither it nor the child is hidden, and stays there. */
@@ -1220,7 +1167,7 @@ export function createShows(host: ShowHost) {
     const ctx = context(env, false),
       { near } = l.ctx,
       kept = l.id !== 'show-downwind' || host.clockNear(env, l.place, 4) ? l.place : ctx.near.clock
-    if (!kept) return end(env)
+    if (!kept) return end()
     l.ctx = {
       ...ctx,
       guess: guessFrom(kept, env),
@@ -1233,7 +1180,7 @@ export function createShows(host: ShowHost) {
     }
     l.place = { x: kept.x, y: kept.y }
     const plan = planShow(l.id, l.ctx)
-    if (!plan) return end(env)
+    if (!plan) return end()
     hopUp(l.body, TROT_HOP + 3)
     host.sound('chirp')
     run(l, plan, 'show', env)
@@ -1277,6 +1224,9 @@ export function createShows(host: ShowHost) {
       end()
       return begin(id, ctx, env)
     },
+    /** Where the kin thinks the seeds of a clock come down, and the nearest bend with a bank to stand on: for what it does by itself. */
+    guess: guessFrom,
+    bend: (env: PlayEnv) => context(env, false).near.bend,
     leaves: () => leaves,
     /** What there is to draw over and round the kin now. */
     view: () =>

@@ -62,6 +62,8 @@ export interface LooseThing extends Point {
   sunk?: number
   /** The child (or a check) has moved it, so it is no longer where the seed laid it. */
   moved: boolean
+  /** What it is part of: written on every fact about it until it lies still (see `Fact.tag`). */
+  tag?: string
   /** The body that flies it. A leaf in the air is a light body, and a floating leaf floats as a stick does. */
   body?: Heavy | Light
 }
@@ -177,7 +179,7 @@ export function createLoose() {
     }
     if (!stale) return
     stale = false
-    const busy = near.filter((t) => t === held || moving(t) || (gone(t) && t.sunk !== undefined)),
+    const busy = near.filter((t) => t.state === 'held' || moving(t) || (gone(t) && t.sunk !== undefined)),
       idle = [...known.values()].filter(
         (t) => t.state === 'rest' && !busy.includes(t) && far(t, w.hero) <= LOOSE_REACH,
       )
@@ -201,8 +203,9 @@ export function createLoose() {
     near = near.filter((q) => q !== t)
   }
 
-  function launch(t: LooseThing, w: LooseWorld, v: { vx: number; vy: number; vz: number }, by: FactBy) {
+  function launch(t: LooseThing, w: LooseWorld, v: { vx: number; vy: number; vz: number }, by: FactBy, tag?: string) {
     t.moved = true
+    t.tag = tag
     t.state = 'air'
     if (t.kind === 'leaf') {
       // A leaf is a light body: its speed in metres a second is the same, drawn at the scale of the air.
@@ -332,7 +335,7 @@ export function createLoose() {
         ...w.log,
         // A floating leaf rides as a stick does, but it is a leaf that the log tells of.
         push: (f) => {
-          const g = { ...f, what: t.kind }
+          const g = { ...f, what: t.kind, ...(t.tag ? { tag: t.tag } : {}) }
           told.push(g)
           w.log.push(g)
         },
@@ -439,6 +442,50 @@ export function createLoose() {
         dir: flat > 0 ? { x: v.vx / flat, y: v.vy / flat } : { x: 0, y: 0 },
       })
       return t
+    },
+    /**
+     * The same for a kin, with its mouth: it takes a thing that nobody holds, carries it, and lets it go to come down
+     * on `to`. The child's hand has nothing to do with it.
+     */
+    lift(id: number): boolean {
+      const t = near.find((q) => q.id === id)
+      if (!t || (t.state !== 'rest' && t.state !== 'float')) return false
+      t.state = 'held'
+      t.body = undefined
+      t.moved = true
+      t.vx = t.vy = 0
+      return true
+    },
+    carry(id: number, x: number, y: number, z: number) {
+      const t = near.find((q) => q.id === id)
+      if (t && t.state === 'held' && t !== held) Object.assign(t, { x, y, z })
+    },
+    fling(w: LooseWorld, id: number, v: Throw, tag?: string): boolean {
+      const t = near.find((q) => q.id === id)
+      if (!t || t === held || t.state !== 'held') return false
+      if (!room()) {
+        // No room among the moving things: it only puts it down.
+        t.state = 'rest'
+        t.z = 0
+        return false
+      }
+      const flat = Math.hypot(v.vx, v.vy)
+      launch(t, w, v, 'kin', tag)
+      if (flat > 0)
+        w.log.push({
+          kind: 'thrown',
+          t: w.sim,
+          id: t.id,
+          what: t.kind,
+          by: 'kin',
+          x: t.x,
+          y: t.y,
+          speed: v.speed,
+          angle: v.loft,
+          dir: { x: v.vx / flat, y: v.vy / flat },
+          ...(tag ? { tag } : {}),
+        })
+      return true
     },
     /** Opens the hand: the held thing falls from where it is. */
     drop(w: LooseWorld, from: Point): LooseThing | undefined {
