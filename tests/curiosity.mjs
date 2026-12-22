@@ -259,31 +259,15 @@ try {
   await page.locator('.paper.lens').waitFor({ state: 'detached' })
   assert.ok((await t.save()).living.seen.includes(FIRST), 'examining marks the flower as seen')
 
-  // The tally counter lies on a flat stone near the start. Tapping it picks it up, and asks one question.
+  // The tally counter lies on a flat stone near the start. Before the first kin a tap simply picks it up: no question.
   const tallySpot = INSTRUMENT_SPOTS.tally
   assert.ok(!(await t.save()).living.kit.includes('tally'), 'the tally counter is not in the kit yet')
   await t.tapWorld(tallySpot.x, tallySpot.y)
-  const found = page.getByRole('dialog', { name: 'You found the tally counter!' })
-  await found.waitFor({ timeout: 30000 })
-  assert.ok(!(await t.save()).living.kit.includes('tally'), 'it stays out of the kit until the question is answered')
-  const { question, choices, answer, why } = instruments.tally.calibration
-  assert.ok(await found.getByText(question).isVisible())
-  const wrong = (answer + 1) % choices.length
-  await t.press(found.locator(`[data-choice="${wrong}"]`))
-  // Each wrong idea now gets a reply to that very idea (it used to be "Not quite" for all of them).
-  assert.equal((await found.locator('.task-hint').innerText()).trim(), replyTo('tally', wrong))
-  assert.ok(await found.locator(`[data-choice="${wrong}"]`).isDisabled(), 'the wrong choice is struck out')
-  assert.ok(await found.locator(`[data-choice="${answer}"]`).isEnabled(), 'the right one is still there')
-  assert.ok(!(await t.save()).living.kit.includes('tally'), 'a wrong answer leaves it out of the kit')
-  await t.press(found.locator(`[data-choice="${answer}"]`))
-  const tallyCard = page.getByRole('dialog', { name: instruments.tally.name })
-  await tallyCard.waitFor()
-  assert.ok((await t.save()).living.kit.includes('tally'), 'the right answer puts it in the kit')
-  assert.match(await tallyCard.innerText(), new RegExp(why.slice(0, 30)))
-  assert.match(await tallyCard.innerText(), /It measures:/)
-  await t.close(tallyCard)
+  await page.locator('#notice', { hasText: instruments.tally.name }).waitFor({ timeout: 30000 })
+  assert.equal(await page.locator('#overlay').isHidden(), true, 'no card opens in the first minutes')
+  assert.ok((await t.save()).living.kit.includes('tally'), 'it goes into the kit')
   assert.ok(!(await t.save()).living.kit.includes('lantern'))
-  console.log('ok 1: empty start, no "?", lens and first examine, tally counter and its question')
+  console.log('ok 1: empty start, no "?", lens and first examine, the tally counter is picked up')
 
   // =====================================================================================================
   // 2. Naming plants: the daisy, then the dandelion and the red clover, until Spriglet shows itself
@@ -379,6 +363,29 @@ try {
   t = tools(page)
   // A wide screen says the place in a line. On a phone the pin at the top opens with it instead, so it is not said twice.
   await page.locator(mobile ? '#hud .place #region' : '#notice', { hasText: 'Crystal Grove' }).waitFor()
+  // The scratch kit lies in the rocks here. With a kin on the team, a tool asks one question before it joins the kit.
+  const toolSpot = INSTRUMENT_SPOTS.scratch
+  assert.ok(!(await t.save()).living.kit.includes('scratch'), 'the scratch kit is not in the kit yet')
+  await t.tapWorld(toolSpot.x, toolSpot.y)
+  const found = page.getByRole('dialog', { name: 'You found the scratch kit!' })
+  await found.waitFor({ timeout: 30000 })
+  assert.ok(!(await t.save()).living.kit.includes('scratch'), 'it stays out of the kit until the question is answered')
+  const { question, choices, answer, why } = instruments.scratch.calibration
+  assert.ok(await found.getByText(question).isVisible())
+  const wrong = (answer + 1) % choices.length
+  await t.press(found.locator(`[data-choice="${wrong}"]`))
+  // Each wrong idea now gets a reply to that very idea (it used to be "Not quite" for all of them).
+  assert.equal((await found.locator('.task-hint').innerText()).trim(), replyTo('scratch', wrong))
+  assert.ok(await found.locator(`[data-choice="${wrong}"]`).isDisabled(), 'the wrong choice is struck out')
+  assert.ok(await found.locator(`[data-choice="${answer}"]`).isEnabled(), 'the right one is still there')
+  assert.ok(!(await t.save()).living.kit.includes('scratch'), 'a wrong answer leaves it out of the kit')
+  await t.press(found.locator(`[data-choice="${answer}"]`))
+  const toolCard = page.getByRole('dialog', { name: instruments.scratch.name })
+  await toolCard.waitFor()
+  assert.ok((await t.save()).living.kit.includes('scratch'), 'the right answer puts it in the kit')
+  assert.match(await toolCard.innerText(), new RegExp(why.slice(0, 30)))
+  assert.match(await toolCard.innerText(), /It measures:/)
+  await t.close(toolCard)
   await t.press(page.locator('#hud [data-do="fieldbook"]').first())
   await page.locator('.paper.fieldbook').waitFor()
   await t.press(page.locator('#fb-tab-map'))
@@ -387,7 +394,7 @@ try {
   assert.ok((await t.save()).curiosity.places.includes('crystal-grove'), 'the place is saved')
   assert.match(await mapPage.innerText(), /Sunleaf Meadow/)
   await t.press(page.locator('.fieldbook [data-act="close"]'))
-  console.log('ok 3: a new place on the Map tab')
+  console.log('ok 3: a new place on the Map tab, and a tool and its question')
 
   // =====================================================================================================
   // 4. The field guide's "Walk to nearest" reaches a daisy the lens can open

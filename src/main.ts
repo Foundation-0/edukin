@@ -968,11 +968,22 @@ function toBook(src: string, from: Point) {
     },
   })
 }
-/** An instrument found lying in the world: one calibration question first, then into the kit, then what it measures. */
+/**
+ * An instrument found lying in the world: one calibration question first, then into the kit, then what it measures.
+ * Before the first kin there is no question: the opening belongs to the meadow (docs/play.md), so it is simply picked up.
+ */
 function found(id: InstrumentId) {
   const r = findInstrument(g, id)
   if (r.kind !== 'ask') {
     toast(r.message, r.kind === 'refused' ? 6000 : undefined, 'answer')
+    return
+  }
+  if (!g.team.length) {
+    finishCalibration(g, id)
+    persist()
+    if (g.audio) playSound('tok')
+    const ins = instruments[id]
+    toast(`${ins.name}. It is for ${ins.measures.charAt(0).toLowerCase() + ins.measures.slice(1)}.`, 5000, 'answer')
     return
   }
   effects('learn')
