@@ -9,6 +9,8 @@
 /** Seconds without a touch until the explorer sits, and from then until the buttons begin to fade. */
 export const SIT_DOWN = 20
 export const FADE_AFTER = 6
+/** How long they take to fade: the same three seconds as in src/game.css. */
+export const FADE = 3
 
 export interface Rest {
   /** Seconds nothing has been touched. */
@@ -26,6 +28,14 @@ export type Resting = 'up' | 'sits' | 'quiet'
 
 export const freshRest = (): Rest => ({ idle: 0 })
 export const restOf = (r: Rest): Resting => (r.idle >= SIT_DOWN + FADE_AFTER ? 'quiet' : r.idle >= SIT_DOWN ? 'sits' : 'up')
+/**
+ * How far the names and signs drawn in the world have gone, 0 to 1. They go together with the buttons, or it would not
+ * be quiet: at once when the page asks for less motion.
+ */
+export const hushOf = (r: Rest, reduced: boolean): number => {
+  const t = r.idle - SIT_DOWN - FADE_AFTER
+  return t < 0 ? 0 : reduced ? 1 : Math.min(1, t / FADE)
+}
 export function restStep(r: Rest, i: RestIn, dt: number): Resting {
   if (!i.friend || i.busy) r.idle = 0
   else if (!i.waits && dt > 0) r.idle += dt

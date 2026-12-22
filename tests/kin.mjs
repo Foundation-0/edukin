@@ -13,6 +13,7 @@ import { mkdir } from 'node:fs/promises'
 import { chromium } from 'playwright'
 import { skipCreator } from './lib/creator.mjs'
 import { earTarget } from '../src/play/look.ts'
+import { specimensOf } from '../src/living/specimens.ts'
 
 const base = process.env.BASE_URL || 'http://127.0.0.1:5191/valley/'
 const mobile = !!process.env.MOBILE
@@ -454,6 +455,12 @@ for (const reduced of [false, true]) {
     await page.waitForTimeout(60)
     assert.equal(await hud(), 0, 'with less motion they go at once')
   }
+  // The arrow to a place far off, and the names in the world, are no more to be seen than the buttons.
+  const far = await page.evaluate(() => {
+    const el = document.querySelector('.valley-arrow')
+    return { there: !!el, opacity: +getComputedStyle(el).opacity, words: window.edumonDev.play.wordless() }
+  })
+  assert.deepEqual(far, { there: true, opacity: 0, words: 1 })
   // Only the look of them goes: each can still be found and pressed.
   const style = await page.evaluate(() => {
     const b = document.querySelector('#hud button'),
@@ -464,6 +471,7 @@ for (const reduced of [false, true]) {
   // A key that means nothing else.
   await page.keyboard.press('Shift')
   assert.equal(await hud(), 1, 'a key brings them back at once')
+  assert.equal(await page.evaluate(() => +getComputedStyle(document.querySelector('.valley-arrow')).opacity), 1)
   await quiet()
   // A finger, or the mouse, on the open valley.
   const at = await page.evaluate(() => {
@@ -542,6 +550,45 @@ for (const reduced of [false, true]) {
     assert.ok(same.held >= 40 && same.look, `${how}: ${JSON.stringify(same)}`)
     if (how === 'stroked') assert.equal(same.face, 'glad')
   }
+  await page.close()
+}
+
+// 10. The name of a thing near by does not lie over the face of a kin that stands behind the child, and a tap there is a
+// stroke. (It used to be: the child touched the friend, and the card of a flower opened.)
+{
+  const page = await valley({ minute: DUSK })
+  // The rocks are warm at this hour, and it would be off to one: each place is tried until it has stood there a moment.
+  const found = await page.evaluate(async (spots) => {
+    const d = window.edumonDev,
+      w = window.edumonWorld,
+      frame = () => new Promise((r) => requestAnimationFrame(r))
+    for (const s of spots) {
+      const o = d.openSpot({ x: s.x - 6, y: s.y - 16 })
+      if (!o) continue
+      Object.assign(d.g.position, o)
+      const at = { x: o.x + 4, y: o.y - 30 }
+      if (!w.paths.walkable(at.x, at.y)) continue
+      for (let i = 0; i < 30; i++) {
+        w.placePartner(at)
+        await frame()
+      }
+      const { chip, partner, hero } = w.stage
+      if (chip && !d.play.state().pal && Math.abs(partner.x - at.x) < 4 && Math.abs(partner.y - at.y) < 4) return { chip, partner, hero }
+    }
+  }, specimensOf('valley').filter((s) => s.kind === 'flower' && Math.hypot(s.x, s.y) < 700).slice(0, 40).map((s) => ({ x: s.x, y: s.y })))
+  assert.ok(found, 'there is a flower to stand by')
+  const { chip, partner, hero } = found
+  assert.ok(chip.y + chip.h / 2 <= partner.y - 30, `the name is over its ears: ${JSON.stringify(found)}`)
+  assert.ok(chip.y > hero.y - 110, 'and still close by')
+  await shot(page, 'name')
+  const at = await page.evaluate(() => {
+    const { partner } = window.edumonWorld.stage
+    return window.edumonWorld.toScreen({ x: partner.x, y: partner.y - 13 })
+  })
+  await (mobile ? page.touchscreen.tap(at.x, at.y) : page.mouse.click(at.x, at.y))
+  await page.waitForTimeout(250)
+  assert.equal((await looks(page)).face, 'glad', 'the tap was a stroke')
+  assert.equal(await page.locator('#overlay').isHidden(), true)
   await page.close()
 }
 

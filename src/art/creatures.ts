@@ -85,9 +85,9 @@ class Sprite {
     this.ctx.fillRect(x, y, w, h)
   }
 
-  /** One eye. In a body that is squashed (`all`) a closed eye is still drawn a whole line thick. */
   /** What a shut eye is drawn with. On a face as dark as ink a line of ink is not seen. */
   line = lid
+  /** One eye. In a body that is squashed (`all`) a closed eye is still drawn a whole line thick. */
   eye(x: number, y: number, color: string, small = false) {
     const squash = this.moves.all?.sy
     if (!squash) return this.look(x, y, color, small)
@@ -717,8 +717,9 @@ const trims = new Map<string, Trim>()
 const nameOf = (id: string) => (drawCreature.has(id) ? id : 'pip')
 const keyOf = (name: string, evolved: boolean) => (evolved ? `${name}:evolved` : name)
 
-/** Draws a kin large and takes the middle of each pixel, which keeps its edges hard. With `edge` pixels of room round it. */
+/** What the pictures of looks are drawn on, kept from one to the next. */
 let easel: CanvasRenderingContext2D | undefined
+/** Draws a kin large and takes the middle of each pixel, which keeps its edges hard. With `edge` pixels of room round it. */
 function sample(name: string, evolved: boolean, sprite: (ctx: CanvasRenderingContext2D) => Sprite, edge = 0) {
   const full = size + edge * 2,
     big = full * sampleScale

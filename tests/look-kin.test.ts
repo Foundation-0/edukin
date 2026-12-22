@@ -18,7 +18,7 @@ import {
   stanceOf,
   type LookIn,
 } from '../src/play/look'
-import { FADE_AFTER, freshRest, restStep, SIT_DOWN, type RestIn } from '../src/play/rest'
+import { FADE, FADE_AFTER, freshRest, hushOf, restStep, SIT_DOWN, type RestIn } from '../src/play/rest'
 
 const H = 1 / 60
 const calm: LookIn = {
@@ -202,4 +202,16 @@ test('a child who touches nothing sits down with a friend, and later the page is
   assert.equal(after(100, () => ({ friend: false })), 'up', 'nobody to sit with yet')
   assert.equal(after(100, (t) => ({ busy: t > 99 })), 'up', 'on their feet at once')
   assert.equal(after(SIT_DOWN + 5, (t) => ({ waits: t < 10 })), 'up', 'the time a note is up does not count')
+})
+
+test('what is written in the world goes with the buttons: slowly, or at once with less motion', () => {
+  const at = (idle: number, reduced = false) => hushOf({ idle }, reduced),
+    from = SIT_DOWN + FADE_AFTER
+  assert.equal(at(from - 0.1), 0)
+  assert.ok(Math.abs(at(from + FADE / 2) - 0.5) < 1e-9)
+  assert.equal(at(from + FADE), 1)
+  assert.equal(at(from + 500), 1)
+  assert.equal(at(from - 0.1, true), 0)
+  assert.equal(at(from, true), 1)
+  assert.equal(at(0), 0, 'and is there again at the first touch')
 })

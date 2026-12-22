@@ -35,7 +35,7 @@ import { createLife } from './life'
 import { createDay } from './day'
 import { UPRIGHT, easePose, isUpright, type Pose } from './kinlife'
 import { EAR_Z, GLAD, freshLook, held as holds, lookStep, stanceOf, type LookIn } from './look'
-import { freshRest, restOf, restStep } from './rest'
+import { freshRest, hushOf, restOf, restStep } from './rest'
 import { excessAt } from '../physics/heat'
 import type { Explained } from '../field/teach'
 import type { Fields } from '../physics/types'
@@ -214,6 +214,8 @@ const TROT_HOP = 4
 const HOVER = 4
 /** How far a kin that sits against a sitting child is drawn from its place, so that both faces are seen. */
 const ROOM_FOR_FACE = 5
+/** The two that are all head are broad, and need more of it. */
+const BROADER: Partial<Record<Id, number>> = { dew: 5, volt: 4 }
 /** Once it waits, the kin moves again only when its place has shifted this far. */
 const SHIFT = 12
 /** Units between the footprints the hero leaves for a shy kin to follow, and the most that are kept. */
@@ -2144,8 +2146,10 @@ export function createPlayView(hooks: PlayHooks) {
     let aim = shows.on || (!life.on && (pal || scout)) ? UPRIGHT : !life.on && day.poses(env) ? day.aim(env) : life.aim
     // A child who sits is lower, and a kin before them would hide their face. It makes a little room.
     const by = life.legs ?? day.at
-    if (restOf(rest) !== 'up' && by && (aim.sits || aim.lie) && distance(by, env.hero) < 20)
-      aim = { ...aim, dx: aim.dx + (by.x < env.hero.x ? -ROOM_FOR_FACE : ROOM_FOR_FACE) }
+    if (restOf(rest) !== 'up' && by && (aim.sits || aim.lie) && distance(by, env.hero) < 20) {
+      const room = ROOM_FOR_FACE + ((env.lead && BROADER[env.lead]) || 0)
+      aim = { ...aim, dx: aim.dx + (by.x < env.hero.x ? -room : room) }
+    }
     pose = easePose(pose, aim, dt)
     if (aim === UPRIGHT && isUpright(pose)) pose = UPRIGHT
     handOver(dt)
@@ -3243,6 +3247,10 @@ export function createPlayView(hooks: PlayHooks) {
     get resting() {
       return restOf(rest)
     },
+    /** How far what is written in the world has faded away with the buttons, 0 to 1. */
+    get wordless() {
+      return hushOf(rest, !!env0?.reduced)
+    },
     /** The child touched something, or a panel is open. */
     stirred() {
       rest.idle = 0
@@ -3370,6 +3378,7 @@ export function createPlayView(hooks: PlayHooks) {
       }),
       /** For the checks: the companion's own day, with the waiting done. */
       day: (act: 'ask' | 'proud' | 'tired' | 'rested') => !!env0 && day.force(act, env0),
+      wordless: () => hushOf(rest, !!env0?.reduced),
       /** For the checks: the child has touched nothing for this many seconds. */
       untouched: (seconds: number) => void (rest.idle = seconds),
       /** The loose things about the hero: what each is, where it lies and what it is doing. */

@@ -82,9 +82,11 @@ img.pixel,
 }
 /*
  * A child who sits with a friend and touches nothing has the valley to themselves. Only the look of the buttons goes:
- * they can still be tapped and reached with the keys. Any touch takes the class away, and they are back at once.
+ * they can still be tapped and reached with the keys. Any touch takes the class away, and they are back at once. The
+ * arrow to a place far off goes with them: nobody has to be anywhere now.
  */
-body.resting #hud {
+body.resting #hud,
+body.resting .valley-arrow {
   opacity: 0;
   transition: opacity 3s ease;
 }

@@ -171,8 +171,6 @@ interface Live {
   /** What is said now, and for how long. */
   line: string
   hold: number
-  /** The kin's ears stream in the wind. Seconds left. */
-  ears: number
   /** A picture over its head for a moment, and its head on one side. */
   thought?: { kind: Thought; left: number }
   tilt: number
@@ -583,7 +581,6 @@ export function createShows(host: ShowHost) {
       facts: [],
       line: '',
       hold: 0,
-      ears: 0,
       tilt: 0,
       coming: false,
       tell: '',
@@ -831,7 +828,6 @@ export function createShows(host: ShowHost) {
           return
         }
         if (l.why === 'show' && !ready(l, s, dt, env)) {
-          l.ears = 0.5
           walk(b, undefined, env, dt)
           return
         }
@@ -852,7 +848,7 @@ export function createShows(host: ShowHost) {
       }
       walk(b, undefined, env, dt)
       if (s.do === 'ears') {
-        if (l.stepAge <= dt * 1.5) l.ears = 1.4
+        // They hang in the real wind all the time (src/play/look.ts). It only stands still long enough for that to be seen.
         if (l.stepAge < 1.2) return
         next(l)
         return
@@ -1055,7 +1051,6 @@ export function createShows(host: ShowHost) {
       b = l.body,
       off = distance(env.hero, b)
     l.age += dt
-    l.ears = Math.max(0, l.ears - dt)
     l.tilt = Math.max(0, l.tilt - dt)
     if (l.thought && (l.thought.left -= dt) <= 0) l.thought = undefined
     if (l.phase === 'wonder') {
@@ -1243,7 +1238,6 @@ export function createShows(host: ShowHost) {
             : live.phase === 'ask'
               ? 'what'
               : live.thought?.kind,
-        ears: live.ears,
         tilt: live.tilt,
         rows: live.rows,
         fallen: live.fallen,

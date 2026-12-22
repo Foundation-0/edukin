@@ -2998,7 +2998,7 @@ export function world(
     }
     mobs.push({
       ...hero,
-      art: explorer(facing, heroFrame()),
+      art: heroArt(),
       scale: 1,
       cast: 'round',
     })
@@ -3059,7 +3059,7 @@ export function world(
       ctx.ellipse(hx, hy, 13, 18, 0, 0, Math.PI * 2)
       ctx.stroke()
       ctx.globalAlpha = heroUnder === 'solid' ? 0.6 : 0.9
-      stamp(ctx, { ...hero, art: explorer(facing, heroFrame()), scale: 1 })
+      stamp(ctx, { ...hero, art: heroArt(), scale: 1 })
       ctx.globalAlpha = 1
     }
     // And so is a friend who sits or sleeps against them there, or the child would not know that it came.
@@ -3337,21 +3337,33 @@ export function world(
       ctx.font = '14px "Jersey 10", monospace'
       const w = Math.ceil(ctx.measureText(text).width) + 14
       // Never over the hero's face: a label that would sit on the hero moves up, clear of its head.
-      const crown = hero.y - 38
-      if (Math.abs(x - hero.x) < w / 2 + 9 && y + 5 > crown && y - 12 < hero.y + 2) y = crown - 6
+      // Nor over a friend that stands by: a tap there is a stroke, and its face is what the child looks for. One that
+      // runs past does not push it about.
+      const crown = hero.y - 38,
+        ears = partner.y - 38,
+        by = companionHere() && Math.hypot(partnerVel.vx, partnerVel.vy) < 40
+      for (let i = 0; i < 2; i++) {
+        if (Math.abs(x - hero.x) < w / 2 + 9 && y + 5 > crown && y - 12 < hero.y + 2) y = crown - 6
+        if (by && Math.abs(x - partner.x) < w / 2 + 14 && y + 5 > ears && y - 12 < partner.y) y = ears - 6
+      }
       // Always inside the picture: a label near the edge slides in instead of being cut off.
       x = Math.min(cam.x + W - w / 2 - 2, Math.max(cam.x + w / 2 + 2, x))
       y = Math.min(cam.y + H - 8, Math.max(cam.y + 14, y))
       return { x, y, w }
     }
+    // While the child sits and touches nothing the names go with the buttons. E and a tap do the same as ever.
+    const legible = 1 - (events.play?.wordless ?? 0)
     function label(atX: number, atY: number, text: string, quiet = false) {
       const { x, y, w } = labelSpot(atX, atY, text)
+      labelAt = { x, y }
+      if (legible <= 0) return w
+      ctx.globalAlpha = legible
       box(x - w / 2, y - 12, w, 17, quiet ? '#202b43c8' : '#202b43')
       box(x - w / 2 + 1, y - 11, w - 2, 15, quiet ? '#344261a8' : '#344261')
       ctx.fillStyle = quiet ? '#e9e6d2' : '#fffae1'
       ctx.textAlign = 'center'
       ctx.fillText(text, x, y + 1)
-      labelAt = { x, y }
+      ctx.globalAlpha = 1
       return w
     }
     const above = (s: Specimen) => {
@@ -3465,8 +3477,15 @@ export function world(
   const thingName = (th: Thing) => (th.kind === 'instrument' ? instruments[th.id].name : signLabel(g, th.id))
   /** A companion that follows or stands looks at what it has noticed, or where the child just pointed, or at the child. */
   const looksEast = (x: number) => (notice ? notice.s.x > x : wall < lookUntil ? lookFlip : x < hero.x)
-  /** The picture of the explorer: in stride, standing, or down on the ground beside a friend. */
-  const heroFrame = () => (walking ? [1, 0, 2, 0][Math.floor(step) % 4] : (events.play?.resting ?? 'up') === 'up' ? 0 : SITTING)
+  /**
+   * The picture of the explorer: in stride, standing, or down on the ground. Sitting with a friend at their side they
+   * turn round to us, so that both faces are seen: nobody sits with their back to a friend.
+   */
+  function heroArt() {
+    if (walking) return explorer(facing, [1, 0, 2, 0][Math.floor(step) % 4])
+    if ((events.play?.resting ?? 'up') === 'up') return explorer(facing, 0)
+    return explorer(distance(partner, hero) < 40 ? 'down' : facing, SITTING)
+  }
   /** What the kin moment needs to draw itself: the camera, the size of the view and the clock. */
   /** What play needs to know about the valley this frame. */
   function playEnv(): PlayEnv {
@@ -3864,6 +3883,8 @@ export function world(
         scale: canvas.clientWidth / canvas.width,
         camera: { ...cam },
         size: { w: canvas.width, h: canvas.height },
+        /** The name or the word that a tap or E would act on now, by its middle and its size. */
+        chip: prompt && { x: prompt.x, y: prompt.y, w: prompt.w, h: prompt.h },
       }
     },
     /** For tests: the wild ones that can be met now. */
