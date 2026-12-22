@@ -1318,12 +1318,12 @@ export function world(
   }
   /**
    * A tap close to the hero that is not for what they hold: on a kin, and nearer to it than to the hero, or on the
-   * picture of a sign, a tool or a landmark beside them.
+   * picture of a sign, a tool or a landmark beside them. What is in the hand is drawn in front of all of those.
    */
   function pastHand(p: Point, on: ReturnType<typeof under>, mate = friendAt(p)) {
     const near = distance(p, { x: hero.x, y: hero.y - 18 })
     return (
-      ((!!on.t || !!on.th) && !onHero(p)) ||
+      ((!!on.t || !!on.th) && !onHero(p) && !events.play?.onHeld(p, playEnv())) ||
       (onKin(p) && distance(p, { x: partner.x, y: partner.y - 13 }) < near) ||
       (!!mate && distance(p, { x: mate.x, y: mate.y - 12 }) < near)
     )
@@ -1628,6 +1628,8 @@ export function world(
   /** For ten seconds after a breath the hand wants to do it again: another clock, and never a form. */
   const AGAIN = 10
   const blewLately = () => !!events.play && events.play.sinceBlow(wall) < AGAIN
+  /** For this many seconds after a breath E is not yet for the kin's question. */
+  const BREATHER = 1.5
   /** How far off another ripe clock may be to be offered. */
   const ANOTHER = 110
   /**
@@ -1650,8 +1652,9 @@ export function world(
       if (!key) return undefined
       return kind ? { act: 'take', name: LOOSE_NAMES[kind], going, toy: key, run: onTheWay } : { act: 'pick', going, toy: key, run: onTheWay }
     }
-    // The question over the kin's head goes with E until the child takes a step, or has tapped something else.
-    const aloud = going || meant?.tapped ? undefined : events.aloud?.()
+    // The question over the kin's head goes with E until the child takes a step, or has tapped something else. A child
+    // who blows presses E more than once, and that is not an answer to it.
+    const aloud = going || meant?.tapped || (play && play.sinceBlow(wall) < BREATHER) ? undefined : events.aloud?.()
     if (aloud?.mine()) return { act: 'follow', name: aloud.label, run: aloud.run }
     // A kin that wonders waits for the child to come to it (src/play/show.ts).
     const wondering = companionHere() && !!play?.wondering,

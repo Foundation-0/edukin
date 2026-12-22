@@ -2580,6 +2580,12 @@ export function createPlayView(hooks: PlayHooks) {
   }
   /** A tap on the hero, whose hand has something in it. */
   const onHand = (p: Point, env: PlayEnv) => (held || !!loose.held) && distance(p, { x: env.hero.x, y: env.hero.y - 18 }) < 26
+  /** Right on the thing itself, where it is drawn, whatever stands behind it. */
+  const onHeld = (p: Point, env: PlayEnv) => {
+    const at = held ? hand(env) : undefined,
+      q = loose.held
+    return at ? distance(p, { x: at.x, y: at.y - 33 }) < 8 : !!q && distance(p, { x: q.x, y: q.y - q.z - 3 }) < 8
+  }
   const onShy = (p: Point) => !!shy && distance(p, { x: shy.x, y: shy.y - 10 }) < 18
   /**
    * The ripe clock a tap means. A finger may miss by more than a mouse, but a tap on the picture of something else
@@ -3435,6 +3441,8 @@ export function createPlayView(hooks: PlayHooks) {
       return held
     },
     /** What is in the hand. */
+    /** Whether a point is on the thing in the hand. */
+    onHeld,
     get inHand(): 'none' | 'clock' | 'loose' {
       return held ? 'clock' : loose.held ? 'loose' : 'none'
     },

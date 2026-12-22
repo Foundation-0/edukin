@@ -183,7 +183,8 @@ thing to carry it, and pull anywhere else and I follow your finger.*
   things fly, bounce, roll, skip, sink and float is the physics core's ([physics.md](physics.md)).
 - A tap on the picture of a plant, a flag or a sign means that. A plant, a rock or bare ground is a spot to throw at with a
   thing in the hand. A sign, a tool, a landmark, a flag or a kin is not: the hero goes to it, or strokes the kin, and keeps
-  what is in the hand.
+  what is in the hand. A tap right on the thing in the hand is for the hand, whatever it is drawn in front of.
+- For a second and a half after a breath E is not yet the answer to the kin's question: a child who blows presses again.
 - A tap close to the hero is on the companion, and not on the hand, when it is on the companion's body and nearer to that
   than to the hero.
 - A small thing in front of a picture is meant only when the tap is right on it, and nothing is

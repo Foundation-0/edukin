@@ -1004,12 +1004,20 @@ try {
     await pass(10)
     assert.equal(await show(), null, 'it has asked aloud, and thinks of nothing else')
     assert.match((await state()).button, /Let's look/)
-    await page.evaluate(() => window.edumonDev.physics.show('show-downwind'))
+    /** Asks for a show until the wind and the ground suit one: then it has truly begun. */
+    const begun = async () => {
+      for (let i = 0; i < 40; i++) {
+        if (await page.evaluate(() => window.edumonDev.physics.show('show-downwind'))) return true
+        await pass(20)
+      }
+      return false
+    }
+    assert.ok(await begun(), 'a show could be had here with the question up')
     await pass(10)
-    assert.equal(await show(), null, 'nor does it begin to while the question is up')
+    assert.equal(await show(), null, 'and the question ends it before it is seen')
     await page.keyboard.press('Escape')
     await bubble.waitFor({ state: 'detached' })
-    await page.evaluate(() => window.edumonDev.physics.show('show-downwind'))
+    assert.ok(await begun(), 'and one can be had with the question put away')
     await pass(10)
     assert.equal((await show())?.phase, 'wonder', 'with the question put away it is free to')
     // The child goes off, and the kin lets it be.
@@ -1064,6 +1072,24 @@ try {
     await page.keyboard.press('Escape')
     await bubble.waitFor({ state: 'detached' })
     await empty()
+    // A child who blows presses more than once. The second press is not the answer to the question.
+    await put(green)
+    await holdClock()
+    await put(green)
+    await kinAt(-34, 4)
+    await ask()
+    assert.match((await state()).button, /Blow/)
+    await press()
+    await pass(12)
+    assert.equal(await inHand(), 'none', 'the first press blows')
+    assert.doesNotMatch((await state()).button, /Let's look/, 'and the button does not turn into the answer under the finger')
+    await press()
+    await pass(12)
+    assert.equal(await bubble.count(), 1, 'a second press leaves the question where it is')
+    assert.ok(!(await state()).card)
+    await page.keyboard.press('Escape')
+    await bubble.waitFor({ state: 'detached' })
+    await page.evaluate(() => window.edumonWorld.halt())
     console.log("the button and E agree while the kin's question is up")
   }
 
@@ -1104,6 +1130,24 @@ try {
         await pass(5)
       }
     }
+    // The clock in the hero's own hand is in front of them all: a tap on it blows, whatever it is drawn over.
+    for (const [name, at] of [
+      ['signpost', marks.sign],
+      ['cottage', marks.home],
+      ['flag', marks.flag],
+    ])
+      for (const dx of [-14, 0]) {
+        await holdClock()
+        await put({ x: at.x + dx, y: at.y + 4 })
+        await pass(3)
+        const side = await page.evaluate(() => ({ left: -9, right: 9 })[window.edumonDev.physics.state().hero.facing] ?? 7),
+          from = await state(),
+          p = { x: from.x + side, y: from.y - 33 }
+        await tap(p)
+        await pass(40)
+        assert.equal(await inHand(), 'none', `${name} ${dx}: a tap on the clock in the hand blows it`)
+        assert.ok(!(await state()).card, `${name} ${dx}: and opens nothing`)
+      }
     await put(green)
     await holdPebble()
     const before = await flown()
