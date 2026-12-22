@@ -43,10 +43,12 @@ try {
     d.g.linked = ['heat']
     for (const id of ['pip', 'ember']) d.reveal(id)
   })
-  for (let i = 0; i < 6; i++) {
+  // The first friend's card comes after its welcome now, some seconds later, so cards are put away until the dock is up.
+  for (let i = 0; i < 60; i++) {
     await page.waitForTimeout(450)
     const close = page.locator('#overlay [data-do="close"]')
     if (await close.count()) await close.last().click({ force: true })
+    else if (i > 5 && (await page.locator('#hud .shortcut').first().isVisible()) && !(await page.locator('body.celebrating').count())) break
   }
   await page.locator('#hud .shortcut').first().waitFor()
 
@@ -162,9 +164,14 @@ try {
 
   // ---- 5. A berry ----
   await page.evaluate(() => {
-    window.edumonDev.g.team[0].hp = 4
-    window.edumonDev.g.bag.berries = 2
+    const { g, render } = window.edumonDev
+    g.team[0].hp = 4
+    g.bag.berries = 2
+    // The Bag comes with the first fruit the child picks (src/screen.ts), and its key opens nothing before that.
+    g.living.picked['valley:shrub:0'] = 1
+    render()
   })
+  await page.locator('#hud [data-do="bag"]').waitFor()
   await page.keyboard.press('b')
   const bag = page.locator('#overlay .bag')
   await bag.waitFor()
