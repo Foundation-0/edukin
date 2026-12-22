@@ -3,6 +3,7 @@ import test from 'node:test'
 import { companion, join, loadGame, maxHp, newGame, saveGame, saveNews, type Game } from '../src/game'
 import { closeOff } from '../src/rescue'
 import { freshPlay } from '../src/play/save'
+import { freshLiving } from '../src/living/state'
 
 const KEY = 'edumon.save.v1'
 function shelf() {
@@ -162,4 +163,113 @@ test('a closing never invents a value', () => {
   assert.equal(closeOff('{"a":"x,y","b":"z'), '{"a":"x,y"}')
   assert.equal(closeOff('{"a":'), undefined)
   assert.equal(closeOff('{"a":1,}'), undefined, 'not cut short, just wrong')
+})
+
+/** A game with a field book worth losing: tools, named plants, a reading's day, a first sketch, a pattern worked out. */
+function withBook(): Game {
+  const g = played()
+  g.living = freshLiving(42)
+  g.living.kit.push('thermometer', 'compass')
+  g.living.known.push('oak', 'daisy')
+  g.living.patterns.push('noon-shadow')
+  g.living.t += 5000
+  g.play!.firsts['first-puff'] = 700
+  g.linked = ['wind-carries']
+  return g
+}
+const book = (g: Game) => ({
+  kit: [...(g.living?.kit ?? [])].sort(),
+  known: [...(g.living?.known ?? [])].sort(),
+  patterns: g.living?.patterns ?? [],
+  firsts: Object.keys(g.play?.firsts ?? {}),
+  linked: g.linked ?? [],
+})
+
+test('wherever a save is cut, what the visit before had in the book is still there, and stays there', () => {
+  const older = withBook(),
+    now = withBook()
+  now.living!.kit.push('stopwatch')
+  now.wins = 9
+  const was = JSON.stringify(older),
+    full = JSON.stringify(now)
+  for (let n = full.indexOf('"team"'); n < full.length; n += 5) {
+    const s = shelf()
+    s.kept.set(KEY + '.last', was)
+    s.kept.set(KEY, full.slice(0, n))
+    const back = loadGame(s)!
+    assert.ok(back, 'cut at ' + n)
+    const have = book(back),
+      had = book(older)
+    for (const k of Object.keys(had) as (keyof typeof had)[])
+      for (const x of had[k]) assert.ok((have[k] as string[]).includes(x), `${x} (${k}) is lost when cut at ${n}`)
+    assert.deepEqual(back.team.map((m) => m.id), ['pip', 'ember'])
+    assert.ok(saveNews(), 'the child is told')
+    // The next visit makes this the older copy, so it must hold no less.
+    assert.equal(saveGame(back, s), true)
+    loadGame(s)
+    assert.ok(s.kept.get(KEY + '.last')!.includes('thermometer'), 'cut at ' + n)
+  }
+})
+
+test('what was written before the cut is newer, so it wins over the older copy', () => {
+  const older = withBook(),
+    now = withBook()
+  now.wins = 9
+  now.position = { x: 40, y: 50 }
+  now.living!.t += 900
+  now.living!.kit.push('stopwatch')
+  const s = shelf(),
+    full = JSON.stringify(now)
+  // A fire the child had put out since is not lit again.
+  s.kept.set(KEY + '.last', JSON.stringify({ ...older, moment: { kind: 'fire' }, battle: null }))
+  s.kept.set(KEY, full.slice(0, full.indexOf('"noon-shadow"')))
+  const back = loadGame(s)!
+  assert.equal(saveNews(), 'mended')
+  assert.equal(back.wins, 9)
+  assert.deepEqual(back.position, { x: 40, y: 50 })
+  assert.equal(back.living!.t, now.living!.t)
+  assert.ok(back.living!.kit.includes('stopwatch'))
+  assert.deepEqual(back.living!.patterns, ['noon-shadow'], 'and only what came after it is from the visit before')
+  assert.equal(back.moment, undefined)
+})
+
+test('a field book, sketches or wonders that make no sense come back from the visit before, and it is said', () => {
+  for (const part of ['living', 'play', 'curiosity'] as const)
+    for (const bad of [null, 5, 'x', [], true, ...(part === 'curiosity' ? [] : [{}])]) {
+      const s = shelf(),
+        was = JSON.stringify(withBook()),
+        raw = JSON.stringify({ ...withBook(), wins: 8, [part]: bad })
+      s.kept.set(KEY + '.last', was)
+      s.kept.set(KEY, raw)
+      const back = loadGame(s)!,
+        what = `${part}: ${JSON.stringify(bad)}`
+      assert.equal(saveNews(), 'mended', what)
+      assert.equal(s.kept.get(KEY + '.rescue'), raw, what)
+      assert.equal(s.kept.get(KEY + '.last'), was, 'the good copy is left alone, ' + what)
+      assert.equal(back.wins, 8, what)
+      assert.deepEqual(book(back), book(withBook()), what)
+      // With no older copy it starts that part anew, and still says so.
+      const alone = shelf()
+      alone.kept.set(KEY, raw)
+      assert.equal(loadGame(alone)!.team.length, 2, what)
+      assert.equal(saveNews(), 'mended', what)
+    }
+})
+
+test('a save from before there was a book, or sketches, is whole', () => {
+  const s = shelf(),
+    { play, living, curiosity, ...old } = played()
+  s.kept.set(KEY, JSON.stringify(old))
+  assert.equal(loadGame(s)!.team.length, 2)
+  assert.equal(saveNews(), undefined)
+})
+
+test('the tools still owed their question are kept, and only those the child carries', () => {
+  const { back } = spoil((g) => {
+    g.living = withBook().living
+    g.unasked = ['thermometer', 'thermometer', 'net', 7, 'constructor']
+  })
+  assert.deepEqual(back.unasked, ['thermometer'])
+  assert.equal(spoil((g) => (g.unasked = 'all')).back.unasked, undefined)
+  assert.equal(saveNews(), undefined)
 })
