@@ -343,6 +343,13 @@ kbd {
   font-size: 26px;
   background: #253451;
   border: 2px solid var(--gold);
+  max-width: calc(100vw - 16px);
+}
+/* A long name on a narrow screen ends in dots, and the button stays on the screen. */
+.prompt .what {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .mobile {
   display: none;
@@ -629,19 +636,23 @@ kbd {
   .goal {
     font-size: 16px;
   }
+  .prompt {
+    font-size: 19px;
+    gap: 6px;
+  }
 }
 @media (max-height: 690px) and (max-width: 610px) {
   .lead {
     zoom: 0.86;
   }
   #says {
-    --floor: 180px;
+    --floor: 188px;
   }
   .controls {
     display: none;
   }
   #keys {
-    bottom: 145px;
+    bottom: 153px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

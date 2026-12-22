@@ -126,6 +126,8 @@ try {
     persist()
   })
   async function fork(label) {
+    // The board before this one has a ring at its end too, and no gates.
+    await page.locator('.flow-gate').first().waitFor()
     const { start, stars, gates, end } = await geometry()
     assert.equal(stars.length, 2)
     assert.equal(gates.length, 2)

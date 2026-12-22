@@ -96,6 +96,19 @@ try {
       }
     }
   }
+  // The longest thing the button can say stays on the screen, clear of the kin's plate.
+  for (const [width, height] of SIZES) {
+    await page.setViewportSize({ width, height })
+    await page.evaluate(() => {
+      const tap = navigator.maxTouchPoints > 0 ? '<b class="tap">Tap</b>' : '<kbd>E</kbd>'
+      document.querySelector('#keys').innerHTML =
+        `<button class="prompt" data-do="interact">${tap} <span class="what">Dip a hand in · Unknown stepping stones</span></button>`
+    })
+    await page.waitForTimeout(200)
+    const now = await layout()
+    assert.deepEqual(now.over, [], `${width}x${height}, a long name on the button`)
+    assert.deepEqual(now.off, [], `${width}x${height}, a long name on the button: off the screen`)
+  }
   await page.setViewportSize({ width: SIZES[0][0], height: SIZES[0][1] })
   console.log('One place for everything passed')
 

@@ -217,6 +217,8 @@ try {
   await ask.waitFor()
   assert.match(await ask.innerText(), /Spriglet wonders/)
   assert.equal(await page.locator('.paper').count(), 0, 'no panel: the world goes on')
+  // It grows in: measure it once it is all there.
+  await ask.evaluate((e) => Promise.all(e.getAnimations({ subtree: true }).filter((a) => a.effect.getComputedTiming().iterations !== Infinity).map((a) => a.finished)))
   for (const b of await ask.locator('button').all()) assert.ok((await b.boundingBox()).height >= 43.5, 'big enough to tap')
   const bubble = await ask.boundingBox()
   assert.ok(bubble.x >= 0 && bubble.x + bubble.width <= view.width && bubble.y >= 0, 'all of it is on the screen')

@@ -251,7 +251,7 @@ export function proximity(g: Game, now?: Doing) {
   morph(
     keys,
     name
-    ? `<button class="prompt${now?.going ? ' going' : ''}" data-do="interact">${isTouch() ? '<b class="tap">Tap</b>' : '<kbd>E</kbd>'} ${name} ${forward}</button>`
+    ? `<button class="prompt${now?.going ? ' going' : ''}" data-do="interact">${isTouch() ? '<b class="tap">Tap</b>' : '<kbd>E</kbd>'} <span class="what">${name}</span> ${forward}</button>`
     : isTouch()
       ? // The touch hint is for the very start: once the first kin has joined, the child knows how to move.
         g.team.length
