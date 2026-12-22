@@ -363,7 +363,10 @@ try {
   assert.ok(await page.evaluate(() => document.querySelector('#overlay')?.hidden ?? true), 'the long press opened no card')
   await until(state, (s) => s.tracers === 0, 5000, 'and it goes by itself')
   if (!mobile) {
-    await wait(2100)
+    // Sight rests for two seconds of the game's own clock, which runs behind the wall's on a busy machine.
+    const sim = () => page.evaluate(() => window.edumonDev.physics.state().sim)
+    const rested = (await sim()) + 2.1
+    await until(sim, (t) => t > rested, 10000, 'two seconds go by')
     await page.keyboard.press('v')
     await until(state, (s) => s.tracers === 48, 1000, 'V does the same')
     await until(state, (s) => s.tracers === 0, 5000, 'and it goes by itself')
