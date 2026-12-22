@@ -15,7 +15,8 @@
 //  11. just after a breath, a tree that was tapped is shaken by E again, and the button says so;
 //  12. a friend who joins with seeds in the air, or is stroked on its round, is drawn in one place and never jumps;
 //  13. a tap on a friend in the line is a tap on the friend, with a seed head at its feet;
-//  14. a wild kin that is met looks at the hero, walks off, is hidden only once it is out of sight, and comes back.
+//  14. a wild kin that is met looks at the hero, walks off, is hidden only once it is out of sight, and comes back;
+//  15. a seed head seen just over the hero's hat is picked by a tap on it.
 //
 // Frames are driven by hand, with exact times, so a busy machine cannot change what is measured.
 import assert from 'node:assert/strict'
@@ -503,6 +504,37 @@ try {
     }
     assert.ok(hit, 'a near miss picks the seed head')
     console.log('a near miss with a finger is a hit')
+  }
+
+  // 15. A seed head seen just over the hero's hat. A tap on the hero's middle is still on the hero.
+  {
+    const spot = await page.evaluate(() => {
+      const d = window.edumonDev,
+        w = window.edumonWorld
+      const ripe = d.play.clocks().filter((c) => c.head === 'clock')
+      ripe.sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y))
+      for (const c of ripe) {
+        const o = d.openSpot({ x: c.x, y: c.y + 24 }),
+          other = ripe.some((q) => q !== c && Math.hypot(q.x - c.x, q.y - c.y) < 22)
+        if (o && !other && Math.abs(o.x - c.x) < 2 && Math.abs(o.y - c.y - 24) < 2) return { c: { x: c.x, y: c.y }, o }
+      }
+    })
+    assert.ok(spot, 'a seed head with room to stand below it')
+    await page.evaluate((o) => Object.assign(window.edumonDev.g.position, o), spot.o)
+    await pass(30)
+    await tap({ x: spot.o.x, y: spot.o.y - 14 })
+    await pass(20)
+    assert.equal((await state()).held, false, 'a tap on the hero picks nothing')
+    await tap({ x: spot.c.x, y: spot.c.y - 7 })
+    let hit
+    for (let i = 0; i < 30 && !hit; i++) {
+      await pass(10)
+      hit = (await state()).held
+    }
+    assert.ok(hit, 'the seed head over the hat is picked')
+    await page.keyboard.press('e')
+    await pass(400)
+    console.log('a seed head just over the hat is picked')
   }
 
   // 11. E just after a breath, beside a tree that was tapped.

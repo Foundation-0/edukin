@@ -1425,7 +1425,8 @@ export function world(
       if (t) rivals.push(distance(t, p))
       if (companionHere()) rivals.push(distance(p, { x: partner.x, y: partner.y - 13 }) - 4)
       if (mate) rivals.push(distance(p, { x: mate.x, y: mate.y - 12 }) - 4)
-      if (onHero(p)) rivals.push(Math.abs(p.x - hero.x))
+      // From the middle of the hero, so that a clock seen just over the hat can still be picked.
+      if (onHero(p)) rivals.push(distance(p, { x: hero.x, y: hero.y - 14 }))
       const used = events.play.tap(p, playEnv(blunt), rivals.length ? Math.min(...rivals) : Infinity, s?.id)
       if (used === true) return halt()
       if (used) return fetch(used)
