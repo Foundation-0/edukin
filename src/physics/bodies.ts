@@ -308,7 +308,7 @@ function solidKind(f: Decked, x: number, y: number): GroundKind {
  * a strip of open bank beside it reads as wall too. That strip stops nothing: a thing thrown, rolled or floated
  * over the edge of the water must get there.
  */
-function isWall(f: Fields, x: number, y: number): boolean {
+export function isWall(f: Fields, x: number, y: number): boolean {
   if (f.ground(x, y).kind !== 'wall') return false
   const r = WALL_ROUND
   return !(

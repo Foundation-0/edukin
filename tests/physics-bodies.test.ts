@@ -34,7 +34,7 @@ import { RACE } from '../src/physics/shows'
 import { bendK } from '../src/physics/water'
 import { halfH, halfW, onBridge, water } from '../src/land'
 import { mulberry32 } from '../src/physics/num'
-import { throwOf } from '../src/physics/hands'
+import { lobTo, throwOf } from '../src/physics/hands'
 import { HAND_UP, LOOSE_MAX, LOOSE_REACH, MOVING_MAX, SKIM_SPEED, createLoose, skim, type LooseWorld } from '../src/play/loose'
 import { LANDMARKS } from '../src/curiosity/geography'
 import { RIVER, valley, walkable } from './valley-fields'
@@ -411,9 +411,8 @@ test('wind over the water nudges a floating thing a little', () => {
   assert.ok(Math.abs(b.vy - 0.03 * 5 * WATER) < 0.01)
 })
 
-// Rolling is now checked on a path. The table's resistance is that of hard ground, and grass adds its own
-// (`SOFT`): a pebble that rolled on grass as it does on stone ran away down every hill of the real valley. The
-// ground's roughness (`ROUGH`) takes more the faster a thing goes, so the closed forms are those of a steady push
+// Rolling is checked on a path. The table's resistance is that of hard ground, and grass adds its own (`SOFT`): a
+// pebble that rolled on grass as it does on stone would run away down every hill of the real valley. The ground's roughness (`ROUGH`) takes more the faster a thing goes, so the closed forms are those of a steady push
 // against a drag that grows with the square of the speed.
 
 /** Speed (m/s) after `t` seconds from rest, and the way gone (m), under a push `a` against the rough ground. */
@@ -865,7 +864,7 @@ test('rolling distance matches the closed form at any step', () => {
     const n = Math.round(1.5 / h)
     for (let i = 0; i < n; i++) stepHeavy(b, h, world({ slope: { x: 0.2, y: 0 }, kind: PATH }), eventLog())
     const want = rolled(a, n * h)
-    // Within a hundredth of a unit. With the drag of rough ground a step is no longer exact, only very close.
+    // Within a hundredth of a unit. With the drag of rough ground a step is not exact, only very close.
     assert.ok(
       Math.abs(500 - b.x - want.x * BODY) < 0.02,
       `distance at step ${h}: ${500 - b.x - want.x * BODY}`,
@@ -1345,6 +1344,42 @@ test('a thrown leaf goes where the wind goes, floats without soaking, and is wri
   assert.equal(t.state, 'float', 'eight seconds on, still afloat')
   assert.deepEqual([...new Set(log.all().map((q) => q.what))], ['leaf'])
   assert.deepEqual(log.all().map((q) => q.kind), ['thrown', 'splashed'])
+})
+
+test('real map: a stick or a cone tapped into the river, or beside it, is never lost at the bank', () => {
+  const lost: string[] = []
+  let ashore = 0
+  for (const kind of ['stick', 'cone'] as const)
+    for (let y = -700; y < 860; y += 39) {
+      const from = { x: RIVER.centre(y) - RIVER.half(y) - 14, y }
+      if (!walkable(from.x, from.y) || onBridge(from.x + 20, y)) continue
+      // Short of the water, just in it, and in the middle of the river.
+      for (const out of [8, 20, RIVER.half(y) + 14]) {
+        const to = { x: from.x + out, y }
+        const pool = createLoose()
+        const w = (sim: number, hero: Vec): LooseWorld => ({
+          seed: 42,
+          sim,
+          hero,
+          fields: real,
+          log: eventLog(),
+          probe: () => ({ ground: 'wall', underTree: false, underConifer: false, nearWater: false }),
+        })
+        const id = pool.put(kind, from.x, from.y, w(0, from))
+        assert.ok(pool.take(id))
+        pool.toss(w(0, from), from, lobTo(from, to), 'hero', true)
+        let t = pool.get(id)
+        // The hero goes along beside it as far as the map goes, so it is never out of sight downstream.
+        for (let i = 0; i < 90 / H && t && t.state !== 'rest' && t.y < halfH; i++) {
+          pool.step(H, w(i * H, { x: t.x, y: t.y }))
+          t = pool.get(id)
+        }
+        if (!t) lost.push(`${kind} from y ${y}, ${Math.round(out)} units out`)
+        else if (t.state === 'rest') ashore++
+      }
+    }
+  assert.ok(ashore > 60, `${ashore} came to rest`)
+  assert.deepEqual(lost, [])
 })
 
 test('a hard pebble throw toward water leaves the hand low enough to skip, and no other throw is changed', () => {

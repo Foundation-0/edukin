@@ -1416,7 +1416,7 @@ export function createPlayView(hooks: PlayHooks) {
   const awake = (env: PlayEnv) => env.sky.daylight && env.sky.weather.rain <= 0
   function tendShy(dt: number, env: PlayEnv) {
     if (!wantsShy()) {
-      trek = undefined
+      trek = carried = undefined
       if (shy) {
         shy = undefined
         delete play.trust
@@ -1434,7 +1434,8 @@ export function createPlayView(hooks: PlayHooks) {
       dirty = true
     }
     if (!awake(env)) {
-      trek = undefined
+      // A clock it was carrying goes back where it was.
+      trek = carried = undefined
       shy.state = 'hide'
       shy.hop = 0
       shy.emote = undefined
@@ -3255,7 +3256,8 @@ export function createPlayView(hooks: PlayHooks) {
         x: env.hero.x,
         y: env.hero.y - 44,
         text: 'Throw',
-        act: () => throwIt(env, throwOf(mouthWay(env.facing), 0.7, { x: 0, y: 0 })),
+        // The same as a quick tap of E.
+        act: () => throwIt(env, keyThrow(mouthWay(env.facing), 0)),
         also: { x: env.hero.x, y: env.hero.y + 20, text: 'Drop', act: () => drop(env) },
       }
     }

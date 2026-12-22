@@ -11,6 +11,7 @@ import type { Point } from '../land'
 import {
   LEAF_FALL,
   SKIP_ANGLE,
+  isWall,
   stepHeavy,
   stepLight,
   type Decked,
@@ -378,7 +379,10 @@ export function createLoose() {
           t.body = undefined
           stale = true
           // One that stops among the leaves of a bush or behind a rock is out of reach, and gone.
-          if (t.over && w.fields.ground(b.x, b.y).kind === 'wall') lose(t)
+          if (t.over && isWall(w.fields, b.x, b.y)) lose(t)
+          t.over = undefined
+        } else if (b.state === 'float') {
+          // The lob is over: the water carries it, to whatever bank it meets.
           t.over = undefined
         } else if (b.state === 'sunk') {
           t.body = undefined

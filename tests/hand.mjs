@@ -17,7 +17,8 @@
 //  13. a tap on a friend in the line is a tap on the friend, with a seed head at its feet;
 //  14. a wild kin that is met looks at the hero, walks off, is hidden only once it is out of sight, and comes back;
 //  15. a seed head seen just over the hero's hat is picked by a tap on it;
-//  16. the name of a thing nearby, which is a button, never lies over the kin.
+//  16. the name of a thing nearby, which is a button, never lies over the kin;
+//  17. the hero turns to what the hand does: to a seed head it walked to and picked, and to a plant it brushes.
 //
 // Frames are driven by hand, with exact times, so a busy machine cannot change what is measured.
 import assert from 'node:assert/strict'
@@ -769,6 +770,103 @@ try {
     }
     assert.ok(met2, 'it waited, and was met')
     console.log('a wild kin looks, walks off behind something, and comes back')
+  }
+
+  // 17. Walked up to from every side, what the hand reaches for is what the hero looks at.
+  {
+    const facing = () => page.evaluate(() => window.edumonDev.physics.state().hero.facing)
+    /** Whether the hero looks at a spot. Near a diagonal there are two ways that do. */
+    const looksAt = async (p) => {
+      const s = await state(),
+        dx = p.x - s.x,
+        dy = p.y - s.y,
+        across = Math.abs(dx),
+        along = Math.abs(dy),
+        way = await facing()
+      const ok =
+        (across * 1.3 >= along && way === (dx > 0 ? 'right' : 'left')) || (along * 1.3 >= across && way === (dy > 0 ? 'down' : 'up'))
+      return ok ? '' : `faces ${way} with it at ${dx.toFixed(0)}, ${dy.toFixed(0)}`
+    }
+    const wrong = [],
+      sides = [{ x: 0, y: -60 }, { x: 0, y: 60 }, { x: -60, y: 0 }, { x: 60, y: 0 }]
+    let picked = 0
+    const all = (await clocks()).sort((a, b) => far(a, { x: 0, y: 0 }) - far(b, { x: 0, y: 0 }))
+    // Heads with no other close by, so that the one tapped is the one picked.
+    const alone = all.filter((c) => !all.some((q) => q !== c && far(q, c) < 22)).slice(0, 24)
+    for (const c of alone) {
+      if (picked === 4) break
+      const from = sides[picked],
+        o = await put({ x: c.x + from.x, y: c.y + from.y }),
+        at = await screen({ x: c.x, y: c.y - 6 })
+      if (far(o, c) < 36 || !(await page.evaluate((q) => document.elementFromPoint(q.x, q.y)?.id === 'world', at))) continue
+      await tap({ x: c.x, y: c.y - 6 })
+      for (let i = 0; i < 60 && !(await state()).held; i++) await pass(4)
+      if (!(await state()).held) continue
+      picked++
+      for (const n of [1, 30]) {
+        await pass(n)
+        const miss = await looksAt(c)
+        if (miss) wrong.push(`${n} frames after picking it ${miss}`)
+      }
+      // The hand is emptied for the next one.
+      await page.evaluate(() => window.edumonWorld.interact())
+      await pass(260)
+    }
+    assert.ok(picked >= 3, 'seed heads were walked to and picked: ' + picked)
+
+    // On the way somewhere else, a tap on a seed head in reach picks it, and the hero looks round at it.
+    let round = 0
+    for (const c of alone.slice().reverse()) {
+      if (round) break
+      const o = await put({ x: c.x + 12, y: c.y + 2 }),
+        at = await screen({ x: c.x, y: c.y - 6 }),
+        there = { x: o.x + 100, y: o.y }
+      if (far(o, c) > 16 || o.x - c.x < 8 || !(await page.evaluate((q) => document.elementFromPoint(q.x, q.y)?.id === 'world', at))) continue
+      if (await page.evaluate((p) => window.edumonWorld.pickAt(p.x, p.y), there)) continue
+      await tap(there)
+      await pass(8)
+      const s = await state()
+      if (s.held || s.x - o.x < 1 || far(s, c) > 24) continue
+      await tap({ x: c.x, y: c.y - 6 })
+      await pass(3)
+      if (!(await state()).held) continue
+      round++
+      const miss = await looksAt(c)
+      if (miss) wrong.push(`picking it on the way past ${miss}`)
+      await page.evaluate(() => window.edumonWorld.interact())
+      await pass(260)
+    }
+    assert.ok(round, 'a seed head was picked on the way past')
+
+    const plants = await page.evaluate(async () => {
+      const { specimensOf } = await import('/src/living/specimens.ts')
+      return specimensOf('valley')
+        .filter((s) => s.kind === 'shrub' || s.kind === 'tree')
+        .map(({ id, x, y, block }) => ({ id, x, y, foot: y + (block?.dy ?? 0) }))
+        .sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y))
+        .slice(0, 12)
+    })
+    let touched = 0
+    for (const t of plants) {
+      if (touched === 3) break
+      await put({ x: t.x + (touched % 2 ? 20 : -20), y: t.y + (touched % 2 ? -70 : 70) })
+      const spot = await on(t.id, t.x, t.y)
+      if (!spot) continue
+      await tap(spot)
+      let there = false
+      for (let i = 0; i < 60 && !there; i++) {
+        await pass(4)
+        there = (await state()).attending === t.id
+      }
+      if (!there) continue
+      touched++
+      await pass(20)
+      const miss = await looksAt({ x: t.x, y: t.foot })
+      if (miss) wrong.push(`touching ${t.id} it ${miss}`)
+    }
+    assert.ok(touched >= 2, 'plants were walked to and touched: ' + touched)
+    assert.deepEqual(wrong, [], 'the hero looks at what the hand does')
+    console.log(`${picked} seed heads picked and ${touched} plants touched on arrival, each looked at`)
   }
 
   assert.deepEqual(errors, [])
