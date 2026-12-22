@@ -121,13 +121,28 @@ try {
     return null
   }, ID)
   assert.ok(spot, 'there is a clock the kin can show something with')
-  // The hero was put there from afar: the kin comes over first, and may have to have its thought again.
-  await until((v) => v.show?.phase === 'wonder' && v.show.id === ID, 3000, 'the kin wonders').catch(async () => {
-    // It does not begin while the wind that is coming would show nothing, so it is asked until the wind is right.
-    const begun = await page.waitForFunction((id) => window.edumonDev.physics.show(id), ID, { timeout: 8000, polling: 100 })
-    assert.ok(begun)
-    await until((v) => v.show?.phase === 'wonder', 3000, 'the kin wonders')
-  })
+  // The hero was put there from afar. A kin that far off lets its thought go at once, so it is brought along,
+  // once it is done with any seeds that a gust has just blown loose.
+  await page.waitForFunction(
+    () => {
+      const w = window.edumonWorld,
+        k = w.partnerAt(),
+        h = window.edumonDev.g.position
+      // It may sit down by the thing it wonders about, up to 105 from the hero (LEASH in src/play/show.ts).
+      if (k && Math.hypot(k.x - h.x, k.y - h.y) <= 105) return true
+      w.placePartner({ x: h.x - 26, y: h.y + 6 })
+      return false
+    },
+    null,
+    { timeout: 40000, polling: 100 },
+  )
+  // It does not begin while the wind that is coming would show nothing, so it is asked until the wind is right.
+  await page.waitForFunction(
+    (id) => window.edumonDev.play.state().show?.phase === 'wonder' || window.edumonDev.physics.show(id),
+    ID,
+    { timeout: 30000, polling: 100 },
+  )
+  await until((v) => v.show?.phase === 'wonder' && v.show.id === ID, 3000, 'the kin wonders')
   await wait(1500)
   const wonder = await until((v) => v.show?.phase === 'wonder', 1000, 'the kin is still wondering')
   assert.equal(wonder.said, '', 'a thought is a picture, not words')

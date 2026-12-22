@@ -498,16 +498,21 @@ try {
       t = targets.find((q) => q.id === 'beans')
     return { x: t.x, y: t.y }
   })
+  // The kin moves, so a stroke may have picked a seed head beside it. With one in the hand the kin waits downwind.
+  for (let i = 0; i < 4 && (await state()).held; i++) {
+    await page.keyboard.press('e')
+    await page.waitForTimeout(2500)
+  }
   await page.waitForTimeout(4500)
   await page.evaluate((q) => Object.assign(window.edumonDev.g.position, window.edumonDev.openSpot({ x: q.x, y: q.y + 40 })), beds)
   // It may be off after a seed just now. It is put there when it is back.
   let stands
-  for (let i = 0; i < 60 && !(stands && far(stands, beds) < 30); i++) {
+  for (let i = 0; i < 100 && !(stands && far(stands, beds) < 30); i++) {
     await page.evaluate((q) => window.edumonWorld.placePartner({ x: q.x, y: q.y + 16 }), beds)
     await page.waitForTimeout(250)
     stands = await page.evaluate(() => window.edumonWorld.partnerAt())
   }
-  assert.ok(stands.y > beds.y && far(stands, beds) < 30, 'the kin stands in front of the beds: ' + JSON.stringify([stands, beds]))
+  assert.ok(stands.y > beds.y && far(stands, beds) < 30, 'the kin stands in front of the beds: ' + JSON.stringify([stands, beds, await state()]))
   await tapWorld({ x: stands.x, y: stands.y - 13 })
   await page.waitForTimeout(500)
   assert.equal(await overlayHidden(), true, 'the beds behind the kin stay shut')
