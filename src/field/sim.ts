@@ -358,10 +358,11 @@ function applyCommand(f: Moment, c: Command) {
   else if (c.kind === 'focus') {
     f.focus = 0
     for (const u of alive(f)) {
-      // A kin in the middle of a move, or on its way to one the child asked for, finishes it.
-      if (u.casting !== null || u.plan.who === 'dash' || u.plan.who === 'sent') continue
+      // A kin on its way to a move the child asked for finishes it first.
+      if (u.plan.who === 'dash' || u.plan.who === 'sent') continue
+      // One in the middle of a move finishes that too, then gathers: the newest call is the one it follows.
       u.plan = { kind: 'focus', until: f.time + GATHER }
-      u.thinkIn = GATHER
+      u.thinkIn = u.casting !== null ? Math.max(u.thinkIn, GATHER) : GATHER
     }
   }
   f.picked = []

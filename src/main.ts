@@ -1862,6 +1862,7 @@ function dispatch(cmd: string, source?: HTMLElement) {
       toast(
         `${ALPHA ? '' : healed + ' '}${ALPHA && hasCompanion(g) ? 'You and your kin' : 'You'} slept until ${clockText(g.living.t)} on ${dateText(g.living.t).split(',')[0]}.`,
         5000,
+        'answer',
       )
       break
     }

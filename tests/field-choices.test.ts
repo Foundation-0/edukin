@@ -167,3 +167,16 @@ test('a frost night leaves one cutting for the child: bare it freezes, and comin
   step(f, 0.05, [{ kind: 'pick', ids: ['pip'] }, { kind: 'send', to: { ...s.at } }])
   assert.equal(s.wait, undefined)
 })
+
+test('the newest call is the one a kin follows, even when it comes in the middle of a move', () => {
+  const { f } = valley('fire', false, 1)
+  // Watch until a kin is in the middle of a move, then call it over and, before the move lands, gather everyone.
+  for (let n = 0; n < 600 && !f.units.some((u) => u.casting !== null); n++) step(f, 0.05, [])
+  const busy = f.units.find((u) => u.casting !== null)
+  assert.ok(busy, 'a kin starts a move by itself')
+  const cast = busy.casting
+  step(f, 0.05, [{ kind: 'come', to: { x: busy.pos.x + 60, y: busy.pos.y } }])
+  step(f, 0.05, [{ kind: 'focus' }])
+  assert.equal(busy.plan.kind, 'focus')
+  assert.ok(busy.casting === cast || busy.casting === null, 'the move it had begun is not cut short')
+})

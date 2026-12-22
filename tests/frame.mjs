@@ -164,7 +164,10 @@ try {
   await page.evaluate(() => {
     window.edumonDev.g.team[0].hp = 4
     window.edumonDev.g.bag.berries = 2
+    // A key works only once its button is on the screen, and the bag comes with the first fruit picked.
+    window.edumonDev.g.living.picked = { 'valley:shrub:1': window.edumonDev.g.living.t }
   })
+  await page.locator('#hud [data-do="bag"]').waitFor()
   await page.keyboard.press('b')
   const bag = page.locator('#overlay .bag')
   await bag.waitFor()
