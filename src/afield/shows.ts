@@ -1,6 +1,6 @@
 // The moving picture beside a kin's reply in a talk: the close look, showing what the bits do when that answer is
 // tried out. The same drawing as the lens (lens.ts), run through a few seconds and then over again.
-import type { ShowId } from './content'
+import { NAMES, type ShowId } from './content'
 import { clamp, mix, smooth } from './gl/math'
 import type { Matter } from './lens'
 
@@ -39,14 +39,14 @@ export function showAt(id: ShowId, t: number): Show {
   const k = along(t)
   switch (id) {
     case 'give':
-      return pressed(['rock', ROCK, 45], ['Cindrift', EMBER, 10], 32, k)
+      return pressed(['rock', ROCK, 45], [NAMES.ember, EMBER, 10], 32, k)
     case 'air':
       return {
         matter: { kind: 'beside', gas: 13, solid: { temp: 10, tint: EMBER } },
-        labels: [label('air', 13), label('Cindrift', 10)],
+        labels: [label('air', 13), label(NAMES.ember, 10)],
       }
     case 'squeeze':
-      return pressed(['cold stone', ROCK, 10], ['Cindrift', EMBER, 10], 10, 0)
+      return pressed(['cold stone', ROCK, 10], [NAMES.ember, EMBER, 10], 10, 0)
     case 'less':
       // Fast bits and slow bits, side by side: all that cold is, is the slow ones.
       return {
@@ -60,9 +60,9 @@ export function showAt(id: ShowId, t: number): Show {
     case 'alone':
       return alone('rock, alone', ROCK, 45)
     case 'wake':
-      return pressed(['Cindrift', EMBER, 34], ['Rillip', DEW, 9], 22, k)
+      return pressed([NAMES.ember, EMBER, 34], [NAMES.dew, DEW, 9], 22, k)
     case 'slow':
-      return alone('Rillip', DEW, 9)
+      return alone(NAMES.dew, DEW, 9)
     case 'own':
       return alone('you, always', YOU, 37)
     case 'borrow':
@@ -73,10 +73,10 @@ export function showAt(id: ShowId, t: number): Show {
       // First the warm rock, then the cool one: the jiggling runs the other way.
       const second = t % (2 * RUN) >= RUN
       return second
-        ? pressed(['cool rock', ROCK, 10], ['Cindrift', EMBER, 34], 15, k)
-        : pressed(['warm rock', ROCK, 45], ['Cindrift', EMBER, 10], 32, k)
+        ? pressed(['cool rock', ROCK, 10], [NAMES.ember, EMBER, 34], 15, k)
+        : pressed(['warm rock', ROCK, 45], [NAMES.ember, EMBER, 10], 32, k)
     }
     case 'level':
-      return pressed(['rock', ROCK, 30], ['Cindrift', EMBER, 16], 25, clamp(k * 1.2))
+      return pressed(['rock', ROCK, 30], [NAMES.ember, EMBER, 16], 25, clamp(k * 1.2))
   }
 }

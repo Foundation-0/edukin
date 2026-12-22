@@ -161,7 +161,8 @@ pictures, map, almanac and music.
   thumb that goes far, so turning back always answers within one ring's width.
 - **What comes next** (`guess.ts`, `inkling.ts`) is the guess about two rocks and what a kin is curious about.
 - **Pictures in a talk** (`shows.ts`) run the lens through a few seconds for a reply.
-- **The words** (`content.ts`) are the wonders, the answers that do and do not fit, the tellings and the knacks.
+- **The words** (`content.ts`) are the wonders, the answers that do and do not fit, the tellings and the knacks. The kin's names
+  come from `src/species.ts`, the same place the valley takes them from.
 - **Music and sound** are the classic game's own. Footsteps write notes, the kin have calls, and a talk has phases the
   music follows. Glow-flies at night and floating seeds by day light up on the music's notes.
 

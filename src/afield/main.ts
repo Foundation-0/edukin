@@ -1667,26 +1667,26 @@ async function begin() {
           const gap = aim.body.temp - lead.body.temp
           words +=
             Math.abs(gap) < 1
-              ? ' · as warm as Cindrift'
+              ? ` · as warm as ${NAMES.ember}`
               : gap > 0
-                ? ' · warmer than Cindrift'
-                : ' · cooler than Cindrift'
+                ? ` · warmer than ${NAMES.ember}`
+                : ` · cooler than ${NAMES.ember}`
         }
         return [bothRocks() ?? changed() ?? words, 'Hug']
       }
       if (has(game, 'updraft'))
         return [
-          lead.body.temp > air.air + 2 ? 'Open ground' : 'Open ground · Cindrift has no warmth to spare',
+          lead.body.temp > air.air + 2 ? 'Open ground' : `Open ground · ${NAMES.ember} has no warmth to spare`,
           'Breathe',
         ]
       return ['', 'Hug']
     }
-    if (aim?.kind === 'water') return [lead.cups < CUPS - 0.05 ? 'Water' : 'Water · Rillip is full', 'Fill']
+    if (aim?.kind === 'water') return [lead.cups < CUPS - 0.05 ? 'Water' : `Water · ${NAMES.dew} is full`, 'Fill']
     const verb = !aim && has(game, 'fine-mist') ? 'Spray' : 'Pour'
     if (lead.cups < 0.05)
       return [
         changed() ??
-          (aim ? title(aim.kind === 'kin' ? NAMES[aim.kin.id] : aim.name) + ' · Rillip is empty' : ''),
+          (aim ? title(aim.kind === 'kin' ? NAMES[aim.kin.id] : aim.name) + ` · ${NAMES.dew} is empty` : ''),
         verb,
       ]
     return [

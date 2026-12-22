@@ -8,6 +8,7 @@
 // Every explanation goes down to the same first principle: everything is made of tiny bits that never stop
 // jiggling, and warmer means jiggling faster.
 
+import { species } from '../species'
 import type { InklingId } from './inkling'
 
 export type KinId = 'ember' | 'dew'
@@ -62,26 +63,27 @@ export interface Knack {
   does: string
 }
 
-export const NAMES: Record<KinId, string> = { ember: 'Cindrift', dew: 'Rillip' }
+/** The names the valley uses, so that a kin is called the same in both. */
+export const NAMES: Record<KinId, string> = { ember: species.ember.name, dew: species.dew.name }
 
 export const KNACKS: Record<KnackId, Knack> = {
   'belly-hug': {
     id: 'belly-hug',
     kin: 'ember',
     name: 'Belly hug',
-    does: 'Cindrift presses its whole belly close, so more bits touch and warmth passes twice as fast.',
+    does: `${NAMES.ember} presses its whole belly close, so more bits touch and warmth passes twice as fast.`,
   },
   'feel-first': {
     id: 'feel-first',
     kin: 'ember',
     name: 'Feel first',
-    does: 'Before a hug, Cindrift can tell which of the two is warmer, and so which way the warmth will run.',
+    does: `Before a hug, ${NAMES.ember} can tell which of the two is warmer, and so which way the warmth will run.`,
   },
   'soot-coat': {
     id: 'soot-coat',
     kin: 'ember',
     name: 'Soot coat',
-    does: 'Cindrift fluffs up its darkest fur in the Sun and soaks up far more of the light.',
+    does: `${NAMES.ember} turns its darkest side to the Sun and soaks up far more of the light.`,
   },
   'sun-seeker': {
     id: 'sun-seeker',
@@ -93,19 +95,19 @@ export const KNACKS: Record<KnackId, Knack> = {
     id: 'fine-mist',
     kin: 'dew',
     name: 'Fine mist',
-    does: 'With nothing to pour on, Rillip sprays its water as a hanging mist. Tiny drops dry fast and cool the air.',
+    does: `With nothing to pour on, ${NAMES.dew} sprays its water as a hanging mist. Tiny drops dry fast and cool the air.`,
   },
   updraft: {
     id: 'updraft',
     kin: 'ember',
     name: 'Updraft',
-    does: 'With nothing to hug, Cindrift breathes its warmth into the ground. The air above it rises: open your kite there.',
+    does: `With nothing to hug, ${NAMES.ember} breathes its warmth into the ground. The air above it rises: open your kite there.`,
   },
   'bow-sense': {
     id: 'bow-sense',
     kin: 'dew',
     name: 'Bow sense',
-    does: 'When there is mist and Sun, Rillip looks to where the colours will hang: straight away from the Sun.',
+    does: `When there is mist and Sun, ${NAMES.dew} looks to where the colours will hang: straight away from the Sun.`,
   },
 }
 

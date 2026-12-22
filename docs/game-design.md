@@ -84,7 +84,7 @@ In the next playtest, ask a player why the two crane trials should use the same 
 
 Give each new companion a question worth following into the world. Horolune asks whether two clocks always agree. Its wings are a story device. The actual tests compare clocks at different heights, isolate motion, then ask the player to combine both effects in a satellite.
 
-Keep a species ID stable through evolution. Add its rules and signature effect in [game.ts](../src/game.ts), three questions in [lessons.ts](../src/lessons.ts), and matching demonstrations in [study.ts](../src/study.ts).
+Keep a species ID stable through evolution. Its names and moves are in [species.ts](../src/species.ts), and nowhere else: Afield reads them from there too. Add its rules and signature effect in [game.ts](../src/game.ts), three questions in [lessons.ts](../src/lessons.ts), and matching demonstrations in [study.ts](../src/study.ts).
 
 Give it a way to come out too. Add its learning needs and world condition to [emergence.ts](../src/curiosity/emergence.ts), its story, sign and sound to [lore.ts](../src/curiosity/lore.ts) and a sky factor for each move to [conditions.ts](../src/curiosity/conditions.ts). Name the patterns that let it evolve in its lore entry.
 
@@ -390,7 +390,7 @@ A save from before this work has no `curiosity` field. On load the game rebuilds
 
 ### What the tests cover
 
-`npm test` runs 1,455 rules tests in 106 files, all passing. The curiosity rules have their own test files under `tests/curiosity-*.test.ts`, and the fixes from the code, science and play reviews have theirs under `tests/w4-*.test.ts`. They cover emergence for all six companions, the move factors across a year, the saved state, the game rules, the wider land and its walkable places, the tells and reveals, the wonders and the map pages.
+`npm test` runs 1,456 rules tests in 106 files, all passing. The curiosity rules have their own test files under `tests/curiosity-*.test.ts`, and the fixes from the code, science and play reviews have theirs under `tests/w4-*.test.ts`. They cover emergence for all six companions, the move factors across a year, the saved state, the game rules, the wider land and its walkable places, the tells and reveals, the wonders and the map pages.
 
 `tests/old-start.ts` builds the old-save shape. Wonder tests sweep a year on two seeds. The drawings were checked against a fake canvas, and not all of them have been looked at on screen.
 

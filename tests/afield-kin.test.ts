@@ -1,9 +1,10 @@
 // What makes the kin of Afield feel alive and touchable, and how the next wonder is found: tapping, the walking
 // stick, who is heard first, the guess about two rocks, and what a kin is curious about.
 import assert from 'node:assert/strict'
+import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { faceAlong, LEAP, newLife, poseOf, stepLife } from '../src/afield/alive'
-import { INKLINGS, WONDERS, type ShowId } from '../src/afield/content'
+import { INKLINGS, KNACKS, NAMES, WONDERS, type ShowId } from '../src/afield/content'
 import {
   aimOf,
   leadOf,
@@ -22,6 +23,7 @@ import { nearestTo, STICK, stickTo } from '../src/afield/hands'
 import { inklingOf } from '../src/afield/inkling'
 import { newHero, type Hero } from '../src/afield/play'
 import { RUN, showAt } from '../src/afield/shows'
+import { species } from '../src/species'
 
 const close = (a: number, b: number, by = 1e-6) => assert.ok(Math.abs(a - b) <= by, `${a} is not ${b}`)
 const morning: Air = { air: 13, sun: 0.6, clear: 0.9, wind: 1, water: 9, blow: [1, 0] }
@@ -264,4 +266,21 @@ test('the picture beside a reply keeps the rules: what one side gains the other 
       (a.matter.left.temp - a.matter.right.temp) * (b.matter.left.temp - b.matter.right.temp) >= -1e-9,
     )
   }
+})
+
+// ---- Names ----------------------------------------------------------------------------------------------------
+
+test('a kin is called in Afield what it is called in the valley, and no text spells its name by hand', () => {
+  assert.deepEqual(NAMES, { ember: species.ember.name, dew: species.dew.name })
+  for (const id of ['belly-hug', 'feel-first', 'soot-coat', 'updraft'] as const) assert.ok(KNACKS[id].does.includes(NAMES.ember))
+  for (const id of ['fine-mist', 'bow-sense'] as const) assert.ok(KNACKS[id].does.includes(NAMES.dew))
+  const folder = new URL('../src/afield/', import.meta.url)
+  for (const file of readdirSync(folder).filter((f) => f.endsWith('.ts')))
+    readFileSync(new URL(file, folder), 'utf8')
+      .split('\n')
+      .forEach((line, i) => {
+        if (/^\s*(\/\/|\/?\*)/.test(line)) return
+        for (const { name, evolution } of Object.values(species))
+          assert.ok(!line.includes(name) && !line.includes(evolution), `${file}:${i + 1} spells a name: ${line.trim()}`)
+      })
 })
