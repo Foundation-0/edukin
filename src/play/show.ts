@@ -40,6 +40,7 @@ import { meanProfile, type Shelter } from '../physics/air'
 import type { Fields } from '../physics/types'
 import { AIR, MAP, WATER } from '../physics/units'
 import { bendK } from '../physics/water'
+import type { Hop } from '../physics/walker'
 import { TROT_HOP, hopUp, legsFrom, lookAt, walk, type Legs } from './legs'
 import type { Clock } from './types'
 import type { PlayEnv } from './view'
@@ -96,6 +97,8 @@ export interface ShowHost {
   mayBegin: (env: PlayEnv) => boolean
   begun: (id: ShowId, env: PlayEnv) => void
   over: () => void
+  /** How high off the ground the companion is now, and how fast it is going up. */
+  leap: () => Hop
   /** The child told the kin why. */
   told: (id: ShowId, line: string, env: PlayEnv) => void
 }
@@ -566,7 +569,7 @@ export function createShows(host: ShowHost) {
       ctx,
       place: { x: place.x, y: place.y },
       settled: false,
-      body: legsFrom(env, place.x >= env.partner.x ? 1 : -1),
+      body: legsFrom(env, place.x >= env.partner.x ? 1 : -1, host.leap()),
       age: 0,
       waited: 0,
       alone: 0,

@@ -52,6 +52,8 @@ export const WET_AT = 0.3
 export const SOAKED_AT = 0.7
 /** Spacing of the ground memo lattice, map units. */
 export const GROUND_CELL = 8
+/** The spacing of the grid that feet go by (`Trails.step` in src/land.ts). */
+const WALK_CELL = 4
 /** The most ground answers remembered at once. */
 export const GROUND_MEMO_CAP = 4096
 /** How far from the river bank the ground is sand, map units. */
@@ -189,7 +191,10 @@ export function fieldsOf(src: FieldSources): LiveFields {
     // and where it finds land the ground is land. Only a cell the edge runs through needs this second look.
     const wetHere = src.water(x, y)
     if (wetHere === (info.kind === 'water')) return info
-    const kind = wetHere ? 'water' : kindAt(x, y, wet)
+    let kind: GroundKind = wetHere ? 'water' : kindAt(x, y, wet)
+    // Feet go by a grid, and at the brink its nearest point can lie in the water: nobody stands there. It is still a
+    // strip of shore, a unit or two wide, and not a wall that turns back a stick thrown at the river.
+    if (kind === 'wall' && src.water(Math.round(x / WALK_CELL) * WALK_CELL, Math.round(y / WALK_CELL) * WALK_CELL)) kind = 'sand'
     return { kind, slope: info.slope, grip: gripOf(kind, wet, frost), wet: info.wet }
   }
 

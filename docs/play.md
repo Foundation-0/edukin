@@ -125,7 +125,8 @@ Sit down in the still air with it, or beside the rock, and it leans on you, for 
 
 It can go wrong, because the wind and the water are the real ones: a seed can fall, a stick can land on the bank. Then
 nothing is written down and it tries again another time. In a thunderstorm no kin goes to a tree, whatever it was told.
-It goes to the cottage door if that is near, and otherwise it presses up against the child.
+It goes to the cottage door if that is near to both of them, and otherwise it presses up against the child. Nor does it
+start on any of the other four while there is thunder about.
 
 Only these five ideas have something to do. What a child explains after a kin moment (steam, sound, and so on) is kept
 in the book with their words, as before, and changes nothing in what a kin does yet. The exception is the warm rock.

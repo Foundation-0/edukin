@@ -17,12 +17,12 @@ export interface Legs extends Point {
 /** How high it bounces at a trot. */
 export const TROT_HOP = 4
 
-/** A body that goes on from where the companion is, at the speed it has. */
-export const legsFrom = (env: PlayEnv, face: 1 | -1): Legs => ({
+/** A body that goes on from where the companion is, at the speed it has, and as high off the ground. */
+export const legsFrom = (env: PlayEnv, face: 1 | -1, leap: Hop): Legs => ({
   x: env.partner.x,
   y: env.partner.y,
   vel: { vx: env.partnerVel?.vx ?? 0, vy: env.partnerVel?.vy ?? 0 },
-  leap: { z: 0, vz: 0 },
+  leap: { z: leap.z, vz: leap.vz },
   face,
   route: undefined,
   stuck: 0,

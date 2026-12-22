@@ -217,3 +217,68 @@ test('nothing before there is a companion', () => {
   assert.equal(m.view.habit('show-lee', m.env), false)
   assert.equal(m.g.play.habits, undefined)
 })
+
+test('beside the child it stays, for longer than it would sit there alone', () => {
+  const m = meadow({ told: ['show-lee'], done: { 'pip:show-lee': 1 } })
+  m.step(60)
+  m.gust(1.9)
+  assert.equal(m.view.habit('show-lee', m.env), true)
+  m.until(() => m.life()?.do === 'lie', 10, 'it sits down')
+  m.env.hero = { ...m.life()!.best! }
+  m.step(60 * 60)
+  assert.equal(m.life()?.company, true, 'a minute later it still sits with the child')
+  assert.equal(m.view.showing(), false, 'and hides none of the names and buttons of the page')
+  assert.equal(m.view.engaged(), true, 'but has no time to notice anything')
+  // The child gets up and goes, and it comes along.
+  m.gust(1)
+  m.env.moving = true
+  m.env.hero = { x: m.env.hero.x + 60, y: m.env.hero.y }
+  m.until(() => !m.life(), 10, 'it gets up')
+})
+
+test('the door is for a child who is near it: otherwise it would run off and turn back half way', () => {
+  const m = meadow({ told: ['show-lee'] })
+  m.env.sky.weather.thunder = true
+  m.env.hero = { x: home.x + 240, y: home.y + 60 }
+  m.env.partner = { x: m.env.hero.x - 20, y: m.env.hero.y }
+  m.env.cam = { x: m.env.hero.x - 290, y: m.env.hero.y - 200 }
+  m.gust(2)
+  assert.equal(m.view.habit('show-lee', m.env), true)
+  m.step(60 * 8)
+  assert.ok(distance(m.env.partner, m.env.hero) < 40)
+})
+
+test('called down from a rock it hops, and does not drop through it', () => {
+  const m = meadow({ told: ['rockHeat'] })
+  const rock = { x: SPOT.x + 60, y: SPOT.y + 10, r: 18, top: 20 }
+  Object.assign(m.env.ground!, { rocks: [rock] })
+  // The rock is warmer than the grass at this minute of the valley, and the Sun is taken to be down.
+  m.g.living.t = 201000
+  m.env.sky.sun.elevation = -2
+  assert.equal(m.view.habit('rockHeat', m.env), true)
+  m.until(() => m.life()?.up, 12, 'it lies on the rock')
+  m.env.noticing = true
+  let last = m.view.partner()!.hop,
+    most = 0
+  assert.ok(last > 15)
+  while (m.life()) {
+    m.step()
+    const hop = m.view.partner()?.hop ?? 0
+    most = Math.max(most, last - hop)
+    last = hop
+  }
+  assert.ok(most < 5, `no more than ${most} in one step`)
+  assert.ok(m.env.partner.x < rock.x + rock.r + 12)
+})
+
+test('two ideas used for the first time are ten hours of the valley apart', () => {
+  const at = (minute: number) => {
+    const m = meadow({ told: ['show-lee'], done: { 'pip:rockHeat': minute } })
+    m.step((JOINED + 2) * 60)
+    m.gust(1.9)
+    m.step(60 * 4)
+    return m.life()?.id
+  }
+  assert.equal(at(199280 - 300), undefined)
+  assert.equal(at(199280 - 600), 'show-lee')
+})

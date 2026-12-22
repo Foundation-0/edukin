@@ -213,7 +213,32 @@ assert.deepEqual(still, lively, 'reduced motion changes what is drawn and nothin
   await page.close()
 }
 
-// 4. Before there is a companion there is nothing to do anything.
+// 4. A kin that was told where the water is quick throws a stick over the shore and into the outer lane.
+{
+  const page = await valley({ told: ['show-outside'] })
+  const from = await page.evaluate(async () => {
+    const d = window.edumonDev
+    // The wind of the moment has a say in whether a bend will do, so each place is asked more than once.
+    for (let i = 0; i < 60; i++) {
+      const o = d.openSpot({ x: [0, 40, 190][i % 3], y: -260 - 40 * (Math.floor(i / 3) % 6) })
+      if (!o) continue
+      Object.assign(d.g.position, o)
+      window.edumonWorld.placePartner({ x: o.x + 20, y: o.y })
+      d.physics.drop('stick', o.x - 20, o.y + 34)
+      await new Promise((r) => setTimeout(r, 300))
+      if (d.physics.habit('show-outside')) return { ...o, i }
+    }
+    return null
+  })
+  assert.ok(from, 'there is a bend of the river, and a stick')
+  await page.waitForFunction(() => !window.edumonDev.play.state().habit, null, { timeout: 30_000 })
+  const facts = await page.evaluate(() => window.edumonDev.physics.log().filter((f) => f.by === 'kin' && f.tag === 'show-outside:out').map((f) => f.kind))
+  assert.ok(facts.includes('thrown') && facts.includes('splashed'), `the stick came down in the water: ${facts}`)
+  assert.ok('pip:show-outside' in (await page.evaluate(() => window.edumonDev.g.play.habits ?? {})))
+  await page.close()
+}
+
+// 5. Before there is a companion there is nothing to do anything.
 {
   const context = await browser.newContext({ viewport: { width: 900, height: 700 } }),
     page = await context.newPage()

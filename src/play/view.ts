@@ -29,7 +29,7 @@ import { createShows, type AskRow, type ShowGround } from './show'
 import { HAND_UP, SINK_SHOW, SWEEP_AT, createLoose, skim, type LooseThing, type LooseWorld } from './loose'
 import { scatter, stir } from '../stir'
 import type { ShowId } from '../physics/shows'
-import { begin, end, freshCalm, freshSketches, mayBeNew, mayBegin, mayNotice, nextSketch, outside, queueSketch, type Calm, type Weight } from './calm'
+import { begin, end, freshCalm, freshSketches, NEW_GAP, mayBeNew, mayBegin, mayNotice, nextSketch, outside, queueSketch, type Calm, type Weight } from './calm'
 import { habitKey, type HabitId } from './habits'
 import { createLife } from './life'
 import type { Pose } from './kinlife'
@@ -464,7 +464,9 @@ export function createPlayView(hooks: PlayHooks) {
   const shows = createShows({
     shown: () => play.shown ?? [],
     rand,
-    handsBusy: handsFull,
+    // Nor does a show begin while the kin is up on a rock: it hops down first.
+    handsBusy: () => handsFull() || life.up,
+    leap: () => leapNow(),
     clockNear: (env, at, within, fit) => ripeNear(env, at, within, 0, fit),
     shake: (env, c, n, tag) => shakeHead(env, c, n, 'show', tag, shows.body ?? c),
     seed: (env, at, h, tag) => oneSeed(env, at, h, 'show', tag),
@@ -500,9 +502,11 @@ export function createPlayView(hooks: PlayHooks) {
   const life = createLife({
     explained: () => g.explained,
     done: () => play.habits ?? {},
-    // Nothing new while the sketch of the last new thing still waits to fly.
+    // Nothing new while the sketch of the last new thing still waits to fly. Each idea used for the first time is new
+    // to the child, and only the first of all has a sketch, so the minutes in `play.habits` count beside those.
     mayBegin: (env) =>
       mayBeNew(play.firsts, minute()) &&
+      Object.values(play.habits ?? {}).every((t) => t > minute() || minute() - t >= NEW_GAP) &&
       !sketches.wait.length &&
       mayNow('tender', env, !!env.noticing || !!env.reading || handsFull()),
     begun: (id, env) => calm && begin(calm, id, 'tender', env.sim),
@@ -542,10 +546,17 @@ export function createPlayView(hooks: PlayHooks) {
       })
       caught({ x: s.x, y: s.y }, s, env)
     },
-    floats(at, within) {
-      // A stick or a cone goes where it is thrown. A leaf will do if there is nothing else.
+    floats(at, within, env) {
+      // A stick or a cone goes where it is thrown. A leaf will do if there is nothing else. What lies at the child's
+      // feet is for the child to pick up.
       const lies = (light: boolean) =>
-          loose.nearest(at, within, (q) => q.state === 'rest' && q.kind !== 'pebble' && (q.kind === 'leaf') === light),
+          loose.nearest(
+            at,
+            within,
+            (q) =>
+              q.state === 'rest' && q.kind !== 'pebble' && (q.kind === 'leaf') === light &&
+              env.open(q.x, q.y) && distance(q, env.hero) > PICK + 8,
+          ),
         q = lies(false) ?? lies(true)
       return q && { id: q.id, at: { x: q.x, y: q.y } }
     },
@@ -559,7 +570,11 @@ export function createPlayView(hooks: PlayHooks) {
     sound: (s) => hooks.sound(s),
     glad,
     seen: (env, p, pad) => inView(env, p, pad),
+    leap: () => leapNow(),
   })
+  /** How high the companion is off the ground at this moment, whoever has its body. */
+  const leapNow = (): Hop =>
+    shows.body?.leap ?? life.legs?.leap ?? (pal ? { z: pal.hop, vz: pal.vz ?? 0 } : (scout?.leap ?? { z: 0, vz: 0 }))
   /** What kin sight draws: one for each place of a grid round the hero. */
   const tracers: (Point & { n: number; age: number; v: Point; wet: boolean; rise: number })[] = []
 
@@ -2944,8 +2959,10 @@ export function createPlayView(hooks: PlayHooks) {
         cloud = Math.abs(p.x - x) < 24 && p.y < y && p.y > cloudAt - THOUGHT_H
       return (cloud || distance(p, { x, y: y - 13 }) < 28) && shows.answer(env)
     },
-    /** The companion is at a show of its own, or about to begin one. */
-    showing: () => shows.showing() || life.on,
+    /** The companion is at a show of its own, or about to begin one: names and buttons keep off the picture over its head. */
+    showing: () => shows.showing(),
+    /** That, or it does something of its own accord: no time to notice something. It hides nothing of the child's. */
+    engaged: () => shows.showing() || life.on,
     /** It thinks its thought, and waits for the child to come. */
     get wondering() {
       return shows.wondering

@@ -13,6 +13,7 @@ import {
   LEE_GAP,
   LEE_SHARE,
   habitDue,
+  inReach,
   isHabitId,
   knownBy,
   leeSpot,
@@ -133,6 +134,11 @@ test('the first time is for the child to see: near, in view, not running by, and
   assert.equal(at({ tender: false }), null)
   // Later it goes whatever the child does. The wind blows on it all the same.
   assert.deepEqual(at({ heroSpeed: 150, inView: false, tender: false }, done()), { id: 'show-lee', first: false, taught: true })
+  // But it does not lie down or run after a stick while the child runs by, and goes nowhere it would turn back from.
+  const dusk = { gust: false, low: true, rock: FULL.rock }
+  assert.equal(at(dusk, done())?.id, 'rockHeat')
+  assert.equal(at({ ...dusk, heroSpeed: 150 }, done()), null)
+  assert.equal(at({ ...dusk, hero: { x: -120, y: 0 } }, done()), null)
   // It looks at the child and hops twice, the first time only.
   assert.deepEqual(does(planHabit('show-lee', true, true, ctx(FULL)))!.slice(0, 3), ['look', 'hop', 'go'])
   assert.deepEqual(does(planHabit('show-lee', true, false, ctx(FULL))), ['go', 'lie'])
@@ -189,6 +195,9 @@ test('SAFETY: in a thunderstorm nobody goes to a tree', () => {
   const due = habitDue(all(), {}, 'pip', {}, ctx({ gust: true, thunder: true }))
   assert.deepEqual(due, { id: 'show-lee', first: false, taught: true })
   assert.ok(Math.hypot(door.x, door.y) < DOOR_REACH)
+  // Nor does it go to a rock in the open or to the river while there is thunder about.
+  for (const id of HABIT_IDS)
+    if (id !== 'show-lee') assert.ok(!inReach(id, true, ctx({ ...FULL, thunder: true })), id)
 })
 
 test('the still air is behind the tree, with a seat beside it, and the best seat is left for the child', () => {

@@ -19,7 +19,7 @@ import { clamp, relax } from '../physics/num'
 import { shelterFactor } from '../physics/air'
 import { tagged } from '../physics/shows'
 import { AIR, G_BODY } from '../physics/units'
-import { hopStart } from '../physics/walker'
+import { hopStart, type Hop } from '../physics/walker'
 import { MIND } from './calm'
 import {
   CALM_AFTER,
@@ -77,8 +77,8 @@ export interface LifeHost {
   seeds: () => readonly Seed[]
   /** It has caught this seed out of the air. */
   snap: (env: PlayEnv, s: Seed) => void
-  /** The nearest thing that floats, lying about; and what a mouth can do with it. */
-  floats: (at: Point, within: number) => { id: number; at: Point } | undefined
+  /** The nearest thing that floats, lying about and not at the child's feet; and what a mouth can do with it. */
+  floats: (at: Point, within: number, env: PlayEnv) => { id: number; at: Point } | undefined
   lift: (id: number) => boolean
   carry: (id: number, at: Point, z: number) => void
   toss: (env: PlayEnv, id: number, to: Point, tag: string) => boolean
@@ -86,6 +86,8 @@ export interface LifeHost {
   sound: (s: 'chirp' | 'purr' | 'pick') => void
   glad: (at: Point) => void
   seen: (env: PlayEnv, p: Point, pad: number) => boolean
+  /** How high off the ground the companion is now, and how fast it is going up. */
+  leap: () => Hop
 }
 
 interface Live {
@@ -278,7 +280,7 @@ export function createLife(host: LifeHost) {
         return once('bend', () => host.bend(env))
       },
       get floats() {
-        return once('floats', () => host.floats(kin, RIVER_REACH.float))
+        return once('floats', () => host.floats(kin, RIVER_REACH.float, env))
       },
       get tender() {
         return once('tender', () => host.mayBegin(env))
@@ -304,7 +306,7 @@ export function createLife(host: LifeHost) {
       i: 0,
       stepAge: 0,
       age: 0,
-      legs: legsFrom(env, env.hero.x >= env.partner.x ? 1 : -1),
+      legs: legsFrom(env, env.hero.x >= env.partner.x ? 1 : -1, host.leap()),
       since: env.sim,
       mine: new Set(),
       left: { x: env.partner.x, y: env.partner.y },
@@ -522,9 +524,11 @@ export function createLife(host: LifeHost) {
     l.company = with0
     const over =
       s.until === 'calm'
-        ? !ctx.gust && l.calmed >= CALM_AFTER && !l.company
+        ? !ctx.gust && l.calmed >= CALM_AFTER && (l.storm ? !env.sky.weather.thunder : !l.company)
         : l.id === 'rockHeat' && l.taught && host.warmer() < WARM_FROM
-    if (l.stepAge >= s.max || over) leave(l, env)
+    // In the place it chose it stays for as long as the child sits there with it.
+    const stays = l.company && l.taught && (l.id === 'show-lee' || l.id === 'rockHeat')
+    if ((l.stepAge >= s.max && !stays) || over) leave(l, env)
   }
 
   /** It gets up. From a rock it hops down first, to the ground it came from. */
@@ -553,7 +557,8 @@ export function createLife(host: LifeHost) {
       if (live) stop(env)
       who = env.lead
       body = undefined
-      known = {}
+      // Known from the first moment: a page may open with a clock in the child's hand.
+      known = env.lead ? knownBy(host.explained(), env.lead) : {}
       if (!env.lead) {
         pose = UPRIGHT
         bracing = false
@@ -572,7 +577,9 @@ export function createLife(host: LifeHost) {
     const gust = gusty(body, open)
     if (gust) gustAt = env.sim
 
-    if (live && (env.hold || !free)) stop(env)
+    // From the top of a rock it hops down before anything else has the body. Only a battle or a moment does not wait.
+    if (live && (env.hold || (!free && !live.perch))) stop(env)
+    else if (live && !free && live.i < live.plan.length) leave(live, env)
     const l = live
     if (l) {
       l.age += dt
@@ -658,13 +665,8 @@ export function createLife(host: LifeHost) {
 
   return {
     step,
-    stop,
     get on() {
       return !!live
-    },
-    /** What it is doing, for the seed chase to keep out of the way of (see the play view). */
-    get id() {
-      return live?.id
     },
     /** It is on top of a rock, and has to hop down before anything else can have the body. */
     get up() {
@@ -676,10 +678,6 @@ export function createLife(host: LifeHost) {
     },
     /** The idea has become this kin's own. */
     knows: (id: HabitId) => sunkIn(known, id, host.minute()),
-    /** It means to walk to the lee as this gust blows on, so seeds the wind shook loose do not tempt it. */
-    get sheltering() {
-      return live?.id === 'show-lee'
-    },
     /** How it holds itself now, apart from its place: undefined when it stands as it always does. */
     pose: (): { pose: Pose; ears: number } | undefined =>
       pose === UPRIGHT && !bracing ? undefined : { pose, ears: bracing ? 1 : 0 },

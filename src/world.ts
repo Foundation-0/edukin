@@ -1764,7 +1764,7 @@ export function world(
     }
     // The lead companion notices something now and then.
     // Not in the middle of a small experiment of its own, nor just ahead of one (src/play/show.ts).
-    if (companionHere() && !reveal && !notice && !events.play?.showing() && (noticeWait -= 1) <= 0 && (events.play?.mayNotice() ?? true)) {
+    if (companionHere() && !reveal && !notice && !events.play?.engaged() && (noticeWait -= 1) <= 0 && (events.play?.mayNotice() ?? true)) {
       const candidates = inReach
         .filter((s) => distance(s, partner) <= NOTICE_RANGE && !seen.has(s.id) && standable(s))
         .filter((s) => s.taxon !== 'cottage' && s.taxon !== 'signpost' && questionFor(s.taxon, [], 0, 0))

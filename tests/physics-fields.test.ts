@@ -123,6 +123,17 @@ test('water wins over a wall, and a wall over a path', () => {
   assert.equal(f.ground(-200, 200).kind, 'wall')
 })
 
+test('the brink of the water is shore, and not a wall for what is thrown over it', () => {
+  // Nobody can stand on the nearest point of the grid that feet go by, because it lies in the water.
+  const { src } = stub(),
+    water = (x: number) => x >= 99
+  const f = fieldsOf({ ...src, water, walkable: (x) => !water(Math.round(x / 4) * 4) })
+  assert.equal(f.ground(98.5, 80).kind, 'sand')
+  assert.equal(f.ground(99.5, 80).kind, 'water')
+  // A real wall there is still a wall.
+  assert.equal(fieldsOf({ ...src, water, walkable: (x) => x < 90 }).ground(93, 80).kind, 'wall')
+})
+
 test('slope is metres of rise per metre along the ground', () => {
   // 0.1 m of rise for each map unit is 0.2 m for each metre, because a metre is 2 map units.
   const { src } = stub({ tilt: 0.1 })

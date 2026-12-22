@@ -49,6 +49,8 @@ export const CLOCK_REACH = { rise: 160, downwind: 120 }
 export const RIVER_REACH = { bend: 160, float: 120 }
 export const WARM_REACH = 160
 export const DOOR_REACH = 300
+/** And how far from the child, or the kin would turn back for them half way there (it follows past 190 units). */
+export const NEAR_CHILD = 175
 /** The most of the wind that may be left where the kin sits, for it to be worth the walk; and for it to have worked. */
 export const LEE_SHARE = 0.7
 export const LEE_WORKED = 0.75
@@ -147,24 +149,27 @@ const nearIsSlow = (b: NonNullable<HabitCtx['bend']>, kin: Vec) => bankSide(b, k
 
 /** Whether there is a place for it now, for a kin that has the idea (`taught`) or one that has not. */
 export function inReach(id: HabitId, taught: boolean, c: HabitCtx): boolean {
+  const by = (p: Vec) => apart(p, c.hero) <= NEAR_CHILD
+  // Under thunder there is only the door, or the side of the child.
+  if (c.thunder && id !== 'show-lee') return false
   switch (id) {
     case 'show-lee':
       // Without the idea it braces where it stands, which is a way to stand and not a thing to go and do.
-      return taught && c.gust && (c.thunder || (!!c.lee && c.lee.share <= LEE_SHARE))
+      return taught && c.gust && (c.thunder || (!!c.lee && c.lee.share <= LEE_SHARE && by(c.lee.best)))
     case 'show-rise':
       return (
         taught && c.daylight && !c.damp && !!c.rock && c.rock.rise >= RISE_FROM && apart(c.rock, c.kin) <= ROCK_REACH &&
-        !!c.clock && apart(c.clock, c.kin) <= CLOCK_REACH.rise
+        by(c.rock) && !!c.clock && apart(c.clock, c.kin) <= CLOCK_REACH.rise && by(c.clock)
       )
     case 'show-downwind':
-      return taught && !c.damp && !!c.clock && apart(c.clock, c.kin) <= CLOCK_REACH.downwind && !!c.guess
+      return taught && !c.damp && !!c.clock && apart(c.clock, c.kin) <= CLOCK_REACH.downwind && !!c.guess && by(c.guess)
     case 'show-outside':
       return (
-        !!c.bend && apart(c.bend, c.kin) <= RIVER_REACH.bend && (taught || nearIsSlow(c.bend, c.kin)) &&
-        !!c.floats && apart(c.floats.at, c.kin) <= RIVER_REACH.float
+        !!c.floats && apart(c.floats.at, c.kin) <= RIVER_REACH.float &&
+        !!c.bend && apart(c.bend, c.kin) <= RIVER_REACH.bend && by(c.bend) && (taught || nearIsSlow(c.bend, c.kin))
       )
     case 'rockHeat':
-      return c.low && !c.damp && (!taught || (!!c.rock && c.rock.warmer >= WARM_FROM && apart(c.rock, c.kin) <= WARM_REACH))
+      return c.low && !c.damp && (!taught || (!!c.rock && c.rock.warmer >= WARM_FROM && apart(c.rock, c.kin) <= WARM_REACH && by(c.rock)))
   }
 }
 
@@ -190,7 +195,9 @@ export function habitDue(
       first = taught && done[habitKey(kinId, id)] === undefined && !(id === 'show-lee' && ctx.thunder)
     if (first) {
       if (ctx.tender === false || !ctx.inView || ctx.heroSpeed >= FIRST_SLOW || apart(ctx.kin, ctx.hero) > FIRST_NEAR) continue
-    } else if (id !== 'show-lee' && apart(ctx.kin, ctx.hero) > FIRST_NEAR) continue
+    }
+    // Later it needs no eyes on it. But it does not lie down, or run off after a stick, as the child walks by.
+    else if (id !== 'show-lee' && (ctx.heroSpeed >= FIRST_SLOW || apart(ctx.kin, ctx.hero) > FIRST_NEAR)) continue
     if (inReach(id, taught, ctx)) return { id, first, taught }
   }
   return null
@@ -214,8 +221,9 @@ export function planHabit(id: HabitId, taught: boolean, first: boolean, ctx: Hab
   switch (id) {
     case 'show-lee': {
       if (ctx.thunder) {
-        // Never a tree. The door if it is near, and else the child.
-        const at = ctx.door && apart(ctx.door, ctx.kin) <= DOOR_REACH ? ctx.door : byHero(ctx, 11)
+        // Never a tree. The door if it is near, to the kin and to the child, and else the side of the child.
+        const door = ctx.door && apart(ctx.door, ctx.kin) <= DOOR_REACH && apart(ctx.door, ctx.hero) <= NEAR_CHILD,
+          at = door ? ctx.door! : byHero(ctx, 11)
         return [{ do: 'go', to: at }, { do: 'lie', at, until: 'calm', max: 60 }]
       }
       // The before form: it stands where it is with its ears flying.
