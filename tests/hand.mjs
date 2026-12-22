@@ -984,8 +984,11 @@ try {
         await kinAt(-30, 4)
         await pass(2)
         if (!(await page.evaluate(() => window.edumonDev.physics.show('show-downwind')))) continue
-        await pass(20)
-        if ((await show())?.phase === 'wonder') return true
+        // A thought that was begun before the kin was moved is let go first.
+        for (let i = 0; i < 12; i++) {
+          await pass(20)
+          if ((await show())?.phase === 'wonder') return true
+        }
       }
       return false
     }
