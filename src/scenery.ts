@@ -54,13 +54,22 @@ export function stampSway(ctx: Ctx, sprite: Sprite, sway: number, rooted = 0) {
 }
 /**
  * The same picture held another way: squashed or drawn up, leaning about its feet, shifted a little (see `Pose` in
- * src/play/kinlife.ts). With `sway` its top streams in the wind besides.
+ * src/play/kinlife.ts), and lower as it swims. With `sway` its top streams in the wind besides.
  */
-export function stampPosed(ctx: Ctx, sprite: Sprite, pose: { sy: number; rot: number; dx: number }, sway = 0, rooted = 0) {
+export function stampPosed(ctx: Ctx, sprite: Sprite, pose: { sy: number; rot: number; dx: number; dip?: number }, sway = 0, rooted = 0) {
   const at = { ...sprite, x: 0, y: 0 },
     h = Math.max(1, Math.round(sprite.art.height * sprite.scale))
   ctx.save()
-  ctx.translate(Math.round(sprite.x + pose.dx), Math.round(sprite.y))
+  const x = Math.round(sprite.x + pose.dx),
+    y = Math.round(sprite.y),
+    dip = Math.round(pose.dip ?? 0)
+  if (dip > 0) {
+    // As it swims it is lower by that much, and what is under the water is not seen.
+    ctx.beginPath()
+    ctx.rect(x - h * 2, y - h * 3, h * 4, h * 3)
+    ctx.clip()
+  }
+  ctx.translate(x, y + dip)
   if (pose.rot) ctx.rotate(pose.rot)
   // Whole pixels tall, so that a squashed picture keeps clean rows.
   ctx.scale(1, Math.round(h * pose.sy) / h)

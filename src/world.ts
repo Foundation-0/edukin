@@ -1299,7 +1299,8 @@ export function world(
       stop()
       // While the companion is wondering about something, a tap on it asks what.
       if (listening()) ask()
-      else events.pet()
+      // A tap is a stroke first, and a second one opens its page. One that is ready to grow is waiting for just this.
+      else if (awaitingEvolution(g)?.id === g.lead || !events.play?.stroke(playEnv())) events.pet()
       return
     }
     if (s) walkTo(s, s)
@@ -3721,6 +3722,14 @@ export function world(
     draw()
   }
   look(true)
+  // A friend who was there before is somewhere about, and comes to meet the child.
+  if (companionHere()) {
+    const from = events.play?.arrive(playEnv())
+    if (from) {
+      Object.assign(partner, from)
+      Object.assign(lastPartner, from)
+    }
+  }
   everySecond()
   flutter(0)
   draw()
@@ -3809,6 +3818,7 @@ export function world(
     },
     /** Stands the lead companion at a spot (a kin that has just come over stays where it was). */
     placePartner(p: Point) {
+      events.play?.settle(playEnv())
       partner.x = p.x
       partner.y = p.y
     },
@@ -3878,6 +3888,8 @@ export function world(
       habit: (id: HabitId) => !!events.play?.habit(id, playEnv()),
       /** Sends a gust front to a spot. */
       gust: (x: number, y: number) => !!events.play?.gust(x, y, playEnv()),
+      /** The companion's own day (src/play/day.ts): asks to play, runs its lap, is tired or rested, with no waiting. */
+      day: (act: 'ask' | 'proud' | 'tired' | 'rested') => !!events.play?.debug.day(act),
       field(x: number, y: number, z = 1.3) {
         return {
           wind: fields.wind(x, y, z),

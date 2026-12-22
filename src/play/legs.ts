@@ -2,7 +2,7 @@
  * The legs of a kin that goes somewhere by itself: a show (`show.ts`) and something it does of its own accord
  * (`life.ts`) walk the same body, by the same walker as the hero and on the same ground.
  */
-import { onBridge, type Point } from '../land'
+import { home, onBridge, type Point } from '../land'
 import { KIN_FOLLOW, hopStart, hopStep, routeWant, slideMove, stepWalker, type Hop, type Vel } from '../physics/walker'
 import type { PlayEnv } from './view'
 
@@ -67,4 +67,10 @@ export function walk(b: Legs, to: Point | undefined, env: PlayEnv, dt: number): 
 
 export const lookAt = (b: Legs, p: Point) => {
   if (Math.abs(p.x - b.x) > 3) b.face = p.x > b.x ? 1 : -1
+}
+
+/** The step before the cottage door: the nearest open ground to it. */
+export function doorStep(open: (x: number, y: number) => boolean): Point | undefined {
+  for (let y = home.y + 6; y < home.y + 40; y += 4) if (open(home.x - 16, y)) return { x: home.x - 16, y }
+  return undefined
 }

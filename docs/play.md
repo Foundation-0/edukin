@@ -136,6 +136,53 @@ in the book with their words, as before, and changes nothing in what a kin does 
 two tender ones, five in ten minutes at the most, and ten hours of the valley between two that are new. A wonder in the
 sky, a friend made and "Seen this before" count as well, and a notice of the companion's waits its turn.
 
+### A friend who plays
+
+The companion has a day of its own. It comes from numbers the valley holds, and from nothing else: how long the child has
+kept still, how much breath the kin has, whether it rains, how warm the rock is. There is no hunger, no loneliness and
+no mood to keep up. A kin that is left alone is content.
+
+- **It comes to meet you.** When the page opens it is some way off with its nose in the grass. It looks up, calls,
+  gallops over and digs its paws in. On dry grass it stops beside you (a skid of 13 units), and on frost it slides right
+  past (44), looks surprised and comes back. After dark it lies asleep close by, lifts its head and trots over. It does
+  the same after a minute and after a year, and nothing ever says how long that was.
+  For nine seconds after it has met you, been stroked or brought something back, no seed on the wind and no warm rock
+  draws it off.
+- **It keeps you company.** Stand still for 12 seconds and it comes and sits against you. After 25 it leans, and after a
+  minute it sleeps, breathing once in 3.2 seconds. While it sleeps nothing of the companion's own begins. When you go it
+  stretches and trots after you.
+- **It gets tired.** A gallop spends its breath in 12 seconds. After about five long runs it flops where it is and only
+  lifts its head for the next throw, and a little later it is up again. Walking beside you costs it nothing.
+- **It minds the weather.** In plain rain it goes under a leafy crown and leaves room, all but Rillip, who stays out with
+  its face up. Wet through, it shakes itself. On a sunny day it lies down by warm stone. In thunder it goes to the
+  cottage door or presses against you and trembles, and never goes to a tree. A stroke halves the trembling.
+- **A tap is a stroke.** It leans into your hand and purrs. A second tap within three seconds opens its page. A kin that
+  is ready to grow, one that wonders about something and one that has noticed something answer the first tap, as
+  before, and its plate opens the page directly.
+- **It asks to play.** With a stick or a cone lying about, and nobody having played for a while, it brings that, puts it
+  down before you, backs away and bows. This goes through the budget below, and happens at most once in five minutes.
+  Left alone it nudges the thing along by itself and is just as happy.
+- **It is proud with you.** After a good catch, or when something you told it worked, it runs one lap round you.
+
+Throw a stick or a cone (or a pebble) and what comes of it depends on who is with you:
+
+| Kin | What it does with a throw |
+|---|---|
+| Spriglet | Brings it back, unless a seed floats past its nose on the way there |
+| Cindrift | Lies down on it. It gives it up for a stroke |
+| Rillip | Noses it in, out of the river too |
+| Zipfinch | Takes it out of the air and lets it fall in front of you |
+| Shardle | Has a long think, and butts it back with its forehead |
+| Horolune | Never moves. A minute later there it lies, on your other side |
+
+It guesses where a throw comes down by gravity alone, so the wind can make a fool of it. What the river takes, all but
+Rillip look after from the bank, and then at you. No kin takes a thing out of your hand, off a pile of pebbles, or from
+within 70 units of the cottage door.
+
+One body has one boss, highest first: a battle or a moment, something it has noticed, a show, a chase after seeds,
+a game with what you threw, what it was told, its own day, and following you. Each hands the body on with the place and
+the speed it has.
+
 ### Touch first, lens second
 
 A tap on a tree, a shrub, a flower patch, a rock or the water now touches it. Trees shed leaves or blossom that drift
@@ -206,7 +253,9 @@ Two things were taken away so the sky can be looked at:
 | `src/play/morning.ts` | The fine first morning. Pure. |
 | `src/play/firsts.ts` | The first times and their words. |
 | `src/play/calm.ts` | One thing at a time: when something may ask to be looked at, and sketches waiting to fly. Pure. |
-| `src/play/kinlife.ts` | What a kin's body feels, and how it stands. Pure. |
+| `src/play/kinlife.ts` | What a kin's body feels, how it stands, and what it does with its day. Pure. |
+| `src/play/romp.ts` | What each of the six does with a thing the child throws. Pure. |
+| `src/play/day.ts` | Runs both of those with the body of the companion. |
 | `src/play/habits.ts` | What a kin was told, when it is time for it, the steps of it, where the air is still, and whether it worked. Pure. |
 | `src/play/life.ts` | Runs those steps with the body of the companion. |
 | `src/play/legs.ts` | How a kin trots, hops and turns, for the shows and for what it does by itself. |
@@ -221,7 +270,8 @@ Two things were taken away so the sky can be looked at:
 
 The world calls the view through one optional `play` entry, the same way it calls battles and moments. Rules have unit
 tests in `tests/play.test.ts` and `tests/meadow.test.ts`. What the companion does by itself is tested in
-`tests/calm.test.ts`, `tests/habits.test.ts` and `tests/life.test.ts`, and in a browser in `tests/kin.mjs`. Everything it leads a
+`tests/calm.test.ts`, `tests/habits.test.ts`, `tests/life.test.ts`, `tests/kinlife.test.ts`, `tests/romp.test.ts` and
+`tests/day.test.ts`, and in a browser in `tests/kin.mjs`. Everything it leads a
 child to read goes through `tests/warm-words.test.ts`. `tests/play.mjs` plays the opening in a browser, then a second game for
 the kin that asks, hops, and fetches a clock, and for seeds that float. The airship's seeds are drawn by
 `src/sky/airfx.ts` and stepped by `src/sky/flight.ts`. Their rules are tested in `tests/sky-tufts.test.ts`, and

@@ -107,6 +107,8 @@ test('nothing begins until a minute after the companion joined, and never withou
   m.step(60 * 20)
   assert.equal(m.view.showing(), false, 'no companion, no show')
   m.env.lead = 'pip' as PlayEnv['lead']
+  // The child is up and about: beside one who keeps still for a minute the kin is asleep, and shows nothing.
+  m.env.moving = true
   const wait = m.until(() => m.show(), SHOW_FIRST_AFTER + 3, 'a show begins')
   assert.ok(wait >= SHOW_FIRST_AFTER, `it waited ${wait} s`)
   assert.deepEqual([m.show()!.id, m.show()!.phase], ['show-downwind', 'wonder'])

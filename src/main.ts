@@ -343,6 +343,12 @@ const playView = createPlayView({
     persist()
     render()
   },
+  call: (id) => {
+    if (g.audio && !music.playing()) playMotif(LORE[id].sound)
+    else music.event('say', id)
+  },
+  // Not where a page is opened to try something out, nor when the friend is waiting to grow.
+  greets: () => !playtest && !inFlight && awaitingEvolution(g)?.id !== g.lead,
 })
 const field = world(canvas, g, {
   paused: () => inFlight || (!!g.battle && !inField()) || !overlay.hidden,

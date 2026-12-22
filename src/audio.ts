@@ -619,7 +619,7 @@ export function horn() {
 
 /* ---------- play in the valley: small sounds for what the hands and the kin do ---------- */
 
-export type PlaySound = 'puff' | 'rustle' | 'tok' | 'plop' | 'catch' | 'chirp' | 'squeak' | 'sprout' | 'purr' | 'friend' | 'pick' | 'sketch'
+export type PlaySound = 'puff' | 'rustle' | 'tok' | 'plop' | 'catch' | 'chirp' | 'squeak' | 'sprout' | 'purr' | 'friend' | 'pick' | 'sketch' | 'shake' | 'skid'
 
 /** One soft sine blip gliding from one pitch to another. */
 function blip(c: AudioContext, at: number, a: number, b: number, len: number, peak: number, wave: OscillatorType = 'sine', tune = true) {
@@ -686,6 +686,15 @@ export function playSound(sound: PlaySound, step = 0) {
         break
       case 'purr':
         for (let i = 0; i < 5; i++) blip(c, t + i * 0.06, 180, 150, 0.05, 0.035, 'triangle', false)
+        break
+      case 'shake':
+        // Wet fur flung about: quick soft flaps, dying away.
+        for (let i = 0; i < 6; i++) burst(c, t + i * 0.055, 0.06, 0.03 - i * 0.003, 'bandpass', 1500 + (i % 2) * 500, 0.8)
+        break
+      case 'skid':
+        // Paws dug into the grass.
+        burst(c, t, 0.24, 0.035, 'bandpass', 1100, 0.7)
+        burst(c, t + 0.05, 0.16, 0.02, 'highpass', 3600, 0.6)
         break
       case 'sketch':
         burst(c, t, 0.18, 0.03, 'bandpass', 4200, 3)

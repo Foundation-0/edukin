@@ -19,7 +19,7 @@ import { clamp, relax } from '../physics/num'
 import { shelterFactor } from '../physics/air'
 import { tagged } from '../physics/shows'
 import { AIR, G_BODY } from '../physics/units'
-import { hopStart, type Hop } from '../physics/walker'
+import { KIN_FOLLOW, hopStart, type Hop } from '../physics/walker'
 import { MIND } from './calm'
 import {
   CALM_AFTER,
@@ -43,8 +43,8 @@ import {
   type LeeSpot,
   type LifeStep,
 } from './habits'
-import { GUST_FROM, KIN_Z, UPRIGHT, braced, easePose, freshBody, gusty, isUpright, stepBody, type Body, type Pose } from './kinlife'
-import { TROT_HOP, hopUp, legsFrom, lookAt, walk, type Legs } from './legs'
+import { GUST_FROM, KIN_Z, UPRIGHT, braced, freshBody, gusty, stepBody, type Body, type Pose } from './kinlife'
+import { TROT_HOP, doorStep, hopUp, legsFrom, lookAt, walk, type Legs } from './legs'
 import { HAND } from './seeds'
 import type { Clock, Seed } from './types'
 import type { PlayEnv } from './view'
@@ -88,6 +88,11 @@ export interface LifeHost {
   seen: (env: PlayEnv, p: Point, pad: number) => boolean
   /** How high off the ground the companion is now, and how fast it is going up. */
   leap: () => Hop
+  /** What is over its head and under its belly: leaves that keep the rain off, and the warmth of the ground, K. */
+  shelter: (env: PlayEnv, at: Point) => boolean
+  groundK: (env: PlayEnv, at: Point) => number
+  /** It lies down in the course of its own day. */
+  lying: () => boolean
 }
 
 interface Live {
@@ -152,7 +157,7 @@ export function createLife(host: LifeHost) {
     turn = 0,
     heroWas: Point | undefined,
     heroSpeed = 0,
-    pose: Pose = UPRIGHT,
+    aim: Pose = UPRIGHT,
     bracing = false,
     /** The lee as it was last looked for: it is not looked for twice in a second. */
     leeAt = -1e9,
@@ -190,13 +195,7 @@ export function createLife(host: LifeHost) {
       ) ?? undefined
     return lee
   }
-  /** The step before the cottage door: the nearest open ground to it. */
-  function findDoor(env: PlayEnv, from: Point): Point | undefined {
-    if (distance(home, from) > DOOR_REACH) return undefined
-    for (let y = home.y + 6; y < home.y + 40; y += 4)
-      if (env.open(home.x - 16, y)) return { x: home.x - 16, y }
-    return undefined
-  }
+  const findDoor = (env: PlayEnv, from: Point) => (distance(home, from) > DOOR_REACH ? undefined : doorStep(env.open))
   function findRock(env: PlayEnv, from: Point): HabitCtx['rock'] {
     const rocks = env.ground?.rocks ?? [],
       warmer = host.warmer(),
@@ -560,7 +559,7 @@ export function createLife(host: LifeHost) {
       // Known from the first moment: a page may open with a clock in the child's hand.
       known = env.lead ? knownBy(host.explained(), env.lead) : {}
       if (!env.lead) {
-        pose = UPRIGHT
+        aim = UPRIGHT
         bracing = false
         return
       }
@@ -573,7 +572,7 @@ export function createLife(host: LifeHost) {
       wind = blows(at),
       open = env.sky.weather.windSpeed
     body ??= freshBody(wind)
-    stepBody(body, feel(wind, live), dt)
+    stepBody(body, feel(wind, live, env), dt)
     const gust = gusty(body, open)
     if (gust) gustAt = env.sim
 
@@ -584,7 +583,7 @@ export function createLife(host: LifeHost) {
     if (l) {
       l.age += dt
       l.stepAge += dt
-      stepBody(l.there, feel(blows(l.left), l), dt)
+      stepBody(l.there, feel(blows(l.left), l, env), dt)
       const still = gusty(l.there, open) || l.there.felt >= Math.max(GUST_FROM, 1.25 * l.there.usual)
       l.calmed = still ? 0 : l.calmed + dt
       // Thunder: whatever it was told about the lee, it is out from under that tree.
@@ -622,18 +621,23 @@ export function createLife(host: LifeHost) {
     // How it holds itself.
     // Once down against a gust it stays so until the front has really gone by.
     bracing = !live && (gust || (bracing && body.felt >= 1.2 * body.usual)) && heroSpeed < 20 && !env.hold && free && idle
-    pose = easePose(pose, wanted(env), dt)
-    if (isUpright(pose) && wanted(env) === UPRIGHT) pose = UPRIGHT
+    aim = wanted(env)
   }
-  const feel = (wind: number, l: Live | undefined) => ({
-    speed: l ? Math.hypot(l.legs.vel.vx, l.legs.vel.vy) : 0,
-    top: 170,
-    wind,
-    groundK: 0,
-    lying: l?.plan[l.i]?.do === 'lie',
-    rain: 0,
-    covered: false,
-  })
+  /** What reaches the body now, whoever moves it. */
+  const feel = (wind: number, l: Live | undefined, env: PlayEnv) => {
+    const at = l?.legs ?? env.partner,
+      v = l?.legs.vel ?? env.partnerVel ?? { vx: 0, vy: 0 },
+      lying = l ? l.plan[l.i]?.do === 'lie' : host.lying()
+    return {
+      speed: Math.hypot(v.vx, v.vy),
+      top: KIN_FOLLOW.top,
+      wind,
+      groundK: lying ? (l?.perch?.up ? host.warmer() : host.groundK(env, at)) : 0,
+      lying,
+      rain: env.sky.weather.rain,
+      covered: env.sky.weather.rain > 0 && host.shelter(env, at),
+    }
+  }
 
   /** The pose it is on its way to. */
   function wanted(env: PlayEnv): Pose {
@@ -678,9 +682,15 @@ export function createLife(host: LifeHost) {
     },
     /** The idea has become this kin's own. */
     knows: (id: HabitId) => sunkIn(known, id, host.minute()),
-    /** How it holds itself now, apart from its place: undefined when it stands as it always does. */
-    pose: (): { pose: Pose; ears: number } | undefined =>
-      pose === UPRIGHT && !bracing ? undefined : { pose, ears: bracing ? 1 : 0 },
+    /** How it wants to hold itself now, and whether it stands braced against a gust with its ears flying. */
+    get aim() {
+      return aim
+    },
+    get bracing() {
+      return bracing
+    },
+    /** The body itself, for whoever else lives in it (`day.ts`). */
+    feels: () => body,
     /** The seed it carries, for the view to draw. */
     carries: (): Point | undefined => (live?.mouth && 'seed' in live.mouth ? mouthOf(live.legs) : undefined),
     /**

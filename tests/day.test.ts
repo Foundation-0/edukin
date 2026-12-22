@@ -1,0 +1,325 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { newGame, type Id } from '../src/game'
+import { distance, type Point } from '../src/land'
+import { skyAt } from '../src/living/almanac'
+import { freshLiving } from '../src/living/state'
+import { eventLog } from '../src/physics/log'
+import { H } from '../src/physics/units'
+import { restorePlay } from '../src/play/save'
+import { createPlayView, type PlayEnv, type PlayHooks } from '../src/play/view'
+
+// The day of the companion as the play view runs it (src/play/day.ts), with no screen: open grass, far from the dandelions.
+
+const SPOT = { x: 5000, y: 5000 }
+
+function meadow(o: { lead?: Id; reduced?: boolean; alone?: boolean; greets?: boolean; dark?: boolean; minute?: number; w?: number } = {}) {
+  const lead = o.lead ?? 'pip',
+    g = Object.assign(newGame({ ...SPOT }), { living: freshLiving(42), play: restorePlay(undefined) }) as PlayHooks['game']
+  g.living.t = o.minute ?? 199280
+  g.play.firsts['first-friend'] = 1
+  g.team.push({ ...(g.team[0] ?? {}), id: lead } as (typeof g.team)[number])
+  const sounds: string[] = [],
+    calls: Id[] = []
+  const view = createPlayView({
+    game: g,
+    persist: () => {},
+    sound: (s: string) => sounds.push(s),
+    befriended: () => {},
+    first: () => {},
+    say: () => assert.fail('it says nothing'),
+    wondering: () => {},
+    choices: () => {},
+    explained: () => {},
+    call: (id: Id) => calls.push(id),
+    greets: () => o.greets ?? true,
+  } as unknown as PlayHooks)
+  const sky = structuredClone(skyAt(199280, 42))
+  Object.assign(sky.weather, { windFrom: 270, windSpeed: 3, rain: 0, fog: false, thunder: false, state: 'fair' })
+  sky.daylight = !o.dark
+  const w = o.w ?? 580,
+    env: PlayEnv = {
+      hero: { ...SPOT },
+      moving: false,
+      facing: 'right',
+      sky,
+      wall: 0,
+      sim: 0,
+      fields: {
+        t: 0,
+        wind: () => ({ x: 1.5, y: 0 }),
+        rise: () => 0,
+        current: () => null,
+        depth: () => 0,
+        ground: () => ({ kind: 'grass', slope: { x: 0, y: 0 }, grip: 1, wet: 0 }),
+      },
+      log: eventLog(),
+      cam: { x: SPOT.x - w / 2, y: SPOT.y - 200 },
+      w,
+      h: 400,
+      wet: 0,
+      dewy: 0,
+      reduced: o.reduced ?? false,
+      open: () => true,
+      clear: () => true,
+      lead: o.alone ? undefined : lead,
+      partner: { x: SPOT.x - 32, y: SPOT.y + 7 },
+      partnerVel: { vx: 0, vy: 0 },
+      hold: false,
+      ground: { trees: [], rocks: [], shelter: [], curve: () => 0, clear: () => true, route: () => [] } as unknown as PlayEnv['ground'],
+    }
+  const trail: Point[] = []
+  const step = (n = 1) => {
+    for (let i = 0; i < n; i++) {
+      env.sim += H
+      env.wall += H
+      view.step(H, env)
+      const at = view.partner()
+      if (at) {
+        env.partner = { x: at.x, y: at.y }
+        env.partnerVel = { vx: at.vx, vy: at.vy }
+      }
+      trail.push({ ...env.partner })
+    }
+  }
+  const day = () => view.debug.state().day!
+  const until = (test: () => unknown, seconds: number, what: string) => {
+    for (let i = 0; i < seconds / H; i++) {
+      if (test()) return i * H
+      step()
+    }
+    return assert.fail(`${what}: ${JSON.stringify(day())}`)
+  }
+  /** Puts a thing at the feet of the child, who picks it up and throws it to the east. */
+  const throws = (kind: 'cone' | 'stick' | 'pebble' = 'cone') => {
+    const id = view.debug.drop(kind, env.hero.x + 8, env.hero.y + 2)
+    step()
+    assert.ok(view.interact(env, 'take'), 'taken up')
+    step(30)
+    assert.equal(view.inHand, 'loose')
+    view.prompt(env)!.act()
+    return id
+  }
+  const smooth = () => {
+    for (let i = 1; i < trail.length; i++) assert.ok(distance(trail[i], trail[i - 1]) < 4, `a jump at step ${i}: ${distance(trail[i], trail[i - 1])}`)
+  }
+  const thing = (id: number) => view.debug.looseNow().find((q) => q.id === id)
+  return { g, view, env, step, until, day, throws, thing, trail, smooth, sounds, calls }
+}
+
+test('the page opens: it is some way off in view, looks up, calls, and gallops to the child', () => {
+  const m = meadow(),
+    from = m.view.arrive(m.env)!
+  assert.ok(distance(from, m.env.hero) >= 89 && distance(from, m.env.hero) <= 141, `${distance(from, m.env.hero)}`)
+  assert.ok(from.x > m.env.cam.x + 20 && from.x < m.env.cam.x + m.env.w - 20)
+  m.env.partner = { ...from }
+  assert.deepEqual([m.view.partner()!.x, m.view.partner()!.y], [from.x, from.y], 'there from the first picture on')
+  assert.equal(m.view.engaged(), true)
+  const t = m.until(() => m.day().act !== 'greet', 9, 'it has met the child')
+  assert.ok(t > 2 && t < 7, `${t} s`)
+  assert.deepEqual(m.calls, ['pip'])
+  assert.ok(m.sounds.includes('skid') && m.sounds.includes('purr'))
+  assert.ok(distance(m.env.partner, m.env.hero) < 36)
+  m.smooth()
+  assert.equal(m.view.arrive(m.env), undefined, 'once')
+})
+
+test('it is the same after a minute and after a year, and on a narrow screen it is still in view', () => {
+  const at = (minute: number) => {
+    const m = meadow({ minute })
+    m.env.partner = m.view.arrive(m.env)!
+    m.step(60 * 8)
+    return m.trail
+  }
+  assert.deepEqual(at(199280), at(199280 + 525600))
+  const n = meadow({ w: 260 }),
+    p = n.view.arrive(n.env)!
+  assert.ok(p.x > n.env.cam.x + 20 && p.x < n.env.cam.x + 240)
+})
+
+test('nobody comes where there is nobody, in thunder, in a battle, or where the page says not to', () => {
+  assert.equal(meadow({ alone: true }).view.arrive(meadow({ alone: true }).env), undefined)
+  const no = meadow({ greets: false })
+  assert.equal(no.view.arrive(no.env), undefined)
+  const storm = meadow()
+  storm.env.sky.weather.thunder = true
+  assert.equal(storm.view.arrive(storm.env), undefined)
+  const held = meadow()
+  held.env.hold = true
+  assert.equal(held.view.arrive(held.env), undefined)
+  // No straight open run to the child: it is beside them as it always was.
+  const shut = meadow()
+  shut.env.clear = () => false
+  assert.equal(shut.view.arrive(shut.env), undefined)
+})
+
+test('after dark it lies asleep near by, and trots over', () => {
+  const m = meadow({ dark: true }),
+    from = m.view.arrive(m.env)!
+  assert.ok(Math.abs(distance(from, m.env.hero) - 34) < 2)
+  m.env.partner = { ...from }
+  m.step(30)
+  assert.ok(m.view.partner()!.pose!.lie)
+  m.until(() => m.day().act !== 'greet', 10, 'it has come')
+  m.smooth()
+})
+
+test('a stroke first, its page second, and a stroke again when that is over', () => {
+  const m = meadow()
+  m.step(60)
+  assert.equal(m.view.stroke(m.env), true)
+  assert.ok(m.sounds.includes('purr'))
+  m.step(20)
+  const s = m.view.stance()!
+  assert.ok(s.pose.rot > 0.05 && s.still, 'it leans toward the child')
+  assert.equal(m.view.partner(), undefined, 'and has not gone anywhere')
+  m.step(60)
+  assert.equal(m.view.stroke(m.env), false, 'the second one within three seconds')
+  m.step(1)
+  assert.equal(m.view.stroke(m.env), true)
+  m.step(60 * 4)
+  assert.equal(m.view.stroke(m.env), true, 'four seconds later it is a stroke once more')
+  m.step(60 * 4)
+  assert.equal(m.view.stance(), undefined, 'and it stands as it always did')
+  m.env.hold = true
+  assert.equal(m.view.stroke(m.env), false)
+})
+
+test('a cone is thrown, and comes back', () => {
+  const m = meadow()
+  m.step(60)
+  const id = m.throws()
+  m.until(() => m.day().fetch?.got, 8, 'it has it')
+  assert.equal(m.view.inHand, 'none')
+  assert.equal(m.view.engaged(), true)
+  m.until(() => !m.day().fetch, 10, 'it is done')
+  m.step(40)
+  const q = m.thing(id)!
+  assert.equal(q.state, 'rest')
+  assert.ok(distance(q, m.env.hero) < 36, `${distance(q, m.env.hero)} units from the child`)
+  m.smooth()
+})
+
+test('each of the six has a way of its own with it', () => {
+  // How it ends, and how long that takes to begin.
+  for (const lead of ['ember', 'dew', 'volt', 'stone'] as Id[]) {
+    const m = meadow({ lead })
+    m.step(60)
+    const id = m.throws()
+    if (lead === 'ember') {
+      m.until(() => m.day().fetch?.phase === 'guard', 8, 'it lies on it')
+      m.step(60 * 6)
+      assert.equal(m.day().fetch?.phase, 'guard')
+      assert.equal(m.view.stroke(m.env), true)
+    }
+    m.until(() => !m.day().fetch, 16, `${lead} is done`)
+    m.step(90)
+    assert.ok(distance(m.thing(id)!, m.env.hero) < 52, `${lead}: ${distance(m.thing(id)!, m.env.hero)}`)
+    m.smooth()
+  }
+  const m = meadow({ lead: 'luna' })
+  m.step(60)
+  const id = m.throws(),
+    far = () => distance(m.thing(id)!, m.env.hero)
+  // The child keeps about, and does not sit for a rest.
+  m.env.moving = true
+  m.step(60 * 50)
+  assert.equal(m.view.partner(), undefined, 'it has not stirred')
+  assert.ok(far() > 40)
+  m.until(() => far() < 30, 20, 'and there it is')
+  m.until(() => m.thing(id)!.x < m.env.hero.x, 3, 'on the other side')
+})
+
+test('it takes nothing out of the hand, however much it would like to play', () => {
+  const m = meadow()
+  m.step()
+  m.view.debug.drop('cone', m.env.hero.x + 8, m.env.hero.y + 2)
+  m.step()
+  m.view.interact(m.env, 'take')
+  m.env.moving = true
+  m.view.debug.day('ask')
+  m.step(60 * 60)
+  assert.equal(m.view.inHand, 'loose')
+})
+
+test('it asks to play with a cone that lies about, and that is one thing at a time', () => {
+  const m = meadow()
+  m.step()
+  const id = m.view.debug.drop('cone', m.env.hero.x + 60, m.env.hero.y + 20)
+  m.env.moving = true
+  m.step(60 * 89)
+  assert.equal(m.day().act, 'idle', 'not as long as the child has only just come')
+  m.until(() => m.day().act === 'ask', 30, 'it asks')
+  m.until(() => m.day().step === 4, 10, 'it bows')
+  assert.ok(distance(m.thing(id)!, m.env.hero) < 30)
+  m.step(15)
+  assert.ok(Math.abs(m.view.partner()!.pose!.rot) > 0.2, 'a bow')
+  // The child takes it up.
+  m.env.moving = false
+  m.env.hero = { ...m.thing(id)!, x: m.thing(id)!.x - 8 }
+  m.step()
+  assert.ok(m.view.interact(m.env, 'take'))
+  m.step(5)
+  assert.notEqual(m.day().act, 'ask')
+  assert.equal(m.view.inHand, 'loose')
+})
+
+test('something above it takes the body, and what it held falls where it was', () => {
+  const m = meadow()
+  m.step(60)
+  const id = m.throws()
+  m.until(() => m.day().fetch?.phase === 'back', 9, 'on its way back')
+  m.env.hold = true
+  m.step(2)
+  assert.equal(m.view.partner(), undefined)
+  assert.equal(m.day().fetch, undefined)
+  m.step(60)
+  assert.equal(m.thing(id)!.state, 'rest')
+  m.smooth()
+})
+
+test('while it sleeps nothing else of its own begins, and a child who moves wakes it', () => {
+  const m = meadow()
+  m.step()
+  m.until(() => m.day().act === 'sleep' && m.day().there, 80, 'it sleeps')
+  assert.ok(m.day().still >= 60)
+  assert.ok(m.view.partner()!.pose!.lie)
+  // A stroke does not wake it.
+  assert.equal(m.view.stroke(m.env), true)
+  m.step(60)
+  assert.equal(m.day().act, 'sleep')
+  m.env.moving = true
+  for (let i = 0; i < 40; i++) {
+    m.env.hero = { x: m.env.hero.x + 1.7, y: m.env.hero.y }
+    m.step()
+  }
+  assert.notEqual(m.day().act, 'sleep')
+})
+
+test('worn out, it only lifts its head for a throw', () => {
+  const m = meadow()
+  m.step(60)
+  m.view.debug.day('tired')
+  m.until(() => m.day().act === 'flop', 3, 'it flops')
+  m.throws()
+  m.step(30)
+  assert.equal(m.day().fetch, undefined)
+  assert.equal(m.day().act, 'flop')
+})
+
+test('the same with less motion, step for step, and two looks at one moment are the same', () => {
+  const run = (reduced: boolean) => {
+    const m = meadow({ reduced })
+    m.env.partner = m.view.arrive(m.env)!
+    m.step(60 * 9)
+    const id = m.throws()
+    m.step(60 * 12)
+    m.view.stroke(m.env)
+    m.step(20)
+    assert.deepEqual(m.view.stance(), m.view.stance())
+    m.step(60 * 40)
+    assert.deepEqual(m.view.partner(), m.view.partner())
+    return { trail: m.trail, thing: m.thing(id), sounds: m.sounds, day: m.day() }
+  }
+  assert.deepEqual(run(true), run(false))
+})

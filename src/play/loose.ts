@@ -445,11 +445,11 @@ export function createLoose() {
     },
     /**
      * The same for a kin, with its mouth: it takes a thing that nobody holds, carries it, and lets it go to come down
-     * on `to`. The child's hand has nothing to do with it.
+     * on `to`. The child's hand has nothing to do with it. With `underway` it takes one out of the air, or as it rolls.
      */
-    lift(id: number): boolean {
+    lift(id: number, underway = false): boolean {
       const t = near.find((q) => q.id === id)
-      if (!t || (t.state !== 'rest' && t.state !== 'float')) return false
+      if (!t || !(t.state === 'rest' || t.state === 'float' || (underway && moving(t)))) return false
       t.state = 'held'
       t.body = undefined
       t.moved = true

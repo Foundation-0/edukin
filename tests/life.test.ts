@@ -87,6 +87,12 @@ function meadow(o: { told?: HabitId[]; done?: Record<string, number>; reduced?: 
       trail.push({ ...env.partner })
     }
   }
+  /** A minute goes by with the child up and about: beside one who sits still that long a kin is asleep by now. */
+  const about = () => {
+    env.moving = true
+    step((JOINED + 2) * 60)
+    env.moving = false
+  }
   const life = () => view.debug.state().habit
   const until = (test: () => unknown, seconds: number, what: string) => {
     for (let i = 0; i < seconds / H; i++) {
@@ -95,12 +101,12 @@ function meadow(o: { told?: HabitId[]; done?: Record<string, number>; reduced?: 
     }
     return assert.fail(`${what}: ${JSON.stringify(life())}`)
   }
-  return { g, view, env, step, until, life, firsts, trail, gust: (k: number) => (blow = k), saves: () => saves }
+  return { g, view, env, step, about, until, life, firsts, trail, gust: (k: number) => (blow = k), saves: () => saves }
 }
 
 test('told: a gust comes, and it goes and sits in the still air until that has gone by', () => {
   const m = meadow({ told: ['show-lee'] })
-  m.step((JOINED + 2) * 60)
+  m.about()
   assert.equal(m.life(), undefined, 'an ordinary wind')
   m.gust(1.9)
   m.until(() => m.life(), 4, 'it goes')
@@ -132,7 +138,7 @@ test('told: a gust comes, and it goes and sits in the still air until that has g
 
 test('told nothing: it stands where it is, low against the wind with its ears flying, and gets up when it is over', () => {
   const m = meadow()
-  m.step((JOINED + 2) * 60)
+  m.about()
   assert.equal(m.view.stance(), undefined, 'a kin with nothing the matter stands as it always did')
   m.gust(1.9)
   m.until(() => m.view.stance()?.still, 4, 'it braces')
@@ -150,7 +156,7 @@ test('SAFETY: in a thunderstorm it is at the side of the child, or at the door, 
   for (const done of [undefined, { 'pip:show-lee': 1 }]) {
     const m = meadow({ told: ['show-lee'], done })
     m.env.sky.weather.thunder = true
-    m.step((JOINED + 2) * 60)
+    m.about()
     m.gust(2)
     m.step(60 * 40)
     for (const p of m.trail) assert.ok(distance(p, TREE) > 45, 'it keeps away from the tree')
@@ -158,7 +164,7 @@ test('SAFETY: in a thunderstorm it is at the side of the child, or at the door, 
   }
   // The thunder starts while it sits behind the tree: it comes out.
   const m = meadow({ told: ['show-lee'] })
-  m.step((JOINED + 2) * 60)
+  m.about()
   m.gust(1.9)
   m.until(() => m.life()?.do === 'lie', 10, 'it sits behind the tree')
   m.env.sky.weather.thunder = true
@@ -199,7 +205,7 @@ test('a battle has the body at once, and so has a child who walks away', () => {
 test('the same with reduced motion, step for step, and two looks at one moment are the same', () => {
   const run = (reduced: boolean) => {
     const m = meadow({ told: ['show-lee'], reduced })
-    m.step((JOINED + 2) * 60)
+    m.about()
     m.gust(1.9)
     m.step(60 * 9)
     assert.deepEqual(m.view.partner(), m.view.partner())
@@ -274,7 +280,7 @@ test('called down from a rock it hops, and does not drop through it', () => {
 test('two ideas used for the first time are ten hours of the valley apart', () => {
   const at = (minute: number) => {
     const m = meadow({ told: ['show-lee'], done: { 'pip:rockHeat': minute } })
-    m.step((JOINED + 2) * 60)
+    m.about()
     m.gust(1.9)
     m.step(60 * 4)
     return m.life()?.id

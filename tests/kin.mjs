@@ -1,7 +1,9 @@
 /**
  * What it was told, it does: a browser test. A kin that has had the still air behind a tree explained to it goes and
  * sits there when a gust comes, and the wind on its fur is a good deal less there. One that was told nothing stays
- * and braces. The wind is the real one: a gust front is sent, and what is measured is what the body feels. Needs a
+ * and braces. The wind is the real one: a gust front is sent, and what is measured is what the body feels. And it has a
+ * day of its own: it comes to meet the child, is stroked, brings back what is thrown, and falls asleep against a child
+ * who keeps still. Needs a
  * dev server (npm run dev) at BASE_URL (default http://127.0.0.1:5191/valley/). Run on its own:
  * node --import tsx tests/kin.mjs. With MOBILE=1 the page is a phone. SHOTS=<folder> saves pictures.
  */
@@ -249,6 +251,121 @@ assert.deepEqual(still, lively, 'reduced motion changes what is drawn and nothin
   for (const id of ['show-lee', 'show-rise', 'show-downwind', 'show-outside', 'rockHeat'])
     assert.equal(await page.evaluate((id) => window.edumonDev.physics.habit(id), id), false)
   assert.equal((await life(page)).body, undefined)
+  await page.close()
+}
+
+// 6. The page opens on a child who has a friend: it is some way off, and comes galloping. Then a day with it.
+{
+  const page = await valley()
+  await page.evaluate(() => {
+    const d = window.edumonDev
+    d.g.play.firsts['first-friend'] = 1
+    d.persist()
+  })
+  await page.reload()
+  await page.waitForFunction(() => window.edumonDev?.play?.state().day, null, { timeout: 20_000 })
+  const now = () =>
+    page.evaluate(() => {
+      const { hero, partner } = window.edumonWorld.stage
+      return { ...window.edumonDev.play.state().day, off: Math.hypot(partner.x - hero.x, partner.y - hero.y) }
+    })
+  const first = await now()
+  assert.equal(first.act, 'greet')
+  assert.ok(first.off > 80 && first.off < 145, `it starts ${first.off} units off`)
+  await shot(page, 'far')
+  await page.waitForFunction(() => window.edumonDev.play.state().day.step >= 6, null, { timeout: 15_000 })
+  await shot(page, 'met')
+  assert.ok((await now()).off < 36, 'it has come to the child')
+  assert.doesNotMatch(await page.locator('#notice').innerText(), /back|miss|away|while|gone/i, 'and nothing is said about it')
+
+  // One tap strokes it, a second opens its page.
+  await page.waitForFunction(() => window.edumonDev.play.state().day.act !== 'greet', null, { timeout: 8000 })
+  const tap = async () => {
+    const at = await page.evaluate(() => {
+      const { partner } = window.edumonWorld.stage
+      return window.edumonWorld.toScreen({ x: partner.x, y: partner.y - 13 })
+    })
+    await (mobile ? page.touchscreen.tap(at.x, at.y) : page.mouse.click(at.x, at.y))
+  }
+  // The wind is full of seeds here, and there is a warm rock near by. It has just met the child, and stays.
+  await page.waitForTimeout(1200)
+  assert.ok((await now()).off < 40, 'it stays with the child')
+  await tap()
+  await page.waitForTimeout(350)
+  await shot(page, 'stroked')
+  assert.equal(await page.locator('#overlay').isHidden(), true, 'a stroke opens nothing')
+  await tap()
+  await page.locator('#overlay').waitFor({ state: 'visible' })
+  assert.match(await page.locator('#overlay').innerText(), /Spriglet/)
+  await page.keyboard.press('Escape')
+  await page.locator('#overlay').waitFor({ state: 'hidden' })
+
+  // A cone is thrown on open ground. It may see a seed on the way and forget: then it is thrown again.
+  const spot = await page.evaluate(() => {
+    const d = window.edumonDev,
+      fine = (x, y) => ['grass', 'path'].includes(d.physics.field(x, y).ground.kind) && Math.hypot(d.openSpot({ x, y })?.x - x, d.openSpot({ x, y })?.y - y) < 3
+    let best
+    for (let y = -700; y <= 700; y += 40)
+      for (let x = -900; x <= 900; x += 40) {
+        // Not where things are left alone for the sake of the cottage door.
+        if (Math.hypot(x + 171, y + 45) < 240) continue
+        let bad = 0
+        for (let a = 0; a < 16; a++)
+          for (const r of [25, 60, 95]) if (!fine(x + Math.cos((a * Math.PI) / 8) * r, y + Math.sin((a * Math.PI) / 8) * r * 0.8)) bad++
+        if (!best || bad < best.bad) best = { x, y, bad }
+      }
+    Object.assign(d.g.position, { x: best.x, y: best.y })
+    window.edumonWorld.placePartner({ x: best.x - 30, y: best.y + 4 })
+    return best
+  })
+  await page.waitForTimeout(1200)
+  let back = false
+  for (let i = 0; i < 4 && !back; i++) {
+    const id = await page.evaluate(() => {
+      const d = window.edumonDev,
+        h = d.g.position
+      return d.physics.drop('cone', h.x + 6, h.y + 5)
+    })
+    await page.waitForTimeout(200)
+    await page.keyboard.press('e')
+    await page.waitForFunction(() => window.edumonDev.play.state().holding !== 'none', null, { timeout: 3000 })
+    await page.waitForTimeout(500)
+    await page.keyboard.down('e')
+    await page.waitForTimeout(330)
+    await page.keyboard.up('e')
+    const flown = await page.waitForFunction(() => window.edumonDev.play.state().day.fetch, null, { timeout: 3000 }).catch(() => null)
+    if (!flown) continue
+    if (i === 0) await shot(page, 'fetch')
+    await page.waitForFunction(() => !window.edumonDev.play.state().day.fetch, null, { timeout: 20_000 })
+    await page.waitForTimeout(500)
+    back = await page.evaluate((id) => {
+      const d = window.edumonDev,
+        h = d.g.position,
+        // This very one was thrown, and it is not another that lay there.
+        got = d.physics.log().some((f) => f.kind === 'thrown' && f.by === 'hero' && f.id === id),
+        q = d.play.looseNow().find((t) => t.id === id)
+      return got && !!q && q.state === 'rest' && Math.hypot(q.x - h.x, q.y - h.y) < 40
+    }, id)
+  }
+  assert.ok(back, `it brings the cone back (${JSON.stringify(spot)})`)
+  await shot(page, 'brought')
+
+  // The child keeps still: it comes and sits, leans, and sleeps. The child gets up, and it is awake and comes along.
+  await page.waitForFunction(() => window.edumonDev.play.state().day.act === 'sit', null, { timeout: 40_000 })
+  await page.waitForFunction(() => window.edumonDev.play.state().day.there, null, { timeout: 8000 })
+  await page.waitForTimeout(500)
+  await shot(page, 'sits')
+  assert.ok((await now()).off < 20, 'touching')
+  await page.waitForFunction(() => window.edumonDev.play.state().day.act === 'sleep', null, { timeout: 110_000 })
+  assert.ok((await now()).still >= 60)
+  await page.waitForTimeout(2500)
+  await shot(page, 'sleeps')
+  await page.keyboard.down('ArrowLeft')
+  await page.waitForTimeout(900)
+  await page.keyboard.up('ArrowLeft')
+  assert.notEqual((await now()).act, 'sleep')
+  const kept = await page.evaluate(() => JSON.stringify(window.edumonDev.g.play))
+  assert.doesNotMatch(kept, /breath|tremble|askedAt|playedAt|stroke/, 'and none of it is in the save')
   await page.close()
 }
 
