@@ -43,6 +43,12 @@ jobs:
       - run: BASE_URL=http://127.0.0.1:5173/valley/ MOBILE=1 npm run play
       - run: BASE_URL=http://127.0.0.1:5173/valley/ npm run voyage
       - run: BASE_URL=http://127.0.0.1:5173/valley/ MOBILE=1 npm run voyage
+      - run: BASE_URL=http://127.0.0.1:5173/valley/ npm run physics
+      - run: BASE_URL=http://127.0.0.1:5173/valley/ MOBILE=1 npm run physics
+      - run: BASE_URL=http://127.0.0.1:5173/valley/ npm run walk
+      - run: BASE_URL=http://127.0.0.1:5173/valley/ MOBILE=1 npm run walk
+      - run: BASE_URL=http://127.0.0.1:5173/valley/ npm run motion
+      - run: BASE_URL=http://127.0.0.1:5173/valley/ MOBILE=1 npm run motion
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -3,12 +3,16 @@ import assert from 'node:assert/strict'
 import { H } from '../src/physics/units'
 import { springStep } from '../src/physics/num'
 import { SWAY_CAP, SWAY_GAIN, SWAY_ZETA, staticLean, swayHz, swayPool } from '../src/physics/sway'
+import { profile } from '../src/physics/air'
+import { AIR } from '../src/physics/units'
+import { windAt } from '../src/play/wind'
 import { CAM_OMEGA, camOf, camSnap, camStep } from '../src/physics/camera'
 
 test('the sway constants are the declared ones', () => {
   assert.equal(SWAY_CAP, 256)
   assert.equal(SWAY_ZETA, 0.25)
-  assert.equal(SWAY_GAIN, 0.06)
+  // Twice what it was, because the push now levels off as the wind grows.
+  assert.equal(SWAY_GAIN, 0.12)
   assert.equal(CAM_OMEGA, 14)
 })
 
@@ -22,11 +26,56 @@ test('staticLean is odd in the wind along the screen and stays within 3 pixels',
       assert.ok(lean >= 0 && lean <= 3)
     }
   }
-  assert.equal(staticLean(100, 100, 1.5), 3)
-  assert.equal(staticLean(-100, 100, 1.5), -3)
-  // Drag grows with the square of the wind: twice the wind is four times the lean.
-  assert.ok(Math.abs(staticLean(2, 2, 1) - 4 * staticLean(1, 1, 1)) < 1e-12)
-  assert.ok(Math.abs(staticLean(3, 5, 1) - 0.9) < 1e-12)
+  assert.ok(Math.abs(staticLean(100, 100, 1.5) - 3) < 1e-6)
+  assert.ok(Math.abs(staticLean(-100, 100, 1.5) + 3) < 1e-6)
+})
+
+// It used to be the square law at every wind, cut off at 3 pixels. In the wind of an ordinary afternoon that
+// pressed every flower to the stop and held it there, still, just when the air was at its liveliest.
+test('the lean grows with the square of a light wind and more slowly as plants fold in a strong one', () => {
+  const lean = (u: number): number => staticLean(u, u, 1)
+  const power = (u: number): number => Math.log(lean(u * 1.01) / lean(u)) / Math.log(1.01)
+  assert.ok(power(0.1) > 1.9 && power(0.1) <= 2)
+  let last = 2
+  for (const u of [0.5, 1, 2.6, 5, 8.7, 13, 20]) {
+    assert.ok(power(u) < last && power(u) > 0, `power ${power(u)} at ${u} m/s`)
+    last = power(u)
+  }
+  assert.ok(power(10) < 1)
+  // Every bit more wind still bends it more.
+  for (let u = 0; u < 20; u += 0.5) assert.ok(lean(u + 0.5) > lean(u))
+})
+
+test('plants toss in every wind of the valley: they are never held flat, and a gust can be seen', () => {
+  // The winds between the quietest dry hours and the strongest, on stiff, middling and floppy plants.
+  for (const windSpeed of [5, 8.7, 10.8, 13])
+    for (const limber of [0.45, 1, 1.3]) {
+      let atStop = 0
+      let n = 0
+      let moves = 0
+      for (let k = 0; k < 4; k++) {
+        const pool = swayPool()
+        const at = (t: number): number => {
+          const w = windAt({ windFrom: 270, windSpeed }, 137 * k, 71 * k, t)
+          const p = profile(9 / AIR)
+          return staticLean(w.x * p, Math.hypot(w.x, w.y) * p, limber)
+        }
+        let px = Math.round(at(0))
+        pool.read('p', at(0), 0)
+        for (let t = H; t < 60; t += H) {
+          pool.step(H, t, () => at(t), () => swayHz(limber))
+          const x = pool.read('p', 0, t)
+          n++
+          if (Math.abs(x) > 2.95) atStop++
+          if (Math.round(x) !== px) moves++
+          px = Math.round(x)
+        }
+      }
+      const told = `${windSpeed} m/s, limber ${limber}`
+      assert.ok(atStop < 0.02 * n, `${told}: at the stop ${Math.round((100 * atStop) / n)}% of the time`)
+      // Four minutes in all: at least every ten seconds it is seen to move by a whole pixel.
+      assert.ok(moves >= 24, `${told}: moved ${moves} times`)
+    }
 })
 
 test('stiff plants sway faster than floppy ones', () => {

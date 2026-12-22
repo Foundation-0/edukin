@@ -42,18 +42,18 @@ export const SURFACES: Record<Surface, SurfaceProps> = {
 }
 
 /**
- * Named game choices. The law gives the shape (cube root of heat and of height, a finite top); the gain is
- * set so a seed just climbs over sun-warmed rock at midday.
+ * Named game choices. The law gives the shape (cube root of heat and of height, a finite top); the gain is set so
+ * that a child who lets seeds go beside a sunny rock sees one of them climb about two times in three. At a gain
+ * where a seed only just climbs, the wind carried it off the rock before the eye could catch it.
  *
- * Final values: PLUME_GAIN = 4.8, Z_TOP = 8 (both as specified, no tuning needed).
- * Measured with the fixed test forcing (clear, dry, wind 3 m/s, air 20 C, held 600 minutes):
- * - Sun at 60 degrees: rock QH 297 W/m^2, rock theta 17.4 K (299 and 17.5 once fully settled), rise at 1.3 m over rock 0.67 m/s,
- *   over a path 0.42 m/s, over grass 0.
- * - Sun at 35 degrees: rise at 1.3 m over rock 0.57 m/s.
- * - Fully overcast, sun at 60 degrees: rise at 1.3 m over rock 0.42 m/s.
+ * Measured with the fixed test forcing (clear, dry, wind 3 m/s, air 20 C, held 600 minutes), PLUME_GAIN = 7:
+ * - Sun at 60 degrees: rock QH 297 W/m^2, rock theta 17.4 K (299 and 17.5 once fully settled), rise at 1.3 m over
+ *   rock 0.98 m/s, over a path 0.61 m/s, over grass 0. A seed falls at 0.49 m/s.
+ * - Sun at 35 degrees: rise at 1.3 m over rock 0.83 m/s.
+ * - Fully overcast, sun at 60 degrees: rise at 1.3 m over rock 0.61 m/s (daylight still warms dry rock a little).
  * - Night: 0.
  */
-export const PLUME_GAIN = 4.8,
+export const PLUME_GAIN = 7,
   Z_TOP = 8
 
 /** Minutes per replay interval. */
@@ -180,12 +180,40 @@ export function riseAt(
   const px = x - lean.x
   const py = y - lean.y
   let best = 0
+  if (patches.length === 0) return 0
+  // The speed over the middle of a patch is the same for every patch of one surface, so it is worked out once.
+  const top = { grass: -1, soil: -1, rock: -1 }
   for (const p of patches) {
-    const w = plumeSpeed(dQ[p.surface], z, airC)
+    let w = top[p.surface]
+    if (w < 0) w = top[p.surface] = plumeSpeed(dQ[p.surface], z, airC)
     if (w <= best) continue
     const d = Math.max(0, Math.hypot(px - p.x, py - p.y) - p.r) / EDGE
     const v = w * Math.exp(-d * d)
     if (v > best) best = v
   }
   return best
+}
+
+/** Cells of the patch grid, map units, and how far outside its edge a plume is still looked for. */
+const PATCH_CELL = 96,
+  PATCH_FAR = 4 * EDGE
+
+const cellKey = (ix: number, iy: number) => (ix + 32768) * 65536 + iy + 32768
+
+/** The patches whose plume, or whose ground, could reach a point. Asking is quick, however many patches there are. */
+export function patchIndex(patches: readonly Patch[]): (x: number, y: number) => readonly Patch[] {
+  const none: readonly Patch[] = []
+  const cells = new Map<number, Patch[]>()
+  for (const p of patches) {
+    const far = Math.max(0, p.r) + PATCH_FAR
+    if (!Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(far)) continue
+    for (let ix = Math.floor((p.x - far) / PATCH_CELL); ix <= Math.floor((p.x + far) / PATCH_CELL); ix++)
+      for (let iy = Math.floor((p.y - far) / PATCH_CELL); iy <= Math.floor((p.y + far) / PATCH_CELL); iy++) {
+        const k = cellKey(ix, iy),
+          got = cells.get(k)
+        if (got) got.push(p)
+        else cells.set(k, [p])
+      }
+  }
+  return (x, y) => cells.get(cellKey(Math.floor(x / PATCH_CELL), Math.floor(y / PATCH_CELL))) ?? none
 }

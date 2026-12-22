@@ -21,6 +21,8 @@ export interface Fields {
   readonly t: number
   /** Air velocity, m/s, at map point (x, y) and z metres above the ground. */
   wind(x: number, y: number, z: number): Vec
+  /** The same wind at the same moment with nothing in its way (no shelter, no breath), to compare `wind` with. */
+  open?(x: number, y: number, z: number): Vec
   /** Rising air, m/s, never negative. */
   rise(x: number, y: number, z: number): number
   /** Water surface velocity, m/s. Null on land. */

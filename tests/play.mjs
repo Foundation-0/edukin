@@ -355,7 +355,8 @@ try {
     await until(
       'the seeds come down',
       (s) => joined(s) || (s.seeds === 0 && (!s.shy || !['chase', 'pounce'].includes(s.shy.state))),
-      30000,
+      // The wind sends a seed of its own now and then, and the kin goes after that one too, so it can take a while.
+      60000,
     )
     assert.equal(await overlayHidden(), true, 'no card opened for any of it')
   }
@@ -447,11 +448,12 @@ try {
       return pg
     }
     const read = (pg) =>
-      pg.evaluate(() => {
+      // A page that was just loaded again has no world for a moment.
+      pg.waitForFunction(() => window.edumonWorld?.stage && window.edumonDev?.play).then(() => pg.evaluate(() => {
         const d = window.edumonDev,
           w = window.edumonWorld.stage
         return { ...d.play.state(), hero: w.hero, camera: w.camera, view: w.size, team: d.g.team.map((m) => m.id) }
-      })
+      }))
     const wait = async (pg, what, test, ms = 20000) => {
       const end = Date.now() + ms
       let r
@@ -491,29 +493,40 @@ try {
     const floating = await wait(pg, 'a seed floats on the water', (r) => r.floaters > 0, 8000)
     assert.ok(floating.floaters >= 1)
     const f0 = await untilMine('the player seed floats on the water', (f) => !!f, 8000)
-    await pg.waitForTimeout(1500)
-    const f1 = await mine()
+    // Its own age is the clock here (seconds of the game), so a busy machine does not cut the ride short.
+    const f1 = await untilMine('it floats on for more than a second', (f) => f && f.age > f0.age + 1.2, 12000)
     assert.ok(f0 && f1 && f1.n === f0.n && f1.age > f0.age, 'it is still afloat a moment later')
     assert.ok(f1.y - f0.y > 8, 'carried downstream, not gone where it fell: ' + (f1.y - f0.y).toFixed(1))
     const done = await wait(pg, 'the seed has floated away and it is written down', (r) => r.firsts.includes('first-water'), 8000)
     assert.ok(done.floaters === 0 || done.firsts.includes('first-water'))
     await untilMine('and it is gone after a few seconds', (f) => !f, 8000)
     // The streaks near the hero, and their speed against the wind (the kin has come over by now; they are not its business).
+    // CHANGED: each streak is measured against the wind at its own place and height, which is the wind a seed there
+    // rides (it is weaker low down and behind a tree), and on the game's own clock, not the wall's.
     const ratios = []
+    const streakNow = () =>
+      pg.evaluate(() => {
+        const d = window.edumonDev
+        const list = d.play.streaksNow().map((q) => ({ ...q, wind: d.physics.field(q.x, q.y, 1.3).wind }))
+        return { sim: d.physics.state().sim, list }
+      })
     for (let k = 0; k < 8; k++) {
-      const a = await pg.evaluate(() => window.edumonDev.play.streaksNow())
+      const a = await streakNow()
       await pg.waitForTimeout(220)
-      const b = new Map((await pg.evaluate(() => window.edumonDev.play.streaksNow())).map((q) => [q.id, q]))
-      for (const q of a) {
+      const later = await streakNow(),
+        b = new Map(later.list.map((q) => [q.id, q])),
+        seconds = later.sim - a.sim
+      if (seconds < 0.1) continue
+      for (const q of a.list) {
         const to = b.get(q.id)
         if (!to) continue
-        ratios.push((Math.hypot(to.x - q.x, to.y - q.y) / 0.22) / (weather.windSpeed * 7))
+        ratios.push(Math.hypot(to.x - q.x, to.y - q.y) / seconds / (Math.hypot(q.wind.x, q.wind.y) * 7))
       }
     }
     assert.ok(ratios.length >= 4, 'streaks to measure: ' + ratios.length)
     ratios.sort((x, y) => x - y)
     const mid = ratios[Math.floor(ratios.length / 2)]
-    assert.ok(mid > 0.45 && mid < 1.7, 'the wind streaks move at about the seeds pace, not faster: ' + mid.toFixed(2))
+    assert.ok(mid > 0.7 && mid < 1.4, 'the wind streaks move at about the seeds pace, not faster: ' + mid.toFixed(2))
     await pg.close()
     console.log('ok 6: seeds on the river float and drift before they go, and the wind is drawn at their pace')
 

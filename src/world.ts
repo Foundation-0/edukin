@@ -172,7 +172,7 @@ import { MINUTES_PER_SECOND, type Living, type Sky, type Specimen } from './livi
 import { airshipOpen } from './flags'
 import { AIR, H as STEP, MAP, WATER } from './physics/units'
 import { relax } from './physics/num'
-import { HERO, KIN_FOLLOW, arriveSpeed, routeWant, slideMove, slopePace, stepWalker, windPace, type Vel } from './physics/walker'
+import { HERO, KIN_FOLLOW, followWant, routeWant, slideMove, slopePace, stepWalker, windPace, type Vel } from './physics/walker'
 import { camOf, camSnap, camStep } from './physics/camera'
 import { wheelStep } from './physics/water'
 import { advance, simTime, stepper } from './physics/step'
@@ -180,6 +180,8 @@ import { eventLog } from './physics/log'
 import { shelterIndex, type Shelter, type ShelterIndex } from './physics/air'
 import type { Patch } from './physics/heat'
 import { fieldsOf } from './physics/fields'
+import { BARE, whiteAt } from './physics/frost'
+import { breezeOf, downwind, stepBreeze } from './play/wind'
 
 const mooring = { x: -55, y: -43, id: 'airship' as const }
 const beans = { ...BEANS_AT, id: 'beans' as const }
@@ -558,6 +560,15 @@ export function world(
     lastHero = { x: hero.x, y: hero.y },
     lastPartner = { x: partner.x, y: partner.y },
     camSpring = camOf({ x: 0, y: 0 })
+  // Physics moves in whole steps and a drawn frame falls somewhere between two of them. So the places one step ago
+  // are kept too, and the picture is drawn part of the way from the one to the other (see `pose`). `view` is the
+  // view's top left corner before it is rounded to whole pixels, and `drawn` is where the two stand in the picture.
+  const heroWas = { x: hero.x, y: hero.y },
+    partnerWas = { x: partner.x, y: partner.y },
+    drawn = { hero: { x: hero.x, y: hero.y }, partner: { x: partner.x, y: partner.y } },
+    pinned = { hero: { x: NaN, y: NaN }, partner: { x: NaN, y: NaN } }
+  let view = { x: 0, y: 0 },
+    viewWas = view
   // Whether hills and wind change how fast the hero walks. Tests switch them off to measure the legs alone.
   let feelSlope = true,
     feelWind = true,
@@ -598,9 +609,12 @@ export function world(
   let flow = 1,
     wet = 0,
     dewy = 0,
-    // The air at the valley floor in degrees C, and whether there is frost on the ground, for the physics fields.
+    // The air at the valley floor in degrees C, for the physics fields, and the frost and snow lying on the ground:
+    // the feet and the picture both go by this one answer.
     airC = 15,
-    frosty = false,
+    white = BARE,
+    // The clock was moved by hand: the live wind takes the new weather at once and does not ease into it.
+    windJump = true,
     blooms: { bee: Placed[]; fly: Placed[] } = { bee: [], fly: [] },
     tint = [1, 1, 1],
     grey = 0,
@@ -659,6 +673,7 @@ export function world(
     const m = Math.floor(living.t),
       seed = living.seed
     if (m === minute && !force) return
+    if (Math.abs(m - minute) > 5) windJump = true
     minute = m
     sky = skyAt(m, seed)
     flow = riverFactor(m, seed)
@@ -671,8 +686,8 @@ export function world(
         ? 1 - since / 2.5
         : 0
     airC = airTemperature(m, seed, { altitude: 0 })
-    // Frost: the air is below freezing and there is dew or rain water on the ground to freeze.
-    frosty = airC < 0 && (dewy > 0 || wet > 0)
+    // Read at the hero's own height, as falling snow is: it is colder up the valley.
+    white = whiteAt(m, seed, altitudeAt('valley', hero.x, hero.y))
     // The stepping stones open on a dry week at low water; Echo Cave once the lantern is in the kit.
     gate('stepping-stones', stonesOpen(flow, rainSince(m, seed, DRY_HOURS)))
     gate('echo-cave', living.kit.includes('lantern'))
@@ -715,6 +730,9 @@ export function world(
     target = next
     seat()
     curious(m)
+    // The dawn wonder has its own rule, so the ground is never less white than the wonder says.
+    const rime = happening.get('hoar-frost') ?? 0
+    if (rime > white.hoar) white = { hoar: rime, snow: white.snow }
   }
   let target = lightOf(sky)
   // Whether snow, not rain, is falling where the hero stands (the air is colder higher up the valley).
@@ -730,18 +748,18 @@ export function world(
     return snowFlag
   }
 
+  /** Snow is falling where the hero stands, or some has fallen and still lies. */
+  const snowy = () => snowNow() || white.snow > 0
+
   /**
    * What is under the hero's feet, for the footfalls the music plays (src/music/feet.ts). A footfall is decided a
    * tenth of a second before it is heard, so this is the ground where the foot will be by then: the first plank
    * of a bridge sounds as the foot reaches it.
    */
-  const trod = { x: hero.x, y: hero.y }
-  function treading(seconds: number): Walk {
-    const lead = Math.min(8, 0.11 / Math.max(seconds, 1 / 240)),
-      reach = (v: number) => Math.max(-14, Math.min(14, v * lead)),
-      x = hero.x + reach(hero.x - trod.x),
-      y = hero.y + reach(hero.y - trod.y)
-    const snow = snowNow()
+  function treading(): Walk {
+    const x = hero.x + heroVel.vx * 0.11,
+      y = hero.y + heroVel.vy * 0.11
+    const snow = snowy()
     const k = 0.45 + 0.55 * wet
     const puddle =
       wet > 0.1 &&
@@ -826,16 +844,19 @@ export function world(
   function camAt(p: Point) {
     const x = Math.min(halfW - canvas.width, Math.max(-halfW, p.x - canvas.width / 2))
     const y = Math.min(halfH - canvas.height, Math.max(-halfH - inset, p.y - canvas.height / 2 - 13 + (events.moment?.bias() ?? 0)))
-    return { x: Math.floor(x), y: Math.floor(y) }
+    return { x, y }
   }
   // A camera move the world plays by itself (a companion showing itself, the view from the summit). While
   // one plays the player's keys and taps wait, so nothing is missed; the game clock keeps running.
   type Key = { at: Point | 'hero'; t: number }
-  let shot: { keys: Key[]; age: number; done?: () => void } | undefined
+  // `slip` is how far the view was from the shot's first picture when it began (it trails a walking hero). The shot
+  // starts from the view as it is and takes that up over its first `SLIP_OUT` seconds, so nothing jumps.
+  let shot: { keys: Key[]; age: number; done?: () => void; slip: Point } | undefined
+  const SLIP_OUT = 0.6
+  const pos = (q: Key) => (q.at === 'hero' ? hero : q.at)
   function shotFocus(): Point {
     const k = shot!.keys,
-      a = shot!.age,
-      pos = (q: Key) => (q.at === 'hero' ? hero : q.at)
+      a = shot!.age
     for (let i = 1; i < k.length; i++)
       if (a <= k[i].t) {
         const u = smooth(clamp((a - k[i - 1].t) / Math.max(1e-6, k[i].t - k[i - 1].t), 0, 1)),
@@ -847,7 +868,8 @@ export function world(
   }
   function film(keys: Key[], done?: () => void) {
     stop()
-    shot = { keys, age: 0, done }
+    const from = camAt(pos(keys[0]))
+    shot = { keys, age: 0, done, slip: events.reduced() ? { x: 0, y: 0 } : { x: view.x - from.x, y: view.y - from.y } }
   }
   let fitInset = 0,
     steerFrom: Point | undefined,
@@ -861,25 +883,64 @@ export function world(
     const x = Math.min(halfW - canvas.width, Math.max(-halfW, sc.centre.x - canvas.width / 2))
     // The view may run past the map's bottom edge by as much as the panel covers, so a ring at the coast is framed too.
     const y = Math.min(halfH - free, Math.max(-halfH - inset, sc.centre.y - 26 - free / 2))
-    return { x: Math.floor(x), y: Math.floor(y) }
+    return { x, y }
   }
-  function camera() {
-    return fighting() ? battleCam() : camAt(shot ? shotFocus() : hero)
+  /** Keeps the view inside the map. */
+  const onMap = (at: Point): Point => ({
+    x: Math.min(halfW - canvas.width, Math.max(-halfW, at.x)),
+    y: Math.min(halfH - canvas.height, Math.max(-halfH - inset, at.y)),
+  })
+  /** Where the view should be, before it is rounded to whole pixels. */
+  function camera(): Point {
+    if (fighting()) return battleCam()
+    if (!shot) return camAt(hero)
+    const at = camAt(shotFocus()),
+      left = 1 - smooth(clamp(shot.age / SLIP_OUT, 0, 1))
+    return left > 0 ? onMap({ x: at.x + shot.slip.x * left, y: at.y + shot.slip.y * left }) : at
   }
+  /** Whole pixels, with a hair of room so that a view a rounding error short of a whole pixel does not sit one off. */
+  const wholeCam = (at: Point) => ({ x: Math.floor(at.x + 1e-3), y: Math.floor(at.y + 1e-3) })
   /** Puts the view straight on what it should show, with no easing. */
   function snapCam() {
-    cam = camera()
-    camSnap(camSpring, cam)
+    view = viewWas = camera()
+    cam = wholeCam(view)
+    camSnap(camSpring, view)
+  }
+  /** How far this frame falls between the last step but one and the last, 0 to 1. */
+  const between = () => (events.paused() ? 1 : clamp(physStep.acc / STEP, 0, 1))
+  /**
+   * Works out the picture's own places for this frame, between the last two steps.
+   *
+   * The hero and the companion are drawn a whole number of pixels from the corner of the view, worked out from the
+   * unrounded places. Rounding a walker and the view apart would make the figure the child watches most shiver by
+   * a pixel. The number is kept until the true one is three quarters of a pixel off, so it never dithers between two.
+   */
+  function pose() {
+    const k = between(),
+      part = (a: Point, b: Point) => (distance(a, b) > 40 ? b : { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k }),
+      v = part(viewWas, view)
+    cam = wholeCam(v)
+    const pin = (who: 'hero' | 'partner', at: Point) => {
+      const p = pinned[who],
+        dx = at.x - v.x,
+        dy = at.y - v.y
+      if (!(Math.abs(dx - p.x) <= 0.75)) p.x = Math.round(dx)
+      if (!(Math.abs(dy - p.y) <= 0.75)) p.y = Math.round(dy)
+      drawn[who].x = cam.x + p.x
+      drawn[who].y = cam.y + p.y
+    }
+    pin('hero', part(heroWas, hero))
+    pin('partner', part(partnerWas, partner))
   }
   /** Eases the camera toward the ring and, when the battle is over, back to the hero. */
   function steer(want: Point): Point {
     const on = fighting()
-    if (on && !steerFrom) steerFrom = { ...cam }
+    if (on && !steerFrom) steerFrom = { ...view }
     if (!steerFrom) return want
     const k = events.reduced() ? 1 : 1 - Math.exp(-camDt * 4.5)
     steerFrom = { x: steerFrom.x + (want.x - steerFrom.x) * k, y: steerFrom.y + (want.y - steerFrom.y) * k }
     if (!on && Math.hypot(want.x - steerFrom.x, want.y - steerFrom.y) < 0.6) steerFrom = undefined
-    return steerFrom ? { x: Math.floor(steerFrom.x), y: Math.floor(steerFrom.y) } : want
+    return steerFrom ? { ...steerFrom } : want
   }
   function resize() {
     const w = canvas.offsetWidth,
@@ -1090,6 +1151,19 @@ export function world(
     mouse = hover = hoverSpec = undefined
     canvas.style.cursor = 'crosshair'
   }
+  /**
+   * The hero and the companion stand still at once. For a card that opens in mid stride and a page that is put away:
+   * the world waits meanwhile, and a hero that kept its speed would slide on by itself when it is let go again.
+   */
+  function rest() {
+    heroVel.vx = heroVel.vy = partnerVel.vx = partnerVel.vy = 0
+    Object.assign(heroWas, { x: hero.x, y: hero.y })
+    Object.assign(partnerWas, { x: partner.x, y: partner.y })
+    walking = false
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) rest()
+  })
   /**
    * The hero is at a specimen and reaches for it. With play, the first reach touches it and the valley answers;
    * a second reach soon after (E again, or another tap on it) is the closer look through the lens.
@@ -1574,7 +1648,8 @@ export function world(
     glowPatches = patchesIn('glow-worms', 10, 70, 40)
   const frostTiles = new Map<number, HTMLCanvasElement>()
   function frostTile(strength: number) {
-    const k = Math.round(strength * 4)
+    // Never so thin that there is nothing to see.
+    const k = Math.max(1, Math.round(strength * 4))
     let t = frostTiles.get(k)
     if (!t) {
       const c = sheet(48, 30)
@@ -1855,6 +1930,8 @@ export function world(
     const jumped = distance(hero, lastHero) > 40
     if (jumped) heroVel.vx = heroVel.vy = 0
     if (distance(partner, lastPartner) > 40) partnerVel.vx = partnerVel.vy = 0
+    Object.assign(heroWas, { x: hero.x, y: hero.y })
+    Object.assign(partnerWas, { x: partner.x, y: partner.y })
     const keyed = dx !== 0 || dy !== 0
     const land = fields.ground(hero.x, hero.y),
       grip = land.grip
@@ -1869,7 +1946,12 @@ export function world(
         const air = fields.wind(hero.x, hero.y, 1.3)
         k *= windPace(-(air.x * ux + air.y * uy))
       }
-      return k * (events.moment?.wade() ?? 1)
+      // The legs take a moment to find a new pace, so a bump in the ground does not make the walk stutter.
+      // From a stand the pace is the ground's own at once.
+      // Flood water slows them more than any hill does (a moment says how much).
+      k = Math.max(0.75, k) * (events.moment?.wade() ?? 1)
+      const at = Math.hypot(heroVel.vx, heroVel.vy) < 4 || Math.abs(k - heroPace) < 0.002
+      return at ? k : relax(heroPace, k, 0.25, dt)
     }
     if (route.length) {
       // Walking to a spot: the pace is read along the way to the next point still ahead, and the legs ask for no
@@ -1955,17 +2037,11 @@ export function world(
       } else Object.assign(partner, notice.at)
       partnerVel.vx = partnerVel.vy = 0
     } else {
-      // It keeps within 32 units of the hero, coming back at a trot after sitting somewhere. It walks on its own
-      // legs: it heads for the spot 32 units short of the hero and brakes to stop there.
-      const space = distance(hero, partner),
-        over = space - 32,
+      // It keeps 32 units behind the hero, walking or standing, and comes back at a trot after sitting somewhere. It
+      // walks on its own legs, at the hero's pace and a little more while there is a gap to close.
+      const over = distance(hero, partner) - 32,
         hold = fields.ground(partner.x, partner.y).grip,
-        go = { x: 0, y: 0 }
-      if (over > 0) {
-        const share = Math.min(1, arriveSpeed(over, KIN_FOLLOW, hold) / KIN_FOLLOW.top)
-        go.x = ((hero.x - partner.x) / space) * share
-        go.y = ((hero.y - partner.y) / space) * share
-      }
+        go = followWant(partner, hero, heroVel, 32, KIN_FOLLOW, hold)
       stepWalker(partnerVel, go, KIN_FOLLOW, 1, hold, dt)
       if (over <= 0 && Math.hypot(partnerVel.vx, partnerVel.vy) < 0.5) partnerVel.vx = partnerVel.vy = 0
       partner.x += partnerVel.vx * dt
@@ -2027,21 +2103,24 @@ export function world(
     // The view rides a spring toward the hero. It jumps instead when a body was moved by hand, while the world
     // films a shot of its own, around a battle (which has its own easing), and whenever motion is reduced.
     const aim = camera()
+    viewWas = view
     if (jumped || shot || on || steerFrom || events.reduced()) {
       camSnap(camSpring, aim)
-      cam = steer(aim)
-    } else {
-      const at = camStep(camSpring, aim, dt)
-      // The spring may not carry the view past the edge of the map.
-      cam = steer({
-        x: Math.round(Math.min(halfW - canvas.width, Math.max(-halfW, at.x))),
-        y: Math.round(Math.min(halfH - canvas.height, Math.max(-halfH - inset, at.y))),
-      })
-    }
+      view = steer(aim)
+      if (jumped) viewWas = view
+    } else view = ride(aim, dt)
     lastHero.x = hero.x
     lastHero.y = hero.y
     lastPartner.x = partner.x
     lastPartner.y = partner.y
+  }
+  /** One step of the view on its spring. It may not leave the map, and close to its place it settles there. */
+  function ride(aim: Point, dt: number): Point {
+    const at = camStep(camSpring, aim, dt),
+      slow = Math.hypot(camSpring.x.v, camSpring.y.v) < 3
+    if (!slow || distance(at, aim) > 0.3) return onMap(at)
+    camSnap(camSpring, aim)
+    return aim
   }
   const visible = (p: Point) =>
     p.x > cam.x - 75 &&
@@ -2054,15 +2133,21 @@ export function world(
     x + w > cam.x && x < cam.x + canvas.width && y + h > cam.y - 20 && y < cam.y + canvas.height + 20
   /** Wonders on the ground, under the shadows: frost, dew on webs, the fairy ring, frogspawn, bluebells. */
   function groundWonders(W: number, H: number) {
-    const frost = happening.get('hoar-frost')
-    if (frost) {
-      // Frost lies on the grass in view, not on water or the paths.
-      const tile = frostTile(frost)
+    // Frost lies on the grass in view, not on water or the paths. Lying snow is on the paths as well. It is the
+    // same white the ground's grip is worked out from, so where it looks slippery it is.
+    const hoar = Math.max(white.hoar, white.snow),
+      everywhere = white.snow > 0
+    if (hoar > 0) {
+      const tile = frostTile(hoar),
+        thin = everywhere ? frostTile(white.snow) : undefined
       for (let y = Math.floor(cam.y / 30) * 30; y < cam.y + H; y += 30)
-        for (let x = Math.floor(cam.x / 48) * 48; x < cam.x + W; x += 48)
-          if (!water(x + 24, y + 15) && trailDistance(x + 24, y + 15, 22) > 20) ctx.drawImage(tile, x, y)
-      inView.add('hoar-frost')
+        for (let x = Math.floor(cam.x / 48) * 48; x < cam.x + W; x += 48) {
+          if (water(x + 24, y + 15)) continue
+          const at = trailDistance(x + 24, y + 15, 22) > 20 ? tile : thin
+          if (at) ctx.drawImage(at, x, y)
+        }
     }
+    if (happening.get('hoar-frost')) inView.add('hoar-frost')
     const ring = happening.get('fairy-ring'),
       ra = WONDER_ANCHORS['fairy-ring']!
     if (ring && seen2(ra.x - 40, ra.y - 20, 80, 40)) {
@@ -2124,7 +2209,7 @@ export function world(
     }
     const flies = happening.get('mayfly-swarm')
     if (flies) {
-      const y = clamp(hero.y, cam.y + 40, cam.y + H - 10),
+      const y = clamp(drawn.hero.y, cam.y + 40, cam.y + H - 10),
         x = river(y)
       if (seen2(x - 40, y - 50, 80, 50)) {
         drawMayflies(ctx, { x: x - 40, y: y - 50, w: 80, h: 44, seed: 5, strength: flies }, wall)
@@ -2171,7 +2256,7 @@ export function world(
         }
       // Orchard hedges have them too, when the hero is there.
       if (placeAt(hero) === 'amber-orchard') {
-        drawGlowWorms(ctx, { x: hero.x - 90, y: hero.y - 40, w: 180, h: 90, seed: 31, strength: glow }, wall)
+        drawGlowWorms(ctx, { x: drawn.hero.x - 90, y: drawn.hero.y - 40, w: 180, h: 90, seed: 31, strength: glow }, wall)
         any = true
       }
       ctx.restore()
@@ -2208,8 +2293,8 @@ export function world(
   function lensGlint() {
     const side = facing === 'left' ? -1 : 1,
       bob = Math.round(Math.sin(wall * 2.4) * 1.5),
-      lx = hero.x + side * 17,
-      ly = hero.y - 4 + bob
+      lx = drawn.hero.x + side * 17,
+      ly = drawn.hero.y - 4 + bob
     drawInstrument(ctx, 'lens', { x: lx, y: ly }, wall)
     const to = lensPlants[0]
     if (!to) return
@@ -2233,8 +2318,16 @@ export function world(
     }
   }
 
+  /** The scenery's clock for this frame, between the last two steps like everything else. */
+  const clockNow = () => (events.reduced() ? clock : clock - STEP * (1 - between()))
+
   function draw() {
     look()
+    pose()
+    // From here on the hero, the companion and the clock are the picture's: where they are between two steps.
+    const hero = drawn.hero,
+      partner = drawn.partner,
+      clock = clockNow()
     const W = canvas.width,
       H = canvas.height,
       el = sky.sun.elevation,
@@ -2263,16 +2356,16 @@ export function world(
     ground.ensure(season, cam.x, Math.max(cam.y, -halfH), cam.x + W, cam.y + H)
     ctx.drawImage(field, -halfW, -halfH)
     if (cam.y < -halfH) ctx.drawImage(field, 0, 0, field.width, 1, -halfW, cam.y, halfW * 2, -halfH - cam.y)
-    // Falling snow whitens the ground a little.
+    // Falling snow whitens the ground a little, and it stays white while the snow lies.
     const snow = snowNow()
-    if (snow) {
-      ctx.globalAlpha = 0.2
+    if (snow || white.snow > 0) {
+      ctx.globalAlpha = 0.2 + 0.15 * white.snow
       ctx.fillStyle = '#f3f8ff'
       ctx.fillRect(cam.x, cam.y, W, H)
       ctx.globalAlpha = 1
     }
 
-    if (wet > 0.1 && !snow)
+    if (wet > 0.1 && !snowy())
       for (const p of puddleSpots()) {
         if (!visible(p)) continue
         const k = 0.45 + 0.55 * wet
@@ -2328,7 +2421,7 @@ export function world(
         ctx,
         { x: cam.x, y: cam.y, w: W, h: H },
         openGrass,
-        weather,
+        breeze,
         wall,
         light,
       )
@@ -2465,7 +2558,7 @@ export function world(
     }
 
     const mobs: Mob[] = []
-    const penv = playEnv()
+    const penv = { ...playEnv(), hero, partner }
     const battle = fighting() ? events.battle!.scene : undefined
     /** How much a thing that hangs over the ring (a crown, a roof) fades while a battle is on: down to 30%. */
     const fade = (m: Placed) => {
@@ -2582,7 +2675,7 @@ export function world(
       const phase = Math.sin(clock * 3 + x * 0.1),
         flying = id === 'volt' || id === 'luna',
         sitting = isPet && !!notice && distance({ x, y }, notice.at) < 2
-      const romp = isPet ? events.play?.partner() : undefined
+      const romp = isPet ? events.play?.partner(penv) : undefined
       const hop = romp
         ? romp.hop
         : flying
@@ -2953,6 +3046,7 @@ export function world(
           }
         }
       }
+    const late = STEP * (1 - between())
     for (const f of fliers) {
       if (!f.at) continue
       let x = f.at.x + Math.sin(f.k) * 9,
@@ -2961,8 +3055,8 @@ export function world(
         flap = clamp(Math.sin(clock * 3 + f.k) + 1.6 * stir.move('wing', Math.round(f.k * 613), 0.7), -1, 1)
       if (f.to) {
         // In flight it is drawn where it has flown to, lifted in an arc between the two flowers.
-        x += f.x - f.at.x + Math.sin(clock * 5 + f.k) * 4
-        y += f.y - f.at.y - Math.sin(Math.PI * f.p) * 16 + Math.cos(clock * 7 + f.k) * 3
+        x += f.x - f.vx * late - f.at.x + Math.sin(clock * 5 + f.k) * 4
+        y += f.y - f.vy * late - f.at.y - Math.sin(Math.PI * f.p) * 16 + Math.cos(clock * 7 + f.k) * 3
         flap = Math.sin(clock * (f.bee ? 40 : 13) + f.k)
       }
       if (!visible({ x, y })) continue
@@ -3011,8 +3105,9 @@ export function world(
       }
     } else if (weather.rain) {
       // Drops fall at about 7 m/s, so a wind of 7 m/s tilts them 45 degrees.
-      // The wind that tilts them is the air where the hero stands, 2 m up.
-      const slant = clamp(fields.wind(hero.x, hero.y, 2).x / 7, -1.3, 1.3),
+      // What tilts them is the open wind they have fallen through all the way down, over the whole valley alike: not
+      // the gust or the shelter where the hero stands.
+      const slant = clamp((downwind(breeze.windFrom).x * breeze.windSpeed) / 7, -1.3, 1.3),
         n = Math.round(clamp(40 + weather.rain * 16, 0, 340)),
         len = 9 + weather.rain * 0.5
       for (let i = 0; i < n; i++) {
@@ -3307,6 +3402,7 @@ export function world(
       lead: companionHere() && !fighting() ? g.lead : undefined,
       partner,
       hold: fighting() || !!events.moment?.active || !!ceremony || !!shot || !!reveal,
+      late: STEP * (1 - between()),
     }
   }
   function momentEnv(): ViewEnv {
@@ -3346,6 +3442,8 @@ export function world(
 
   // Physics runs in whole fixed steps on its own clock (src/physics/step.ts), however long a drawn frame takes.
   const physStep = stepper()
+  /** The wind as it blows now: the almanac's, eased from one minute to the next, with its gusts carried along. */
+  const breeze = breezeOf(sky.weather)
   /** What bodies measured as it happened. Short lived, never saved. */
   const facts = eventLog()
   const rockSpecs = specimensOf('valley').filter((s) => s.kind === 'rock'),
@@ -3382,10 +3480,10 @@ export function world(
     seed: living.seed,
     sim: () => simTime(physStep),
     minute: () => living.t,
-    breeze: () => sky.weather,
+    breeze: () => breeze,
     airC: () => airC,
     wet: () => wet,
-    frost: () => frosty,
+    white: () => white,
     riverFactor: () => flow,
     // Water runs on under the bridges, so a thing on the water floats through.
     water,
@@ -3440,6 +3538,7 @@ export function world(
   /** One drawn frame. `real` is the seconds since the last one; `dt` is the same, capped, for easing the picture. */
   function runFrame(real: number, dt: number) {
     if (!events.paused()) {
+      resting = false
       // One second of walking the world is one game minute.
       owed += real * MINUTES_PER_SECOND
       if (owed >= 1) {
@@ -3473,15 +3572,15 @@ export function world(
       runCeremony(real)
       // Everything that moves goes in whole fixed steps: none, one or a few for this frame.
       for (let i = advance(physStep, real); i > 0; i--) {
+        stepBreeze(breeze, sky.weather, STEP, windJump)
+        windJump = false
         ambient(STEP)
         update(STEP)
         events.play?.step(STEP, playEnv())
         fields.tidy()
       }
       events.play?.update(real, playEnv())
-      events.frame?.(walking, Math.min(real, 0.25), walking ? treading(real) : undefined, hopper())
-      trod.x = hero.x
-      trod.y = hero.y
+      events.frame?.(walking, Math.min(real, 0.25), walking ? treading() : undefined, hopper())
       // Light and shade, for the music, a few times a second.
       if (events.light && (lightSaid += real) > 0.25) {
         lightSaid = 0
@@ -3495,15 +3594,26 @@ export function world(
         const until = performance.now() + 4
         while (warmed < placed.length && performance.now() < until) void placed[warmed++].art
       }
-    } else if (ceremony) {
-      // A card is open over the world: the ceremony's light and confetti play on behind it. Physics stands still.
+      return
+    }
+    // A card is open over the world, and physics stands still.
+    if (!resting) rest()
+    resting = true
+    if (ceremony) {
+      // The ceremony's light and confetti play on behind it.
       wall += real
       if (!events.reduced()) clock += dt
       runCeremony(real)
       snapCam()
       draw()
+    } else if (!fighting() && !shot && !events.reduced() && distance(view, camera()) > 0) {
+      // The view was still coming up behind a walking hero: it comes to rest now, and not when the card is closed.
+      view = viewWas = ride(camera(), dt)
+      draw()
     }
   }
+  /** A card has stopped the world and the hero stands still for it. */
+  let resting = false
   let groundDone = false,
     warmed = 0
   /** The six-second slot whose lightning has struck, and when on the world's clock. */
@@ -3653,6 +3763,10 @@ export function world(
           steps: physStep.last,
           hero: { x: hero.x, y: hero.y, vx: heroVel.vx, vy: heroVel.vy, grip: ground.grip, pace: heroPace },
           cam: { x: cam.x, y: cam.y },
+          // The last picture: where the hero and the companion were drawn, and how far between two steps.
+          drawn: { hero: { ...drawn.hero }, partner: { ...drawn.partner }, between: between() },
+          white: { ...white },
+          breeze: { ...breeze },
           pools: {
             seeds: pools?.seeds ?? 0,
             floaters: pools?.floaters ?? 0,

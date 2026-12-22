@@ -7,7 +7,8 @@
  */
 import { downwind, type Breeze } from '../play/wind'
 import { airAt, type Front, type Jet, type ShelterIndex } from './air'
-import { heatFlux, plumeSpeed, riseAt, type Patch, type Surface } from './heat'
+import type { White } from './frost'
+import { heatFlux, patchIndex, plumeSpeed, riseAt, type Patch, type Surface } from './heat'
 import type { Vec } from './num'
 import type { Fields, GroundInfo, GroundKind } from './types'
 import { AIR, MAP } from './units'
@@ -24,8 +25,8 @@ export interface FieldSources {
   airC(): number
   /** How wet the ground is from recent rain, 0 dry .. 1 soaked. */
   wet(): number
-  /** Frost on the ground: the air is below freezing and there is dew or rain water to freeze. */
-  frost(): boolean
+  /** The frost and the snow on the ground: the very ones the picture is drawn with (see frost.ts). */
+  white(): White
   riverFactor(): number
   water(x: number, y: number): boolean
   walkable(x: number, y: number): boolean
@@ -58,21 +59,29 @@ export const GROUND_MEMO_CAP = 4096
 const SAND_REACH = 10
 /** Half span of the slope reading, map units. */
 const SLOPE_REACH = 6
-/** The farthest a plume leans downwind, map units. */
-const LEAN_MAX = 20
+/** The farthest a plume leans downwind, map units, and how fast it climbs while the wind carries it there, m/s. */
+const LEAN_MAX = 70,
+  PLUME_CLIMB = 0.9
 /** Depth of water that is not the river (the pond, the pool, the mill race), metres. A game value. */
 const STILL_DEPTH = 0.5
 
+/** Grip on a thick coat of hoar frost, and on lying snow. */
+export const FROST_GRIP = 0.45,
+  SNOW_GRIP = 0.5
+
 /**
- * Traction against dry grass. Game ratios, not measured: dry 1; wet grass or path 0.7; mud 0.45; frost 0.3;
- * rock 0.9, wet rock 0.6. Never below 0.3.
+ * Traction against dry grass. Game ratios, not measured: dry 1; wet grass or path 0.7; mud 0.45; rock 0.9, wet
+ * rock 0.6; thick frost 0.45; thick snow 0.5. Thin frost or snow takes away a part of that, as it is drawn.
+ * Hoar frost lies on grass, sand and rock but never on a path, so on a frosty morning the path is the sure way.
+ * A child on frost slides about twice as far as on dry grass: enough to feel, never out of hand.
  */
-export function gripOf(kind: GroundKind, wet: number, frost: boolean): number {
-  if (frost) return 0.3
+export function gripOf(kind: GroundKind, wet: number, white: White): number {
   const damp = wet > WET_AT
-  if (kind === 'mud') return 0.45
-  if (kind === 'rock') return damp ? 0.6 : 0.9
-  return damp ? 0.7 : 1
+  let grip = damp ? 0.7 : 1
+  if (kind === 'mud') grip = 0.45
+  else if (kind === 'rock') grip = damp ? 0.6 : 0.9
+  const hoar = kind === 'path' || kind === 'mud' ? 0 : white.hoar
+  return Math.min(grip, 1 - hoar + FROST_GRIP * hoar, 1 - white.snow + SNOW_GRIP * white.snow)
 }
 
 export function fieldsOf(src: FieldSources): LiveFields {
@@ -103,17 +112,23 @@ export function fieldsOf(src: FieldSources): LiveFields {
     return airAt({ breeze: src.breeze(), t: src.sim(), shelters: src.shelters, fronts, jets }, x, y, z)
   }
 
+  function open(x: number, y: number, z: number): Vec {
+    return airAt({ breeze: src.breeze(), t: src.sim(), fronts }, x, y, z)
+  }
+
+  const patchesNear = patchIndex(src.patches)
   function rise(x: number, y: number, z: number): number {
     const q = dQ()
     if (!(q.rock > 0) && !(q.soil > 0)) return 0
-    // A plume leans with the wind: the higher up, the farther downwind of its patch it is found.
+    // A plume leans with the wind: the higher up, the farther downwind of its patch it is found. So a seed that
+    // drifts into one rides along with it for a while, and does not fly straight out at the other side.
     const w = wind(x, y, z)
     const speed = Math.hypot(w.x, w.y)
-    const reach = Math.min(LEAN_MAX, AIR * (Number.isFinite(speed) ? speed : 0) * Math.max(0, z))
+    const reach = Math.min(LEAN_MAX, AIR * (Number.isFinite(speed) ? speed : 0) * Math.max(0, z) / PLUME_CLIMB)
     const d = downwind(src.breeze().windFrom)
     const lean = { x: d.x * reach, y: d.y * reach }
     const airC = src.airC()
-    let up = riseAt(src.patches, q, airC, x, y, z, lean)
+    let up = riseAt(patchesNear(x - lean.x, y - lean.y), q, airC, x, y, z, lean)
     // Bare paths are warm soil. They are too many to list as patches, so the path is asked directly.
     if (q.soil > 0 && src.onPath(x - lean.x, y - lean.y)) up = Math.max(up, plumeSpeed(q.soil, z, airC))
     return up > 0 ? up : 0
@@ -144,7 +159,7 @@ export function fieldsOf(src: FieldSources): LiveFields {
     if (src.water(x, y)) return 'water'
     if (!src.walkable(x, y)) return 'wall'
     if (src.onPath(x, y)) return wet > SOAKED_AT ? 'mud' : 'path'
-    for (const p of src.patches)
+    for (const p of patchesNear(x, y))
       if (p.surface === 'rock' && Math.hypot(x - p.x, y - p.y) <= p.r) return 'rock'
     if (nearBank(x, y)) return 'sand'
     return 'grass'
@@ -152,11 +167,13 @@ export function fieldsOf(src: FieldSources): LiveFields {
   function ground(x: number, y: number): GroundInfo {
     const raw = src.wet()
     const wet = raw > 0 ? Math.min(1, raw) : 0
-    const frost = src.frost()
-    // The answers depend on how wet the ground is and on frost. When either changes, start again. The two
+    // In twentieths, so that a slowly growing frost does not empty the memory at every step.
+    const now = src.white(),
+      white = { hoar: Math.round(now.hoar * 20) / 20, snow: Math.round(now.snow * 20) / 20 }
+    // The answers depend on how wet the ground is and on what lies on it. When either changes, start again. The two
     // lines that change a kind or a grip are part of the state, so every remembered answer agrees with the
     // ground as it is now, whenever it was first asked for.
-    const state = `${Math.round(wet * 20)}:${wet > WET_AT ? 1 : 0}${wet > SOAKED_AT ? 1 : 0}${frost ? 1 : 0}`
+    const state = `${Math.round(wet * 20)}:${wet > WET_AT ? 1 : 0}${wet > SOAKED_AT ? 1 : 0}:${white.hoar}:${white.snow}`
     if (state !== memoState) {
       memoState = state
       memo.clear()
@@ -177,7 +194,7 @@ export function fieldsOf(src: FieldSources): LiveFields {
       info = {
         kind,
         slope: { x: Number.isFinite(sx) ? sx : 0, y: Number.isFinite(sy) ? sy : 0 },
-        grip: gripOf(kind, wet, frost),
+        grip: gripOf(kind, wet, white),
         wet,
       }
       if (safe) {
@@ -190,7 +207,7 @@ export function fieldsOf(src: FieldSources): LiveFields {
     const wetHere = src.water(x, y)
     if (wetHere === (info.kind === 'water')) return info
     const kind = wetHere ? 'water' : kindAt(x, y, wet)
-    return { kind, slope: info.slope, grip: gripOf(kind, wet, frost), wet: info.wet }
+    return { kind, slope: info.slope, grip: gripOf(kind, wet, white), wet: info.wet }
   }
 
   function tidy(): void {
@@ -207,6 +224,7 @@ export function fieldsOf(src: FieldSources): LiveFields {
     jets,
     fronts,
     wind,
+    open,
     rise,
     current,
     depth,

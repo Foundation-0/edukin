@@ -39,9 +39,12 @@ each new thing in the sky).
 The valley already had real wind: a direction and a speed from the almanac, for every minute of every day. Nothing
 showed it but chimney smoke. Now gusts travel across the meadow in bands, flowers and tree crowns lean as each band
 passes, and thin streaks in the air run downwind. Harder wind means more streaks and a deeper lean.
-Streaks move at exactly the seeds' own pace (the wind times the same drift factor), so the air that is seen and the air
-that carries the seeds are one. A few streaks, with a bright mote riding at the head of each, always drift near the hero,
-so the wind can be read where the player stands. Reduced motion turns the lean and the streaks off.
+Streaks ride the very wind the seeds ride, at the height seeds fly at, so the air that is seen and the air that carries
+the seeds are one: they go slowly behind a tree, quickly inside a gust that is crossing the grass, and lift a little over
+sun-warmed rock. A gust front brings a handful of streaks of its own, so it is seen coming before it reaches the heads.
+Another few, with a bright mote riding at the head of each, always drift near the hero, so the wind can be read where the
+player stands. Shaken leaves and the lean of the plants follow the same wind. Reduced motion turns the lean and the
+streaks off. The wind eases from one minute's weather to the next and never jumps.
 
 ### Dandelion clocks
 
@@ -56,12 +59,17 @@ Dandelion patches and the open meadow carry seed heads. They are the first toy.
   nothing.
 - Seeds ride the real wind. They go downwind, farther in a stronger wind, and farther from the hand than from the
   grass because they start higher.
-- Over sunny bare ground and sun-warmed rock the air rises, and a seed crossing it sinks more slowly or lifts.
+- Over sun-warmed rock the air rises. A clock blown a few steps upwind of a rock on a sunny day sends a seed up into
+  the air more often than not. Over a sunny path a seed about holds its height. The rock has to have been warmed: it
+  works best with the Sun high, still a little under cloud, and never at night (`docs/physics.md`).
 - In rain, fog or dew the heads are shut and nothing flies. They only drip.
 - A seed that lands on grass may lie there, come up as two leaves a little later, flower the next day and carry a
-  clock of its own the day after. A seed on the river does not sink. It floats on the water, carried downstream at about 13 units a second, and goes
-  after four and a half seconds (`src/play/floats.ts`). A head blown by hand grows back in six hours. A head a gust
-  has puffed is only partly emptied, and grows back in three.
+  clock of its own the day after. A seed on the river does not sink. It floats on the water, carried downstream at about 13 units a second on a straight reach, slower on the inside of a bend and quicker on the
+  outside, and goes after four and a half seconds (`src/play/floats.ts`). A head blown by hand grows back in six hours.
+- The wind takes seeds off a standing head too, the loosest first, and the head is drawn with the gaps. What the wind
+  took is not there to blow. A thinned head fills out again in six hours. A strong gust can empty one, and then it
+  grows back in three: a game choice, so that a windy day does not leave the meadow with nothing to pick.
+- A new game starts quiet, so that the opening gust is the first thing to move. That lasts 20 seconds at the most.
 
 None of this is explained to the player.
 

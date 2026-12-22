@@ -7,6 +7,10 @@
  */
 import type { Vec } from './num'
 
+/**
+ * 'floated' is written once, when a thing has been on the water for a set time (`FLOAT_SEEN`), so its `aloft` is
+ * always about the same. It says that a thing floats, never how fast: a race needs a fact of its own at the finish.
+ */
 export type FactKind =
   | 'released' | 'landed' | 'left' | 'rose' | 'floated' | 'beached' | 'soaked'
   | 'stripped' | 'thrown' | 'bounced' | 'skipped' | 'splashed' | 'sank' | 'rolled' | 'rested'
@@ -33,7 +37,7 @@ export interface Fact {
   far?: number
   /** m/s felt (at release, or mean over the flight for 'landed'). */
   wind?: number
-  /** m/s the open wind was at the same moment (for shelter comparisons). */
+  /** m/s the wind was at the same place, height and moment with no shelter in its way (for shelter comparisons). */
   open?: number
   /** Unit vector of travel. */
   dir?: Vec

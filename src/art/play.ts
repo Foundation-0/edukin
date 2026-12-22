@@ -23,9 +23,9 @@ const FOOT = PLANT_H - 1
  * A dandelion plant with its foot at the bottom middle of the picture. `lean` (-2 to 2) bends the stalk and
  * head with the wind; `tall` is the plant's own stalk (5 to 8).
  */
-export function plantArt(head: Head, lean = 0, tall = 7, winter = false) {
+export function plantArt(head: Head, lean = 0, tall = 7, winter = false, gone = 0) {
   const bend = Math.max(-2, Math.min(2, Math.round(lean)))
-  return cached(`plant:${head}:${bend}:${tall}:${winter}`, PLANT_W, PLANT_H, ({ box, oval }) => {
+  return cached(`plant:${head}:${bend}:${tall}:${winter}:${gone}`, PLANT_W, PLANT_H, ({ box, oval }) => {
     const leaf = winter ? ['#2c5a44', '#4a7a4c'] : ['#256a44', '#4a9a48']
     if (head === 'seed') {
       // The seed where it came down, its parachute collapsed beside it.
@@ -71,7 +71,8 @@ export function plantArt(head: Head, lean = 0, tall = 7, winter = false) {
       box(hx - 1, hy - 3, 3, 4, '#c9d3d8')
       box(hx, hy - 4, 1, 1, '#e8eef0')
       box(hx - 1, hy, 3, 1, '#9aa8ae')
-    } else {
+    } else if (gone > 0) thinned(box, hx, hy - 3, gone)
+    else {
       // A ripe clock: a ball of open parachutes, bright against the grass.
       oval(hx, hy - 3, 4, 4, '#9db4c4')
       oval(hx, hy - 3, 3, 3, '#f4fbff')
@@ -83,14 +84,31 @@ export function plantArt(head: Head, lean = 0, tall = 7, winter = false) {
   })
 }
 
+/** The order in which the eleven tufts round a clock's middle go, counted round from the right. */
+const GOING = [9, 5, 1, 7, 3, 10, 6, 0, 4, 8, 2]
+/** A clock some of whose seeds have gone: the same ball, with a gap for each tuft the wind has taken. */
+function thinned(box: (x: number, y: number, w: number, h: number, c: string) => void, x: number, y: number, gone: number) {
+  const bare = GOING.slice(0, gone)
+  for (let dy = -4; dy <= 4; dy++)
+    for (let dx = -4; dx <= 4; dx++) {
+      const r = Math.hypot(dx, dy),
+        tuft = Math.floor(((Math.atan2(dy, dx) / (Math.PI * 2) + 1) % 1) * GOING.length)
+      if (r > 4.3 || (r > 1.5 && bare.includes(tuft))) continue
+      box(x + dx, y + dy, 1, 1, r < 0.5 ? '#b9a58a' : r > 3.3 ? '#9db4c4' : r < 1.5 ? '#dbe8ef' : '#f4fbff')
+    }
+}
+
 /** The head of a clock held up in a hand: the ball on a short stalk, hairs streaming to one side. */
-export function heldArt(stream: -1 | 0 | 1) {
-  return cached('held:' + stream, 13, 14, ({ box, oval }) => {
+export function heldArt(stream: -1 | 0 | 1, gone = 0) {
+  return cached('held:' + stream + ':' + gone, 13, 14, ({ box, oval }) => {
     box(6, 8, 1, 6, '#a8cc7c')
-    oval(6, 4, 4, 4, '#9db4c4')
-    oval(6, 4, 3, 3, '#f4fbff')
-    box(4, 2, 2, 2, '#ffffff')
-    box(6, 4, 1, 1, '#b9a58a')
+    if (gone > 0) thinned(box, 6, 4, gone)
+    else {
+      oval(6, 4, 4, 4, '#9db4c4')
+      oval(6, 4, 3, 3, '#f4fbff')
+      box(4, 2, 2, 2, '#ffffff')
+      box(6, 4, 1, 1, '#b9a58a')
+    }
     if (stream) {
       // Loose hairs trail the way the wind is going.
       box(6 + stream * 4, 3, 2, 1, '#ffffff')
