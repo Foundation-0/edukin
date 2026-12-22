@@ -1,7 +1,7 @@
-# Edukin worlds: the lands and the hearts to come
+# Edukin worlds: new lands, and kin of heart, body and mind
 
 This page holds the owner's long view. Nothing here is built. The valley comes first: its kin, its map and its way of
-playing have to be right before any new land starts.
+playing have to be right before any new land starts. The kin of heart, body and mind are part of the valley.
 
 ## One land at a time
 
@@ -45,22 +45,26 @@ What makes it a different game and not a green copy of the valley:
 Rainforests are not all alike, so one real region should be chosen and drawn truly. People live there and know it best.
 The land should be made with people from that region, credited and paid.
 
-## Heart kin
+## Kin of the heart, the body and the mind
 
-STEM is half of growing up. The other half is knowing what you feel, seeing what someone else feels, saying sorry,
-waiting, being brave, and letting go. The owner learned things like this as a child from a game whose creatures stood
-for more than elements: some stood for knowledge, feeling and willpower. We want kin who carry ideas like these, in our
-own way and with our own creatures.
+STEM is half of growing up. The other half is knowing yourself and being good with others. The owner learned things
+like this as a child from a game whose creatures stood for more than elements: some stood for knowledge, feeling and
+willpower. We want kin who carry ideas like these, in our own way and with our own creatures.
 
-### Three to begin with, in the valley
+### Three from the start, in the valley
 
-These are roles, not designs. Names and bodies come later, by the same contest and blind test as the other kin.
+The owner decided: these three belong to the base game, for every child, and there is one each for **heart**, **body**
+and **mind**. Each one helps a child with the same four things: to notice it, to feel connected with it, to care for
+it, and to know why it matters. Names and looks come from a contest and a blind test, like the other kin.
 
-| What it is about | What it might do |
-| --- | --- |
-| **Noticing yourself** | It moves at the child's own pace. Rush, and it is all aflutter. Slow down, and it slows down too, until both are still enough to hear something they had missed. |
-| **Seeing someone else's side** | It takes the child to stand where another kin stands. From there the same moment looks and sounds different: the thunder is louder down by a small one's ears. |
-| **Mending** | It comes when something has gone wrong between friends, and helps to put it right. What was mended shows, and is loved for it. |
+| | Notice it | Care for it | Why it matters | In the valley |
+| --- | --- | --- | --- | --- |
+| **Body** | Breath, heartbeat, tired, hungry, thirsty, tense, full of energy | Rest, play, food, water, stretching, going outside | It is your home for life, and it speaks to you before words do | Shows its own breath and heartbeat change after a run and settle again |
+| **Heart** | Which feeling is here, and that two can be here at once | Naming it, sharing it, asking for a hug, saying sorry, mending | Feelings tell you what matters to you, and they join you to others | Takes you to see the same moment from where a friend stands, and helps friends to mend |
+| **Mind** | Where your attention is, and thoughts coming and going | One thing at a time, quiet, sleep, curiosity, kind words to yourself | What you attend to shapes what you learn, and a thought is not always true | Settles as you slow down, until both of you notice something you had missed |
+
+They are three friends who are always joined. When one is stirred, the others feel it; when one is cared for, the others
+ease. That is the biggest thing they teach.
 
 Later lands can bring others: patience, courage, thankfulness, belonging, peace, saying goodbye.
 
@@ -73,7 +77,9 @@ Later lands can bring others: patience, courage, thankfulness, belonging, peace,
 4. **All feelings are allowed.** Anger, sadness and fear are not enemies to be beaten.
 5. **What a child says about feelings stays on their device.** It is not sent, counted or used to sell anything.
 6. **It points outward.** The best result is a child who tries it with a real person.
-7. **It is not a therapist.** If the game ever touches something heavy, it says plainly to talk to a grown-up you trust.
+7. **Every body is a good body.** Nothing about weight, looks or how much anyone eats, and nothing that a child who moves,
+   breathes, senses or thinks differently cannot join in. No holding of breath. Every exercise can be skipped.
+8. **It is not a therapist.** If the game ever touches something heavy, it says plainly to talk to a grown-up you trust.
 
 ### What the evidence says
 
@@ -85,7 +91,7 @@ Later lands can bring others: patience, courage, thankfulness, belonging, peace,
   74 young people played for two weeks, and those who played it did not improve more than those who played an ordinary game.
 
 So we make no promises to parents that the game teaches empathy until we have tested it, and we ask someone who works
-with children's feelings to review the heart kin before they ship.
+with children's feelings and health to review these three before they ship.
 
 ### Learning from cultures
 
@@ -99,7 +105,7 @@ sacred figure into a creature to collect. Every land can bring wisdom of its own
 A proposal for the owner to decide:
 
 - An expansion is a whole land, bought once. No random packs, no timers, no pressure on a child to buy.
-- The first three heart kin belong to the valley, so that every child gets them.
+- The kin of heart, body and mind belong to the valley, so that every child gets them (decided by the owner).
 
 ## What today's work should leave ready
 

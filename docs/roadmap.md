@@ -4,11 +4,11 @@ Edukin is a working name. The creatures are kin. This page lists ideas for after
 for the kin moments (none of these is built yet), and the ideas below. Each idea keeps the game's rules: the world is real and checkable, learning is the way to
 play, and kin grow out of what the player learns.
 
-## New lands and heart kin
+## New lands, and kin of heart, body and mind
 
 After the valley is finished, new lands come out one by one, each with its own biome and its own kin. The tropical
-rainforest is first. Heart kin teach what STEM leaves out: knowing your own feelings, seeing someone else's side, and
-mending what went wrong. The plan is in [worlds.md](worlds.md).
+rainforest is first. Before that, three kin join the valley itself, one each for heart, body and mind. They teach what
+STEM leaves out: noticing yourself, caring for yourself, and being good with others. The plan is in [worlds.md](worlds.md).
 
 ## Crafting with kin
 
