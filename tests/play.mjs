@@ -471,7 +471,8 @@ try {
   ]) {
     // Stand beside one and touch it. Where something else is nearer, the key goes to that, so try the next one.
     let met
-    for (const s of specimensOf('valley').filter((s) => s.kind === kind && (!taxa || taxa.includes(s.taxon)))) {
+    const wanted = specimensOf('valley').filter((s) => s.kind === kind && (!taxa || taxa.includes(s.taxon)))
+    for (const s of wanted) {
       const by = await page.evaluate((p) => window.edumonDev.openSpot(p), { x: s.x + (s.block?.rx ?? 6) + 12, y: s.y + 6 })
       if (!by || far(by, s) > 44) continue
       await page.evaluate((p) => Object.assign(window.edumonDev.g.position, p), by)
@@ -481,10 +482,9 @@ try {
       await page.keyboard.press('e')
       await page.waitForTimeout(700)
       const touched = await page.evaluate(() => window.edumonWorld.attending)
-      if (touched === s.id) {
-        met = s
-        break
-      }
+      // Its neighbour may be the nearer one. It is as good, and touching it again would be its second touch.
+      met = wanted.find((w) => w.id === touched)
+      if (met) break
       if (!(await overlayHidden())) await page.keyboard.press('Escape')
       await page.waitForTimeout(300)
     }
