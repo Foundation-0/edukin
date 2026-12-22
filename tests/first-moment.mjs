@@ -90,8 +90,19 @@ async function run(variant) {
   s = await state()
   assert.equal(s.guide.id, 'watch')
   await shot('step2-watch')
+  const watched = Date.now()
   for (let i = 0; i < 60 && (await state()).guide.id === 'watch'; i++) await wait(500)
   s = await state()
+  // The line says what was seen. Rillip's own try cools a little. Spriglet has no move for it: it walks up and looks,
+  // and nobody claims that it helped (before, it wandered off, and after 16 seconds the card said "It helped a little").
+  const said = await page.locator('.km-gl').innerText()
+  assert.match(said, s.met > 0 ? /helped a little/ : /does not know how to help yet/, 'the line fits what happened: ' + said)
+  if (variant === 'pip') {
+    assert.equal(s.met, 0, 'Spriglet met no need')
+    const [helper, wild] = ['ally', 'wild'].map((side) => s.units.find((u) => u.side === side))
+    assert.ok(Math.hypot(helper.x - wild.x, helper.y - wild.y) < 50, 'it walked up to the wild kin: ' + JSON.stringify([helper, wild]))
+    assert.ok(Date.now() - watched < 12000, 'and the child does not wait long for the question')
+  }
   assert.equal(s.guide.id, 'predict', 'the prediction comes by itself, before anything glows')
   assert.ok(s.calm < 56, 'the kin helped a little, not enough: ' + s.calm)
   assert.equal(s.near, 0, 'nothing glows yet')

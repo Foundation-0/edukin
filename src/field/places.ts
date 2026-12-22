@@ -75,5 +75,21 @@ export const FIXED_SPOT: Partial<Record<EventKind, Point>> = { flood: FLOOD_SPOT
 /** Whether a moment centred at `at` is at one of the valley's own places (so it protects that place's things). */
 export const atSite = (kind: EventKind, at: Point) => Math.hypot(at.x - SITE[kind].x, at.y - SITE[kind].y) <= 160
 
+/** The frost that lies in the hollow round the cuttings while a hard frost settles: a pale patch, thickest in the middle. */
+export const HOAR = { x: FROST_SPOT.x + 40, y: FROST_SPOT.y + 40, rx: 150, ry: 96 }
+/** How thick it gets, and the game minutes it takes to go once the frost night is over. */
+const HOAR_THICK = 0.6,
+  HOAR_GOES = 180
+/**
+ * How white the ground at `p` is with the hollow's own frost, 0 to 1, at game minute `t`. `on` while the frost night itself
+ * is being played. The ground's grip reads it as well as the picture, so the patch that glitters is the patch that slips.
+ */
+export function hollowHoar(v: Pick<ValleyState, 'brewing' | 'traces'> | undefined, on: boolean, p: Point, t: number): number {
+  const night = v?.traces?.find((x) => x.kind === 'frost')
+  const left = on || v?.brewing?.kind === 'frost' ? 1 : night && t >= night.t ? Math.max(0, 1 - (t - night.t) / HOAR_GOES) : 0
+  const out = Math.hypot((p.x - HOAR.x) / HOAR.rx, (p.y - HOAR.y) / HOAR.ry)
+  return HOAR_THICK * left * Math.min(1, Math.max(0, (1 - out) / 0.4))
+}
+
 /** The Reed Pond hollow: the low ground round the pond (the ground within about 85 m of the pond), where cold air pools on a still, clear night. */
 export const inHollow = (p: Point) => ((p.x + 560) / 275) ** 2 + ((p.y - 640) / 186) ** 2 <= 1

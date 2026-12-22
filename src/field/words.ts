@@ -3,9 +3,10 @@
  * (beehives on the heath, willow nests on the bank, willow cuttings by the pond) and anywhere else (the older orchard,
  * seed beds and seedlings), so the words follow what the goal protects.
  */
+import { species } from '../game'
 import { CUTTINGS } from './places'
 import { CALM_TEACH, GOAL_REACTIONS, TEACH } from './teach'
-import type { Effect, Goal, Need } from './types'
+import type { Effect, Goal, Moment, Need, Point } from './types'
 
 const cuttings = (goal: Extract<Goal, { kind: 'frost' }>) => goal.seedlings.length > 0 && goal.seedlings[0].at.x === CUTTINGS[0].x && goal.seedlings[0].at.y === CUTTINGS[0].y
 
@@ -22,8 +23,24 @@ export function goalWords(goal: Exclude<Goal, { kind: 'calm' }>, score: number):
   }
   const alive = goal.seedlings.filter((s) => !s.lost).length
   const noun = cuttings(goal) ? 'Cuttings' : 'Seedlings'
-  return { title: `${noun} ${alive} of ${goal.seedlings.length}`, sub: 'Keep the cold off them' }
+  return { title: `${noun} ${alive} of ${goal.seedlings.length}`, sub: 'Help them through the hard frost' }
 }
+
+/** Where the thing a moment is about stands, and a short word for it: what the arrow at the screen's edge says when it is out of sight. */
+export function goalPlace(f: Moment): { at: Point; word: string } | null {
+  const goal = f.goal
+  if (goal.kind === 'calm') {
+    const w = f.units.find((u) => u.key === goal.wild)
+    return w ? { at: w.pos, word: species[w.species].name } : null
+  }
+  if (goal.kind === 'frost') {
+    const n = goal.seedlings.length
+    return n ? { at: { x: goal.seedlings.reduce((a, s) => a + s.at.x, 0) / n, y: goal.seedlings.reduce((a, s) => a + s.at.y, 0) / n }, word: cuttings(goal) ? 'Cuttings' : 'Seedlings' } : null
+  }
+  const a = goal.areas[0]
+  return a ? { at: a.at, word: AREA_WORD[a.name] ?? 'Look' } : null
+}
+const AREA_WORD: Record<string, string> = { 'the beehives': 'Beehives', 'the orchard': 'Orchard', 'the willow nests': 'Nests', 'the seed beds': 'Beds' }
 
 /** What could be seen side by side: a helped one that came through next to a bare one that froze. Empty when it was not so. */
 function beside(goal: Extract<Goal, { kind: 'frost' }>): string {

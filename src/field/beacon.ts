@@ -5,7 +5,7 @@
  *    high water along the Willow Banks, frost glitter in the Reed Pond hollow. They are tall or wide on purpose, so a
  *    player can see them from about a screen away.
  *  - A small arrow at the screen's edge that points to the sign with the distance in metres, hidden when the spot is
- *    on screen (and while a moment is on).
+ *    on screen. While a moment is on it points back to what the moment is about, if the child has walked away from it.
  *  - The protected things, which are always there in calm weather: beehives on the heath, willow nests on the bank,
  *    willow cuttings by the pond.
  *  - A small mark over a wild kin whose trouble is real right now (the rule that decides the calm).
@@ -17,13 +17,14 @@ import { rainSince } from '../living/almanac'
 import { river, riverWidth } from '../land'
 import type { Game } from '../game'
 import { needFor } from './goals'
-import { CUTTINGS, FROST_SPOT, HIVE_SKEPS, NEST_TREES, type EventKind } from './places'
+import { CUTTINGS, FROST_SPOT, HIVE_SKEPS, HOAR, NEST_TREES, hollowHoar, type EventKind } from './places'
 import { arrowShown, hushTrail, nextQuestion, noteSeeds, pillShown, type Question } from '../curiosity/trail'
 import { hash, paintPlant } from './paint'
 import { windToward } from './surfaces'
 import { FROZE, traceStage, type Trace, type TraceStage } from './traces'
 import { CELL, COLS, ROWS, type Point } from './types'
 import type { ViewEnv } from './view'
+import { goalPlace } from './words'
 
 type Ctx = CanvasRenderingContext2D
 const TAU = Math.PI * 2
@@ -229,8 +230,8 @@ function paintGlints(ctx: Ctx, at: Point, t: number, still: boolean) {
 }
 
 /** A soft pale wash over the hollow, so the ground there looks white with frost. */
-function paintFrostWash(ctx: Ctx, c: Point) {
-  for (let k = 0; k < 4; k++) blob(ctx, c.x, c.y, 150 - k * 26, 96 - k * 17, 'rgba(214,236,250,0.14)')
+function paintFrostWash(ctx: Ctx) {
+  for (let k = 0; k < 4; k++) blob(ctx, HOAR.x, HOAR.y, HOAR.rx - k * 26, HOAR.ry - k * 17, 'rgba(214,236,250,0.14)')
 }
 /** Frost glitter: little stars that wink on and off over the hollow, drawn above the night's dimming. */
 function paintGlitter(ctx: Ctx, c: Point, t: number, still: boolean) {
@@ -257,7 +258,12 @@ export interface BeaconHooks {
   canvas: HTMLCanvasElement
   parent: HTMLElement
   reduced(): boolean
+  /** Where the lead kin stands beside the hero, so that the arrow does not lie over it. */
+  partner?(): Point
 }
+
+/** A box in css pixels. */
+type Box = Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>
 
 /** A wild kin that can be in trouble (the world passes the ones it shows). */
 export interface WildKin extends Point {
@@ -278,11 +284,25 @@ export function createBeacons(h: BeaconHooks) {
   let placed: Point | null = null,
     placedAt = 0
   let skyAt = { minute: -1, wind: { x: 1, y: 0 }, speed: 0 }
-  /** Whether a box on screen has nothing but the world under it (no button, chip or card). */
-  function clear(x: number, y: number, w: number, hh: number): boolean {
+  /** Whether a box on screen has nothing but the world under it (no button, chip or card) and touches none of `keep`. */
+  function clear(x: number, y: number, w: number, hh: number, keep: Box[]): boolean {
+    if (keep.some((b) => x < b.right && x + w > b.left && y < b.bottom && y + hh > b.top)) return false
     for (const [px, py] of [[x + 3, y + 3], [x + w - 3, y + 3], [x + 3, y + hh - 3], [x + w - 3, y + hh - 3], [x + w / 2, y + hh / 2], ...[0.25, 0.5, 0.75].flatMap((k) => [[x + w * k, y + 3], [x + w * k, y + hh - 3]])])
       for (const el of document.elementsFromPoint(px, py)) if (el !== arrow && el !== h.canvas && !PLAIN.has(el.tagName)) return false
     return true
+  }
+  /** Boxes on screen for the hero and the kin out, and for the moment's own lines (a pointer goes through those, so `clear` cannot feel them). */
+  function keepOff(env: ViewEnv, r: DOMRect, k: number): Box[] {
+    const kin = g.moment ? g.moment.units.map((u) => u.pos) : g.team.length && h.partner ? [h.partner()] : []
+    const folk = [g.position, ...kin].map((p, i) => {
+      const x = r.left + (p.x - env.cam.x) * k,
+        y = r.top + (p.y - env.cam.y) * k,
+        // In a moment "Look closer" stands close round the hero.
+        label = g.moment && i === 0
+      return { left: x - (label ? 80 : 20) * k, right: x + (label ? 80 : 20) * k, top: y - (label ? 72 : 44) * k, bottom: y + (label ? 40 : 6) * k }
+    })
+    const lines = g.moment ? [...document.querySelectorAll('.km-top > :not([hidden])')].map((el) => el.getBoundingClientRect()) : []
+    return [...folk, ...lines]
   }
   const brewing = () => g.valley?.brewing ?? null
   const clock = () => ({ t: g.living?.t ?? DEFAULT_T, seed: g.living?.seed ?? DEFAULT_SEED })
@@ -299,6 +319,9 @@ export function createBeacons(h: BeaconHooks) {
     return skyAt
   }
   const inView = (env: ViewEnv, p: Point, pad: number) => p.x > env.cam.x - pad && p.x < env.cam.x + env.w + pad && p.y > env.cam.y - pad && p.y < env.cam.y + env.h + pad
+
+  /** The hollow's own frost under a foot at `p`. The world adds it to the white on the ground (see `hollowHoar`). */
+  const hoar = (p: Point): number => hollowHoar(g.valley, g.moment?.goal.kind === 'frost', p, clock().t)
 
   /** Every protected thing that is near enough to be on screen, as depth-sorted things. */
   function things(env: ViewEnv): Thing[] {
@@ -332,7 +355,7 @@ export function createBeacons(h: BeaconHooks) {
     const b = brewing()
     if (!b || moment()) return
     if (b.kind === 'flood' && inView(env, b.at, 380)) paintBand(ctx, b.at, env.wall, h.reduced())
-    if (b.kind === 'frost' && inView(env, FROST_SPOT, 220)) paintFrostWash(ctx, { x: FROST_SPOT.x + 40, y: FROST_SPOT.y + 40 })
+    if (b.kind === 'frost' && inView(env, FROST_SPOT, 220)) paintFrostWash(ctx)
   }
   /** Over the kin: the smoke. */
   function air(ctx: Ctx, env: ViewEnv) {
@@ -363,7 +386,7 @@ export function createBeacons(h: BeaconHooks) {
     if (moment()) return
     const b = brewing()
     if (b?.kind === 'flood' && inView(env, b.at, 380)) paintGlints(ctx, b.at, env.wall, h.reduced())
-    if (b?.kind === 'frost' && inView(env, FROST_SPOT, 220)) paintGlitter(ctx, { x: FROST_SPOT.x + 40, y: FROST_SPOT.y + 40 }, env.wall, h.reduced())
+    if (b?.kind === 'frost' && inView(env, FROST_SPOT, 220)) paintGlitter(ctx, HOAR, env.wall, h.reduced())
     for (const p of wilds) {
       if (!inView(env, p, 90) || !troubled(p)) continue
       const bob = h.reduced() ? 0 : Math.round(Math.sin(env.wall * 3 + p.x) * 1.5)
@@ -404,7 +427,7 @@ export function createBeacons(h: BeaconHooks) {
     if (text && text.textContent !== q.text) text.textContent = q.text
   }
 
-  /** Each frame: place the arrow at the screen's edge toward a brewing event, or else the trail's next place, when it is off screen. */
+  /** Each frame: place the arrow at the screen's edge toward what the moment is about, a brewing event, or else the trail's next place, when it is off screen. */
   function update(env: ViewEnv) {
     const tick = performance.now()
     noteSeeds(g, tick)
@@ -414,12 +437,17 @@ export function createBeacons(h: BeaconHooks) {
     pill(tick, q)
     const b = brewing()
     const trail = !b && arrowShown(g, tick) && q.target ? q : null
-    const aim: { at: Point; key: string; word: string; icon: string } | null = b
+    const m = g.moment,
+      about = m && !m.over ? goalPlace(m) : null
+    const aim: { at: Point; key: string; word: string; icon: string } | null = m
+      ? about && { ...about, ...(m.goal.kind === 'calm' ? { key: 'trail-calm', icon: STEP_ICON } : { key: m.goal.kind, icon: KIND_ICON[m.goal.kind] }) }
+      : b
       ? { at: b.at, key: b.kind, word: KIND_WORD[b.kind], icon: KIND_ICON[b.kind] }
       : trail
         ? { at: trail.target!, key: 'trail-' + trail.step, word: trail.word ?? STEP_WORD[trail.step] ?? 'Go', icon: STEP_ICON }
         : null
-    if (!aim || welcome || moment() || document.body.classList.contains('in-moment')) {
+    // (Once a moment is over its card stays up for a while: nothing is pointed at then.)
+    if (!aim || welcome || (!m && document.body.classList.contains('in-moment'))) {
       arrow.hidden = true
       placed = null
       return
@@ -430,8 +458,8 @@ export function createBeacons(h: BeaconHooks) {
     const sx = r.left + (aim.at.x - env.cam.x) * k,
       sy = r.top + (aim.at.y - env.cam.y) * k
     // The sign is tall: the spot counts as on screen once its foot is well inside the view.
-    const m = 24
-    if (sx > r.left + m && sx < r.right - m && sy > r.top + m && sy < r.bottom - m) {
+    const pad = 24
+    if (sx > r.left + pad && sx < r.right - pad && sy > r.top + pad && sy < r.bottom - pad) {
       arrow.hidden = true
       placed = null
       return
@@ -461,7 +489,8 @@ export function createBeacons(h: BeaconHooks) {
       for (let x = -half.x; x <= half.x; x += 16) ring.push({ x: cx0 + x, y: cy0 - half.y }, { x: cx0 + x, y: cy0 + half.y })
       for (let y = -half.y; y <= half.y; y += 16) ring.push({ x: cx0 - half.x, y: cy0 + y }, { x: cx0 + half.x, y: cy0 + y })
       ring.sort((p, q) => Math.hypot(p.x - ideal.x, p.y - ideal.y) - Math.hypot(q.x - ideal.x, q.y - ideal.y))
-      const pick = ring.find((c) => clear(c.x - w / 2, c.y - hh / 2, w, hh)) ?? ideal
+      const keep = keepOff(env, r, k)
+      const pick = ring.find((c) => clear(c.x - w / 2, c.y - hh / 2, w, hh, keep)) ?? ideal
       placed = pick
     }
     const cx = placed!.x,
@@ -473,7 +502,7 @@ export function createBeacons(h: BeaconHooks) {
     pointer.style.transform = `rotate(${ang}rad)`
   }
 
-  return { things, ground, air, top, update, troubled, get arrow() { return arrow } }
+  return { things, ground, air, top, update, troubled, hoar, get arrow() { return arrow } }
 }
 
 export type BeaconView = ReturnType<typeof createBeacons>

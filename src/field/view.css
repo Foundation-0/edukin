@@ -768,6 +768,12 @@ body.in-moment .playtest-badge b {
     align-items: flex-start;
   }
 }
+/* A kin's card is a button: big enough for a thumb on any touch screen. */
+@media (pointer: coarse) {
+  .km-card {
+    height: 44px;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .km-meter > span {
     transition: none;

@@ -39,7 +39,8 @@ export function lessonFor(g: Pick<Game, 'taught'>, allies: number, touch = false
   for (const id of CONTROL_ORDER) {
     if (isTaught(g, id)) continue
     if (id === 'pick') {
-      if (allies < 2) continue
+      // One kin is sent the same way, so it comes first here too: what it can do before how to call it back.
+      if (allies < 2) return { id, line: touch ? 'Tap your kin, then tap where it should help.' : 'Press 1 to choose your kin. Press it again where you want it to help.' }
       const keys = allies === 2 ? '1 or 2' : '1, 2 or 3'
       const came = `${NUMBER_WORD[Math.min(3, allies)]} kin came this time.`
       return { id, line: touch ? `${came} Tap a kin, then tap where it should help.` : `${came} ${press} ${keys} to choose one. Press it again where you want it to help.` }
@@ -57,6 +58,8 @@ export function lessonFor(g: Pick<Game, 'taught'>, allies: number, touch = false
 export interface GuideStep {
   id: 'calm' | 'watch' | 'predict' | 'walk' | 'calms'
   line: string
+  /** What it says when no help was seen: the kin has no move that cools. */
+  unhelped?: string
   /** A "Next" button ends the step (it is just reading). */
   next?: boolean
 }
@@ -65,12 +68,15 @@ export const STEP = { calm: 0, watch: 1, predict: 2, walk: 3, calms: 4 } as cons
 export const GUIDE_STEPS: GuideStep[] = [
   { id: 'calm', line: 'That wild kin is too hot. The heart bar shows how calm it is.', next: true },
   { id: 'watch', line: 'Your kin will try to help on their own. Watch.' },
-  { id: 'predict', line: 'It helped a little, but not enough. Think first. What will cool it?' },
+  { id: 'predict', line: 'It helped a little, but not enough. Think first. What will cool it?', unhelped: 'Your kin does not know how to help yet. Think first. What will cool the wild one?' },
   { id: 'walk', line: 'Yes! Water carries heat away. Walk to the glow and press E.' },
   { id: 'calms', line: 'Watch your kin use it.' },
 ]
-/** A step's line; on a touch screen it says tap, because there is no E key. */
-export const guideLine = (st: GuideStep, touch: boolean): string => (touch ? st.line.replace('press E', 'tap it') : st.line)
+/** A step's line; on a touch screen it says tap, because there is no E key. `helped`: the kin's own try really did something. */
+export const guideLine = (st: GuideStep, touch: boolean, helped = true): string => {
+  const line = (!helped && st.unhelped) || st.line
+  return touch ? line.replace('press E', 'tap it') : line
+}
 
 /** The guided calm cannot go past this until the player has answered. */
 export const GUIDE_CAP = 55
@@ -217,6 +223,23 @@ export interface Go {
   cast: boolean
 }
 const REACH = 22
+
+/** How near a kin goes to look at the one in trouble. */
+const LOOK = 32
+/**
+ * The watch step for a kin with no cooling move: it walks up to the wild one to see what is wrong, and stays by it.
+ * True once it stands there. Always false for a kin that can cool, which tries by itself. Call it every frame.
+ */
+export function guideVisit(f: Moment, helper: string): boolean {
+  const u = f.units.find((x) => x.key === helper),
+    w = f.units.find((x) => x.side === 'wild')
+  if (!u || !w || u.downed || movesFor(u.species, u.moves, COOLING).length) return false
+  const d = Math.hypot(u.pos.x - w.pos.x, u.pos.y - w.pos.y) || 1,
+    there = d <= LOOK + 8
+  u.plan = there ? { kind: 'idle', until: f.time + 1 } : { kind: 'move', to: { x: w.pos.x + ((u.pos.x - w.pos.x) / d) * LOOK, y: w.pos.y + ((u.pos.y - w.pos.y) / d) * LOOK }, until: f.time + 1 }
+  u.thinkIn = 1
+  return there
+}
 
 export function guideGo(f: Moment, glow: Point): Go | null {
   const u = f.units.find((x) => x.side === 'ally' && !x.downed)

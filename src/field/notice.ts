@@ -200,10 +200,12 @@ function feeders(f: Moment, ft: Feature): Feeder[] {
       // Pouring water into a river shows nothing worth wondering about.
       if ((effect === 'drench' || effect === 'flood') && ft.kind === 'river') continue
       const o = previewOutcome(f, u, m, ft.at)
-      if (!o.reaction && !o.fire) continue
-      let main = o.reaction,
+      // The ice that keeps a bud warm is about the young plant. Beside it, what is asked about freezes, and that is the answer.
+      const about = ft.kind === 'plants' ? o.reactions : o.reactions.filter((r) => r !== 'freezeHeat')
+      if (!about.length && !o.fire) continue
+      let main: string | null = about[0] ?? null,
         rank = main ? rankFor(key, main) : 99
-      for (const r of o.reactions) if (rankFor(key, r) < rank) (main = r), (rank = rankFor(key, r))
+      for (const r of about) if (rankFor(key, r) < rank) (main = r), (rank = rankFor(key, r))
       if (!best || rank < best.rank) {
         best = {
           unit: u,
