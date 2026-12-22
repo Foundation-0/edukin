@@ -1446,14 +1446,15 @@ export function world(
   }
   /** Open ground where a small animal can be seen whole: nothing drawn in front hides its body or its ears. */
   const BODY_POINTS = [
+    [0, -6],
     [0, -14],
     [-8, -9],
     [8, -9],
     [0, -23],
   ]
-  /** How much of a body standing at a spot is hidden: 0 to 4, counted up to `enough`. Infinity where nobody can stand. */
-  function coverHere(x: number, y: number, enough = 4) {
-    if (!openHere(x, y)) return Infinity
+  /** How much of a body standing at a spot is hidden: 0 to 5, counted up to `enough`. Infinity where nobody can stand. */
+  function coverHere(x: number, y: number, enough = 5) {
+    if (!paths.walkable(x, y) || !reachable.open[paths.index(x, y)] || water(x, y)) return Infinity
     // The hull and the balloon of the moored airship hide whoever stands behind them too.
     let n = shipOver(x, y)
     for (const p of placed) {
@@ -1461,7 +1462,7 @@ export function world(
       if (n >= enough) return n
       for (const [dx, dy] of BODY_POINTS) if (drawnAt(p.art, p.x, p.y, p.scale, { x: x + dx, y: y + dy })) n++
     }
-    return Math.min(n, 4)
+    return Math.min(n, 5)
   }
   const shipOver = (x: number, y: number) =>
     y < mooring.y

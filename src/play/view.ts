@@ -1538,14 +1538,17 @@ export function createPlayView(hooks: PlayHooks) {
       const c = ripeNear(env, { x: p.x, y: p.y + 6 }, TAP)
       // Whatever else the tap lands nearer to is what it means.
       if (c && distance(c, { x: p.x, y: p.y + 6 }) < beat) {
-        if (distance(c, env.hero) < PICK) {
+        // Beside it and in front of its patch, where the child can see the hero do it, and never through it.
+        const patch = c.patch ? plants.find((s) => s.id === c.patch) : undefined,
+          at = pickSpot(env.hero, c, env.cover, PICK, patch?.y),
+          hidden = env.cover(env.hero.x, env.hero.y)
+        // In reach already: a step round only if the hero would hardly be seen from here.
+        if (distance(c, env.hero) < PICK && (hidden < 2 || env.cover(at.x, at.y) >= hidden)) {
           pick(c, env)
           return true
         }
-        // Beside it and in front of its patch, where the child can see the hero do it, and never through it.
-        const patch = c.patch ? plants.find((s) => s.id === c.patch) : undefined
         return {
-          walk: pickSpot(env.hero, c, env.cover, PICK, patch?.y),
+          walk: at,
           reach: 4,
           then: () => env0 && pick(c, env0),
         }
@@ -1907,7 +1910,7 @@ export function createPlayView(hooks: PlayHooks) {
         pal: pal ? { state: pal.state } : undefined,
         sown: play.sown.length,
         firsts: Object.keys(play.firsts),
-        /** How much of the hero something else is drawn over (0 to 4), and whether they are breathing out. */
+        /** How much of the hero something else is drawn over (0 to 5), and whether they are breathing out. */
         hidden: env0?.cover(env0.hero.x, env0.hero.y),
         blowing: !!breath,
         glad: glad?.n ?? 0,
