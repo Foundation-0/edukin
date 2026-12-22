@@ -32,6 +32,8 @@ export interface QueueHooks {
   after(ms: number, fn: () => void): () => void
   /** True while the line cannot be seen, because the kin is talking. Its time does not run out until `release`. */
   held?(): boolean
+  /** True while the kin's question is open. Only answers to the child come up then; news waits for `release`. */
+  asking?(): boolean
 }
 
 export function createQueue(h: QueueHooks) {
@@ -54,7 +56,7 @@ export function createQueue(h: QueueHooks) {
   }
   /** The line is done, or was tapped away: the next one, or nothing. */
   function next() {
-    const line = waiting.shift()
+    const line = h.asking?.() ? undefined : waiting.shift()
     if (line) return show(line)
     off?.()
     off = up = undefined
@@ -63,6 +65,12 @@ export function createQueue(h: QueueHooks) {
   return {
     say(text: string, ms = 2700, kind: SayKind = 'news') {
       waiting = waiting.filter((l) => l.text !== text)
+      if (h.asking?.() && kind !== 'answer') {
+        // The question has the child's eyes, and on a small screen there is no room for more over the kin.
+        if (kind === 'news' && up?.text !== text) waiting.push({ text, ms, kind })
+        if (waiting.length > WAITING) waiting.shift()
+        return
+      }
       if (up?.text === text) {
         // Said again while it is up: it stays, and its time starts over.
         up = { text, ms, kind, at: h.now() }
@@ -79,9 +87,16 @@ export function createQueue(h: QueueHooks) {
       plan()
     },
     next,
-    /** The kin has done talking: the line that is up can be seen again, and has its whole time from now. */
+    /**
+     * The kin has done talking: the line that is up can be seen again, and has its whole time from now. With its
+     * question open, news goes back to wait, and comes up when the question is gone.
+     */
     release() {
-      if (!up) return
+      if (!up) return next()
+      if (h.asking?.() && up.kind !== 'answer') {
+        if (up.kind === 'news') waiting.unshift(up)
+        return next()
+      }
       up.at = h.now()
       plan()
     },
@@ -103,7 +118,7 @@ const IN = [
 ]
 
 /** The queue on the page: a line settles into place from above, and lifts away when it is done. */
-export function createSays(el: HTMLElement, o: { quiet(): boolean; asked(): void; held?(): boolean }) {
+export function createSays(el: HTMLElement, o: { quiet(): boolean; asked(): void; held?(): boolean; asking?(): boolean }) {
   let leaving: Animation | undefined,
     cut = false
   const empty = () => {
@@ -114,6 +129,7 @@ export function createSays(el: HTMLElement, o: { quiet(): boolean; asked(): void
   const queue = createQueue({
     now: () => performance.now(),
     held: o.held,
+    asking: o.asking,
     after: (ms, fn) => {
       const id = window.setTimeout(fn, ms)
       return () => clearTimeout(id)

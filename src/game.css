@@ -1106,6 +1106,10 @@ main:has(#overlay:not([hidden])) #kin-choices {
 main:has(#kin-choices:not([hidden])) #says {
   bottom: calc(var(--answers, 0px) + 10px);
 }
+/* The big chip of a kin ready to grow would lie over the kin and the choices. A tap on the kin itself does the same. */
+main:has(#kin-choices:not([hidden])) .evolve-chip {
+  visibility: hidden;
+}
 /* One thing at a time: the small chips and notes wait until the kin has said its sentence. */
 body.kin-talking #says,
 body.kin-talking .evolve-chip,

@@ -504,6 +504,42 @@ test('the question goes at once when the child begins something with its hands, 
   }
 })
 
+test('a pebble in the hand since before the question ends it when it is thrown', () => {
+  const m = meadow()
+  toTheQuestion(m)
+  // Taken up while the kin is still saying what it saw: that is before it asks.
+  m.view.debug.drop('pebble', m.env.hero.x + 10, m.env.hero.y)
+  m.step()
+  assert.ok(m.view.interact(m.env, 'take'))
+  m.until(() => m.row(), 30, 'the question')
+  m.step(60)
+  assert.ok(m.row(), 'a full hand is no answer')
+  assert.ok(m.view.interact(m.env, 'throw'))
+  m.view.interactUp?.(m.env)
+  m.step(60)
+  assert.equal(m.view.debug.state().holding, 'none')
+  assert.equal(m.row(), null)
+})
+
+test('a tree shaken while the kin asks for a guess ends the show', () => {
+  const tree = specimensOf('valley').find((s) => s.kind === 'tree')!
+  const m = meadow()
+  toTheQuestion(m)
+  m.until(() => m.show()?.phase === 'predict', 12, 'a guess is asked for')
+  m.view.touch(tree, m.env)
+  m.step()
+  assert.equal(m.show(), undefined)
+})
+
+test('the time for an answer is counted from when the question can be read', () => {
+  const m = meadow()
+  toTheQuestion(m)
+  const said = m.until(() => m.row(), 60, 'the question')
+  assert.ok(said > 1, `the kin took ${said} s to come to it`)
+  const open = m.until(() => !m.row(), ASK_WAIT + 5, 'it closes')
+  assert.ok(Math.abs(open - ASK_WAIT) < 0.5, `open for ${open} s of ${ASK_WAIT}`)
+})
+
 test('sketches wait for a sentence of the kin, and not for an answer', () => {
   const m = meadow()
   toTheQuestion(m)

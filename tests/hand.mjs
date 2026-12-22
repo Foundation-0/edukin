@@ -264,7 +264,10 @@ try {
   // 4. The airship, asleep.
   {
     await put({ x: 0, y: 0 })
-    const ship = { x: -55, y: -70 }
+    const ship = await page.evaluate(async () => {
+      const { mooring } = await import('/src/land.ts')
+      return { x: mooring.x, y: mooring.y - 27 }
+    })
     await tap(ship)
     await pass(6)
     const going = await state()
@@ -683,9 +686,10 @@ try {
       const { specimensOf } = await import('/src/living/specimens.ts')
       const d = window.edumonDev,
         w = window.edumonWorld,
-        over = []
+        over = [],
+        heads = []
       let names = 0
-      for (const s of specimensOf('valley').filter((s) => ['rock', 'shrub', 'flower'].includes(s.kind)).slice(0, 60)) {
+      for (const s of specimensOf('valley').filter((s) => ['rock', 'shrub', 'flower'].includes(s.kind)).slice(0, 90)) {
         // The kin stands a step to the left of a hero who has just been put down.
         const o = d.openSpot({ x: s.x + 26, y: s.y - 2 })
         if (!o || Math.hypot(o.x - s.x, o.y - s.y) > 40) continue
@@ -698,12 +702,16 @@ try {
         if (!c) continue
         names++
         if (Math.abs(c.x - k.x) < c.w / 2 + 6 && Math.abs(c.y - (k.y - 12)) < c.h / 2 + 6) over.push(s.id)
+        // The head sits on its stalk, six units over the foot. A chip pushed up to the edge of the view has nowhere to go.
+        for (const q of d.play.clocks())
+          if (q.head === 'clock' && Math.abs(c.x - q.x) < c.w / 2 && Math.abs(c.y - (q.y - 6)) < c.h / 2 + 2 && c.y - w.stage.camera.y > 40) heads.push([s.id, q.x, q.y])
       }
-      return { names, over }
+      return { names, over, heads }
     })
     assert.ok(seen.names >= 15, 'names to look at: ' + seen.names)
     assert.deepEqual(seen.over, [], 'a name lies over the kin')
-    console.log(`${seen.names} names, none of them over the kin`)
+    assert.deepEqual(seen.heads, [], 'a name lies over a ripe seed head, and a tap there opens a card')
+    console.log(`${seen.names} names, none of them over the kin or a ripe seed head`)
   }
 
   // 14. A wild kin with nothing wrong with it.
@@ -1141,6 +1149,8 @@ try {
       for (const dx of [-14, 0]) {
         await holdClock()
         await put({ x: at.x + dx, y: at.y + 4 })
+        // With the kin close behind the hero too, whose body is then right behind the clock.
+        await kinAt(12, -14)
         await pass(3)
         const side = await page.evaluate(() => ({ left: -9, right: 9 })[window.edumonDev.physics.state().hero.facing] ?? 7),
           from = await state(),
@@ -1238,6 +1248,37 @@ try {
       assert.equal(await inHand(), 'clock', `${what}: the seed head stays in the hand`)
     }
     console.log('a tap on water throws a pebble with a seed head in the hand')
+  }
+
+  // 25. A kin that is ready to grow, right in front of a tool that lies there.
+  {
+    await empty()
+    const tool = await page.evaluate(async () => {
+      const { INSTRUMENT_SPOTS } = await import('/src/living/kit.ts'),
+        w = window.edumonWorld
+      return Object.entries(INSTRUMENT_SPOTS)
+        .map(([id, p]) => ({ id, x: p.x, y: p.y }))
+        .find((p) => w.pickAt(p.x, p.y - 6) === p.id)
+    })
+    assert.ok(tool, 'a tool that still lies in the valley')
+    await put({ x: tool.x - 34, y: tool.y + 8 })
+    const led = await page.evaluate(() => window.edumonDev.g.lead)
+    assert.equal(await page.evaluate((id) => window.edumonDev.evolve(id), led), true)
+    let grows
+    for (let i = 0; i < 12 && !grows; i++) {
+      const h = await state()
+      await kinAt(tool.x - h.x, tool.y + 6 - h.y)
+      await pass(1)
+      const k = await page.evaluate(() => window.edumonWorld.partnerAt())
+      await tap({ x: k.x, y: k.y - 13 })
+      await pass(2)
+      grows = await page.evaluate(() => window.edumonWorld.ceremony?.id)
+      const s = await state()
+      assert.ok(!s.card, 'no card about the tool: ' + s.says)
+      assert.ok(far(s, h) < 3, 'and the hero does not walk off to it')
+    }
+    assert.equal(grows, led, 'a tap on the kin is for the kin, whatever lies behind it')
+    console.log('a tap on a kin ready to grow starts its moment, with a tool behind it')
   }
 
   assert.deepEqual(errors, [])

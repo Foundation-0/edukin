@@ -12,7 +12,9 @@ export const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 export const halfW = 1240,
   halfH = 936
 export const home = { x: -155, y: -61 },
-  sign = { x: 45, y: -36 }
+  sign = { x: 45, y: -36 },
+  /** Where the airship is tied up. */
+  mooring = { x: -55, y: -43, id: 'airship' as const }
 /**
  * Where wild companions live once their kind has emerged, each in a place that suits it: Spriglets among the
  * Old Wood bluebells and the orchard, Rillips by the river, the pond and the plunge pool, Cindrifts on warm

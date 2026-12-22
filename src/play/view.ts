@@ -3329,6 +3329,24 @@ export function createPlayView(hooks: PlayHooks) {
     /** A sound of play's, for something the world itself does. */
     say: (s: PlaySound) => hooks.sound(s),
     /** The ripe clock nearest the hero, out to `within`. */
+    /**
+     * The top of the highest thing the hand could want that a name drawn in this box would lie over: a ripe head, or
+     * the shy kin when it is out of its grass.
+     */
+    under(box: { x: number; y: number; w: number; h: number }, env: PlayEnv): number | undefined {
+      let top: number | undefined
+      const over = (p: Point, wide: number, tall: number) => {
+        if (p.x + wide > box.x && p.x - wide < box.x + box.w && p.y > box.y && p.y - tall < box.y + box.h) top = Math.min(top ?? Infinity, p.y - tall)
+      }
+      if (shy && shy.state !== 'hide') over(shy, 12, 28)
+      if (held || loose.held) return top
+      const a = air(env),
+        t = minute()
+      each(env, (c) => {
+        if (Math.abs(c.x - box.x - box.w / 2) < box.w / 2 + 6 && c.y > box.y && c.y - 13 < box.y + box.h && headNow(c, t, a) === 'clock') over(c, 6, 13)
+      })
+      return top
+    },
     ripe: (env: PlayEnv, within: number) => (env.hold || held || loose.held ? undefined : ripeNear(env, env.hero, within)),
     /** Another ripe clock a few steps off, and the way to it. */
     another(env: PlayEnv, within: number): (PlayWalk & { key: string }) | undefined {

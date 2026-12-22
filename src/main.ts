@@ -257,6 +257,7 @@ const says = createSays(notice, {
   quiet: () => quiet,
   asked: () => g.audio && playSound('pick'),
   held: () => document.body.classList.contains('kin-talking'),
+  asking: () => !!document.querySelector('#kin-choices:not([hidden])'),
 })
 function toast(message: string, ms = 2700, kind: SayKind = 'news') {
   // The battle panel owns the bottom of the screen: no toasts over it while a ring is up.

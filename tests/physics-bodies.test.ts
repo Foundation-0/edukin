@@ -23,6 +23,7 @@ import {
   type Heavy,
   type Light,
   type LightEnd,
+  isWall,
 } from '../src/physics/bodies'
 import { HEAD_BARE_AT, HEAD_SEEDS, HELD_SEEDS, holdOf, lettingGo } from '../src/physics/heads'
 import { LITTER_CELL, litterIn, type LitterProbe } from '../src/physics/litter'
@@ -412,8 +413,9 @@ test('wind over the water nudges a floating thing a little', () => {
 })
 
 // Rolling is checked on a path. The table's resistance is that of hard ground, and grass adds its own (`SOFT`): a
-// pebble that rolled on grass as it does on stone would run away down every hill of the real valley. The ground's roughness (`ROUGH`) takes more the faster a thing goes, so the closed forms are those of a steady push
-// against a drag that grows with the square of the speed.
+// pebble that rolled on grass as it does on stone would run away down every hill of the real valley. The ground's
+// roughness (`ROUGH`) takes more the faster a thing goes, so the closed forms are those of a steady push against a
+// drag that grows with the square of the speed.
 
 /** Speed (m/s) after `t` seconds from rest, and the way gone (m), under a push `a` against the rough ground. */
 const rolled = (a: number, t: number) => ({
@@ -1346,16 +1348,17 @@ test('a thrown leaf goes where the wind goes, floats without soaking, and is wri
   assert.deepEqual(log.all().map((q) => q.kind), ['thrown', 'splashed'])
 })
 
-test('real map: a stick or a cone tapped into the river, or beside it, is never lost at the bank', () => {
+test('real map: what is tapped into the river, or beside it, is never lost at the bank', () => {
   const lost: string[] = []
   let ashore = 0
-  for (const kind of ['stick', 'cone'] as const)
-    for (let y = -700; y < 860; y += 39) {
-      const from = { x: RIVER.centre(y) - RIVER.half(y) - 14, y }
-      if (!walkable(from.x, from.y) || onBridge(from.x + 20, y)) continue
-      // Short of the water, just in it, and in the middle of the river.
-      for (const out of [8, 20, RIVER.half(y) + 14]) {
-        const to = { x: from.x + out, y }
+  for (const kind of ['stick', 'cone', 'pebble'] as const)
+    for (const [y, side] of Array.from({ length: 80 }, (_, i) => [-700 + 39 * (i >> 1), i % 2 ? 1 : -1])) {
+      const from = { x: RIVER.centre(y) + side * (RIVER.half(y) + 14), y }
+      if (!walkable(from.x, from.y) || onBridge(from.x - side * 20, y)) continue
+      const bank = [[8, -25], [14, 0]]
+      // On the strip of bank that nobody walks on, just in the water, and in the middle of the river.
+      for (const [out, down] of kind === 'pebble' ? bank : [...bank, [20, 0], [RIVER.half(y) + 14, 0]]) {
+        const to = { x: from.x - side * out, y: y + down }
         const pool = createLoose()
         const w = (sim: number, hero: Vec): LooseWorld => ({
           seed: 42,
@@ -1368,14 +1371,17 @@ test('real map: a stick or a cone tapped into the river, or beside it, is never 
         const id = pool.put(kind, from.x, from.y, w(0, from))
         assert.ok(pool.take(id))
         pool.toss(w(0, from), from, lobTo(from, to), 'hero', true)
-        let t = pool.get(id)
+        let t = pool.get(id),
+          last = { ...t! }
         // The hero goes along beside it as far as the map goes, so it is never out of sight downstream.
         for (let i = 0; i < 90 / H && t && t.state !== 'rest' && t.y < halfH; i++) {
           pool.step(H, w(i * H, { x: t.x, y: t.y }))
           t = pool.get(id)
+          if (t) last = { ...t }
         }
-        if (!t) lost.push(`${kind} from y ${y}, ${Math.round(out)} units out`)
-        else if (t.state === 'rest') ashore++
+        // A pebble sinks, and what rolls into a bush or behind a rock is out of reach. The bank itself takes nothing.
+        if (!t && last.state !== 'sunk' && !isWall(real, last.x, last.y)) lost.push(`${kind} from y ${y} on the ${side < 0 ? 'west' : 'east'} bank, ${Math.round(out)} units out`)
+        else if (t?.state === 'rest') ashore++
       }
     }
   assert.ok(ashore > 60, `${ashore} came to rest`)

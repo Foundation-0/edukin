@@ -144,6 +144,7 @@ import type { PlaceId, Place, WonderId } from './curiosity/types'
 import { INSTRUMENT_SPOTS, almanacReady, instruments } from './living/kit'
 import type { InstrumentId, InvestigationId, PatternId } from './living/types'
 import {
+  mooring,
   type Block,
   type OpenKey,
   type Point,
@@ -199,7 +200,6 @@ import { fieldsOf, type FieldSources } from './physics/fields'
 import { BARE, whiteAt } from './physics/frost'
 import { BAND_PACE, DRIFT, breezeOf, downwind, stepBreeze, type Breeze } from './play/wind'
 
-const mooring = { x: -55, y: -43, id: 'airship' as const }
 const beans = { ...BEANS_AT, id: 'beans' as const }
 export type Target = (Point & { id: Id | 'home' | 'sign' | 'airship' | 'beans'; fromProject?: string }) | Site
 export const targets: Target[] = [
@@ -1321,9 +1321,10 @@ export function world(
    * picture of a sign, a tool or a landmark beside them. What is in the hand is drawn in front of all of those.
    */
   function pastHand(p: Point, on: ReturnType<typeof under>, mate = friendAt(p)) {
+    if (events.play?.onHeld(p, playEnv())) return false
     const near = distance(p, { x: hero.x, y: hero.y - 18 })
     return (
-      ((!!on.t || !!on.th) && !onHero(p) && !events.play?.onHeld(p, playEnv())) ||
+      ((!!on.t || !!on.th) && !onHero(p)) ||
       (onKin(p) && distance(p, { x: partner.x, y: partner.y - 13 }) < near) ||
       (!!mate && distance(p, { x: mate.x, y: mate.y - 12 }) < near)
     )
@@ -1534,12 +1535,15 @@ export function world(
       if (used === true) return halt()
       if (used) return fetch(used)
     }
+    // A kin that is ready to grow starts its moment, whatever else it is at and whatever lies behind it.
+    if (onKin(p) && awaitingEvolution(g)?.id === g.lead) {
+      halt()
+      return events.pet()
+    }
     if (th) return walkTo(th, th)
     // The companion wins over a landmark it stands in front of, as it does over a plant: the tap is on its body.
     if ((!t || (landmark(t) && partner.y > t.y)) && onKin(p)) {
       halt()
-      // One that is ready to grow starts its moment, whatever else it is at.
-      if (awaitingEvolution(g)?.id === g.lead) return events.pet()
       // In the middle of a show of its own it only chirps back.
       if (events.play?.answer(playEnv())) return
       // While the companion is wondering about something, a tap on it asks what. Any other time it is glad of the hand,
@@ -3499,7 +3503,8 @@ export function world(
       let paint: () => void
       if (th.kind === 'sign') {
         const id = th.id
-        // Big, over a soft ring of light that swells and fades, so a child sees it from across the screen. The river here runs south, so upstream is north.
+        // Big, over a soft ring of light that swells and fades, so a child sees it from across the screen.
+        // The river here runs south, so upstream is north.
         paint = () => {
           const glow = 0.5 + 0.5 * Math.sin(wall * 2.2)
           ctx.globalAlpha = 0.25 + 0.3 * glow
@@ -3982,11 +3987,15 @@ export function world(
       // Never over the hero's face: a label that would sit on the hero moves up, clear of its head.
       const crown = hero.y - 38
       if (Math.abs(x - hero.x) < w / 2 + 9 && y + 5 > crown && y - 12 < hero.y + 2) y = crown - 6
-      // Nor over the kin: a hand that comes to stroke it would press the name instead.
+      // Nor over the kin, a shy one or a ripe seed head: a hand that comes for one of them would press the name instead.
       const onto = (p: Point, wide: number, tall: number) => Math.abs(x - p.x) < w / 2 + wide && y + 5 > p.y - tall && y - 12 - more < p.y + 2
-      if (companionHere() && onto(partner, 12, 28)) {
-        y = partner.y - 34
+      for (let tries = 0; tries < 6; tries++) {
+        const was = y
+        if (companionHere() && onto(partner, 12, 28)) y = partner.y - 34
         if (onto(hero, 9, 38)) y = Math.min(y, crown - 6)
+        const top = events.play?.under({ x: x - w / 2, y: y - 12 - more, w, h: 17 + more }, penv)
+        if (top !== undefined) y = Math.min(y, top - 6)
+        if (y === was) break
       }
       // Always inside the picture: a label near the edge slides in instead of being cut off.
       x = Math.min(cam.x + W - w / 2 - 2, Math.max(cam.x + w / 2 + 2, x))

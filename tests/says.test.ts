@@ -3,7 +3,7 @@ import test from 'node:test'
 import { createQueue, readMs } from '../src/says'
 
 /** A queue with a clock the test turns by hand. */
-function stage(held?: () => boolean) {
+function stage(held?: () => boolean, asking?: () => boolean) {
   let t = 0,
     due: { at: number; fn: () => void } | undefined
   const seen: string[] = []
@@ -12,6 +12,7 @@ function stage(held?: () => boolean) {
     hide: () => void seen.push(`${t} -`),
     now: () => t,
     held,
+    asking,
     after(ms, fn) {
       const mine = (due = { at: t + ms, fn })
       return () => {
@@ -33,6 +34,31 @@ function stage(held?: () => boolean) {
     },
   }
 }
+
+test('while the question of the kin is open only answers come up, and news waits until it is gone', () => {
+  let open = false
+  const s = stage(undefined, () => open)
+  s.q.say('A page is new.', 6000)
+  s.to(300)
+  open = true
+  s.q.release()
+  assert.deepEqual(s.seen, ['0 A page is new.', '300 -'], 'news that was up goes back to wait')
+  s.q.say('Old Mill', 2700, 'place')
+  s.q.say('The stones are out.', 6000)
+  assert.equal(s.q.text, '')
+  s.q.say('Oak bark is rough.', 2700, 'answer')
+  assert.equal(s.q.text, 'Oak bark is rough.')
+  s.to(20000)
+  assert.equal(s.q.text, '')
+  open = false
+  s.q.release()
+  assert.equal(s.q.text, 'A page is new.')
+  s.to(24000)
+  assert.equal(s.q.text, 'The stones are out.')
+  s.to(60000)
+  assert.equal(s.seen.some((l) => l.includes('Old Mill')), false, 'a place name is not worth waiting for')
+})
+
 const LONG = 'The needle shakes by a dark, heavy boulder. Is something in it pulling? Walk round it and watch the needle.'
 
 test('the time to read a line grows with its words, up to nine seconds', () => {

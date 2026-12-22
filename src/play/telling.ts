@@ -37,8 +37,8 @@ export function createTelling(root: HTMLElement, /** The kin has just done talki
     const { classList } = document.body
     // What is drawn over the kin's head must not lie under the page's own pictures. The answers are clear of them.
     classList.toggle('kin-showing', wondering || (!now && !!says.textContent))
-    // The page's own line waits for a sentence, and is read afterwards. An open question holds nothing up: the line
-    // comes up over the answers.
+    // The page's own line waits for a sentence, and is read afterwards. An open question holds up only what comes
+    // by itself (src/says.ts): an answer to the child comes up over the choices.
     if (!now && says.textContent) {
       classList.add('kin-talking')
       clearTimeout(pause)
@@ -77,7 +77,8 @@ export function createTelling(root: HTMLElement, /** The kin has just done talki
       quiet()
     },
     choices(row) {
-      const had = box.contains(document.activeElement)
+      const had = box.contains(document.activeElement),
+        open = !!now
       now = row
       box.replaceChildren()
       box.hidden = !row
@@ -85,6 +86,8 @@ export function createTelling(root: HTMLElement, /** The kin has just done talki
         // The question goes with its answers.
         if (says.textContent === asked) says.textContent = ''
         quiet()
+        // What waited for the question may come up now, unless the kin has more to say: then it comes after that.
+        if (open && !document.body.classList.contains('kin-talking')) done?.()
         if (had) (document.activeElement as HTMLElement | null)?.blur?.()
         return
       }
