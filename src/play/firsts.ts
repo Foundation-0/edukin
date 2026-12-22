@@ -136,7 +136,7 @@ export const FIRSTS: Record<FirstId, First> = {
   'first-spores': {
     id: 'first-spores',
     title: 'Finer than flour',
-    saw: 'I blew on a toadstool, and a white dust came out from under it and drifted off.',
+    saw: 'I blew on a fungus, and a white dust came out from under it and drifted off.',
     wonder: 'What is the dust for?',
     icon: 'spores',
   },

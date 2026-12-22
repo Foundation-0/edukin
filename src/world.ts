@@ -5,6 +5,7 @@ import { active, awaitingEvolution, canEncounter, evolved, shownEvolved, shownNa
 import { dress, lookOf, stamp, stampSway, scenery, STAKE_GAP, type Motion, type Placed, type Sprite } from './scenery'
 import type { PlayEnv, PlayView } from './play/view'
 import { chooseInteraction } from './play/priority'
+import { comeBack, leave, looking, stepLeave, type Leave } from './play/leave'
 import { FINGER_PX, around, hits, leads, press, slide, wasTap, wayRound, type Press } from './play/finger'
 import { touchVerb } from './play/answers'
 import { sameDoing, type Doing } from './play/doing'
@@ -1195,7 +1196,12 @@ export function world(
   const stop = () => {
     halt()
     keys.clear()
+    if (finger) drop()
+  }
+  /** The press on the valley is over before the finger lifts. The click that comes with the lifting is not a tap. */
+  const drop = () => {
     finger = undefined
+    spent = true
   }
   /** The way to a spot, for the hero's feet: as straight as the land allows. */
   const wayTo = (p: Point) => paths.smooth(hero, paths.route(hero, p), p)
@@ -1293,6 +1299,10 @@ export function world(
     return at
   }
   const onKin = (p: Point) => companionHere() && distance(p, { x: partner.x, y: partner.y - 13 }) < 18
+  const friendAt = (p: Point, near = 16) => {
+    const id = tailHere() ? tail.at(p, near) : undefined
+    return tail.line.find((f) => f.id === id)
+  }
   /** A tap on the hero is on the hero (it means "stop here"), and not a near miss on whatever grows beside them. */
   const onHero = (p: Point) => Math.abs(p.x - hero.x) < 10 && p.y > hero.y - 32 && p.y < hero.y + 4
   /** Whether a press is on the chip. For a finger it is bigger than it looks, but never at the cost of a thing beside it. */
@@ -1316,7 +1326,7 @@ export function world(
       chip = onChip(p, blunt),
       // A clock or a kin is not in `on`: ask play without doing anything.
       toy = !!events.play?.over(p, playEnv(blunt)),
-      bare = !chip && !toy && !on.t && !on.s && !on.th && !onKin(p)
+      bare = !chip && !toy && !on.t && !on.s && !on.th && !onKin(p) && !friendAt(p)
     finger = { ...press(e.pointerId, { x: e.clientX, y: e.clientY }, wall, bare), touch: byFinger, on, chip }
   })
   canvas.addEventListener('pointermove', (e) => {
@@ -1400,7 +1410,9 @@ export function world(
       act()
       return
     }
-    const { t, s, th } = under(p, blunt)
+    const { t, s, th } = under(p, blunt),
+      // A friend in the line behind.
+      mate = t ? undefined : friendAt(p, s ? 13 : 16)
     if (events.play) {
       // Play first: a clock to pick, a breath to blow, the shy kin to stroke.
       // A sign, instrument, landmark, companion or the hero, when the tap lands nearer to it than to the clock, is
@@ -1409,6 +1421,7 @@ export function world(
       if (th) rivals.push(distance(th, p))
       if (t) rivals.push(distance(t, p))
       if (companionHere()) rivals.push(distance(p, { x: partner.x, y: partner.y - 13 }) - 4)
+      if (mate) rivals.push(distance(p, { x: mate.x, y: mate.y - 12 }) - 4)
       if (onHero(p)) rivals.push(Math.abs(p.x - hero.x))
       const used = events.play.tap(p, playEnv(blunt), rivals.length ? Math.min(...rivals) : Infinity, s?.id)
       if (used === true) return halt()
@@ -1423,11 +1436,10 @@ export function world(
       else if (awaitingEvolution(g)?.id === g.lead || !events.play?.pat(playEnv())) events.pet()
       return
     }
-    // A friend in the line behind. Like the lead it wins over the plant it stands in front of, for a tap on its body.
-    const mate = !t && tailHere() ? tail.at(p, s ? 13 : 16) : undefined
+    // Like the lead, a friend wins over the plant it stands in front of, for a tap on its body.
     if (mate && events.friend) {
       halt()
-      events.friend(mate)
+      events.friend(mate.id)
       return
     }
     if (s) walkTo(s, s)
@@ -1484,7 +1496,7 @@ export function world(
     if (isDown) {
       // A key takes over from a walk to anywhere, whatever it was for.
       halt()
-      if (finger?.leading) finger = undefined
+      if (finger?.leading) drop()
       keys.add(key)
     } else keys.delete(key)
   }
@@ -1555,7 +1567,8 @@ export function world(
       if (next) return { act: 'another', clock: next.key, run: () => fetch(next) }
     }
     if (!s) return undefined
-    const look = !play?.touches(s) || (!blew && touchedNow(s))
+    // As `reachFor` has it: just after a breath E touches it again, and only a tap on the thing itself opens the lens.
+    const look = !play?.touches(s) || (touchedNow(s) && (going || !blewLately()))
     return { act: look ? 'examine' : 'touch', verb: touchVerb(s), name: specimenName(living, s), going, s, run: going ? onTheWay : () => use(s) }
   }
   const nameOf = (t: Target) => (t.id === 'airship' && !airshipOpen(g) ? 'Sleeping airship' : targetName(t))
@@ -1765,7 +1778,7 @@ export function world(
   function wander(dt: number) {
     for (const w of wild) {
       const r = roam.get(w)!
-      if (!shownWild.has(w) || distance(hero, w) < 52 || (fighting() && events.battle!.scene.foe === w.id) || events.moment?.hides(w.id)) {
+      if (leaving.has(w) || !shownWild.has(w) || distance(hero, w) < 52 || (fighting() && events.battle!.scene.foe === w.id) || events.moment?.hides(w.id)) {
         r.vx = r.vy = 0
         continue
       }
@@ -1789,6 +1802,75 @@ export function world(
             break
           }
         }
+      }
+    }
+  }
+  type Wild = (typeof wild)[number]
+  /**
+   * Wild kin that have been met and are on their way out of sight, or are out of it, or are coming back
+   * (src/play/leave.ts). `was` is where each stood a step ago, to draw it between two steps.
+   */
+  const leaving = new Map<Wild, { k: Leave; was: Point; hid: boolean }>()
+  /** How long a wild kin stays out of sight, in seconds. */
+  const AWAY = 40
+  /** The way a wild kin takes out of sight: to the nearest spot right behind something big enough, never past the hero. */
+  function wayOut(w: Point): Point[] | undefined {
+    const near = distance(hero, w),
+      spots: Point[] = []
+    for (const p of placed) {
+      if (p.cast === 'flat' || distance(p, w) > 260 || p.art.height * p.scale < 28) continue
+      for (const up of [6, 12, 20, 30, 42]) {
+        const q = { x: p.x, y: p.y - up }
+        if (distance(q, w) > 40 && distance(q, hero) > near + 24) spots.push(q)
+      }
+    }
+    spots.sort((a, b) => distance(a, w) - distance(b, w))
+    // With nothing to get behind, it goes until it is out of the picture.
+    const off = Array.from({ length: 16 }, (_, i) => (i / 16) * Math.PI * 2)
+      .map((a) => ({ x: w.x + Math.cos(a) * (canvas.width * 0.6 + 80), y: w.y + Math.sin(a) * (canvas.height * 0.6 + 160) }))
+      .filter((q) => distance(q, hero) > distance(q, w) && openHere(q.x, q.y))
+    let tries = 0
+    for (const q of [...spots, ...off]) {
+      if (spots.includes(q) && coverHere(q.x, q.y) !== 5) continue
+      if (++tries > 6) break
+      const way = paths.smooth(w, paths.route(w, q), q),
+        end = way[way.length - 1]
+      let far = 0,
+        at = w
+      for (const p of way) (far += distance(at, p)), (at = p)
+      if (end && distance(end, q) < 2 && far < distance(q, w) * 1.6 && way.every((p) => distance(p, hero) > near - 6)) return way
+    }
+    return undefined
+  }
+  /** One step for the wild kin that are leaving or coming back. */
+  function tendLeaving(dt: number) {
+    for (const [w, l] of leaving) {
+      // Something else has it now, or its kind has gone in for the night: it is back where it belongs, unseen.
+      if (!shownWild.has(w) || events.moment?.hides(w.id)) {
+        Object.assign(w, { x: l.k.out[0].x, y: l.k.out[0].y })
+        leaving.delete(w)
+        continue
+      }
+      l.was = { x: l.k.x, y: l.k.y }
+      if (l.hid) {
+        if ((gone.get(w) ?? 0) > playSeconds + 0.1) continue
+        // It never comes out of thin air: only from behind something or from outside the picture, with nobody close by.
+        if (distance(hero, w) < 70 || (visible(w) && coverHere(w.x, w.y) < 5)) {
+          gone.set(w, playSeconds + 1)
+          continue
+        }
+        l.hid = false
+        l.k = comeBack(l.k)
+      }
+      const on = stepLeave(l.k, dt, hero, events.reduced())
+      w.x = l.k.x
+      w.y = l.k.y
+      // Back again, or with nowhere to go: it goes on as it was.
+      if (l.k.back || !l.k.out[1]) {
+        if (!on) leaving.delete(w)
+      } else if (!on || !visible(w)) {
+        l.hid = true
+        gone.set(w, playSeconds + AWAY)
       }
     }
   }
@@ -1846,9 +1928,16 @@ export function world(
   /** Wild ones are only there to be met when they show themselves. Everything else is always there. */
   // A wild one that has bowed and hopped away after a battle stays out of sight a while.
   const gone = new Map<Target, number>()
+  /** It has looked at the hero and is off now. */
+  const slipping = (t: Target) => {
+    const k = leaving.get(t as Wild)?.k
+    return !!k && !k.back && !looking(k)
+  }
   const present = (t: Target) =>
     (!((t.id as string) in species) || shownWild.has(t)) &&
     !((gone.get(t) ?? 0) > playSeconds) &&
+    // One that is on its way is only to be watched, or followed.
+    !slipping(t) &&
     // In the alpha the mooring is only scenery until the airship is offered (flags.airshipOpen).
     (t.id !== 'airship' || airshipOpen(g))
   // In a kin moment the lead kin is out there with the others, drawn by the moment, so it does not follow the hero too.
@@ -3212,7 +3301,17 @@ export function world(
       if (!visible(p) || !shownWild.has(p) || (gone.get(p) ?? 0) > playSeconds) continue
       if (fighting() && events.battle!.scene.foe === p.id) continue
       if (events.moment?.hides(p.id)) continue
-      const { x, y, id } = p,
+      const { id } = p,
+        off = leaving.get(p)
+      if (off) {
+        const u = between(),
+          { k, was } = off,
+          x = was.x + (k.x - was.x) * u,
+          y = was.y + (k.y - was.y) * u
+        mobs.push({ x, y: y - k.hop, art: creature(id), scale: creatureScale(id), flip: k.face > 0, priority: y, cast: 'round', ground: y })
+        continue
+      }
+      const { x, y } = p,
         flip = x < hero.x
       mobs.push({
         x,
@@ -3221,7 +3320,7 @@ export function world(
         scale: creatureScale(id),
         flip,
         cast: 'round',
-        paint: () => drawIdle(ctx, id, { x, y, daylight, sunny: sky.sunny, stormy, flip, seed: Math.round(x) }, wall),
+        paint: () => drawIdle(ctx, id, { x, y, daylight, sunny: sky.sunny, stormy, flip, seed: roam.get(p)!.home.x }, wall),
       })
     }
     // Stirring signs and instruments lying in the grass.
@@ -4025,6 +4124,7 @@ export function world(
         windJump = false
         ambient(STEP)
         update(STEP)
+        tendLeaving(STEP)
         events.play?.step(STEP, playEnv())
         fields.tidy()
       }
@@ -4163,6 +4263,7 @@ export function world(
       best ??= { x: Math.round(near.x), y: Math.round(near.y) }
       w.x = best.x
       w.y = best.y
+      leaving.delete(w)
       const home = roam.get(w)
       if (home) (home.home = { ...best }), (home.to = { ...best })
       return best
@@ -4197,6 +4298,31 @@ export function world(
     /** After a battle is won the wild one has hopped away; it stays out of sight for a while. */
     hideWild(id: Id, seconds = 40) {
       for (const w of wild) if (w.id === id) gone.set(w, playSeconds + seconds)
+    },
+    /**
+     * The wild `id` nearest to `at` has been met and goes its own way: it looks at the hero, and then it walks off until it
+     * is out of sight. The companion greets it. With no way out of sight it stays where it is.
+     */
+    leaveWild(id: Id, at: Point) {
+      const w = wild.filter((q) => q.id === id).sort((a, b) => distance(a, at) - distance(b, at))[0],
+        now = leaving.get(w)
+      if (now && slipping(w)) return
+      face(w.x - hero.x, w.y - hero.y)
+      if (companionHere()) {
+        lookUntil = wall + 1.6
+        lookFlip = w.x > partner.x
+        pointHop = wall
+      }
+      // Met again before it has gone, it looks again.
+      const way = (now && !now.k.back ? now.k.way : wayOut(w)) ?? []
+      // It looks back from the last place where nothing hides any of it yet.
+      let turn = 0
+      while (turn < way.length && !seenHere(way[way.length - 1 - turn].x, way[way.length - 1 - turn].y)) turn++
+      leaving.set(w, { k: leave(w, hero, way, turn), was: { x: w.x, y: w.y }, hid: false })
+    },
+    /** For tests: the wild ones on their way out of sight or back, and how much of each is behind something (0 to 5). */
+    get leaving() {
+      return [...leaving].map(([w, { k, hid }]) => ({ id: w.id, x: k.x, y: k.y, face: k.face, looking: looking(k), back: k.back, hid, cover: coverHere(k.x, k.y), seen: visible(k) }))
     },
     /** For tests: the hero's place, the wild ones' places, and the canvas scale (css pixels per world unit). */
     get stage() {

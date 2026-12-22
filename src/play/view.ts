@@ -894,8 +894,9 @@ export function createPlayView(hooks: PlayHooks) {
   }
   /** Once it has joined, the Spriglet still cannot let a seed go by. */
   function tendPal(dt: number, env: PlayEnv) {
-    // A kin that is ready to change stays by the hero's side, glowing, and lets the seeds go by.
-    if (env.lead !== 'pip' || env.hold || awaitingEvolution(g)?.id === 'pip') {
+    // It is one kin: while it bounces and runs its round (cheer.ts) it is not off after seeds as well. And one that is
+    // ready to change stays by the hero's side, glowing, and lets the seeds go by.
+    if (cheering || env.lead !== 'pip' || env.hold || awaitingEvolution(g)?.id === 'pip') {
       pal = scout = undefined
       return
     }
@@ -959,6 +960,9 @@ export function createPlayView(hooks: PlayHooks) {
     if (busy) {
       glad.t += dt
       glad.coming = false
+      // Its gladness goes along, so that it stands where the run leaves it and not where it was stroked.
+      glad.x = busy.x
+      glad.y = busy.y
       return
     }
     const before = glad.t,

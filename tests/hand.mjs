@@ -11,7 +11,11 @@
 //   7. E pressed over and over after a breath never opens a card;
 //   8. a finger (or the mouse) held on the ground leads the hero, a slide leads at once, lifting stops the hero;
 //   9. E with nothing in reach still answers, every time, and opens nothing;
-//  10. (touch) a finger that misses a seed head by a little picks it all the same.
+//  10. (touch) a finger that misses a seed head by a little picks it all the same;
+//  11. just after a breath, a tree that was tapped is shaken by E again, and the button says so;
+//  12. a friend who joins with seeds in the air, or is stroked on its round, is drawn in one place and never jumps;
+//  13. a tap on a friend in the line is a tap on the friend, with a seed head at its feet;
+//  14. a wild kin that is met looks at the hero, walks off, is hidden only once it is out of sight, and comes back.
 //
 // Frames are driven by hand, with exact times, so a busy machine cannot change what is measured.
 import assert from 'node:assert/strict'
@@ -412,6 +416,24 @@ try {
     await settle()
     await pass(90)
     assert.equal((await state()).held, false, 'and picks nothing')
+    // A key takes over from a lead. The button let go later is no tap on the ground under it.
+    if (!mobile) {
+      const s = await put({ x: 10, y: 14 }),
+        at = await screen(await bare(s, -1))
+      await down(at)
+      await settle()
+      await pass(30)
+      await page.keyboard.down('d')
+      await pass(30)
+      const a = await state()
+      await up()
+      await settle()
+      await pass(20)
+      const b = await state()
+      await page.keyboard.up('d')
+      assert.ok(b.x > a.x + 10, `the key still has the hero: ${a.x} to ${b.x}`)
+      await pass(20)
+    }
     console.log('a finger held or slid on the valley leads the hero')
   }
 
@@ -481,6 +503,174 @@ try {
     }
     assert.ok(hit, 'a near miss picks the seed head')
     console.log('a near miss with a finger is a hit')
+  }
+
+  // 11. E just after a breath, beside a tree that was tapped.
+  {
+    const trees = await page.evaluate(async () => {
+      const { specimensOf } = await import('/src/living/specimens.ts')
+      return specimensOf('valley')
+        .filter((s) => s.kind === 'tree')
+        .map(({ id, x, y }) => ({ id, x, y }))
+    })
+    const start = await put({ x: 0, y: 30 }),
+      c = await clear(start)
+    await tap({ x: c.x, y: c.y - 6 })
+    for (let i = 0; i < 40 && !(await state()).held; i++) await pass(10)
+    await page.evaluate(() => window.edumonWorld.interact())
+    await pass(100)
+    const s = await state()
+    assert.equal(s.held, false)
+    let tree
+    for (const t of trees.sort((a, b) => far(a, s) - far(b, s)).slice(0, 12)) {
+      const spot = await on(t.id, t.x, t.y)
+      if (!spot) continue
+      await tap(spot)
+      await pass(4)
+      if ((await state()).lit === t.id) {
+        tree = t
+        break
+      }
+    }
+    assert.ok(tree, 'a tree to tap')
+    let there
+    for (let i = 0; i < 40 && !there; i++) {
+      await pass(8)
+      there = (await state()).attending === tree.id
+    }
+    assert.ok(there, 'the hero got there and shook it')
+    await pass(6)
+    for (let i = 0; i < 2; i++) {
+      assert.match((await state()).button, /Shake · /, 'the button says what E does')
+      await page.evaluate(() => window.edumonWorld.interact())
+      await pass(20)
+      await noCard('E on a tree just after a breath')
+    }
+    console.log('just after a breath E shakes the tree again, and the button says so')
+  }
+
+  // 12. The new friend, frame by frame.
+  const kin = (n) =>
+    page.evaluate((n) => {
+      const out = []
+      for (let i = 0; i < n; i++) {
+        window.__frames(1)
+        const s = window.edumonDev.play.state(),
+          p = window.edumonDev.physics.state().drawn.partner
+        out.push({ x: p.x, y: p.y, cheering: !!s.cheering, pal: !!s.pal })
+      }
+      return out
+    }, n)
+  const steady = (seen, what) => {
+    for (let i = 1; i < seen.length; i++)
+      assert.ok(far(seen[i], seen[i - 1]) < 14, `${what}: ${JSON.stringify(seen.slice(i - 1, i + 1))}`)
+  }
+  const join = (id) =>
+    page.evaluate((id) => {
+      const h = window.edumonDev.g.position
+      window.edumonDev.befriend(id, { x: h.x + 30, y: h.y + 4 })
+    }, id)
+  {
+    const s = await put({ x: -30, y: 40 })
+    await page.evaluate((s) => {
+      for (let i = 0; i < 8; i++) window.edumonDev.play.dropSeed(s.x - 60 - i * 8, s.y - 30 - i * 12)
+    }, s)
+    await join('pip')
+    const seen = await kin(240)
+    assert.ok(seen[5].cheering && seen.some((q) => !q.cheering), 'it cheered, and was done')
+    assert.ok(!seen.some((q) => q.cheering && q.pal), 'and was not off after seeds meanwhile')
+    steady(seen, 'joining with seeds in the air')
+    // Another child's first friend, stroked on its round.
+    await page.evaluate(() => (window.edumonDev.g.team.length = 0))
+    await put({ x: -30, y: 40 })
+    await join('ember')
+    await kin(80)
+    const at = await page.evaluate(() => window.edumonWorld.partnerAt())
+    await tap({ x: at.x, y: at.y - 12 })
+    const round = await kin(130)
+    assert.ok((await state()).glad > 0 && round[0].cheering, 'it was stroked on its round')
+    steady(round, 'stroked on its round')
+    console.log('a new friend is in one place, seeds or strokes or none')
+  }
+
+  // 13. A friend in the line, with a seed head at its feet.
+  {
+    await join('pip')
+    await pass(200)
+    const at = await page.evaluate(() => {
+      const d = window.edumonDev,
+        w = window.edumonWorld,
+        ripe = d.play.clocks().filter((c) => c.head === 'clock')
+      let tries = 0
+      for (const c of ripe) {
+        const o = d.openSpot({ x: c.x + 60, y: c.y })
+        if (!o || Math.hypot(o.x - c.x, o.y - c.y) > 70) continue
+        if (++tries > 30) return
+        // Carried far off and back, the line lies down afresh behind the hero.
+        Object.assign(d.g.position, { x: o.x, y: o.y > 0 ? o.y - 900 : o.y + 900 })
+        window.__frames(2)
+        Object.assign(d.g.position, o)
+        window.__frames(3)
+        const f = w.friends()[0]
+        if (!f || !ripe.some((k) => Math.hypot(k.x - f.x, k.y - (f.y - 6)) < 10)) continue
+        const q = w.toScreen({ x: f.x, y: f.y - 12 })
+        if (document.elementFromPoint(q.x, q.y)?.id === 'world') return { x: f.x, y: f.y - 12 }
+      }
+    })
+    assert.ok(at, 'a friend stands by a seed head')
+    await tap(at)
+    await page
+      .waitForFunction(() => !document.querySelector('#overlay').hidden, null, { timeout: 3000 })
+      .catch(() => {})
+    const s = await state()
+    assert.equal(s.card, true, 'the friend answers, and not the seed head: ' + s.button)
+    await page.keyboard.press('Escape')
+    await page.waitForFunction(() => document.querySelector('#overlay').hidden)
+    await pass(5)
+    console.log('a tap on a friend by a seed head is on the friend')
+  }
+
+  // 14. A wild kin with nothing wrong with it.
+  {
+    const wild = () => page.evaluate(() => window.edumonWorld.leaving[0])
+    const w = await page.evaluate(() => {
+      const w = window.edumonWorld.placeWild('pip', { x: 335, y: -123 })
+      window.edumonWorld.halt()
+      return w
+    })
+    const s = await put({ x: w.x - 30, y: w.y + 6 })
+    await pass(70)
+    const here = () =>
+      page.evaluate((w) => window.edumonWorld.wildHere().some((q) => q.id === 'pip' && Math.hypot(q.x - w.x, q.y - w.y) < 60), w)
+    assert.ok(await here(), 'a wild one stands there')
+    await tap({ x: w.x, y: w.y - 14 })
+    await pass(40)
+    const met = await wild()
+    assert.ok(met?.looking && !met.hid, 'met, it is still there: ' + JSON.stringify(met))
+    assert.ok(far(met, w) < 1 && met.face === (s.x > w.x ? 1 : -1), 'and looks at the hero')
+    let last = met,
+      looks = 0
+    for (let i = 0; i < 400 && !last.hid; i++) {
+      await pass(3)
+      const now = await wild()
+      assert.ok(far(now, last) < 12, 'it walks: ' + JSON.stringify([last, now]))
+      if (i > 24 && far(now, last) === 0) looks++
+      last = now
+    }
+    assert.ok(last.hid && far(last, w) > 40, 'it went some way: ' + JSON.stringify(last))
+    assert.ok(last.cover === 5 || !last.seen, 'and is gone only once it is behind something or out of the picture')
+    assert.ok(looks > 5 || !last.seen, 'after a look back')
+    assert.doesNotMatch((await state()).notice, /wanders|looks at you/, 'nobody says what the child can see')
+    assert.equal(await here(), false)
+    let back
+    for (let i = 0; i < 80 && !back; i++) {
+      await pass(60)
+      const now = await wild()
+      if (now && !now.hid) assert.ok(now.back)
+      back = !now
+    }
+    assert.ok(back && (await here()), 'later it has come back')
+    console.log('a wild kin looks, walks off behind something, and comes back')
   }
 
   assert.deepEqual(errors, [])
