@@ -837,28 +837,45 @@ try {
     // On the way somewhere else, a tap on a seed head in reach picks it, and the hero looks round at it.
     // It is tried from both sides: the wind bares heads all day, and few of them have open ground beside them.
     let round = 0
+    const passed = []
     const passing = (await clocks()).filter((c, i, all) => !all.some((q) => q !== c && far(q, c) < 22))
     for (const [c, way] of passing.flatMap((c) => [[c, 1], [c, -1]])) {
       if (round) break
       const o = await put({ x: c.x + 12 * way, y: c.y + 2 }),
         at = await screen({ x: c.x, y: c.y - 6 }),
         there = { x: o.x + 100 * way, y: o.y }
-      if (far(o, c) > 16 || (o.x - c.x) * way < 8 || !(await page.evaluate((q) => document.elementFromPoint(q.x, q.y)?.id === 'world', at))) continue
-      if (await page.evaluate((p) => window.edumonWorld.pickAt(p.x, p.y), there)) continue
+      if (far(o, c) > 16 || (o.x - c.x) * way < 8) {
+        passed.push('no room beside it')
+        continue
+      }
+      if (!(await page.evaluate((q) => document.elementFromPoint(q.x, q.y)?.id === 'world', at))) {
+        passed.push('a button over it')
+        continue
+      }
+      if (await page.evaluate((p) => window.edumonWorld.pickAt(p.x, p.y), there)) {
+        passed.push('something grows where the way would lead')
+        continue
+      }
       await tap(there)
       await pass(8)
       const s = await state()
-      if (s.held || (s.x - o.x) * way < 1 || far(s, c) > 24) continue
+      if (s.held || (s.x - o.x) * way < 1 || far(s, c) > 24) {
+        passed.push(`not on the way past it: ${JSON.stringify([c, o, s])}`)
+        continue
+      }
       await tap({ x: c.x, y: c.y - 6 })
       await pass(3)
-      if (!(await state()).held) continue
+      if (!(await state()).held) {
+        passed.push(`not picked: ${JSON.stringify([c, s, await state()])}`)
+        continue
+      }
       round++
       const miss = await looksAt(c)
       if (miss) wrong.push(`picking it on the way past ${miss}`)
       await press()
       await pass(260)
     }
-    assert.ok(round, 'a seed head was picked on the way past')
+    assert.ok(round, `a seed head was picked on the way past (${passing.length} looked at): ${passed.join('; ').slice(0, 3000)}`)
 
     const plants = await page.evaluate(async () => {
       const { specimensOf } = await import('/src/living/specimens.ts')
