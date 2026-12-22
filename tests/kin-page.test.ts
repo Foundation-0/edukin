@@ -31,6 +31,17 @@ test('the Kin page never names a kin in hiding, and counts nothing', () => {
   for (const id of IDS) if (id !== 'pip') assert.ok(!page.includes(species[id].name), `${species[id].name} is still a secret`)
   assert.doesNotMatch(page, /\d|Lv|HP|lesson|mastered|locked/i)
 })
+test('what a sign looked like reads as one plain thing the child saw', () => {
+  const g = game()
+  join(g, 'pip', START)
+  g.curiosity!.emerged.pip = START
+  for (const id of IDS) if (id !== 'pip') g.curiosity!.signs[id] = START + 5
+  const page = words(kinPage(g, START, look))
+  assert.match(page, /You saw air that wobbles above a rock\./)
+  assert.match(page, /You saw a star that is not on the star chart and will not stay still\./)
+  assert.doesNotMatch(page, /embers/)
+  for (const id of IDS) assert.doesNotMatch(LORE[id].sign, /, or |, and then/, id)
+})
 test('with no kin at all the page still leads somewhere', () => {
   const g = game()
   const html = kinPage(g, START, look)

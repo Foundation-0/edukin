@@ -92,6 +92,20 @@ test('the calls follow the order the kin are met in, and stop when all are out',
   assert.equal(nextQuestion(g).step, 'more')
 })
 
+test('the air wobbles over a stone only while the Sun warms it', () => {
+  const seen = { sun: 0, not: 0 }
+  for (let h = 0; h < 24 * 20; h++) {
+    const g = game(134 * DAY + h * 60)
+    g.living!.kit.push('stopwatch')
+    const call = callOf(g, 'ember'),
+      { sunny } = skyAt(g.living!.t, g.living!.seed)
+    seen[sunny ? 'sun' : 'not']++
+    assert.equal(/wobble/.test(call.text), sunny, call.text)
+    assert.ok(call.target, 'and there is something to do in any weather')
+  }
+  assert.ok(seen.sun > 20 && seen.not > 20)
+})
+
 test('in the dark, with nothing to measure and nobody to come out, it asks about the night', () => {
   let nights = 0
   for (let h = 0; h < 24 * 30; h++) {
