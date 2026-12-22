@@ -8,10 +8,10 @@ import { portrait } from '../art/icons'
 import { COMBOS } from '../clash/combos'
 import { maxHp, shownEvolved, shownName, species, type Game, type Id, type Mon } from '../game'
 import { arrive } from './arrive'
-import { NEED_TEXT, NEED_WANTS } from './goals'
+import { NEED_TEXT, NEED_WANTS, loneBare } from './goals'
 import { featuresNear, openPuzzle, answer, REACH_TO_NOTICE } from './notice'
 import {
-  GUIDE_CAP, GUIDE_REPEAT, GUIDE_RISE, GUIDE_STEPS, STEP, goTick, guideEndLines, guideGo, guideHint, guideKey, guideLine, guidePuzzle, isGuided, isTaught, lessonFor, markTaught,
+  GUIDE_CAP, GUIDE_REPEAT, GUIDE_RISE, GUIDE_STEPS, STEP, goTick, guideEndLines, guideGo, guideHint, guideKey, guideLine, guidePuzzle, guideVisit, isGuided, isTaught, lessonFor, markTaught,
   plantGuide, skipTips, trialSpot, type Go, type Taught,
 } from './guide'
 import { effectOf } from './moves'
@@ -22,7 +22,7 @@ import {
 } from './paint'
 import { BIT_LIFE, paintBits, paintIdea, reliefBits, type Bit } from './mood'
 import { REACTIONS, cellAt, neighbours, windToward } from './surfaces'
-import { addTrace, traceOf } from './traces'
+import { addTrace, seenSoFar, traceOf } from './traces'
 import { drainEvents, finishMoment, isOver, quickFinish, startEvent, step } from './sim'
 import { brew, tickValley, type Brewing } from './valley'
 import { causeLines, endWords, goalWords, leftWords } from './words'
@@ -88,8 +88,9 @@ interface Guided {
   glow: Point
   /** The right answer is in: the cap is off and the calm rises. */
   released: boolean
-  /** When the kin's first try landed, or 0. */
+  /** When the kin's first try landed (or it had a good look, with no move that cools), or 0. Whether the try helped. */
   tried: number
+  helped: boolean
   /** Option ids the player has already tried and missed, and the kind hint for the last one. */
   wrong: string[]
   hint: string
@@ -198,6 +199,8 @@ export function createMomentView(h: MomentHooks) {
   let near: ReturnType<typeof featuresNear> = []
   let nearAt = -9
   let prompt: { x: number; y: number; w: number; h: number } | null = null
+  /** Which side of the feature the prompt is on (an index, see `top`). */
+  let side = 0
   let lastEnv: ViewEnv | null = null
   /** The guided first moment: which of the five steps it is on, and what it has shown. */
   let gd: Guided | null = null
@@ -347,7 +350,7 @@ export function createMomentView(h: MomentHooks) {
       const st = GUIDE_STEPS[gd.step]
       const again = time - gd.again < 2.2
       sig = `g${gd.step}${gd.hint}${again ? 'a' : ''}${gd.wrong.length}${gd.trial ? 't' : ''}`
-      const line = gd.trial ? `${nameOf(gd.helper)} tries it. Watch ${wildName}.` : guideLine(st, coarse)
+      const line = gd.trial ? `${nameOf(gd.helper)} tries it. Watch ${wildName}.` : guideLine(st, coarse, gd.helped)
       html = `<p class="km-gl">${esc(line)}</p><span class="km-gs"><span class="km-dots" aria-hidden="true">${GUIDE_STEPS.map((_, i) => `<i class="${i < gd!.step ? 'done' : i === gd!.step ? 'now' : ''}"></i>`).join('')}</span>Step ${gd.step + 1} of ${GUIDE_STEPS.length}</span>
         <span class="km-gb">${st.next ? '<button type="button" class="km-next" data-guide="next">Next</button>' : ''}<button type="button" class="km-skip" data-guide="skip">Skip tips</button></span>`
       guideEl.className = 'km-guide first' + (again ? ' again' : '')
@@ -510,6 +513,8 @@ export function createMomentView(h: MomentHooks) {
     teamCaused.clear()
     helpedAt.length = 0
     touched.clear()
+    // Loaded again in the middle: what is already black or under water was seen before the page went away.
+    if (restoring) for (const i of seenSoFar(m)) touched.add(i)
     bits.length = 0
     pings.length = 0
     aimed = back = lastSent = null
@@ -520,7 +525,7 @@ export function createMomentView(h: MomentHooks) {
       const w = m.units.find((u) => u.side === 'wild')
       const glow = restoring ? savedGlow(m) : null
       gd = {
-        step: 0, since: time, glow: glow ?? plantGuide(m, hero()), released: false, tried: 0, wrong: [], hint: '', again: -99,
+        step: 0, since: time, glow: glow ?? plantGuide(m, hero()), released: false, tried: 0, helped: false, wrong: [], hint: '', again: -99,
         helper: m.units.find((u) => u.side === 'ally')?.key ?? '', puzzle: null, trial: null, go: null, splashed: false, going: false,
       }
       void w
@@ -1112,7 +1117,11 @@ export function createMomentView(h: MomentHooks) {
 
   // ---------- events to pop words ----------
 
+  /** Whether a place is on the screen (or a little past its edge). What happens out of sight is not told. */
+  const inSight = (p: Point): boolean => !lastEnv || (Math.abs(p.x - lastEnv.cam.x - lastEnv.w / 2) < lastEnv.w / 2 + 16 && Math.abs(p.y - lastEnv.cam.y - lastEnv.h / 2) < lastEnv.h / 2 + 40)
+
   function pop(text: string, x: number, y: number, color: string, life = 1.3, size = 18) {
+    if (!inSight({ x, y })) return
     // Words do not pile on each other: nudge up past any that are close.
     let yy = y
     for (const q of pops) if (Math.abs(q.x - x) < 50 && Math.abs(q.y - yy) < 14 && q.age < q.life * 0.7) yy -= 15
@@ -1151,7 +1160,7 @@ export function createMomentView(h: MomentHooks) {
         const l = looks.get(e.who)
         if (e.success && l) l.hop = { t: 0, dur: 0.45, from: { ...e.from }, to: { ...e.to } }
       } else if (e.kind === 'move') {
-        if (gd && gd.step === STEP.watch && !gd.tried && e.by !== 'wild') gd.tried = time
+        if (gd && gd.step === STEP.watch && !gd.tried && e.by === gd.helper && NEED_WANTS.hot.includes(effectOf(e.name))) gd.tried = time
         // The helper's splash landed (it only counts once the right idea was picked).
         if (gd && gd.released && e.by === gd.helper) gd.splashed = true
         if (f.units.some((u) => u.key === e.by && u.side === 'ally')) {
@@ -1170,7 +1179,7 @@ export function createMomentView(h: MomentHooks) {
         if (e.firstTime) {
           // It goes in the Reactions book at once. The banner is only for what the player's team caused.
           g.reactions = [...new Set([...(g.reactions ?? []), e.id])]
-          if (f.time - lastTeamMove < 2.5) {
+          if (f.time - lastTeamMove < 2.5 && inSight(e.at)) {
             say(`New: ${e.name}`, e.why, 3000, true)
             h.chime('learn')
           }
@@ -1265,11 +1274,10 @@ export function createMomentView(h: MomentHooks) {
     }
   }
 
-  /** The kin sees the cutting that is still bare: it wonders, and one line says so. */
+  /** The kin sees that one cutting is still bare, once the others have been seen to: it wonders, and one line says so. */
   function mindBare() {
     if (!f || f.goal.kind !== 'frost' || toldBare || f.time < 9) return
-    const bare = f.goal.seedlings.find((s) => s.wait && !s.lost)
-    if (!bare) return
+    if (!loneBare(f)) return
     toldBare = true
     const u = allies().find((x) => x.key === g.lead) ?? allies()[0]
     const p = headOf(u.key)
@@ -1419,8 +1427,19 @@ export function createMomentView(h: MomentHooks) {
       gd.going = false
       guidedLook()
     }
+    // A kin with no move that cools walks up, looks, and shakes its head.
+    if (gd.step === STEP.watch && guideVisit(f, gd.helper) && !gd.tried) {
+      gd.tried = time
+      const l = looks.get(gd.helper),
+        p = headOf(gd.helper)
+      if (l) l.shake = h.reduced() ? 0 : 0.9
+      pop('?', p.x, p.y - 4, '#ffd86c', 2.4, 24)
+      h.chime('tap')
+    }
     // The kin has tried on its own: now the child thinks first.
     if (gd.step === STEP.watch && ((gd.tried && time - gd.tried > 2.5) || time - gd.since > 16)) {
+      // Only a try that the wild kin felt is said to have helped.
+      gd.helped = goal.met > 0
       setStep(STEP.predict)
       openPredict()
     }
@@ -1731,10 +1750,15 @@ export function createMomentView(h: MomentHooks) {
       ctx.save()
       ctx.font = '12px "Jersey 10", monospace'
       const w = Math.ceil(ctx.measureText(text).width) + 14
-      // Beside the feature, never on a kin's face or a young plant: to its right, else its left, else under or over it.
+      // Beside the feature, never on a kin's face or a young plant: to its right, else its left, else under or over it,
+      // else under or over the hero as well.
       const beds = m.goal.kind === 'frost' ? m.goal.seedlings.map((s) => s.at) : []
+      // Nor on the child, or on the thing they are here to protect and its name.
+      const kept = m.goal.kind === 'fire' || m.goal.kind === 'flood' ? m.goal.areas.map((a) => a.at) : []
       const covers = (cx: number, cy: number) =>
         beds.some((p) => Math.abs(p.x - cx) < w / 2 + 24 && cy > p.y - 42 && cy < p.y + 14) ||
+        kept.some((p) => Math.abs(p.x - cx) < w / 2 + 22 && cy > p.y - 44 && cy < p.y + 16) ||
+        (Math.abs(hp.x - cx) < w / 2 + 14 && cy > hp.y - 50 && cy < hp.y + 13) ||
         m.units.some((u) => {
           const l = looks.get(u.key),
             k = kinSize(u, formOf(u)),
@@ -1748,9 +1772,13 @@ export function createMomentView(h: MomentHooks) {
         { x: best.at.x, y: best.at.y + 16 },
         { x: best.at.x, y: best.at.y - 22 },
         ...(beds.length ? [{ x: best.at.x, y: Math.max(...beds.map((p) => p.y)) + 18 }] : []),
+        ...[hp.y + 24, hp.y - 60].map((y) => ({ x: Math.min(env.cam.x + env.w - 7 - w / 2, Math.max(env.cam.x + 7 + w / 2, best.at.x)), y })),
       ]
       const fits = (c: Point) => c.x - w / 2 >= env.cam.x + 6 && c.x + w / 2 <= env.cam.x + env.w - 6
-      const spot = sides.find((c) => fits(c) && !covers(c.x, c.y)) ?? sides.find(fits) ?? sides[3]
+      // It stays on the side it is on while that side is free, so it does not jump about as the kin walk past.
+      const free = (c?: Point) => !!c && fits(c) && !covers(c.x, c.y)
+      if (!free(sides[side])) side = sides.findIndex(free)
+      const spot = sides[side] ?? [sides[2], sides[3]].find(fits) ?? sides[3]
       const px = spot.x,
         py = spot.y
       ctx.fillStyle = 'rgba(22,32,58,0.9)'
@@ -1971,6 +1999,7 @@ export function createMomentView(h: MomentHooks) {
         lesson: lesson ? lesson.id : null,
         taught: [...(g.taught ?? [])],
         near: near.length,
+        prompt: prompt ? { ...prompt } : null,
         units: f ? f.units.map((u) => ({ key: u.key, side: u.side, x: u.pos.x, y: u.pos.y, plan: u.plan.kind, who: u.plan.who ?? null, busy: u.casting !== null, temper: u.temper })) : [],
         windups: f ? f.windups.length : 0,
         wind: f ? { from: f.sky.windFrom, speed: f.sky.windSpeed } : null,

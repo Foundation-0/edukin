@@ -379,6 +379,22 @@ export function leaveOne(f: Moment) {
   }
 }
 
+/** Whether a rock stands close enough to a young plant for its warmth to reach it. */
+export const rockBy = (f: Moment, at: Point): boolean => {
+  const rock = surr(f, at).ground.nearRock
+  return !!rock && dist(rock, at) <= 36
+}
+
+/**
+ * The cutting the kin left for the child, once it really is the only one that nobody has covered or sprayed. While others
+ * are bare too there is nothing to compare, and "one is still bare" would not be so.
+ */
+export function loneBare(f: Moment) {
+  if (f.goal.kind !== 'frost') return null
+  const bare = f.goal.seedlings.filter((s) => !s.lost && s.cover <= 0 && s.spray <= 0)
+  return bare.length === 1 && bare[0].wait ? bare[0] : null
+}
+
 const frostDef: GoalDef = {
   prepare(f) {
     const g = f.goal
@@ -388,8 +404,7 @@ const frostDef: GoalDef = {
     const warmDay = day.sun.elevation > 20 && day.weather.cover < 0.6
     for (const s of g.seedlings) {
       s.temp = f.sky.air + FROST_TUNE.settle
-      const rock = surr(f, s.at).ground.nearRock
-      s.rock = !!rock && dist(rock, s.at) <= 36 && warmDay
+      s.rock = warmDay && rockBy(f, s.at)
     }
     leaveOne(f)
   },
@@ -402,8 +417,7 @@ const frostDef: GoalDef = {
       const wants: Effect[] = []
       if (s.cover < 15) wants.push('cover')
       if (f.sky.air < 0 && s.spray < 8) wants.push('drench')
-      const rock = surr(f, s.at).ground.nearRock
-      if (!s.rock && rock && dist(rock, s.at) <= 36) wants.push('warm')
+      if (!s.rock && rockBy(f, s.at)) wants.push('warm')
       if (wants.length && s.temp < 3) out.push({ id: 'seedling-' + i, at: { ...s.at }, wants, urgency: 3 - s.temp / 4 })
     })
     return out
@@ -440,8 +454,7 @@ const frostDef: GoalDef = {
         s.spray = 25
         tell(f, 'freezeHeat', at)
       } else if (effect === 'warm' && !s.rock) {
-        const rock = surr(f, s.at).ground.nearRock
-        if (rock && dist(rock, s.at) <= 36) {
+        if (rockBy(f, s.at)) {
           s.rock = true
           tell(f, 'rockHeat', at)
         }

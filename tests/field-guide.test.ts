@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { loadGame, saveGame, companion, type Game } from '../src/game'
 import { restoreTaught } from '../src/field/save'
 import {
-  GUIDED_COOLDOWN, GUIDED_LIMIT, GUIDE_CAP, GUIDE_STEPS, STEP, goTick, guideEndLines, guideGo, guideHelper, guideHint, guideLine, guidePuzzle, guideKey, isGuided, isTaught,
+  GUIDED_COOLDOWN, GUIDED_LIMIT, GUIDE_CAP, GUIDE_STEPS, STEP, goTick, guideEndLines, guideGo, guideHelper, guideHint, guideLine, guidePuzzle, guideKey, guideVisit, isGuided, isTaught,
   lessonFor, markTaught, plantGuide, skipTips, startGuidedCalm, trialSpot,
 } from '../src/field/guide'
 import { answer, openPuzzle } from '../src/field/notice'
@@ -48,7 +48,11 @@ test('one control is taught per moment, in order, then the guide stops', () => {
   assert.deepEqual(seen, ['pick', 'come', 'bold', 'focus'])
   assert.equal(lessonFor(g, 3), null)
   const one: Pick<Game, 'taught'> = {}
-  assert.equal(lessonFor(one, 1)?.id, 'come', 'a lone kin cannot be picked, so the next control is taught')
+  assert.equal(lessonFor(one, 1)?.id, 'pick', 'a lone kin is sent first: nobody is told to call back what they never sent')
+  assert.match(lessonFor(one, 1)!.line, /Press 1 to choose your kin\. Press it again where you want it to help/)
+  assert.match(lessonFor(one, 1, true)!.line, /Tap your kin, then tap where it should help/)
+  markTaught(one, 'pick')
+  assert.equal(lessonFor(one, 1)?.id, 'come')
   assert.match(lessonFor({}, 2)!.line, /Press 1 or 2/)
   const done: Pick<Game, 'taught'> = {}
   skipTips(done)
@@ -157,6 +161,31 @@ test('Spriglet has no cooling move, yet the guided helper still reaches the pudd
   assert.ok(calmed, 'the splash met the wild kin need, so the calm rule fired')
   assert.ok((m.goal as { calm: number }).calm > calm0, 'the calm rose because of it')
   assert.equal(helper.downed, false)
+})
+
+test('in the watch step a kin that cannot cool walks up to the wild one, and nothing is said to have helped', () => {
+  for (const id of ['pip', 'stone', 'luna', 'volt', 'ember'] as const) {
+    const g = game([id])
+    const m = startGuidedCalm(g, companion('dew'), g.position)!
+    const helper = m.units.find((u) => u.side === 'ally')!,
+      wild = m.units.find((u) => u.side === 'wild')!
+    helper.pos = { x: wild.pos.x - 48, y: wild.pos.y + 8 }
+    m.player = { x: wild.pos.x - 120, y: wild.pos.y + 60 }
+    let there = false
+    while (m.time < 5 && !there) {
+      there = guideVisit(m, helper.key)
+      step(m, 0.05)
+    }
+    assert.ok(there, id + ' gets there')
+    for (let k = 0; k < 60; k++) (guideVisit(m, helper.key), step(m, 0.05))
+    assert.ok(Math.hypot(helper.pos.x - wild.pos.x, helper.pos.y - wild.pos.y) < 45, id + ' stays by it')
+    assert.equal((m.goal as { met: number }).met, 0, id + ' met no need')
+  }
+  const dew = game(['dew'])
+  const m = startGuidedCalm(dew, companion('ember'), dew.position)!
+  assert.equal(guideVisit(m, 'dew'), false, 'one that can cool is left to try')
+  assert.match(guideLine(GUIDE_STEPS[STEP.predict], false, true), /helped a little/)
+  assert.doesNotMatch(guideLine(GUIDE_STEPS[STEP.predict], false, false), /helped/)
 })
 
 test('a kin that can cool dashes with its own move', () => {

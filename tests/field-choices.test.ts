@@ -4,15 +4,16 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { companion, type Id } from '../src/game'
 import { arrive } from '../src/field/arrive'
-import { FROST_TUNE } from '../src/field/goals'
+import { FROST_TUNE, loneBare } from '../src/field/goals'
 import { dangerAt } from '../src/field/mind'
 import { answer, openPuzzle } from '../src/field/notice'
 import { drainEvents, startEvent, step, type EventKind } from '../src/field/sim'
 import { cellsWithin, dist } from '../src/field/surfaces'
+import { FROST_SPOT } from '../src/field/places'
 import { eventSpot } from '../src/field/valley'
 import { PRESETS, playtestGame } from '../src/playtest'
 import type { Command, FieldEvent, Moment, Point } from '../src/field/types'
-import { blank, calmMoment, eventMoment, NIGHT } from './field-helpers'
+import { blank, calmMoment, eventMoment, game, NIGHT } from './field-helpers'
 
 const preset = (id: string) => structuredClone(PRESETS.find((p) => p.id === id)!)
 /** A valley event at its own place: with the preset's team, or with a lone young Spriglet (a wild kin comes to help). */
@@ -179,4 +180,50 @@ test('the newest call is the one a kin follows, even when it comes in the middle
   step(f, 0.05, [{ kind: 'focus' }])
   assert.equal(busy.plan.kind, 'focus')
   assert.ok(busy.casting === cast || busy.casting === null, 'the move it had begun is not cut short')
+})
+
+// Three real nights with a frost at Reed Pond (seed 7). The last is only just cold enough, so the kin start later.
+const FROST_NIGHTS = [15960, 37560, 75000]
+const frostNight = (team: Id[], t: number, mastery: number) => {
+  const by = { x: FROST_SPOT.x - 60, y: FROST_SPOT.y - 60 }
+  const f = startEvent(game(team, t, by, mastery), 'frost', FROST_SPOT)
+  assert.ok(f && f.goal.kind === 'frost', team.join())
+  arrive(f, by)
+  return f
+}
+
+test('warming helps no cutting without a rock beside it: a Cindrift that knows it still gets a wild helper, and can win', () => {
+  for (const t of FROST_NIGHTS)
+    for (const team of [['ember'], ['ember', 'volt'], ['ember', 'luna', 'stone']] as Id[][])
+      for (const mastery of [0, 1, 2, 3]) {
+        const f = frostNight(team, t, mastery)
+        assert.equal(f.guest, 'dew', `${team} at mastery ${mastery}`)
+        while (!f.over) step(f, 0.5)
+        assert.ok(f.goal.kind === 'frost' && f.goal.seedlings.filter((s) => !s.lost).length >= 2, `${team} at mastery ${mastery} on night ${t}: ${f.score}`)
+      }
+})
+
+test('"one plant is still bare" is only said when one is: the others are covered or sprayed first', () => {
+  let said = 0,
+    waited = 0
+  for (const t of FROST_NIGHTS)
+    for (const team of [['dew'], ['pip'], ['volt'], ['ember'], ['stone', 'luna'], ['dew', 'pip']] as Id[][])
+      for (const mastery of [0, 3]) {
+        const f = frostNight(team, t, mastery)
+        assert.ok(f.goal.kind === 'frost')
+        while (!f.over) {
+          step(f, 0.5)
+          const bare = f.goal.seedlings.filter((s) => !s.lost && s.cover <= 0 && s.spray <= 0)
+          const one = loneBare(f)
+          if (one) assert.ok(bare.length === 1 && bare[0] === one && one.wait, `${bare.length} bare`)
+          if (f.time < 9) continue
+          if (!one && bare.length > 1) waited++
+          if (one) {
+            said++
+            break
+          }
+        }
+      }
+  assert.ok(said >= 30, 'and it does come: in ' + said + ' of 36 nights')
+  assert.ok(waited > 0, 'some teams are slower than nine seconds')
 })

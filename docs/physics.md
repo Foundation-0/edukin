@@ -59,8 +59,10 @@ three. `tests/physics-rise.test.ts` counts it on the valley's own rocks.
 
 **Frost and snow** (`frost.ts`). On a clear, still night the grass grows colder than the air, because it gives its heat to
 the sky. If it falls below freezing and below the point where the air lets go of its water, hoar frost grows on it. It
-melts in the morning Sun. Snow that fell in the last hours lies until it is above freezing. One answer, `whiteAt`, is
-both drawn and felt: thick frost has a grip of 0.45 and thick snow 0.5, where dry grass has 1. Hoar frost does not lie on
+melts bit by bit in the morning Sun, or as the air warms from 0 to 1.5 degrees. Snow that fell in the last hours lies
+until it is above freezing. While a hard frost settles by Reed Pond, the pale patch there has frost of its own
+(`hollowHoar` in `src/field/places.ts`), and the world adds it in. One answer, `white` in `src/world.ts`, is both drawn
+and felt: thick frost has a grip of 0.45 and thick snow 0.5, where dry grass has 1. Hoar frost does not lie on
 the paths, so on a frosty morning the path is the sure way to walk. These grips are game ratios, not measurements.
 
 ## What reads them
@@ -72,6 +74,8 @@ the paths, so on a frosty morning the path is the sure way to walk. These grips 
 - **Seeds** (`src/play/seeds.ts`): fall, drift, shelter, rising air.
 - **Dandelion heads** (`heads.ts`): each seed has its own hold and lets go when the wind beats it.
 - **Seeds on the river** (`src/play/floats.ts`): they take up the speed of the current, with a small push from the wind.
+- **Pebbles** (`src/play/pebble.ts`): a tap on open water lobs one there. `lobTo` in `hands.ts` aims the throw, and
+  `stepHeavy` in `bodies.ts` flies it.
 - **Streaks, shaken leaves, leaning plants, smoke and insects** read the same wind. Rain leans with the open wind, because
   it has fallen through all of it on the way down.
 - **The log** (`log.ts`) writes down what happened with the numbers measured then: let go, landed, rose, floated. It is
@@ -83,18 +87,17 @@ the paths, so on a frosty morning the path is the sure way to walk. These grips 
 
 These have their own checks, but nothing in the game uses them:
 
-- `bodies.ts`: pebbles, cones, sticks and leaves that can be thrown, bounce, roll, skip, sink or float. Only two limits
-  from this file are used now (how high and how long a seed is followed).
+- Most of `bodies.ts`: cones, sticks and leaves, and all that rolls, floats or is laid on the water. The game uses the
+  pebble's flight (see above) and two limits (how high and how long a seed is followed).
 - `litter.ts`: where such things would lie on the ground.
-- `hands.ts`: carrying, throwing and a long breath, all from one finger. The breath as a jet of air (`jets` in the
-  fields) belongs to it, and no jet is ever made yet.
+- The rest of `hands.ts`: carrying, throwing by a swipe and a long breath, all from one finger. The breath as a jet of
+  air (`jets` in the fields) belongs to it, and no jet is ever made yet.
 - `sway.ts`: plants as springs that bend, swing past and ring. Plants still lean by a simpler rule.
 - `shows.ts` and `say.ts`: small experiments a kin runs with its own body, and what it says about them.
 
-Before the shows go in: the `floated` fact is written when a thing has been afloat for a set time, always the same. A
-race between two leaves cannot be read from it. It needs a new fact, written when each leaf crosses the line. The fields
-also need to say where a bridge deck is (`Decked` in `bodies.ts` already reads it), and `fields.ts` gives a
-whole 8-unit cell the kind of its centre, so a thing rolling close to a wall or a bank meets it a little early.
+Before the shows go in: the fields need to say where a bridge deck is (`Decked` in `bodies.ts` already reads it), and
+`fields.ts` gives a whole 8-unit cell the kind of its centre, so a thing rolling close to a wall or a bank meets it a
+little early. A race between two leaves is read from the `floated` fact, which a racing leaf writes as it crosses the line.
 
 ## Checks
 

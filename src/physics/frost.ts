@@ -5,7 +5,7 @@
  * Hoar frost. On a clear, calm night the grass gives its heat to the sky and ends up several degrees colder than
  * the air a person walks in (the reason a "ground frost" comes on nights when the air is a little warmer). When
  * the grass is colder than the dew point, water settles on it out of the air, and below freezing it settles as
- * ice. It builds over the night and goes after sunrise. A bare path keeps the day's warmth coming up from the
+ * ice. It builds over the night and goes after sunrise, or bit by bit as the air warms past freezing. A bare path keeps the day's warmth coming up from the
  * soil below, so the paths stay dark, and the frost lies on the grass beside them.
  * Source: Oke, "Boundary Layer Climates" (1987), ch. 2 and 4, for the cooling and for dew and frost. How many
  * degrees colder (`CHILL`) and how fast it builds are game values, not measured.
@@ -38,6 +38,8 @@ const COAT_HOURS = 3
 /** Hours after sunrise at which the frost starts to go, and by which it has gone. */
 const GOES = 1,
   GONE = 2.5
+/** Air this warm leaves no frost, degrees C. Between freezing and here it thins, so it melts and never just goes. */
+const THAWED = 1.5
 /** Lying snow or ice is never so thin that it can be felt and not seen. */
 const LEAST = 0.4
 
@@ -62,13 +64,14 @@ export function whiteAt(t: number, seed: number, altitude = 0): White {
     fell = rainSince(m, seed, 3),
     falling = snowing(m, seed, altitude),
     snow = falling || (air <= 0 && fell > 0) ? clamp(fell / 3, LEAST, 1) : 0
-  if (air > 0) return snow > 0 ? { hoar: 0, snow } : BARE
+  if (air >= THAWED) return snow > 0 ? { hoar: 0, snow } : BARE
   let coat = 0
   const last = Math.floor(m / SLOT) * SLOT
   for (let k = last - SPAN; k <= last; k += SLOT) {
-    // Air above freezing melts what was there.
-    coat = airTemperature(k, seed, { altitude }) > 0 ? 0 : Math.min(1, coat + settles(k, seed, altitude))
+    // Warm air melts what was there.
+    coat = airTemperature(k, seed, { altitude }) >= THAWED ? 0 : Math.min(1, coat + settles(k, seed, altitude))
   }
+  coat *= clamp(1 - air / THAWED, 0, 1)
   const now = skyAt(m, seed),
     up = now.hour - now.sunrise
   if (up > GOES && now.hour < 18) coat *= clamp((GONE - up) / (GONE - GOES), 0, 1)

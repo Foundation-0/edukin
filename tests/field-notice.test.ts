@@ -376,6 +376,31 @@ test('the feeder serves the goal: a frost night asks about the warmth that saves
   }
 })
 
+test('on a frost night the ice that keeps a bud warm is only asked about the young plant itself', () => {
+  let leaves = 0,
+    young = 0
+  for (const kind of ['leaves', 'frost', 'puddle'] as const)
+    for (const n of [0, 1])
+      for (let salt = 0; salt < 6; salt++) {
+        const f = eventMoment(['dew'], 'frost', { salt, sky: { air: -4, night: true, cover: 0.1, windSpeed: 1 } }, NIGHT)
+        blank(f, { air: -4, night: true, sunElevation: -30, sunny: false })
+        assert.ok(f.goal.kind === 'frost')
+        const s = f.goal.seedlings[0].at
+        set(f, s, kind)
+        levels(f, 9, [kind, n], ['plants', salt % 2 ? 0 : 9])
+        // From further off the plant itself is out of reach, and the question is about the ground beside it.
+        const p = openPuzzle(f, { x: s.x - (salt % 2 ? 14 : 52), y: s.y })
+        if (p?.kind !== 'what') continue
+        const right = p.steps[0].options.find((o) => o.id === rightId(p))!.text
+        if (p.feature.kind === 'plants') young += +/bud warm/.test(right)
+        else {
+          leaves++
+          assert.doesNotMatch(right, /bud/, p.steps[0].prompt)
+        }
+      }
+  assert.ok(leaves > 5 && young > 0, `${leaves} about the ground, ${young} about the plant`)
+})
+
 test('"who" is not the first question about a thing, and waits for a reaction the player has not met', () => {
   const f = scene(['volt', 'luna'])
   levels(f, 9, ['puddle', 0])

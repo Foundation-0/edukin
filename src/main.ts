@@ -337,7 +337,7 @@ const moments = createMomentView({
   changed: () => render(),
 })
 // The valley's events seen from afar: signs, the arrow at the screen's edge, the things they protect.
-const beacons = createBeacons({ game: g, canvas, parent: find('main'), reduced: () => quiet })
+const beacons = createBeacons({ game: g, canvas, parent: find('main'), reduced: () => quiet, partner: () => field.partnerAt() })
 // A save made mid-battle whose ring was dropped on load: start it again at the wild one's spot.
 if (OVERWORLD_BATTLES && g.battle && !g.battle.field) {
   const t = targets.find((x) => x.id === g.battle!.foe.id)

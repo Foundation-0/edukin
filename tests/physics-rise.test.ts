@@ -89,7 +89,7 @@ test('frost lies on a clear cold night before and after sunrise, and wherever th
     const w = whiteAt(m, SEED),
       air = airTemperature(m, SEED, { altitude: 0 })
     assert.ok(w.hoar >= 0 && w.hoar <= 1 && w.snow >= 0 && w.snow <= 1)
-    if (air > 0) assert.equal(w.hoar, 0, `no frost in air above freezing, minute ${m}`)
+    if (air >= 1.5) assert.equal(w.hoar, 0, `no frost in air well above freezing, minute ${m}`)
     if (snowing(m, SEED, 0)) assert.ok(w.snow > 0, `falling snow is white, minute ${m}`)
     if (w.snow > 0) {
       snows++
@@ -105,4 +105,21 @@ test('frost lies on a clear cold night before and after sunrise, and wherever th
   assert.ok(nights > 50 && snows > 50, `${nights} frosty and ${snows} snowy samples in the year`)
   assert.ok(grassNight(2, 0, 0) < 0 && grassNight(2, 1, 0) === 2 && grassNight(2, 0, 9) === 2, 'cloud or wind keeps the grass as warm as the air')
   assert.deepEqual(whiteAt(NaN, SEED), BARE)
+})
+
+test('frost melts, it does not vanish: from one minute to the next only a little of it goes', () => {
+  // The two mornings from the review, when a thick coat was gone in the second the air read above zero.
+  for (const [seed, day, from, to] of [[7, 324, 420, 600], [42, 72, 360, 540]] as const) {
+    let last = whiteAt(day * 1440 + from, seed).hoar,
+      thin = 0
+    assert.ok(last > 0.5, `seed ${seed} day ${day} starts white: ${last}`)
+    for (let m = from + 1; m <= to; m++) {
+      const now = whiteAt(day * 1440 + m, seed).hoar
+      assert.ok(last - now < 0.1, `seed ${seed} day ${day} minute ${m}: ${last} to ${now}`)
+      if (now > 0 && now < 0.4) thin++
+      last = now
+    }
+    assert.ok(thin >= 10, `a child can watch it go: ${thin} minutes thin`)
+    assert.equal(last, 0, 'and it does go')
+  }
 })

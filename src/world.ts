@@ -756,8 +756,8 @@ export function world(
     target = next
     seat()
     curious(m)
-    // The dawn wonder has its own rule, so the ground is never less white than the wonder says.
-    const rime = happening.get('hoar-frost') ?? 0
+    // The dawn wonder and a hard frost by Reed Pond have their own rules: the ground is never less white than they say.
+    const rime = Math.max(happening.get('hoar-frost') ?? 0, events.beacons?.hoar(hero) ?? 0)
     if (rime > white.hoar) white = { hoar: rime, snow: white.snow }
   }
   let target = lightOf(sky)

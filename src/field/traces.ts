@@ -28,6 +28,9 @@ export const MAX_TRACES = 3
 /** Game minutes: green tips after ten hours, a green patch after a day, nothing left to see after three. Covers come off after twelve hours. */
 export const TRACE_TIMES = { covers: 720, tips: 600, green: 1440, dry: 1440, gone: 4320 }
 
+/** The cells that have burned or are under water by now: what a moment that is loaded again had already seen. */
+export const seenSoFar = (f: Moment): number[] => [...f.grid.ground.keys()].filter((i) => f.grid.ground[i] === 'ash' || f.grid.ground[i] === 'flood')
+
 /** The trace a finished moment leaves, from the cells that were seen to burn or flood. Null when nothing was. */
 export function traceOf(f: Moment, cells: Iterable<number>, t: number): Trace | null {
   if (f.goal.kind === 'frost') {

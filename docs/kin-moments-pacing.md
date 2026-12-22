@@ -25,7 +25,7 @@ This doc says how we answer that. It builds on `kin-moments.md`.
 The first kin moment in a save is always a calm, not an event: a wild kin that is too hot, with one of the player's kin beside them. A short line at the top speaks one step at a time and waits for the player. The child thinks first, then acts.
 
 1. "That wild kin is too hot. The heart bar shows how calm it is." The calm bar is the only bar on screen.
-2. "Your kin will try to help on their own. Watch." The kin walks over and tries. It helps a little, not enough.
+2. "Your kin will try to help on their own. Watch." The kin walks over and tries. It helps a little, not enough. A kin with no cooling move walks up to the wild kin, looks, and shakes its head, and the next line says that it does not know how to help yet. Nothing is said to have helped unless the calm bar really rose.
 3. The prediction. Nothing glows yet. The card asks "It is too hot. What do you think will cool it?" with three pictures: the puddle, the Sun, a warm rock. It cannot be put off.
    - A wrong idea is tried on screen for three seconds: a warm rock or a patch of full Sun appears beside the wild kin, the helper goes to it, the wild kin leans to it and away again, and the calm bar stays where it was. The helper's own cooling waits while the child thinks, so nothing else moves the bar. Then the question comes back with one line of what was seen ("Spriglet tried it. The calm bar did not move.") and the true reason the idea fails.
    - The right idea lights the puddle.
@@ -40,7 +40,7 @@ Later moments teach one more control each, then stop teaching:
 
 | Moment | New control | Line |
 | --- | --- | --- |
-| 2nd | 1, 2, 3 (pick a kin) | "Two kin came this time. Press 1 or 2 to choose one. Press it again where you want it to help." (touch: "Tap a kin, then tap where it should help.") |
+| 2nd | 1, 2, 3 (pick a kin) | "Two kin came this time. Press 1 or 2 to choose one. Press it again where you want it to help." (touch: "Tap a kin, then tap where it should help.") With one kin out: "Press 1 to choose your kin. Press it again where you want it to help." (touch: "Tap your kin, then tap where it should help.") |
 | 3rd | Q (call them back) | "Press Q to call your kin back to you." (touch: "Tap Come ...") |
 | 4th | R (bold or steady) | "Press R to make your kin bold or steady." (touch: "Tap Bold ...") |
 | 5th | F (act together) | "Press F to make your kin work together." (touch: "Tap Together ...") |
@@ -56,7 +56,7 @@ On a touch screen there are no key badges anywhere in a moment. The command butt
 - **Sending a kin.** Pick one (its number, its card, or a tap on it), then tap the ground, or press its number again to send it to where you stand. It goes by a safe way round and does the move that helps there, at no cost and a little wider than usual. With no safe spot or no safe way there it hops, shakes its head and says so. A dotted line shows where it would go. Escape, or its card again, lets go of it.
 - **Together** gathers for 1.2 seconds, and a kin in the middle of a move finishes it first.
 - **Flames and high water push back.** A hero in the flames steps back to open ground ("Too hot! Step back.", said once), and high water slows the hero to a wade.
-- **A frost night** lasts one minute. The kin see to all the plants but the one farthest from the child. After a few seconds the lead kin looks from the child to it and wonders. Walking to it (or sending a kin) saves it; left bare it freezes beside the covered ones, and the end card says so.
+- **A frost night** lasts one minute. The kin see to all the plants but the one farthest from the child. Once the other three are seen to, the lead kin looks from the child to it and wonders. Walking to it (or sending a kin) saves it; left bare it freezes beside the covered ones, and the end card says so.
 - A "Leave" button is always there (not in the guided moment). Some moments cannot be won, so Leave ends it as "You rested" with an honest line: what was reached so far, and that the kin are resting. No question follows.
 - A "New: <reaction>" banner shows for 3 seconds, only when the player's team caused the reaction, with a "why?" button that opens the line. Reactions the world caused are still written in the Reactions book, quietly.
 
@@ -81,7 +81,7 @@ Each event happens in a place that suits it, far from home:
 How an event comes up:
 
 1. The real weather allows it, and the dice agree, at most once a game day. Once a kin understands one idea, the next event comes sooner (see [trail.md](trail.md)).
-2. A sign rises at the spot that the player can see from a screen away: a tall smoke column, a pale band of high water, a glitter of frost. A small arrow at the screen's edge points to it, with the distance in metres.
+2. A sign rises at the spot that the player can see from a screen away: a tall smoke column, a pale band of high water, a glitter of frost. A small arrow at the screen's edge points to it, with the distance in metres. While the moment is on, the same arrow points back to what is being protected (or to the wild kin) if the child has walked out of sight of it.
 3. One line says what and where, with a compass word: "Smoke on the wind, over the heath. Look west."
 4. The moment starts when the player walks within reach, small at first. A fire starts as one patch and spreads slowly for the first half minute.
 5. If the player never goes, the event passes on its own after a few game hours. Nothing is lost, and the line says so: "The rain put the heath fire out."

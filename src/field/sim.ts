@@ -7,7 +7,7 @@ import { bestComboFor } from '../clash/combos'
 import { DEFAULT_SEED, DEFAULT_T, surroundingsAt } from '../clash/surroundings'
 import { rainSince } from '../living/almanac'
 import { fieldXp, maxHp, species, type Game, type Id, type Mon } from '../game'
-import { CALM_TUNE, FIRE_SETUP, FROST_COLD, FROST_TUNE, NEED_WANTS, goalDef, hazard, needFor, unitOf } from './goals'
+import { CALM_TUNE, FIRE_SETUP, FROST_COLD, FROST_TUNE, NEED_WANTS, goalDef, hazard, needFor, rockBy, unitOf } from './goals'
 import { DODGE_COST, around, dangerAt, decide, standSpot, dodgeChance, rand, speedMult, traitsFor, workSpot } from './mind'
 import { SLOT, moveEffect, moveName, movesFor } from './moves'
 import {
@@ -66,11 +66,11 @@ function partyFor(g: Game, out?: Id[]): { id: Id; moves: number }[] {
 }
 /** Whether some living kin on the team knows a move that does one of the wanted things. */
 export const canHelp = (g: Game, wants: readonly Effect[], out?: Id[]) => partyFor(g, out).some((p) => movesFor(p.id, p.moves, wants).length > 0)
-/** The moves that help with each valley event. */
+/** The moves that help with each valley event, wherever it is (warming a rock helps only a plant that has one beside it). */
 export const EVENT_WANTS: Record<EventKind, Effect[]> = {
   fire: ['drench', 'flood', 'bank'],
   flood: ['bank', 'roll'],
-  frost: ['cover', 'drench', 'warm'],
+  frost: ['cover', 'drench'],
 }
 const EVENT_NAME: Record<EventKind, string> = { fire: 'a grass fire', flood: 'a flood', frost: 'a frost night' }
 
@@ -320,7 +320,7 @@ function sendTo(f: Moment, u: Unit, tap: Point) {
     if (s && dist(s.at, tap) < 30) {
       delete s.wait
       to = { ...s.at }
-      wants = EVENT_WANTS.frost
+      wants = rockBy(f, s.at) ? [...EVENT_WANTS.frost, 'warm'] : EVENT_WANTS.frost
     }
   }
   const move = movesFor(u.species, u.moves, wants)[0]
