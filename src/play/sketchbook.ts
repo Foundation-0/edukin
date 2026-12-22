@@ -5,7 +5,8 @@
  * here as postcards that turn over, and what they explained to a kin is written in their own words.
  *
  * Above them are the things they wondered: every question a kin asked aloud is kept, with the way to go and try it,
- * and once the child has a reading or a pattern of their own, that is written under it as the answer.
+ * and once the child has readings or a pattern of their own that answer it, those are written under it. Until then what
+ * they have stands there as "So far", with one more thing to look at.
  */
 import { sketchArt } from '../art/play'
 import { portrait } from '../art/icons'
@@ -14,7 +15,7 @@ import { clockText, dateText } from '../living/almanac'
 import { WONDERS } from '../curiosity/wonders'
 import { answerTo, placeToTry, type AskKey } from '../curiosity/asks'
 import { QUESTIONS } from '../curiosity/questions'
-import { ownText, placeText } from '../living/readingwords'
+import { foundText, placeText } from '../living/readingwords'
 import { wonderChances } from '../living/skyview'
 import { sightingPicture } from '../patterns/pictures'
 import { FIRST_TAGS, PATTERNS, WONDER_TAGS } from '../patterns/tags'
@@ -73,18 +74,15 @@ function askCard(g: Game, key: AskKey): string {
     living = g.living!
   const answer = answerTo(living, key, asked?.at)
   const found = answer.readings
-    .slice(0, answer.done ? 1 : 2)
-    .map((r) => {
-      const text = ownText(r, living)
-      return `<p class="sk-found"><b>${esc(text.value)}</b> <small>${esc(placeText(r, living))}</small></p>`
-    })
+    .slice(0, 2)
+    .map((r) => `<p class="sk-found"><b>${esc(foundText(r, living))}</b> <small>${esc(placeText(r, living))}</small></p>`)
     .join('')
   let end: string
   if (answer.done)
     end = `<p class="sk-yes">You found out.</p>${answer.why ? `<p class="sk-found">${esc(answer.why)}</p>` : found}`
   else {
     const plan = placeToTry(g, key)
-    end = `${found ? `<p class="sk-yes">So far:</p>${found}` : ''}${
+    end = `${found ? `<p class="sk-yes">So far:</p>${found}` : ''}${answer.next ? `<p>${esc(answer.next)}</p>` : ''}${
       'at' in plan
         ? `<button type="button" class="sk-go" data-act="go" data-id="${plan.at.id}">Go and look</button>`
         : `<small class="sk-wait">${esc(plan.why)}</small>${

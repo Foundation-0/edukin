@@ -178,7 +178,7 @@ What the child taps is what the game lights, names, walks to and acts on, all th
 
 ### First times
 
-There are fifteen things the game notices the first time they happen: the first puff of seeds, the first of the child's
+There are sixteen things the game notices the first time they happen: the first puff of seeds, the first of the child's
 own seeds the kin catches, the first seed that floats away on the river, the first time keeping still brought the kin closer, the first seeds carried up
 past the airship, the first two rocks that sound different, the first spores, the first log rolled, and so on. When one happens,
 a small sketch lifts off the spot and drifts into the field book. Nothing opens. The very first sketch of a game
