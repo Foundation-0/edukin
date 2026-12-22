@@ -48,6 +48,11 @@ try {
     timeout: 10000,
   })
 
+  // The shy kin is not about. It chases the seeds blown here, and on a slow machine there is time for it to join. The
+  // hands rest while a new friend is welcomed, whatever part of this check is on.
+  await page.evaluate(() => (window.edumonDev.g.curiosity.emerged.pip = 0))
+  await page.waitForFunction(() => !window.edumonDev.play.state().shy, null, { timeout: 10000 })
+
   // ---- reading the world, and a finger (or a mouse) in it ----
   const wait = (ms) => page.waitForTimeout(ms)
   // `mine` counts the seeds in the air that the child let go: seeds that the wind takes come and go all the time.
@@ -274,14 +279,23 @@ try {
   })
   assert.ok(bank, 'there is a place to stand by the river')
   await wait(600)
-  const flat = await put('pebble', -10, 3)
-  await wait(150)
-  await page.keyboard.press('e')
-  await until(state, (s) => s.holding === 'pebble', 2000, 'E picks the pebble up')
-  before = await state()
-  // Quick, and let go while the hand still moves.
-  await finger.pull(chest(before.hero), { x: 0.75, y: 0.66 }, 66, 6, 8)
-  await finger.up()
+  // Quick, and let go while the hand still moves. On a busy machine this finger is too slow at times for a flick. The
+  // pebble then leaves the hand softly and rightly does not skip, so the flick is made again.
+  let flat
+  for (let i = 0; i < 6; i++) {
+    flat = await put('pebble', -10, 3)
+    await wait(150)
+    await page.keyboard.press('e')
+    await until(state, (s) => s.holding === 'pebble', 2000, 'E picks the pebble up')
+    before = await state()
+    await finger.pull(chest(before.hero), { x: 0.75, y: 0.66 }, 66, 6, 8)
+    await finger.up()
+    const flicked = (l) => l.find((f) => f.id === flat && f.kind === 'thrown')
+    const { speed } = flicked(await until(log, flicked, 2000, 'the pebble is thrown'))
+    if (speed >= 6) break
+    console.log(`     a slow finger: ${speed.toFixed(1)} m/s`)
+    await wait(1500)
+  }
   const skips = await until(log, (l) => l.some((f) => f.id === flat && f.kind === 'skipped'), 4000, 'the pebble skips')
   await shot('skip')
   const stick = await put('stick', -10, 3)

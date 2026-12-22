@@ -827,18 +827,20 @@ try {
     assert.ok(picked >= 3, 'seed heads were walked to and picked: ' + picked)
 
     // On the way somewhere else, a tap on a seed head in reach picks it, and the hero looks round at it.
+    // It is tried from both sides: the wind bares heads all day, and few of them have open ground beside them.
     let round = 0
-    for (const c of alone.slice().reverse()) {
+    const passing = (await clocks()).filter((c, i, all) => !all.some((q) => q !== c && far(q, c) < 22))
+    for (const [c, way] of passing.flatMap((c) => [[c, 1], [c, -1]])) {
       if (round) break
-      const o = await put({ x: c.x + 12, y: c.y + 2 }),
+      const o = await put({ x: c.x + 12 * way, y: c.y + 2 }),
         at = await screen({ x: c.x, y: c.y - 6 }),
-        there = { x: o.x + 100, y: o.y }
-      if (far(o, c) > 16 || o.x - c.x < 8 || !(await page.evaluate((q) => document.elementFromPoint(q.x, q.y)?.id === 'world', at))) continue
+        there = { x: o.x + 100 * way, y: o.y }
+      if (far(o, c) > 16 || (o.x - c.x) * way < 8 || !(await page.evaluate((q) => document.elementFromPoint(q.x, q.y)?.id === 'world', at))) continue
       if (await page.evaluate((p) => window.edumonWorld.pickAt(p.x, p.y), there)) continue
       await tap(there)
       await pass(8)
       const s = await state()
-      if (s.held || s.x - o.x < 1 || far(s, c) > 24) continue
+      if (s.held || (s.x - o.x) * way < 1 || far(s, c) > 24) continue
       await tap({ x: c.x, y: c.y - 6 })
       await pass(3)
       if (!(await state()).held) continue
