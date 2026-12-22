@@ -1,6 +1,7 @@
 import { level } from './skills'
 import { ALPHA, ORIGINS_ON, airshipOpen } from './flags'
 import { chime } from './audio'
+import { doingWords, type Doing } from './play/doing'
 import { morph } from './morph'
 import { REACTIONS } from './field/surfaces'
 import { touchVerb } from './play/answers'
@@ -28,13 +29,10 @@ import { hatchling } from './art/hatchlings'
 import { icon, portrait } from './art/icons'
 import { readyProjects } from './fieldwork'
 import { region } from './land'
-import { targetName, type Target } from './world'
 import { skyAt } from './living/almanac'
 import { pending } from './living/kit'
 import { progress } from './living/patterns'
 import { paintDial, spokenSky } from './living/skyview'
-import { specimenName } from './living/specimens'
-import type { Specimen } from './living/types'
 import { progressCount } from './curiosity/emergence'
 import { nextQuestion, pillShown } from './curiosity/trail'
 import { readyPair } from './patterns/sightings'
@@ -174,7 +172,7 @@ function leadCard(g: Game) {
       </div>
     </button>`
 }
-export function hud(g: Game, root: HTMLElement, near?: Target, spec?: Specimen, touched = true) {
+export function hud(g: Game, root: HTMLElement, now?: Doing) {
   const news = bookNews(g) || root.dataset.sketched === 'true'
   const has = earned(g)
   const here = region(g.position)
@@ -240,21 +238,20 @@ export function hud(g: Game, root: HTMLElement, near?: Target, spec?: Specimen, 
     <div id="keys" data-own></div>`,
   )
   dial(g)
-  proximity(g, near, spec, touched)
+  proximity(g, now)
 }
 /**
- * The prompt for what E would do now: a creature or landmark first, then the specimen within reach. A specimen
- * is touched first and examined second, so the words follow: "Shake" a tree, then "Examine" it.
+ * The big button: what E would do now, in the same words and at the same moment (src/play/doing.ts). While the hero
+ * is on the way to a thing it already says what will happen there.
  */
-export function proximity(g: Game, t?: Target, s?: Specimen, touched = true) {
+export function proximity(g: Game, now?: Doing) {
   const keys = document.querySelector('#keys')
   if (!keys) return
-  const verb = (s && !touched && touchVerb(s)) || 'Examine'
-  const name = t ? targetName(t) : s && g.living ? `${verb} · ${specimenName(g.living, s)}` : ''
+  const name = now ? doingWords(now) : ''
   morph(
     keys,
     name
-    ? `<button class="prompt" data-do="interact">${isTouch() ? '<b class="tap">Tap</b>' : '<kbd>E</kbd>'} ${name} ${forward}</button>`
+    ? `<button class="prompt${now?.going ? ' going' : ''}" data-do="interact">${isTouch() ? '<b class="tap">Tap</b>' : '<kbd>E</kbd>'} ${name} ${forward}</button>`
     : isTouch()
       ? // The touch hint is for the very start: once the first kin has joined, the child knows how to move.
         g.team.length

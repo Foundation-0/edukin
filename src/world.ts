@@ -1,10 +1,13 @@
 import { beanSprite } from './art/valley-lab'
 import { freshBeds } from './bean-model'
 import { skyship, skyshipDusk } from './art/sky-world'
-import { active, awaitingEvolution, canEncounter, evolved, shownEvolved, species, type Game, type Id } from './game'
+import { active, awaitingEvolution, canEncounter, evolved, shownEvolved, shownName, species, type Game, type Id } from './game'
 import { dress, lookOf, stamp, stampSway, scenery, STAKE_GAP, type Motion, type Placed, type Sprite } from './scenery'
 import type { PlayEnv, PlayView } from './play/view'
 import { chooseInteraction } from './play/priority'
+import { FINGER_PX, around, hits, leads, press, slide, wasTap, wayRound, type Press } from './play/finger'
+import { touchVerb } from './play/answers'
+import { sameDoing, type Doing } from './play/doing'
 import { stir } from './stir'
 import {
   blades,
@@ -56,6 +59,7 @@ import {
   drawRainbow,
   drawReveal,
   drawRim,
+  rimArt,
   drawSign,
   drawSwallows,
   drawTell,
@@ -65,6 +69,7 @@ import {
   type NoticeIcon,
 } from './art/curiosity'
 import { GROUND_TILE } from './art/terrain'
+import { STIR_FOR, drawSleeper, rock } from './art/sleeper'
 import { audioUnlocked, evolveChord, evolveRise, playMotif, setAmbient } from './audio'
 import { surroundingsAt } from './clash/surroundings'
 import {
@@ -144,6 +149,7 @@ import {
   river,
   riverWidth,
   water,
+  onBridge,
   bridges,
   wild,
   home,
@@ -176,7 +182,7 @@ import { MINUTES_PER_SECOND, type Living, type Sky, type Specimen } from './livi
 import { ALPHA, airshipOpen } from './flags'
 import { AIR, H as STEP, MAP, WATER } from './physics/units'
 import { relax } from './physics/num'
-import { HERO, KIN_FOLLOW, followWant, routeWant, slideMove, slopePace, stepWalker, windPace, type Vel } from './physics/walker'
+import { arriveSpeed, HERO, KIN_FOLLOW, followWant, routeWant, slideMove, slopePace, stepWalker, windPace, type Vel } from './physics/walker'
 import { camOf, camSnap, camStep } from './physics/camera'
 import { wheelStep } from './physics/water'
 import { advance, simTime, stepper } from './physics/step'
@@ -415,7 +421,8 @@ export function world(
     paused: () => boolean
     moved: () => void
     changeLocation: (name: string) => void
-    proximity: (target?: Target) => void
+    /** What E and the big button would do now, or nothing. Told each time it changes. */
+    doing: (d?: Doing) => void
     message: (s: string) => void
     pet: () => void
     /** A tap on one of the friends that follow behind the lead kin. */
@@ -425,8 +432,6 @@ export function world(
     inspect: (s: Specimen) => void
     /** About once a second while the world runs: game minutes for the caller to add to `g.living.t`. */
     tick: (minutes: number) => void
-    /** The specimen E would inspect now, or none. The world draws its own label beside it as well. */
-    nearby: (s?: Specimen, touched?: boolean) => void
     /** The player examined a stirring sign of a species (first time or again). */
     sign?: (id: Id) => void
     /**
@@ -559,12 +564,18 @@ export function world(
     hoverThing: Thing | undefined,
     destThing: Thing | undefined,
     // Play: somewhere the hero is walking to do something with their hands, and the specimen last touched.
-    destPlay: { walk: Point; reach: number; then: () => void } | undefined,
+    destPlay: { walk: Point; reach: number; then: () => void; at?: Point; key?: string } | undefined,
     attended: { id: string; at: number } | undefined,
     /** A specimen the hero is walking to in order to look through the lens (sent by the field book). */
     lookFor: string | undefined,
-    toldTouched = false,
-    toldSpec: Specimen | undefined,
+    /**
+     * What the child last meant, by tapping it or reaching for it: it stays the thing to act on while the hero stands
+     * by it, whatever else is nearer. `from` is where the hero stood, and `tapped` is whether a finger chose it.
+     */
+    meant: { t?: Target; s?: Specimen; th?: Thing; from: Point; tapped: boolean } | undefined,
+    /** What E would do, as last told to the caller, and in full. */
+    doing: Doing | undefined,
+    now: ReturnType<typeof decide>,
     prompt: (Point & { w: number; h: number; act: () => void }) | undefined
   // What only lasts a moment lives here, never in the saved game: how fast the hero and the companion are
   // moving, where the last step left them, and the spring the camera rides on.
@@ -1080,7 +1091,7 @@ export function world(
     }
     return box ? { t: box } : {}
   }
-  const toWorld = (e: MouseEvent) => ({
+  const toWorld = (e: { clientX: number; clientY: number }) => ({
     x: cam.x + ((e.clientX - canvas.offsetLeft) * canvas.width) / canvas.clientWidth,
     y: cam.y + ((e.clientY - canvas.offsetTop) * canvas.height) / canvas.clientHeight,
   })
@@ -1131,6 +1142,10 @@ export function world(
    * standing on (the centre of the ring, where Horolune also waits) is what you mean.
    */
   function sense(): { t?: Target; s?: Specimen; th?: Thing } {
+    // On the way to something, that is what it is about. Once there it stays so, until the hero walks off.
+    if (goal()) return { t: dest, s: destSpec, th: destThing }
+    if (meant && !stillMeant(meant)) meant = undefined
+    if (meant) return { t: meant.t, s: meant.s, th: meant.th }
     const th = closestThing(),
       found = senseTarget()
     // A sign or an instrument in the grass wins when it is at least as near as what else is in reach.
@@ -1156,15 +1171,34 @@ export function world(
       t = undefined
     return { t, s: t ? undefined : s }
   }
-  const stop = () => {
-    keys.clear()
+  /** Whether the hero is on the way to do something, and not only to a spot. */
+  const goal = () => !!(dest || destSpec || destThing || destPlay)
+  /** The hero may shuffle about beside what was tapped. This far from where it was reached, the child has moved on. */
+  const MOVED_ON = 14
+  function stillMeant(m: NonNullable<typeof meant>) {
+    if (distance(hero, m.from) > MOVED_ON) return false
+    if (m.s) return gap(m.s) < reach(m.s)
+    if (m.t) return (m.t.id === 'airship' || present(m.t)) && distanceTo(m.t) < 36
+    const th = m.th
+    return !!th && distance(th, hero) < PICK_RANGE && things.some((q) => q.kind === th.kind && q.id === th.id)
+  }
+  /** Gives up the walk and whatever it was for. A held key or a leading finger goes on moving the hero. */
+  const halt = () => {
     route = []
     dest = destSpec = undefined
     destThing = undefined
     destPlay = undefined
-    mouse = hover = hoverSpec = undefined
+    mouse = hover = hoverSpec = hoverThing = undefined
     canvas.style.cursor = 'crosshair'
   }
+  /** Stands the hero still: a panel, a battle or a film has the screen, and will not hear a key or a finger lift. */
+  const stop = () => {
+    halt()
+    keys.clear()
+    finger = undefined
+  }
+  /** The way to a spot, for the hero's feet: as straight as the land allows. */
+  const wayTo = (p: Point) => paths.smooth(hero, paths.route(hero, p), p)
   /**
    * The hero and the companion stand still at once. For a card that opens in mid stride and a page that is put away:
    * the world waits meanwhile, and a hero that kept its speed would slide on by itself when it is let go again.
@@ -1182,65 +1216,176 @@ export function world(
    * The hero is at a specimen and reaches for it. With play, the first reach touches it and the valley answers;
    * a second reach soon after (E again, or another tap on it) is the closer look through the lens.
    */
-  function reachFor(s: Specimen) {
+  function reachFor(s: Specimen, tapped: boolean) {
     const look = lookFor === s.id
     lookFor = undefined
     if (!events.play || look) return events.inspect(s)
-    if (attended?.id === s.id && wall - attended.at < 12) return events.inspect(s)
+    // Just after a breath E goes on playing: it touches again, and only a tap on the thing itself asks for the lens.
+    if (touchedNow(s) && (tapped || !blewLately())) return events.inspect(s)
     // Things with nothing to shake, knock or brush go straight to the closer look.
     if (!events.play.touch(s, playEnv())) return events.inspect(s)
     attended = { id: s.id, at: wall }
   }
-  /** Whether the specimen in reach has just been touched, so that the next reach is the lens. */
-  const touchedNow = () => !events.play || (!!attended && attended.id === nearSpec?.id && wall - attended.at < 12)
+  /** Whether a specimen has just been touched, so that the next reach is the lens. */
+  const touchedNow = (s: Specimen) => !events.play || (!!attended && attended.id === s.id && wall - attended.at < 12)
   // Where to stand for a close look: the nearest reachable spot within reach of a thing you cannot walk
   // through (on any side of it), or on its spot.
   const beside = (s: Specimen) =>
     s.block ? (stand(s, hero, 2) ?? stand(s, hero) ?? { x: s.x, y: s.y + s.block.dy + s.block.ry + 5 }) : s
   function walkTo(p: Point, t?: Target | Specimen | Thing) {
     if (shot) return
-    stop()
+    halt()
+    meant = undefined
     if (t && isThing(t)) {
-      if (distance(t, hero) < PICK_RANGE) return examine(t)
-      route = paths.route(hero, t)
+      if (distance(t, hero) < PICK_RANGE) return use(t, true)
+      route = wayTo(t)
       destThing = t
       return
     }
     if (t && isSpecimen(t)) {
-      if (gap(t) < reach(t)) return reachFor(t)
-      route = paths.route(hero, beside(t))
+      if (gap(t) < reach(t)) return use(t, true)
+      route = wayTo(beside(t))
       destSpec = t
       return
     }
     // A tap on a target's picture can land where nobody can stand. Then head for the target itself.
     const target = t?.id === 'home' ? { x: t.x - 16, y: t.y + 6 } : t && !paths.walkable(p.x, p.y) ? t : p
-    route = paths.route(hero, target)
+    route = wayTo(target)
     dest = t
-    if (t && distanceTo(t) < 34) {
-      stop()
+    if (t && distanceTo(t) < 34) use(t, true)
+  }
+  /** The hero has reached what the child meant, and does what a hand does with it. */
+  function use(t: Target | Specimen | Thing, tapped = false) {
+    halt()
+    const from = { x: hero.x, y: hero.y }
+    if (isThing(t)) {
+      meant = { th: t, from, tapped }
+      examine(t)
+    } else if (isSpecimen(t)) {
+      meant = { s: t, from, tapped }
+      reachFor(t, tapped)
+    } else {
+      meant = { t, from, tapped }
       events.interact(t)
     }
   }
+  // ---------- the finger ----------
+
+  /** The press on the valley now, and what it is on: that is lit and named while the finger is down. */
+  let finger: (Press & { touch: boolean; on: ReturnType<typeof under>; chip: boolean }) | undefined,
+    /** The click that ends this press has nothing left to do. */
+    spent = false,
+    /** The last press was a finger's, for browsers whose click does not say. */
+    byFinger = false,
+    /** A press that ended as a tap, for a browser that sends no click after a long one. */
+    unclicked = 0
+  const cssNow = () => canvas.clientHeight / canvas.height || 1
+  /** What is under a point. A finger is blunt: a miss between two petals is a hit on the flower. */
+  function under(p: Point, blunt: boolean) {
+    const at = pick(p)
+    // A tap on the planks means to cross. The chip and E still offer a look at the bridge.
+    if (at.s?.kind === 'structure' && onBridge(p.x, p.y)) return {}
+    if (!blunt || at.t || at.s || at.th || waterAt(p)) return at
+    for (const q of around(p, 8 / cssNow())) {
+      const near = pick(q)
+      if (near.t || near.s || near.th) return near
+    }
+    return at
+  }
+  const onKin = (p: Point) => companionHere() && distance(p, { x: partner.x, y: partner.y - 13 }) < 18
+  /** A tap on the hero is on the hero (it means "stop here"), and not a near miss on whatever grows beside them. */
+  const onHero = (p: Point) => Math.abs(p.x - hero.x) < 10 && p.y > hero.y - 32 && p.y < hero.y + 4
+  /** Whether a press is on the chip. For a finger it is bigger than it looks, but never at the cost of a thing beside it. */
+  function onChip(p: Point, blunt: boolean) {
+    if (!prompt) return false
+    if (hits(p, prompt)) return true
+    if (!blunt || !hits(p, prompt, FINGER_PX / cssNow()) || onKin(p) || events.play?.over(p, playEnv())) return false
+    const at = pick(p)
+    return !at.t && !at.s && !at.th
+  }
+  canvas.addEventListener('pointerdown', (e) => {
+    clearTimeout(unclicked)
+    if (finger && finger.id !== e.pointerId) return
+    spent = false
+    byFinger = e.pointerType === 'touch'
+    finger = undefined
+    if (e.button !== 0 || events.paused() || shot || ceremony || fighting()) return
+    const p = toWorld(e),
+      blunt = byFinger && !onHero(p),
+      on = under(p, blunt),
+      chip = onChip(p, blunt),
+      // A clock or a kin is not in `on`: ask play without doing anything.
+      toy = !!events.play?.over(p, playEnv(blunt)),
+      bare = !chip && !toy && !on.t && !on.s && !on.th && !onKin(p)
+    finger = { ...press(e.pointerId, { x: e.clientX, y: e.clientY }, wall, bare), touch: byFinger, on, chip }
+  })
   canvas.addEventListener('pointermove', (e) => {
+    if (finger?.id === e.pointerId) {
+      const was = finger.leading
+      slide(finger, { x: e.clientX, y: e.clientY })
+      if (finger.leading && !was) startLead()
+      if (finger.leading) return
+    }
     if (e.pointerType === 'touch' || fighting()) return
     mouse = toWorld(e)
     if (events.moment?.active) events.moment.aim(mouse)
-    const under = pick(mouse)
-    ;({ t: hover, s: hoverSpec } = under)
-    hoverThing = under.th
+    const at = pick(mouse)
+    ;({ t: hover, s: hoverSpec } = at)
+    hoverThing = at.th
     canvas.style.cursor =
-      hover || hoverSpec || hoverThing || (companionHere() && distance(mouse, partner) < 21) ? 'pointer' : 'crosshair'
+      hover || hoverSpec || hoverThing || waterAt(mouse) || (companionHere() && distance(mouse, partner) < 21) ? 'pointer' : 'crosshair'
   })
   canvas.addEventListener('pointerleave', () => {
     mouse = hover = hoverSpec = hoverThing = undefined
   })
+  const lifted = (e: PointerEvent) => {
+    if (!finger || finger.id !== e.pointerId) return
+    const f = finger
+    finger = undefined
+    spent = e.type === 'pointercancel' || !wasTap(f, wall)
+    // A long press may bring no click. The tap is acted on all the same, once a click has had time to come.
+    if (!spent && f.touch) {
+      const p = toWorld(e)
+      unclicked = window.setTimeout(() => {
+        spent = true
+        tapAt(p, true)
+      }, 90)
+    }
+  }
+  canvas.addEventListener('pointerup', lifted)
+  canvas.addEventListener('pointercancel', lifted)
+  // Holding a finger down leads the hero. It never brings up the browser's own menu for a picture.
+  canvas.addEventListener('contextmenu', (e) => {
+    if (finger || byFinger) e.preventDefault()
+  })
+  /** Where on the ground the leading finger is now. The view moves under it, so it is worked out afresh. */
+  const leadTo = () => (finger?.leading ? toWorld({ clientX: finger.at.x, clientY: finger.at.y }) : undefined)
+  /** The hero follows the finger from now on: the walk it was on is over, and so is what was tapped before. */
+  function startLead() {
+    halt()
+    meant = undefined
+    keys.clear()
+    try {
+      canvas.setPointerCapture(finger!.id)
+    } catch {
+      // The pointer has just gone. The lead ends with it.
+    }
+  }
   // Taps act on click, after the finger lifts, so the click of the same touch cannot land on a panel that
   // the tap itself opened.
   canvas.addEventListener('click', (e) => {
+    clearTimeout(unclicked)
     // A tap while a companion changes hurries it along (after the first couple of seconds).
     if (ceremony && !events.paused() && e.button === 0) return hurryCeremony()
-    if (events.paused() || e.button !== 0 || shot) return
-    const p = toWorld(e)
+    if (spent) {
+      spent = false
+      return
+    }
+    if (e.button === 0) tapAt(toWorld(e), byFinger)
+  })
+  function tapAt(p: Point, touch: boolean) {
+    const blunt = touch && !onHero(p)
+    if (events.paused() || shot || ceremony) return
     if (fighting()) return events.battle!.tap(p)
     if (events.moment?.active) {
       // In a moment a tap does what it lands on: the moment's own prompt, else it walks there. It never opens a card
@@ -1249,33 +1394,29 @@ export function world(
       return
     }
     // The prompt beside a specimen is a button too, for players without a keyboard.
-    if (prompt && Math.abs(p.x - prompt.x) <= prompt.w / 2 && Math.abs(p.y - prompt.y) <= prompt.h / 2) {
-      const act = prompt.act
-      stop()
+    if (onChip(p, blunt)) {
+      const act = prompt!.act
+      halt()
       act()
       return
     }
+    const { t, s, th } = under(p, blunt)
     if (events.play) {
       // Play first: a clock to pick, a breath to blow, the shy kin to stroke.
-      // A sign, instrument, landmark or companion the tap lands nearer to than the clock is what it means.
-      const under0 = pick(p),
-        rivals: number[] = []
-      if (under0.th) rivals.push(distance(under0.th, p))
-      if (under0.t) rivals.push(distance(under0.t, p))
-      if (!fighting() && companionHere()) rivals.push(distance(p, { x: partner.x, y: partner.y - 13 }) - 4)
-      const used = events.play.tap(p, playEnv(), rivals.length ? Math.min(...rivals) : Infinity)
-      if (used === true) return stop()
-      if (used) {
-        stop()
-        route = paths.route(hero, used.walk)
-        destPlay = used
-        return
-      }
+      // A sign, instrument, landmark, companion or the hero, when the tap lands nearer to it than to the clock, is
+      // what it means.
+      const rivals: number[] = []
+      if (th) rivals.push(distance(th, p))
+      if (t) rivals.push(distance(t, p))
+      if (companionHere()) rivals.push(distance(p, { x: partner.x, y: partner.y - 13 }) - 4)
+      if (onHero(p)) rivals.push(Math.abs(p.x - hero.x))
+      const used = events.play.tap(p, playEnv(blunt), rivals.length ? Math.min(...rivals) : Infinity, s?.id)
+      if (used === true) return halt()
+      if (used) return fetch(used)
     }
-    const { t, s, th } = pick(p)
     if (th) return walkTo(th, th)
-    if (!t && companionHere() && distance(p, { x: partner.x, y: partner.y - 13 }) < 18) {
-      stop()
+    if (!t && onKin(p)) {
+      halt()
       // While the companion is wondering about something, a tap on it asks what.
       if (listening()) ask()
       // One that is ready to grow starts its moment. Any other time it is glad of the hand, and no page opens.
@@ -1285,60 +1426,185 @@ export function world(
     // A friend in the line behind. Like the lead it wins over the plant it stands in front of, for a tap on its body.
     const mate = !t && tailHere() ? tail.at(p, s ? 13 : 16) : undefined
     if (mate && events.friend) {
-      stop()
+      halt()
       events.friend(mate)
       return
     }
     if (s) walkTo(s, s)
+    else if (!t && waterAt(p) && events.play) tapWater(p)
     else walkTo(p, t)
-  })
+  }
+  /** Walks to where play wants the hero, to do something there with their hands. */
+  function fetch(used: NonNullable<typeof destPlay>) {
+    halt()
+    meant = undefined
+    route = wayTo(used.walk)
+    destPlay = used
+  }
+  /** Open water with nothing over it: not a bridge deck, not the stones. */
+  const waterAt = (p: Point) => water(p.x, p.y) && !onBridge(p.x, p.y) && !paths.walkable(p.x, p.y)
+  /** From this near, a tap on water throws a pebble there at once. Farther off, the hero walks to the bank first. */
+  const THROW = 96
+  function tapWater(p: Point) {
+    const lob = () => {
+      face(p.x - hero.x, p.y - hero.y)
+      // The companion looks where it went.
+      lookUntil = wall + 1.6
+      lookFlip = p.x > partner.x
+      events.play?.toss(p, playEnv())
+    }
+    if (distance(p, hero) <= THROW) return lob()
+    halt()
+    meant = undefined
+    const bank = bankNear(p)
+    // Water with no way to its edge: as near as the land goes, like any tap on ground nobody can stand on.
+    if (!bank) return walkTo(p)
+    fetch({ walk: bank, reach: 5, then: lob, at: p })
+  }
+  /** Dry open ground at the water's edge, near a spot on the water, on the side the hero can come to it from. */
+  function bankNear(p: Point): Point | undefined {
+    let best: Point | undefined,
+      score = Infinity
+    for (let r = 8; r <= THROW; r += 8)
+      for (let i = 0; i < 24; i++) {
+        const a = (i / 24) * Math.PI * 2,
+          q = { x: p.x + Math.cos(a) * r, y: p.y + Math.sin(a) * r }
+        if (!paths.walkable(q.x, q.y) || water(q.x, q.y) || !reachable.open[paths.index(q.x, q.y)]) continue
+        const d = distance(q, hero) + r * 0.5
+        if (d < score) {
+          best = q
+          score = d
+        }
+      }
+    return best
+  }
   function keyboard(key: string, isDown: boolean) {
     if (isDown && ceremony && (key === ' ' || key === 'enter')) hurryCeremony()
     if (isDown && (shot || fighting())) return
     if (isDown) {
-      route = []
-      dest = destSpec = undefined
+      // A key takes over from a walk to anywhere, whatever it was for.
+      halt()
+      if (finger?.leading) finger = undefined
       keys.add(key)
     } else keys.delete(key)
   }
   let lookUntil = 0,
     lookFlip = false,
-    toldGetCloser = false,
     hoverQuiet = 3
-  function interact() {
-    if (shot) return
-    const { t, s, th } = sense()
-    // The nearest thing wins. A held clock is blown; a ripe clock is picked only when nothing else is nearer.
-    if (events.play) {
-      const clock = events.play.reach(playEnv())
+  /** The hero turns to face along (x, y). Close to a diagonal it keeps the way it has, so it never flickers. */
+  function face(x: number, y: number) {
+    const across = facing === 'left' || facing === 'right',
+      ax = Math.abs(x) * (across ? 1.2 : 1),
+      ay = Math.abs(y) * (across ? 1 : 1.2)
+    if (ax > ay) facing = x > 0 ? 'right' : 'left'
+    else if (ay > 0) facing = y > 0 ? 'down' : 'up'
+  }
+  /** For ten seconds after a breath the hand wants to do it again: another clock, and never a form. */
+  const AGAIN = 10
+  const blewLately = () => !!events.play && events.play.sinceBlow(wall) < AGAIN
+  /** How far off another ripe clock may be to be offered. */
+  const ANOTHER = 110
+  /**
+   * What E, the big button and the chip do now. One answer for all of them (src/play/doing.ts), with the thing it is
+   * about and the way to do it.
+   */
+  function decide(): (Doing & { t?: Target; s?: Specimen; th?: Thing; clock?: string; run: () => void }) | undefined {
+    const play = events.play
+    if (events.moment?.active || fighting()) return undefined
+    // A held clock is always for blowing, walking or not.
+    if (play?.holding) return { act: 'blow', run: () => void play.interact(playEnv()) }
+    const { t, s, th } = sense(),
+      going = goal(),
+      // The hero is on the way, and will do it on getting there.
+      onTheWay = () => {}
+    if (destPlay) return destPlay.key ? { act: 'pick', going, clock: destPlay.key, run: onTheWay } : undefined
+    if (play && !going) {
+      // The nearest thing wins: a ripe clock is picked only when nothing else is nearer, or was meant.
+      const clock = play.reach(playEnv())
       const choice = chooseInteraction({
-        held: events.play.holding,
+        held: false,
         clock: clock?.dist,
         thing: th ? distance(th, hero) : undefined,
         target: t ? distanceTo(t) : undefined,
         companion: listening() && companionHere() ? distance(hero, partner) : undefined,
         specimen: s ? { gap: gap(s), patch: !!clock?.patch && clock.patch === s.id } : undefined,
+        meant: !!meant?.tapped,
       })
-      if (choice !== 'other' && events.play.interact(playEnv())) return stop()
+      if (choice === 'pick')
+        return {
+          act: 'pick',
+          clock: clock?.key,
+          run: () => {
+            halt()
+            play.interact(playEnv())
+          },
+        }
     }
     // While the companion sits wondering by something, E asks it what, when the hero is beside it or nothing
     // else is in reach. Otherwise E does what it always does.
-    if (listening() && companionHere() && (distance(hero, partner) < 56 || (!t && !s && !th))) return ask()
+    if (!going && !meant?.tapped && listening() && companionHere() && (distance(hero, partner) < 56 || (!t && !s && !th)))
+      return { act: 'ask', name: shownName(active(g)), run: ask }
     if (th) {
-      stop()
-      examine(th)
-    } else if (t) {
-      stop()
-      events.interact(t)
-    } else if (s) {
-      stop()
-      reachFor(s)
-    } else if (companionHere() && distance(hero, partner) < 70 && events.play?.pat(playEnv())) {
-      // Nothing else in reach: the hand goes to the kin.
-    } else if (!toldGetCloser) {
-      toldGetCloser = true
-      events.message('Get closer to something')
+      const at = th
+      return { act: th.kind === 'sign' ? 'look' : 'take', name: thingName(th), going, th, run: going ? onTheWay : () => use(at) }
     }
+    if (t) return { act: 'visit', name: nameOf(t), going, t, run: going ? onTheWay : () => use(t) }
+    const blew = !!play && !going && !meant?.tapped && blewLately()
+    if (blew && (!s || s.kind === 'flower' || s.kind === 'moss')) {
+      const next = play.another(playEnv(), ANOTHER)
+      if (next) return { act: 'another', clock: next.key, run: () => fetch(next) }
+    }
+    if (!s) return undefined
+    const look = !play?.touches(s) || (!blew && touchedNow(s))
+    return { act: look ? 'examine' : 'touch', verb: touchVerb(s), name: specimenName(living, s), going, s, run: going ? onTheWay : () => use(s) }
+  }
+  const nameOf = (t: Target) => (t.id === 'airship' && !airshipOpen(g) ? 'Sleeping airship' : targetName(t))
+  function interact() {
+    if (shot) return
+    const now = decide()
+    if (now) now.run()
+    else if (!events.moment?.active && !fighting()) beckon()
+  }
+  let shipPush = { n: 0, at: -99 }
+  let beckoned = -9,
+    /** What the hero or the companion has just pointed out: it is lit for a moment. */
+    pointedOut: { s?: Specimen; clock?: string; until: number } | undefined,
+    /** The companion hops once, to say "over there". */
+    pointHop = -9
+  /**
+   * E with nothing in reach still answers, and never in words: the nearest thing worth a visit is pointed out. With
+   * nothing near, or on a second press, the hand goes to the kin.
+   */
+  function beckon() {
+    if (wall - beckoned < 0.8 || !events.play) return
+    const env = playEnv(),
+      again = wall - beckoned < 4
+    beckoned = wall
+    // Asked again before the child has gone anywhere, the kin at hand is glad of a stroke instead.
+    const kinBy = companionHere() && distance(hero, partner) < 70
+    if (again && kinBy && events.play.pat(env)) return
+    const ripe = events.play.ripe(env, 150)
+    let s: Specimen | undefined
+    if (!ripe) {
+      let score = 220
+      for (const q of inReach) {
+        const d = distance(q, hero)
+        if (d < score && visible(q) && standable(q)) {
+          s = q
+          score = d
+        }
+      }
+    }
+    const at = ripe ?? s
+    if (!at && kinBy && events.play.pat(env)) return
+    if (at && !walking) face(at.x - hero.x, at.y - hero.y)
+    if (at && companionHere()) {
+      lookUntil = wall + 1.6
+      lookFlip = at.x > partner.x
+      pointHop = wall
+    }
+    if (at) pointedOut = { s, clock: ripe?.key, until: wall + 1.4 }
+    events.play.beckon(env, at)
   }
   /** Looks at a sign or picks up an instrument. */
   function examine(th: Thing) {
@@ -1779,7 +2045,7 @@ export function world(
     for (const w of watch.update(happening, inView)) {
       // The companion turns to look at it too, the way the hero is facing, for a few seconds.
       if (companionHere() && (facing === 'left' || facing === 'right')) {
-        lookFlip = facing === 'left'
+        lookFlip = facing === 'right'
         lookUntil = wall + 4
       }
       events.wonder?.(w.id, w.strength, { x: hero.x, y: hero.y })
@@ -1969,6 +2235,8 @@ export function world(
       resize()
     } else if (on && Math.abs(events.battle!.inset() - fitInset) > 40) resize()
     if (on) notice = undefined
+    // Holding the ground becomes leading, a moment after the finger has come to rest on it.
+    if (finger && !finger.leading && !on && leads(finger, wall)) startLead()
     const held = (a: string, b: string) => Number(keys.has(a) || keys.has(b))
     const dx = held('d', 'arrowright') - held('a', 'arrowleft'),
       dy = held('s', 'arrowdown') - held('w', 'arrowup')
@@ -2010,12 +2278,24 @@ export function world(
       const far = Math.hypot(dx, dy)
       want = { x: dx / far, y: dy / far }
       pace = paceToward(want.x, want.y)
+    } else if (finger?.leading) {
+      // Following the finger: as fast as the legs go, and easing down to stand under it.
+      const to = leadTo()!,
+        far = distance(to, hero)
+      if (far > 5) {
+        const u = { x: (to.x - hero.x) / far, y: (to.y - hero.y) / far }
+        pace = paceToward(u.x, u.y)
+        const share = Math.min(1, arriveSpeed(far - 4, HERO, grip) / Math.max(1, HERO.top * pace))
+        want = { x: u.x * share, y: u.y * share }
+      }
     }
-    const length = Math.hypot(want.x, want.y)
-    if (length > 0.0001) {
-      // The hero faces the way it means to go, not the way it is sliding.
-      if (Math.abs(want.x) > Math.abs(want.y)) facing = want.x > 0 ? 'right' : 'left'
-      else facing = want.y > 0 ? 'down' : 'up'
+    const asked = Math.hypot(want.x, want.y) > 0.0001
+    // The hero faces the way it means to go, not the way it is sliding.
+    if (asked) face(want.x, want.y)
+    // Walking straight at a trunk or a boulder goes round it.
+    if (asked && !route.length) {
+      const side = wayRound(hero, want, (x, y) => paths.walkable(x, y), (x, y) => water(x, y))
+      if (side) want = { x: side.x * 0.6, y: side.y * 0.6 }
     }
     heroPace = pace
     stepWalker(heroVel, want, HERO, pace, grip, dt)
@@ -2044,7 +2324,8 @@ export function world(
       route = []
       balked = 0
     }
-    walking = keyed || route.length > 0 || pacing > 6
+    // Pushing at a wall or a bank is standing still: the legs rest, and a shy kin that waits for stillness sees it.
+    walking = pacing > 6
     if (walking) {
       hasMoved = true
       // The hero's feet keep the music's time: two footfalls to each eighth of the bar, and the one that falls on
@@ -2097,29 +2378,29 @@ export function world(
     if (tailHere() && !shot) tail.step(dt, hero, g.team.filter((m) => m.id !== g.lead).map((m) => m.id), openHere)
     if (dest && (distanceTo(dest) < 29 || !route.length)) {
       const t = dest
-      stop()
+      halt()
       if (distanceTo(t) < 36) {
         events.moved()
-        events.interact(t)
+        use(t, true)
       } else events.message('Try approaching from the path.')
     }
     if (destThing && (distance(destThing, hero) < PICK_RANGE - 8 || !route.length)) {
       const th = destThing
-      stop()
+      halt()
       events.moved()
-      if (distance(th, hero) < PICK_RANGE) examine(th)
+      if (distance(th, hero) < PICK_RANGE) use(th, true)
       else events.message('You cannot get close enough to that from here.')
     }
     if (destSpec && (gap(destSpec) < (destSpec.block ? 5 : 13) || !route.length)) {
       const s = destSpec
-      stop()
+      halt()
       events.moved()
-      if (gap(s) < reach(s)) reachFor(s)
+      if (gap(s) < reach(s)) use(s, true)
       else events.message('You cannot get close enough to that from here.')
     }
     if (destPlay && (distance(destPlay.walk, hero) < destPlay.reach || !route.length)) {
       const d = destPlay
-      stop()
+      halt()
       events.moved()
       if (distance(d.walk, hero) < d.reach + 16) d.then()
     }
@@ -2129,21 +2410,12 @@ export function world(
       previous = place
     }
     explore()
-    const { t, s, th } = sense()
-    if (t !== near) {
-      near = t
-      events.proximity(t)
-    }
-    if (attended && attended.id !== s?.id && wall - attended.at > 1.5) attended = undefined
-    // With a clock in hand, E blows it: no specimen is offered for a closer look until it is blown.
-    const offered = events.play?.holding ? undefined : s
-    if (s !== nearSpec || touchedNow() !== toldTouched || offered !== toldSpec) {
-      nearSpec = s
-      toldSpec = offered
-      toldTouched = touchedNow()
-      events.nearby(offered, toldTouched)
-    }
-    nearThing = th
+    now = decide()
+    near = now?.t
+    nearSpec = now?.s
+    nearThing = now?.th
+    if (attended && attended.id !== nearSpec?.id && wall - attended.at > 1.5) attended = undefined
+    if (!sameDoing(doing, now)) events.doing((doing = now))
     if (walking) {
       hover = hoverSpec = hoverThing = mouse = undefined
       canvas.style.cursor = 'crosshair'
@@ -2170,6 +2442,40 @@ export function world(
     camSnap(camSpring, aim)
     return aim
   }
+  /** The names on the screen now. */
+  let labels: string[] = []
+  /** How brightly each specimen the hand means is lit, 0 to 1. It eases in and out. */
+  const lamps = new Map<string, number>()
+  let lampAt = 0,
+    /** While the hand means one thing, the outlines that say "look here" elsewhere are put out: 0 lit, 1 out. */
+    hush = 0
+  /** What to light: under a finger or the mouse, or else what the hand would act on or has just pointed out. */
+  function aimedAt(): { t?: Target; s?: Specimen; th?: Thing; clock?: string; any: boolean } {
+    const none = { any: false }
+    if (fighting() || events.moment?.active || ceremony || events.paused()) return none
+    const on = finger && !finger.leading ? finger.on : undefined
+    if (on && (on.t || on.s || on.th)) return { ...on, any: true }
+    if ((hover || hoverSpec || hoverThing) && wall >= hoverQuiet) return { t: hover, s: hoverSpec, th: hoverThing, any: true }
+    if (now) return { t: now.t, s: now.s, th: now.th, clock: now.clock, any: now.act !== 'blow' && now.act !== 'ask' }
+    if (pointedOut && wall < pointedOut.until) return { s: pointedOut.s, clock: pointedOut.clock, any: true }
+    return none
+  }
+  function lightUp(aim: ReturnType<typeof aimedAt>) {
+    // The cottage and the signpost are pictures of specimens too.
+    const id = aim.s?.id ?? (aim.t && (aim.t.id === 'home' || aim.t.id === 'sign') ? landmarkSpec(aim.t.id)?.id : undefined),
+      k = events.reduced() ? 1 : clamp((wall - lampAt) / 0.15, 0, 1)
+    lampAt = wall
+    hush = clamp(hush + (aim.any ? k : -k * 0.4), 0, 1)
+    if (id && !lamps.has(id)) lamps.set(id, 0)
+    for (const [q, v] of lamps) {
+      const to = q === id ? Math.min(1, v + k) : v - k
+      if (to <= 0 && q !== id) lamps.delete(q)
+      else lamps.set(q, to)
+    }
+    events.play?.light(aim.clock)
+  }
+  const landmarkSpec = (id: 'home' | 'sign') =>
+    specimensOf('valley').find((s) => s.taxon === (id === 'home' ? 'cottage' : 'signpost'))
   const visible = (p: Point) =>
     p.x > cam.x - 75 &&
     p.x < cam.x + canvas.width + 75 &&
@@ -2461,6 +2767,12 @@ export function world(
       oval(p.x, p.y, 5, 3, '#fcffdb')
       oval(p.x, p.y, 3, 2, '#d59842')
     }
+    events.play?.ground(ctx)
+    const aim = aimedAt()
+    lightUp(aim)
+    // Things that are not pictures of their own (a sign, a tool, a wild kin) stand in a pool of light instead.
+    const pool = aim.th ?? (aim.t && !['home', 'sign', 'beans', 'airship'].includes(aim.t.id) ? aim.t : undefined)
+    if (pool) oval(pool.x, pool.y, 15, 6, '#fff3b8aa')
     inView = new Set()
     groundWonders(W, H)
     // Blades of grass bend and catch the light on the notes of the wind's figure.
@@ -2636,6 +2948,15 @@ export function world(
     const marks: Array<() => void> = []
     // Tells are drawn over the scene before the light of the hour is laid on, so they dim with it.
     const cues: Array<() => void> = []
+    // The mark at the end of a route, under a finger that leads, so the hero is seen to follow it.
+    const led = leadTo()
+    if (led)
+      cues.push(() => {
+        const p = still ? 1 : 1 + Math.round(Math.sin(wall * 7))
+        oval(led.x, led.y, 8 + p, 5 + p * 0.5, '#fcffdb88')
+        oval(led.x, led.y, 5, 3, '#fcffdb')
+        oval(led.x, led.y, 3, 2, '#d59842')
+      })
     const tagged = new Set<string>()
     /** What stands over the hero now: a crown (leaves can be seen through) or something solid, which hides the hero. */
     let heroUnder: 'crown' | 'solid' | null = null
@@ -2682,6 +3003,18 @@ export function world(
       else if (it.kind === 'rock' && !still && CRYSTALLINE.has(it.taxon)) m = { ...m, stony: it.seed }
       else if (it.taxon === 'steppingstones' && !still) m = { ...m, stepping: true }
       mobs.push(m)
+      // The thing the hand means is lit, steadily, and nothing else close by is: there is never a doubt which it is.
+      const lamp = lamps.get(it.id)
+      if (lamp) {
+        const rim = { ...m, y: s.y + 2, art: rimArt(s.art, s.scale), scale: 1, alpha: lamp * 0.95, priority: s.y + 0.002, leafy: undefined, stony: undefined, stepping: undefined, cast: undefined }
+        const paint = () => (rim.sway ? stampSway(ctx, rim, rim.sway, rim.rooted) : stamp(ctx, rim))
+        mobs.push({ ...rim, art: noArt, paint })
+        // Something bigger may stand in front of it. Its outline shows through, faintly, so it is still found.
+        cues.push(() => {
+          rim.alpha = lamp * 0.4
+          paint()
+        })
+      }
       if (tagged.has(it.id)) continue
       const d = distance(it, hero)
       if (d > tellReach) continue
@@ -2697,8 +3030,8 @@ export function world(
             ty = kind === 'leaf' ? s.y - h * (it.kind === 'tree' ? 0.6 : 0.5) : s.y
           // The specimen's own outline catches the light. It is drawn just after the specimen, in depth order,
           // so a companion or the hero standing in front still covers it.
-          if (it.kind !== 'water') {
-            const lit = Math.min(1, Math.sin(Math.PI * phase) * 1.4)
+          if (it.kind !== 'water' && !lamp && hush < 1) {
+            const lit = Math.min(1, Math.sin(Math.PI * phase) * 1.4) * (1 - hush)
             mobs.push({ ...s, y: s.y + 0.001, paint: () => drawRim(ctx, s.art, s.x, s.y, s.scale, lit, s.flip) })
           }
           cues.push(() => {
@@ -2731,6 +3064,8 @@ export function world(
       const romp = isPet ? events.play?.partner(penv) : undefined
       const hop = romp
         ? romp.hop
+        : isPet && wall - pointHop < 0.36 && !still
+          ? Math.max(0, 12 * Math.sin(((wall - pointHop) / 0.36) * Math.PI))
         : flying
           ? 4 + phase * (sitting ? 0.5 : 2)
           : sitting
@@ -2803,9 +3138,13 @@ export function world(
         alpha: hero.y < y && y - hero.y < 23 && Math.abs(hero.x - x) < 30 ? 0.65 : 1,
         cast: 'wall',
       })
+      if (aim.t?.id === 'beans')
+        mobs.push({ x, y: y + 0.001, art: noArt, scale: 1, paint: () => drawRim(ctx, beanSprite(g.beds ?? starterBeds), x, y, 0.69, 0.95) })
     }
     if (visible(mooring)) {
-      const { x, y } = mooring
+      const { x: berth, y } = mooring,
+        pushed = wall - shipPush.at,
+        x = berth + rock(pushed, still)
       const height = 7 + 2 * Math.sin(clock * 2)
       line(x - 11, y - height - 6, x - 16, y, '#763e36')
       line(x + 10, y - height - 6, x + 16, y, '#763e36')
@@ -2845,6 +3184,11 @@ export function world(
         ground: y,
       })
       if (behind && shipOver(hero.x, hero.y) > 1) heroUnder = 'solid'
+      if (aim.t?.id === 'airship') {
+        const ship = awake ? skyship(clock * 10) : skyshipDusk(clock * 10)
+        mobs.push({ x, y, art: noArt, scale: 1, priority: y + 0.001, paint: () => drawRim(ctx, ship, x, y - height, 1, 0.95) })
+      }
+      if (pushed < STIR_FOR) cues.push(() => drawSleeper(ctx, x, y, pushed, still))
     }
     for (const site of sites) {
       if (!visible(site)) continue
@@ -3355,19 +3699,33 @@ export function world(
 
     ctx.save()
     ctx.translate(-cam.x, -cam.y)
+    labels = []
     /** Where the last label was drawn (it may have moved off the hero or in from an edge), for its tap area. */
     let labelAt = { x: 0, y: 0 }
-    function label(x: number, y: number, text: string, quiet = false) {
-      ctx.font = '14px "Jersey 10", monospace'
+    // On a phone the names are a size larger: they are read at arm's length and tapped with a thumb.
+    const more = canvas.width < 420 ? 3 : 0
+    /** The last label is a button too. */
+    const chip = (w: number, act: () => void) => (prompt = { x: labelAt.x, y: labelAt.y - 3.5 - more / 2, w, h: 17 + more, act })
+    function label(x: number, y: number, text: string, quiet = false, pressed = false) {
+      ctx.font = `${14 + more}px "Jersey 10", monospace`
       const w = Math.ceil(ctx.measureText(text).width) + 14
       // Never over the hero's face: a label that would sit on the hero moves up, clear of its head.
-      const crown = hero.y - 38
+      labels.push(text)
+      const crown = hero.y - 38,
+        foot = { x, y: y + 5 }
       if (Math.abs(x - hero.x) < w / 2 + 9 && y + 5 > crown && y - 12 < hero.y + 2) y = crown - 6
       // Always inside the picture: a label near the edge slides in instead of being cut off.
       x = Math.min(cam.x + W - w / 2 - 2, Math.max(cam.x + w / 2 + 2, x))
-      y = Math.min(cam.y + H - 8, Math.max(cam.y + 14, y))
-      box(x - w / 2, y - 12, w, 17, quiet ? '#202b43c8' : '#202b43')
-      box(x - w / 2 + 1, y - 11, w - 2, 15, quiet ? '#344261a8' : '#344261')
+      y = Math.min(cam.y + H - 8, Math.max(cam.y + 14 + more, y))
+      // A name that had to move keeps hold of its owner by a thread.
+      if (foot.y - y > 12 || Math.abs(foot.x - x) > w / 2) {
+        const sx = Math.max(x - w / 2 + 4, Math.min(x + w / 2 - 5, foot.x))
+        line(sx, y + 5, foot.x, foot.y, '#202b43')
+        box(foot.x - 1, foot.y - 1, 3, 3, '#202b43')
+      }
+      if (pressed) y += 1
+      box(x - w / 2, y - 12 - more, w, 17 + more, quiet ? '#202b43c8' : '#202b43')
+      box(x - w / 2 + 1, y - 11 - more, w - 2, 15 + more, pressed ? '#1b2439' : quiet ? '#344261a8' : '#344261')
       ctx.fillStyle = quiet ? '#e9e6d2' : '#fffae1'
       ctx.textAlign = 'center'
       ctx.fillText(text, x, y + 1)
@@ -3385,22 +3743,24 @@ export function world(
     // Names that hover under a mouse left where it was stay quiet for a few seconds after a card or the creator closes.
     if (covered) hoverQuiet = wall + 3
     // The join's celebration is the child's moment too: no name labels on top of it.
+    // The name of what the hand means goes straight to it while the hero is on the way.
     const labelsOff = !!scene || !!ceremony || covered || !!events.moment?.active || document.body.classList.contains('celebrating') || document.body.classList.contains('asking') || !!events.play?.glad()
+    // One name at a time: what is under a finger or the mouse, or else what the hand would act on.
+    const pressing = finger && !finger.leading ? finger : undefined,
+      looking = !!(hover || hoverSpec || hoverThing) && wall >= hoverQuiet,
+      seenT = pressing?.on.t ?? (looking ? hover : undefined),
+      seenS = pressing?.on.s ?? (looking ? hoverSpec : undefined),
+      other = !!pressing?.on.t || !!pressing?.on.s || !!pressing?.on.th || (looking && !!(hover || hoverThing || (hoverSpec && hoverSpec !== nearSpec)))
     if (labelsOff) {
       // No name labels while a fight is on, a moment is on, a companion changes or a card is open.
-    } else if (hover && wall < hoverQuiet) {
-      // nothing yet
-    } else if (hover) {
-      const familiar = g.team.some((m) => m.id === hover?.id)
-      const labelText = familiar ? 'Practice · ' + targetName(hover) : targetName(hover)
-      label(
-        hover.x,
-        hover.y - (hover.id === 'airship' ? 66 : hover.id === 'home' ? 92 : hover.id === 'sign' ? 31 : 43),
-        labelText,
-      )
-    } else if (hoverSpec && hoverSpec !== nearSpec && wall >= hoverQuiet) {
-      const p = above(hoverSpec)
-      label(p.x, p.y, specimenName(living, hoverSpec))
+    } else if (seenT) labelTarget(seenT)
+    else if (seenS && other) {
+      const p = above(seenS)
+      label(p.x, p.y, specimenName(living, seenS))
+    }
+    function labelTarget(t: Target) {
+      const familiar = g.team.some((m) => m.id === t.id)
+      label(t.x, t.y - (t.id === 'airship' ? 66 : t.id === 'home' ? 92 : t.id === 'sign' ? 31 : 43), familiar ? 'Practice · ' + nameOf(t) : nameOf(t))
     }
     if (!labelsOff) for (const mark of marks) mark()
     events.beacons?.top(ctx, momentEnv(), wild.filter((p) => shownWild.has(p) && (gone.get(p) ?? 0) <= playSeconds && !events.moment?.hides(p.id)))
@@ -3412,39 +3772,31 @@ export function world(
     }
     events.play?.top(ctx, penv)
     prompt = undefined
-    const thing = labelsOff ? undefined : (nearThing ?? hoverThing)
-    let handy = labelsOff ? undefined : events.play?.prompt(penv)
-    // The prompt for the clock yields to anything nearer that E would act on.
-    if (handy && events.play && !events.play.holding) {
-      const clock = events.play.reach(penv)
-      if (
-        chooseInteraction({
-          held: false,
-          clock: clock?.dist,
-          thing: nearThing ? distance(nearThing, hero) : undefined,
-          target: near ? distanceTo(near) : undefined,
-          specimen: nearSpec ? { gap: gap(nearSpec), patch: !!clock?.patch && clock.patch === nearSpec.id } : undefined,
-        }) === 'other'
-      )
-        handy = undefined
-    }
+    const thing = labelsOff ? undefined : (pressing?.on.th ?? (looking ? hoverThing : undefined) ?? (other ? undefined : nearThing)),
+      going = !!now?.going,
+      down = !!pressing?.chip,
+      handy = labelsOff || going || other ? undefined : events.play?.prompt(penv)
     if (labelsOff) {
       // nothing
-    } else if (handy) {
+    } else if (handy && (now?.act === 'blow' || now?.act === 'pick')) {
       // Something for the hands: a clock to pick, a breath to blow.
-      const w = label(handy.x, handy.y, handy.text)
-      prompt = { x: labelAt.x, y: labelAt.y - 3.5, w, h: 17, act: handy.act }
-    } else if (thing && !hover) {
+      const w = label(handy.x, handy.y, handy.text, false, down)
+      chip(w, handy.act)
+    } else if (thing) {
       const lift = thing.kind === 'sign' ? 34 : 22,
-        w = label(thing.x, thing.y - lift, thingName(thing)),
+        w = label(thing.x, thing.y - lift, thingName(thing), false, down),
         th = thing
-      if (th === nearThing) prompt = { x: labelAt.x, y: labelAt.y - 3.5, w, h: 17, act: () => examine(th) }
-    } else if (nearSpec && !hover && !(nearSpec.kind === 'flower' && events.play && events.play.sinceBlow(wall) < 4)) {
+      if (th === nearThing && !going && !other) chip(w, () => use(th, true))
+    } else if (other) {
+      // The name is up already.
+    } else if (near && (going || near.id === 'airship') && !(near.id === 'site')) {
+      if (visible(near)) labelTarget(near)
+    } else if (nearSpec && (going ? visible(nearSpec) : !(nearSpec.kind === 'flower' && events.play && events.play.sinceBlow(wall) < 4))) {
       // (Just after a blow the seeds are what there is to look at, not the name of the plant they came from.)
       const p = above(nearSpec),
-        w = label(p.x, p.y, specimenName(living, nearSpec)),
+        w = label(p.x, p.y, specimenName(living, nearSpec), false, down),
         s = nearSpec
-      prompt = { x: labelAt.x, y: labelAt.y - 3.5, w, h: 17, act: () => events.inspect(s) }
+      if (!going) chip(w, () => events.inspect(s))
     }
     // The companion's thought bubble: an icon of what it noticed, never words.
     if (notice && notice.age < NOTICE_LIFE && companionHere())
@@ -3468,8 +3820,9 @@ export function world(
   const thingName = (th: Thing) => (th.kind === 'instrument' ? instruments[th.id].name : ALPHA ? SIGN_WORDS[th.id] : signLabel(g, th.id))
   /** What the kin moment needs to draw itself: the camera, the size of the view and the clock. */
   /** What play needs to know about the valley this frame. */
-  function playEnv(): PlayEnv {
+  function playEnv(blunt = false): PlayEnv {
     return {
+      finger: blunt ? FINGER_PX / 2 / cssNow() : 0,
       hero,
       moving: walking,
       facing,
@@ -3728,6 +4081,14 @@ export function world(
   window.addEventListener('blur', stop)
   const api = {
     stop,
+    /** The child gives the sleeping airship a push: it stirs. Gives back how many times it has been pushed lately. */
+    nudgeShip() {
+      shipPush = { n: wall - shipPush.at < 20 ? shipPush.n + 1 : 1, at: wall }
+      events.play?.say('creak')
+      return shipPush.n
+    },
+    /** Gives up the walk the hero is on. A held key or a leading finger still moves them. */
+    halt,
     keyboard,
     walkTo,
     /** Walks to a specimen to look at it through the lens on arrival (the field book's "walk there"). */
@@ -3736,8 +4097,14 @@ export function world(
       walkTo(s, s)
     },
     /** For tests: the specimen the hero has just touched, whose next reach opens the lens. */
+    /** What is lit now, and the names on the screen (dev and tests). */
+    get lit() {
+      const a = aimedAt()
+      const { x, y, w, h } = prompt ?? { x: 0, y: 0, w: 0, h: 0 }
+      return { id: a.th?.id ?? a.t?.id ?? a.s?.id ?? a.clock, named: [...labels], chip: prompt && { x, y, w, h } }
+    },
     get attending() {
-      return attended && attended.id === nearSpec?.id && wall - attended.at < 12 ? attended.id : null
+      return nearSpec && attended && touchedNow(nearSpec) ? attended.id : null
     },
     interact,
     /** The whole valley at half size for the map panel, made when first asked for after the day changes. */

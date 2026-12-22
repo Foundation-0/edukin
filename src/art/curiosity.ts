@@ -324,6 +324,8 @@ function rimOf(art: HTMLCanvasElement, scale: number) {
   bySize.set(key, rim)
   return rim
 }
+/** The lit outline of a picture at a size, by itself: two pixels wider than the picture all round. */
+export const rimArt = (art: HTMLCanvasElement, scale: number) => rimOf(art, scale)
 /**
  * Lights the outline of a specimen's own picture for a tell, the way a low Sun catches an edge. The picture
  * stands with its feet at (x, y) at `scale`, as world.ts stamps it; `alpha` 0 to 1 fades it in and out.

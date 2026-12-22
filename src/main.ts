@@ -114,6 +114,7 @@ import { fogSheet, pencilMark } from './art/mapfog'
 import { SUMMIT_LINE, chipMayShow, chipText, createCardQueue, recordSighting, sharedBefore } from './main-cards'
 import type { Curiosity, WonderId } from './curiosity/types'
 import { createPlayView } from './play/view'
+import type { Doing } from './play/doing'
 import { askAloud, hushAsk } from './play/askaloud'
 import { burst, feedKin, flyToBook, floatQuestion, holdSketch, joinCelebration } from './play/celebrate'
 import { freshPlay } from './play/save'
@@ -205,7 +206,8 @@ if (import.meta.env.DEV && /[#&]playtest=voyage/.test(location.hash)) {
   }
   g.sky = { ...freshSky(), aboard: true, seen: { ...freshSeen(), boarded: true } }
 }
-let current: Target | undefined, currentSpec: Specimen | undefined, currentTouched = true
+/** What E and the big button do now, as the world last said. */
+let doing: Doing | undefined
 let quiet = matchMedia('(prefers-reduced-motion: reduce)').matches
 try {
   quiet = quiet || localStorage.getItem('edumon.reduced') === 'true'
@@ -372,9 +374,9 @@ const field = world(canvas, g, {
     if (el) el.textContent = label
     announceRegion()
   },
-  proximity: (t) => {
-    current = t
-    proximity(g, t, currentSpec, currentTouched)
+  doing: (d) => {
+    doing = d
+    proximity(g, d)
   },
   pet: () => {
     // A tap on a companion that is ready to grow starts the moment instead of opening its page.
@@ -391,11 +393,6 @@ const field = world(canvas, g, {
   evolveCard,
   reduced: () => quiet,
   inspect: lens,
-  nearby: (s, touched = true) => {
-    currentSpec = s
-    currentTouched = touched
-    proximity(g, current, s, touched)
-  },
   tick: (minutes) => {
     if (!pin) clock(g.living.t + minutes)
     if (greet && !notice.textContent) {
@@ -461,7 +458,7 @@ function render() {
   stage.hidden = !classic
   if (classic) renderBattle(g, stage, battleAction)
   else {
-    if (!g.battle) hud(g, toolbar, current, currentSpec, currentTouched)
+    if (!g.battle) hud(g, toolbar, doing)
     field.draw()
   }
 }
@@ -1162,9 +1159,14 @@ function connections() {
   renderCollection(frame.querySelector('.panel-body')!, g)
 }
 function interact(t: Target) {
-  field.stop()
+  field.halt()
   persist()
   if (t.id === 'airship') {
+    // Asleep, it answers as a sleeper does, in the valley and with no card. Only a second try gets words.
+    if (!airshipOpen(g)) {
+      if (field.nudgeShip() > 1) toast('It is fast asleep. What would wake an airship?', undefined, 'answer')
+      return
+    }
     // One question, so a stray tap never carries the child out of the valley.
     panel(
       'Fly to Skybound?',

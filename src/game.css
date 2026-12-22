@@ -65,6 +65,10 @@ img.pixel,
   cursor: crosshair;
   touch-action: none;
   outline: none;
+  /* Holding a finger down leads the hero: it never selects text or brings up a picture menu. */
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 #hud,
 #stage,
@@ -1487,6 +1491,21 @@ main:has(#overlay:not([hidden])) #keys {
   background: #3d9685;
   border: 2px solid #131d33;
   color: #fff8df;
+}
+/* The hero is on the way there: the arrow walks along until it is time. */
+.prompt.going svg:last-child {
+  animation: prompt-going 0.7s steps(3) infinite;
+}
+@keyframes prompt-going {
+  from {
+    transform: translateX(-3px);
+  }
+  to {
+    transform: translateX(3px);
+  }
+}
+.quiet .prompt.going svg:last-child {
+  animation: none;
 }
 .prompt .tap {
   font: inherit;
