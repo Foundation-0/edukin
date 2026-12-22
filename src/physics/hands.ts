@@ -31,6 +31,12 @@ export interface HandsWorld {
   looseAt(p: Vec): number | undefined
   /** CSS pixels per world unit. */
   scale: number
+  /**
+   * The world point at the corner of the view. The view slides over the world as the hero walks, so a finger that
+   * keeps still on the glass moves over the ground. Pulls and flicks are measured on the glass, or a tap made on
+   * the way somewhere would count as a pull. Leave it out when the view stands still.
+   */
+  view?: Vec
   off: boolean
 }
 
@@ -79,17 +85,25 @@ export function recogniser(): Recogniser {
   let pressed = false
   /** The press began while gestures were off, or was used up; nothing more comes from it until `up`. */
   let dead = false
+  /** Where the press began: in the world, and on the glass. */
   let start: Vec = { x: 0, y: 0 }
+  let touched: Vec = { x: 0, y: 0 }
   let startT = 0
   let under: Under = 'open'
   let looseId = 0
   let fixed: Pull | null = null
   let sighted = false
+  /** The press came down on the companion, whatever else lies there too. */
+  let onKin = false
   let last: Gesture | null = null
   let swallow = false
   let samples: Sample[] = []
 
-  const sample = (p: Vec, t: number): void => {
+  /** A world point as a place on the glass, still in world units. */
+  const onGlass = (p: Vec, w: HandsWorld): Vec => ({ x: p.x - (w.view?.x ?? 0), y: p.y - (w.view?.y ?? 0) })
+
+  const sample = (at: Vec, t: number, w: HandsWorld): void => {
+    const p = onGlass(at, w)
     samples.push({ x: p.x, y: p.y, t })
     // Keep the window and the one sample just before it, so the place of the hand 80 ms ago can be read
     // even when pointer events come slowly.
@@ -159,27 +173,31 @@ export function recogniser(): Recogniser {
         return
       }
       start = { x: p.x, y: p.y }
+      touched = onGlass(p, w)
       startT = t
-      sample(p, t)
+      sample(p, t, w)
       const c = chestOf(w)
       const id = Math.hypot(p.x - c.x, p.y - c.y) <= SELF_R ? undefined : w.looseAt(p)
+      // A companion that sits on a cone is still a companion: held still, the press is for it, and pulled, for the cone.
+      onKin = !!w.kin && Math.hypot(p.x - w.kin.x, p.y - w.kin.y) <= KIN_R
       if (Math.hypot(p.x - c.x, p.y - c.y) <= SELF_R) under = 'self'
       else if (id !== undefined) {
         under = 'loose'
         looseId = id
-      } else if (w.kin && Math.hypot(p.x - w.kin.x, p.y - w.kin.y) <= KIN_R) under = 'kin'
+      } else if (onKin) under = 'kin'
       else under = 'open'
     },
 
     move(p, t, w) {
       if (!pressed || dead) return null
-      sample(p, t)
+      sample(p, t, w)
       if (fixed) {
         last = build(fixed, 'move', p, w)
         return last
       }
       const slop = SLOP_PX / (w.scale > 0 ? w.scale : 1)
-      if (Math.hypot(p.x - start.x, p.y - start.y) < slop) return null
+      const now = onGlass(p, w)
+      if (Math.hypot(now.x - touched.x, now.y - touched.y) < slop) return null
       if (under === 'self') fixed = w.held === 'loose' ? 'windup' : 'breath'
       else if (under === 'loose') fixed = 'carry'
       else fixed = 'lead'
@@ -197,7 +215,7 @@ export function recogniser(): Recogniser {
       }
       let out: Gesture | null
       if (fixed) {
-        sample(p, t)
+        sample(p, t, w)
         out = build(fixed, 'end', p, w)
         swallow = true
       } else {
@@ -210,7 +228,7 @@ export function recogniser(): Recogniser {
 
     tick(t, w) {
       if (!pressed || dead || fixed || sighted || w.off) return null
-      if (under !== 'kin' || t - startT < LONG_PRESS) return null
+      if (!onKin || under === 'self' || t - startT < LONG_PRESS) return null
       // The press is used up: no pull and no tap can come from it, and the click that follows is swallowed.
       sighted = true
       dead = true

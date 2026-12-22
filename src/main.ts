@@ -1509,6 +1509,7 @@ function settings() {
     ${action('look', 'Change your look', 'secondary')}
     <h2>How to play</h2>
     <p>${isTouch() ? 'Tap the ground to walk. Tap a creature, plant, rock or sign to look closer.' : 'Click the ground to walk, or use WASD or the arrow keys. Press E or Space, or click, to look closer.'}</p>
+    <p>${isTouch() ? 'Touch yourself and pull to blow that way. Pick up a stone, pull and let go to throw it. Keep a finger on your kin to see what it feels.' : 'Press on yourself and pull to blow that way, or hold E. Pick up a stone, pull and let go to throw it. Press V to see what your kin feels.'}</p>
     <p>Look at things closely and wonder about them. Try your idea: blow on a dandelion and watch where the seeds go. Then see what really happens.</p>
     <p>Kin are shy. They come to you when you are patient and you learn about their part of the valley. When you work out why something happened, you can explain it to your kin, and they learn it too.</p>
     <p>Everything you find goes into your field book. Time passes while you walk: the Sun, the Moon and the weather move with the clock. Open the sky view to see them.</p>
@@ -1567,7 +1568,9 @@ function dispatch(cmd: string, source?: HTMLElement) {
       closeAction()
       break
     case 'interact':
+      // A press on the button is a whole press of E: down and up.
       field.interact()
+      field.interactUp()
       break
     case 'companion':
       if (hasCompanion(g)) details(active(g))
@@ -1786,7 +1789,14 @@ document.addEventListener('keydown', (e) => {
   if (k === ' ' && document.activeElement?.tagName === 'BUTTON') return
   if ([' ', 'e'].includes(k)) {
     e.preventDefault()
+    // Shift and E lets fall what is in the hand. With nothing to drop it is an E like any other.
+    if (k === 'e' && e.shiftKey && field.drop()) return
     field.interact()
+    return
+  }
+  if (k === 'v') {
+    e.preventDefault()
+    field.sight()
     return
   }
   const cmd = (
@@ -1806,7 +1816,11 @@ document.addEventListener('keydown', (e) => {
   )[k]
   if (cmd) dispatch(cmd)
 })
-document.addEventListener('keyup', (e) => field.keyboard(e.key.toLowerCase(), false))
+document.addEventListener('keyup', (e) => {
+  const k = e.key.toLowerCase()
+  if (k === 'e' || k === ' ') field.interactUp()
+  field.keyboard(k, false)
+})
 window.addEventListener('pagehide', persist)
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {

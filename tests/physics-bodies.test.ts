@@ -21,6 +21,8 @@ import { eventLog, type EventLog, type Fact } from '../src/physics/log'
 import type { Vec } from '../src/physics/num'
 import type { Fields, GroundInfo, GroundKind } from '../src/physics/types'
 import { AIR, BODY, G, G_BODY, H, WATER } from '../src/physics/units'
+import { throwOf } from '../src/physics/hands'
+import { HAND_UP, LOOSE_MAX, LOOSE_REACH, MOVING_MAX, createLoose, skim, type LooseWorld } from '../src/play/loose'
 
 // ---------------------------------------------------------------------------------------------------------
 // Small stub worlds
@@ -936,4 +938,105 @@ test('litter numbers are spread out: places fill the cell and kinds are shared f
   between(n / 900, 0.8, 1.2, 'things per cell')
   for (const k of ['cone', 'stick', 'leaf']) between(seen[k] / n, 0.25, 0.42, `share of ${k}`)
   for (const q of quarter) between(q / n, 0.19, 0.31, 'share in one quarter of the cell')
+})
+
+// ---------------------------------------------------------------------------------------------------------
+// The loose things about the hero (src/play/loose.ts)
+// ---------------------------------------------------------------------------------------------------------
+
+const OPEN_GROUND: LitterProbe = { ground: 'path', underTree: false, underConifer: false, nearWater: false }
+const about = (hero: Vec, fields: Fields & { t: number }, log: EventLog = eventLog()): LooseWorld => ({
+  seed: 42,
+  sim: fields.t,
+  hero,
+  fields,
+  log,
+  probe: () => OPEN_GROUND,
+})
+
+test('loose things keep near the hero, no more than 24, each with the same id and place when the hero comes back', () => {
+  const pool = createLoose()
+  const hero = { x: 0, y: 0 }
+  const f = world()
+  for (let i = 0; i < 90; i++) pool.step(H, about(hero, f))
+  const here = pool.list().map((t) => ({ id: t.id, key: t.key, x: t.x, y: t.y }))
+  assert.ok(here.length > 8 && here.length <= LOOSE_MAX, 'things: ' + here.length)
+  for (const t of here) assert.ok(Math.hypot(t.x, t.y) <= LOOSE_REACH)
+  // One is moved, the hero goes away and comes back.
+  const near = pool.nearest(hero, LOOSE_REACH)!
+  assert.ok(pool.take(near.id))
+  assert.equal(pool.take(here.find((t) => t.id !== near.id)!.id), false, 'one thing at a time')
+  pool.drop(about(hero, f), { x: 15, y: 5 })
+  for (let i = 0; i < 90; i++) pool.step(H, about(hero, f))
+  hero.x = 3000
+  for (let i = 0; i < 90; i++) pool.step(H, about(hero, f))
+  assert.ok(pool.list().every((t) => !here.some((q) => q.id === t.id)), 'the far ones are put away')
+  hero.x = 0
+  for (let i = 0; i < 90; i++) pool.step(H, about(hero, f))
+  for (const q of here) {
+    const t = pool.list().find((r) => r.key === q.key)!
+    assert.ok(t, q.key + ' is back')
+    assert.equal(t.id, q.id)
+    if (q.id !== near.id) assert.deepEqual({ x: t.x, y: t.y }, { x: q.x, y: q.y })
+    else assert.ok(Math.hypot(t.x - 15, t.y - 5) < 6, 'the moved one lies where it was left')
+  }
+  // A new pool for the same seed lays them out the same.
+  const again = createLoose()
+  for (let i = 0; i < 90; i++) again.step(H, about({ x: 0, y: 0 }, f))
+  assert.deepEqual(again.list().map((t) => t.key + t.x).sort(), here.map((t) => t.key + t.x).sort())
+})
+
+test('no more than eight things move at once: the one longest afloat goes out of sight', () => {
+  const pool = createLoose()
+  const f = world({ kind: () => 'water' })
+  const w = about({ x: 0, y: 0 }, f)
+  const ids = Array.from({ length: MOVING_MAX }, (_, i) => pool.put('stick', i * 9, 0, w, { vx: 0, vy: 0, vz: 0 }))
+  for (let i = 0; i < 60; i++) pool.step(H, w)
+  assert.equal(pool.list().filter((t) => t.state === 'float').length, MOVING_MAX)
+  const id = pool.put('pebble', 5, 40, w)
+  assert.ok(pool.take(id))
+  assert.ok(pool.toss(w, { x: 0, y: 0 }, throwOf({ x: 1, y: 0 }, 0.5, { x: 0, y: 0 })))
+  const moving = pool.list().filter((t) => ['air', 'roll', 'float'].includes(t.state))
+  assert.equal(moving.length, MOVING_MAX)
+  assert.ok(ids.filter((n) => pool.get(n)).length === MOVING_MAX - 1)
+})
+
+test('a thrown leaf goes where the wind goes, floats without soaking, and is written down as a leaf', () => {
+  const pool = createLoose()
+  const log = eventLog()
+  const f = world({ wind: () => ({ x: 0, y: 4 }), kind: (_x, y) => (y > 10 ? 'water' : 'grass'), current: { x: 0, y: 0.5 } })
+  const w = about({ x: 0, y: 0 }, f, log)
+  const id = pool.put('leaf', 0, 0, w)
+  pool.take(id)
+  pool.toss(w, { x: 0, y: 0 }, throwOf({ x: 1, y: 0 }, 1, { x: 200, y: 0 }))
+  for (let i = 0; i < 60 * 8; i++) {
+    f.t += H
+    pool.step(H, { ...w, sim: f.t })
+  }
+  const t = pool.get(id)!
+  assert.ok(t.y > 40 && Math.abs(t.x) < 12, `it did not go the way it was thrown: ${t.x}, ${t.y}`)
+  assert.equal(t.state, 'float', 'eight seconds on, still afloat')
+  assert.deepEqual([...new Set(log.all().map((q) => q.what))], ['leaf'])
+  assert.deepEqual(log.all().map((q) => q.kind), ['thrown', 'splashed'])
+})
+
+test('a hard pebble throw toward water leaves the hand low enough to skip, and no other throw is changed', () => {
+  const river = world({ kind: (x) => (x > 12 && x < 80 ? 'water' : 'grass') })
+  const from = { x: 0, y: 0 }
+  for (const speed of [5.7, 6.5, 8]) {
+    const t = throwOf({ x: 1, y: 0 }, 1, { x: ((speed - 5) * BODY) / 0.9, y: 0 })
+    const s = skim(t, 'pebble', from, river)
+    assert.ok(Math.abs(s.speed - t.speed) < 1e-9 && s.loft <= 0, 'the same speed, let go low')
+    assert.ok(Math.abs(Math.hypot(s.vx, s.vy, s.vz) - Math.hypot(t.vx, t.vy, t.vz)) < 1e-6)
+    const log = eventLog()
+    const b: Heavy = { id: 1, kind: 'pebble', state: 'air', x: 0, y: 0, z: HAND_UP, vx: s.vx, vy: s.vy, vz: s.vz, skips: 0, age: 0, by: 'hero', ox: 0, oy: 0, t0: 0 }
+    for (let i = 0; i < 200; i++) stepHeavy(b, H, river, log)
+    assert.ok(log.last('skipped'), 'it skips at ' + speed)
+  }
+  const hard = throwOf({ x: 1, y: 0 }, 1, { x: 300, y: 0 })
+  assert.equal(skim(hard, 'stick', from, river), hard)
+  assert.equal(skim(hard, 'pebble', from, world()), hard, 'no water ahead')
+  assert.equal(skim(hard, 'pebble', { x: 200, y: 0 }, river), hard, 'water behind')
+  const soft = throwOf({ x: 1, y: 0 }, 0.6, { x: 0, y: 0 })
+  assert.equal(skim(soft, 'pebble', from, river), soft)
 })

@@ -224,11 +224,12 @@ try {
   if (mobile) await page.locator('#hud .dial').tap()
   else await page.keyboard.press('y')
   await page.locator('.paper.skyview').waitFor()
-  const now = (await save()).living
+  // The clock stands still while the sky view is open. The save may be a minute older than it: the game is saved on
+  // the hour and when something happens, and not when a card opens. So the game itself is asked for the time.
+  const now = await page.evaluate(() => ({ ...window.edumonDev.g.living }))
   const sky = skyAt(Math.floor(now.t), now.seed)
   const skyText = await page.locator('.paper.skyview').innerText()
   assert.match(skyText, /\d\d:\d\d/)
-  // The game is paused while the sky view is open, so the saved clock is the clock on the panel.
   assert.ok(skyText.includes(clockText(now.t)), `the sky view shows ${clockText(now.t)}, got: ${skyText.slice(0, 120)}`)
   assert.match(skyText, new RegExp(sky.season.replace(/^./, (c) => c.toUpperCase())), 'the season is named')
   assert.match(

@@ -16,6 +16,7 @@ import { creatureScale } from '../art/curiosity'
 import { glowOutline, drawGlint, drawSeed, emoteArt, heldArt, plantArt, PLANT_H, PLANT_W, tuftArt } from '../art/play'
 import type { Ctx } from '../art/pixel'
 import type { PlaySound } from '../audio'
+import { looseArt, drawLoose, dropShadow } from '../art/loose'
 import { BRUSH, GROWS, chooseGust, gustStamp, hash, headOf, sownClock, takesRoot, tidyBlown, wildClocks, type Air } from './clocks'
 import { FIRSTS, type FirstId } from './firsts'
 import { FLOAT_LIFE, stepFloaters, type Floater } from './floats'
@@ -23,13 +24,17 @@ import { HAND, STALK, headShed, landingGuess, release, stepSeeds, type SeedAir }
 import { BOLD, BOUND, FETCH_AFTER, FOLLOW, RUN, freshShy, pet, stepShy, type Emote, type Shy } from './shy'
 import type { Clock, Ground, Head, Play, Seed } from './types'
 import { DRIFT, downwind, gustAt, windAt } from './wind'
+import { HAND_UP, SINK_SHOW, SWEEP_AT, createLoose, skim, type LooseThing, type LooseWorld } from './loose'
 import { scatter, stir } from '../stir'
 import type { Fields } from '../physics/types'
-import type { EventLog, FactBy } from '../physics/log'
-import { FRONT_MAX, meanProfile, type Front } from '../physics/air'
-import { HEAD_BARE_AT, HEAD_SEEDS } from '../physics/heads'
-import { AIR, WATER } from '../physics/units'
-import { relax } from '../physics/num'
+import type { EventLog, Fact, FactBy } from '../physics/log'
+import { FRONT_MAX, JET_MAX, jetAt, meanProfile, type Front, type Jet } from '../physics/air'
+import { HEAD_BARE_AT, HEAD_SEEDS, HELD_SEEDS, lettingGo } from '../physics/heads'
+import { HAND_REACH, breathe, lobTo, throwOf, type Gesture, type Lungs, type Throw } from '../physics/hands'
+import type { LooseKind } from '../physics/bodies'
+import type { LitterProbe } from '../physics/litter'
+import { AIR, BODY, G_BODY, H, WATER } from '../physics/units'
+import { critStep, hash2, hashStr, relax, type Spring } from '../physics/num'
 import { staticLean, swayHz, swayPool } from '../physics/sway'
 import {
   arriveSpeed,
@@ -69,7 +74,7 @@ export interface PlayEnv {
   /** Seconds on the physics clock: whole fixed steps. Everything the wind moves or leans reads this one. */
   sim: number
   /** The air, the rising air, the water and the ground, for bodies to read. Gust fronts are added to `fronts`. */
-  fields: Fields & { fronts?: Front[] }
+  fields: Fields & { fronts?: Front[]; jets?: Jet[] }
   /** What bodies measured as it happened. */
   log: EventLog
   cam: Point
@@ -88,6 +93,8 @@ export interface PlayEnv {
   partner: Point
   /** A moment, a battle or a ceremony has the valley: play waits. */
   hold: boolean
+  /** Turns the hero to face the way the hands are working, when it is standing. */
+  turn?: (dir: Point) => void
 }
 
 /** Something play stands in the world, sorted in with everything else by how far down the screen its foot is. */
@@ -171,12 +178,59 @@ const PRINT = 8
 const PRINTS = 600
 /** How much room a kin that is still wary leaves the hero as it catches up, in units. */
 const ROOM = 60
+/** A breath lasts at least this long, however short the press, and a seed takes up to this long to work loose. */
+const BREATH_MIN = 0.35
+const WORK_LOOSE = 0.3
+/** The breath leaves the lips this far in front of the hero, and is felt by standing heads this far from them. */
+const LIPS = 6
+const JET_REACH = 60
+/** The jet of one breath lasts this long after the last push of air. */
+const JET_LIFE = 0.25
+/**
+ * GAME RULE, not physics: a child who blows toward a thing looks at it, so a breath that points within this angle of
+ * a ripe clock, a fallen leaf or a flying seed goes straight at it (cosine of 32 degrees).
+ */
+const AIM = 0.85
+/** GAME RULE: a pull counts for a little more than its length, so that a small thumb on a phone gets a good breath. */
+const PULL_HELP = 0.3
+/** How near a tap or a finger must be to a loose thing, and how near the hero must be to take it up. */
+const LOOSE_TAP = 13
+const LOOSE_FINGER = 14
+const LOOSE_NEAR = HAND_REACH + 12
+/** The spring that carries a thing after the finger. */
+const CARRY_OMEGA = 18
+/** A carried thing let go faster than this is thrown, units a second. */
+const FLING = 120
+/** A flick is remembered this long, so that a hand that slows as it opens still throws. */
+const FLICK_KEEP = 0.12
+/** A wound-up arm let back to less than this pull keeps hold: the child has thought better of it. */
+const THINK_AGAIN = 0.12
+/**
+ * GAME RULE: a quick tap of E is a soft toss of this much pull. Held for a full second the arm also has a flick of
+ * this many units a second in it, which makes the hardest throw a child can do, so the keys can do all a pull can.
+ */
+const KEY_TOSS = 0.4
+const KEY_FLICK = 200
+/** How long kin sight lasts, how long it rests, the spacing of what it shows, and how long each arrow rides. */
+const SIGHT = 4
+const SIGHT_REST = 2
+const SIGHT_GRID = 48
+const SIGHT_RIDE = 1.3
+/** The height of the air it shows, in metres: a kin's head. */
+const SIGHT_Z = 1.3
 const bitsOf = (mask: number) => {
   let n = 0
   for (let m = mask; m; m &= m - 1) n++
   return n
 }
 const factBy = (by: Seed['by']): FactBy => (by === 'gust' ? 'wind' : by)
+
+/** A small button in the world: where it stands, its words and what it does. `also` is a second one. */
+export interface Chip extends Point {
+  text: string
+  act: () => void
+  also?: Chip
+}
 
 export function createPlayView(hooks: PlayHooks) {
   const g = hooks.game
@@ -282,7 +336,40 @@ export function createPlayView(hooks: PlayHooks) {
     sproutsLeft = 3,
     sproutWait = 0,
     env0: PlayEnv | undefined
-  /** Where the hero should walk before doing something, set by a tap; the world walks there. */
+
+  // ---------- the hands ----------
+
+  /** Pebbles, cones, sticks and leaves about the hero, and the one in the hand (src/play/loose.ts). */
+  const loose = createLoose()
+  const lungs: Lungs = { air: 1 }
+  /** The breath being blown: from a pull on the hero, or from E. `over` once the child has let go. */
+  let breath: { dir: Point; pull: number; key: boolean; since: number; over: boolean } | undefined,
+    /** The speed at the lips now, m/s, and the way the breath really goes (see `AIM`). */
+    puffing = 0,
+    along: Point = { x: 1, y: 0 },
+    jet: Jet | undefined,
+    /** Seeds of the clock in the hand that have let go (a bit each), and when each of those drifts off. */
+    heldMask = 0,
+    heldDue: number[] = [],
+    /** The arm drawn back to throw, by a pull or by holding E. */
+    windup: { dir: Point; pull: number; key: boolean; since: number } | undefined,
+    /** The quickest flick of the last moment. */
+    flick: { v: Point; at: number } | undefined,
+    /** A throw that waits for the last one to come down. */
+    waiting: Throw | undefined,
+    /** A thing following the finger, as it is drawn. */
+    carry: { at: Point; x: Spring; y: Spring } | undefined,
+    /** Where the finger is leading, held out in front of the hero. */
+    leading: Point | undefined,
+    leadRing = 0,
+    /** The sim second a blown leaf was last heard. */
+    rustled = -9,
+    /** The sim second kin sight began. */
+    sightAt = -99
+  const amidHand = new Set<string>()
+  /** What kin sight draws: one for each place of a grid round the hero. */
+  const tracers: (Point & { n: number; age: number; v: Point; wet: boolean; rise: number; on: boolean })[] = []
+
   const air = (env: PlayEnv): Air => ({
     dayOfYear: env.sky.dayOfYear,
     bright: env.sky.daylight && (env.sky.weather.state === 'clear' || env.sky.weather.state === 'fair'),
@@ -521,7 +608,9 @@ export function createPlayView(hooks: PlayHooks) {
   })
 
   function pick(c: Clock, env: PlayEnv) {
-    if (held || headNow(c, minute(), air(env)) !== 'clock') return
+    if (held || loose.held || headNow(c, minute(), air(env)) !== 'clock') return
+    heldMask = 0
+    heldDue = []
     // The head stays on its stalk in the save until it is blown: a page closed with a clock in hand loses nothing.
     heldKey = c.key
     held = true
@@ -530,8 +619,114 @@ export function createPlayView(hooks: PlayHooks) {
     hooks.persist()
     hooks.sound('pick')
   }
-  function blow(env: PlayEnv) {
-    if (!held) return
+  /** The way the hero faces, as an arrow on the ground. */
+  const ahead = (env: PlayEnv): Point =>
+    env.facing === 'left'
+      ? { x: -1, y: 0 }
+      : env.facing === 'right'
+        ? { x: 1, y: 0 }
+        : { x: 0, y: env.facing === 'up' ? -1 : 1 }
+
+  /** A full breath over the clock in the hand, the way the hero faces. `key`: it goes on for as long as E is held. */
+  function blow(env: PlayEnv, key = false) {
+    if (!held || breath) return
+    breath = { dir: ahead(env), pull: 1, key, since: env.sim, over: !key }
+  }
+
+  // ---------- breath ----------
+
+  /**
+   * Where the breath really goes: straight at a clock, a leaf or a flying seed that the child is as good as pointing
+   * at (`AIM`), and otherwise just as it was pulled.
+   */
+  function aimed(dir: Point, env: PlayEnv, a: Air, t: number): Point {
+    if (held) return dir
+    let best = dir,
+      most = -Infinity
+    const look = (p: Point) => {
+      const dx = p.x - env.hero.x,
+        dy = p.y - env.hero.y,
+        d = Math.hypot(dx, dy)
+      if (d < 2 || d > JET_REACH) return
+      // The nearer of two things is the one that is meant: a breath sent past it to the next would miss both.
+      const along = (dx * dir.x + dy * dir.y) / d,
+        fit = along - (d / JET_REACH) * 0.4
+      if (along > AIM && fit > most) {
+        most = fit
+        best = { x: dx / d, y: dy / d }
+      }
+    }
+    each(env, (c) => {
+      const head = headNow(c, t, a)
+      if (head === 'clock' || head === 'damp') look(c)
+    })
+    for (const q of loose.list()) if (q.kind === 'leaf' && q.state === 'rest') look(q)
+    for (const s of seeds) if (s.age > 0.5) look(s)
+    return best
+  }
+
+  /** One step of the lungs, and of the breath leaving the lips. The breath is a jet in the air that every body feels. */
+  function breathing(dt: number, env: PlayEnv, a: Air, t: number) {
+    if (breath?.over && env.sim - breath.since >= BREATH_MIN) breath = undefined
+    const u = breathe(lungs, !!breath, breath?.pull ?? 0, dt)
+    puffing = u
+    if (breath && u > 0) {
+      along = aimed(breath.dir, env, a, t)
+      env.turn?.(along)
+      // The lips stand over the hero's own spot on the ground, where everything else keeps its place too.
+      const lips = { x: env.hero.x + along.x * LIPS, y: env.hero.y + along.y * LIPS },
+        jets = env.fields.jets
+      if (jets) {
+        if (!jet || !jets.includes(jet)) {
+          jet = undefined
+          if (jets.length < JET_MAX) jets.push((jet = { ...lips, dir: along, u0: u, born: env.sim, life: JET_LIFE }))
+        } else Object.assign(jet, lips, { dir: along, u0: u, born: env.sim })
+      }
+      if (held) loosen(u, env)
+      else blowOn(lips, env, a, t)
+    }
+    if (held && heldDue.length) letFly(env)
+  }
+
+  /** The breath meets the clock in the hand: each seed whose hold it beats works loose, one after another. */
+  function loosen(u: number, env: PlayEnv) {
+    const key = heldKey ?? 'held',
+      due = (i: number) => {
+        heldMask |= 1 << i
+        heldDue.push(env.sim + hashStr(key + ':' + i) * WORK_LOOSE)
+      },
+      going = lettingGo(key, heldMask, HELD_SEEDS, u, env.sky.weather.windSpeed, true)
+    if (going.length === 0) return
+    if (heldMask === 0) {
+      hooks.sound('puff')
+      sproutsLeft = 3
+      first('first-puff', env.hero)
+      farFrom = { x: env.hero.x, y: env.hero.y }
+      for (let i = 0; i < 10; i++)
+        mote('fluff', env.hero.x + along.x * 14, env.hero.y + along.y * 8, {
+          vx: along.x * 30 + (rand() - 0.5) * 34,
+          vy: along.y * 24 + (rand() - 0.5) * 14,
+          vh: 2 + rand() * 8,
+          life: 0.3 + rand() * 0.4,
+          h: HAND + rand() * 4,
+        })
+    }
+    for (const i of going) due(i)
+    // Picture rule: a clock with only a few seeds left has no drawing, so the rest go with them.
+    if (bitsOf(heldMask) >= HEAD_BARE_AT) for (let i = 0; i < HELD_SEEDS; i++) if (!(heldMask & (1 << i))) due(i)
+  }
+  /** The seeds that have worked loose fly from the hand. With the last one gone, the bald stalk is let fall. */
+  function letFly(env: PlayEnv) {
+    const now = heldDue.filter((at) => at <= env.sim)
+    if (now.length) {
+      heldDue = heldDue.filter((at) => at > env.sim)
+      const from = { x: env.hero.x + along.x * 9, y: env.hero.y + along.y * 9 },
+        fresh = release(from, HAND, now.length, 'hero', rand, { x: along.x * 16, y: along.y * 12 })
+      for (const s of fresh) s.age = 0
+      fly(env, fresh)
+      logRelease(env, from, HAND / AIR, 'hero', now.length)
+    }
+    if (heldDue.length || heldMask !== (1 << HELD_SEEDS) - 1) return
     held = false
     if (heldKey) {
       play.blown[heldKey] = minute()
@@ -540,24 +735,297 @@ export function createPlayView(hooks: PlayHooks) {
     heldKey = undefined
     delete play.held
     dirty = true
-    const f = env.facing,
-      push = { x: f === 'left' ? -16 : f === 'right' ? 16 : 0, y: f === 'up' ? -12 : f === 'down' ? 12 : 0 }
-    const from = hand(env)
-    fly(env, release(from, HAND, HEAD_SEEDS + 2, 'hero', rand, push))
-    logRelease(env, from, HAND / AIR, 'hero', HEAD_SEEDS + 2)
-    for (let i = 0; i < 12; i++)
-      mote('fluff', from.x, from.y, {
-        vx: push.x * 1.6 + (rand() - 0.5) * 40,
-        vy: push.y + (rand() - 0.5) * 14,
-        vh: 2 + rand() * 8,
-        life: 0.3 + rand() * 0.4,
-        h: HAND + rand() * 4,
-      })
-    hooks.sound('puff')
-    sproutsLeft = 3
-    first('first-puff', from)
-    farFrom = { x: from.x, y: from.y }
   }
+
+  /** The breath over what stands and lies in front of the hero: heads, plants and fallen leaves. */
+  function blowOn(lips: Point, env: PlayEnv, a: Air, t: number) {
+    if (!jet) return
+    each(env, (c) => {
+      if (distance(c, lips) > JET_REACH) return
+      const v = jetAt(jet!, c.x, c.y, env.sim)
+      if (Math.hypot(v.x, v.y) < 1) return
+      const head = headNow(c, t, a)
+      if (head === 'clock') shedHead(c, env, 'hero')
+      else if (head === 'damp' && (dripped.get(c.key) ?? -9) < env.sim - 3) {
+        dripped.set(c.key, env.sim)
+        soggy(c, env)
+      }
+    })
+    for (const [id, p] of leaners) {
+      const dx = p.x - lips.x,
+        dy = p.y - lips.y,
+        far = dx * along.x + dy * along.y
+      if (far > -4 && far < 44 && Math.abs(-dx * along.y + dy * along.x) < 9) shove(id, lips, env)
+    }
+    for (const q of loose.list()) {
+      if (q.kind !== 'leaf' || q.state !== 'rest' || distance(q, lips) > JET_REACH) continue
+      const v = jetAt(jet, q.x, q.y, env.sim)
+      if (Math.hypot(v.x, v.y) > SWEEP_AT && loose.sweep(q, looseWorld(env)) && env.sim - rustled > 0.25) {
+        rustled = env.sim
+        hooks.sound('rustle')
+      }
+    }
+  }
+
+  // ---------- picking up, carrying and throwing ----------
+
+  /** Trees by the litter cell they stand in, to tell what lies under them. */
+  let woods: Map<string, Specimen[]> | undefined
+  const cellOf = (x: number, y: number) => Math.floor(x / 128) + ':' + Math.floor(y / 128)
+  /** What a place on the ground is like, for the litter: only places a child could see into and walk up to. */
+  const litterProbe =
+    (env: PlayEnv) =>
+    (x: number, y: number): LitterProbe => {
+      if (!woods) {
+        woods = new Map()
+        for (const s of plants) {
+          const k = cellOf(s.x, s.y),
+            got = woods.get(k)
+          if (got) got.push(s)
+          else woods.set(k, [s])
+        }
+      }
+      const out: LitterProbe = { ground: 'wall', underTree: false, underConifer: false, nearWater: false }
+      if (!env.clear(x, y)) return out
+      for (let i = -1; i <= 1; i++)
+        for (let j = -1; j <= 1; j++)
+          for (const s of woods.get(cellOf(x + i * 128, y + j * 128)) ?? []) {
+            const d = Math.hypot(s.x - x, (s.y - y) * 1.3)
+            if (s.kind === 'tree') {
+              if (d > 46) continue
+              if (s.taxon === 'pine' || s.taxon === 'spruce') out.underConifer = true
+              else out.underTree = true
+              // Not among the flowers, nor up against a rock or a post: a small thing would be lost there.
+            } else if (d < (s.kind === 'flower' ? 26 : 20)) return { ...out, underTree: false, underConifer: false }
+          }
+      const kind = env.fields.ground(x, y).kind
+      // Rain turns a path to mud and back. The pebbles on it stay.
+      out.ground = kind === 'mud' ? 'path' : kind
+      for (let i = 0; i < 8 && !out.nearWater; i++) {
+        const turn = (i / 8) * Math.PI * 2
+        out.nearWater = water(x + Math.cos(turn) * 26, y + Math.sin(turn) * 26)
+      }
+      return out
+    }
+  const looseWorld = (env: PlayEnv): LooseWorld => ({
+    seed: g.living.seed,
+    sim: env.sim,
+    hero: env.hero,
+    fields: env.fields,
+    log: env.log,
+    probe: litterProbe(env),
+  })
+  /** The loose thing beside the hero that E would take up. */
+  const looseNear = (env: PlayEnv) => loose.nearest(env.hero, PICK)
+  /** The id of the loose thing under a finger, if the hero can reach it and has a hand free. */
+  function looseAt(p: Point, env: PlayEnv): number | undefined {
+    if (held || loose.held || env.hold) return undefined
+    return loose.nearest({ x: p.x, y: p.y + 3 }, LOOSE_FINGER, (t) => distance(t, env.hero) <= LOOSE_NEAR)?.id
+  }
+  function take(t: LooseThing, env: PlayEnv): boolean {
+    if (held || distance(t, env.hero) > LOOSE_NEAR || !loose.take(t.id)) return false
+    heldAge = 0
+    hooks.sound('pick')
+    return true
+  }
+  /** Where a thing leaves the hand: a little way in front, or right here when something stands there. */
+  function throwFrom(env: PlayEnv, dir: Point): Point {
+    const d = Math.hypot(dir.x, dir.y) || 1,
+      p = { x: env.hero.x + (dir.x / d) * 9, y: env.hero.y + (dir.y / d) * 6 }
+    return env.fields.ground(p.x, p.y).kind === 'wall' ? { x: env.hero.x, y: env.hero.y } : p
+  }
+  /** Throws what is in the hand. One thrown thing is in the air at a time: the next one waits for it to come down. */
+  function throwIt(env: PlayEnv, t: Throw, from?: Point) {
+    const kind = loose.held?.kind
+    if (!kind) return
+    if (loose.flying) {
+      waiting = t
+      return
+    }
+    waiting = undefined
+    windup = carry = undefined
+    const at = from ?? throwFrom(env, { x: t.vx, y: t.vy })
+    env.turn?.({ x: t.vx, y: t.vy })
+    if (loose.toss(looseWorld(env), at, skim(t, kind, at, env.fields))) hooks.sound('puff')
+  }
+  /** Opens the hand over a spot. */
+  function drop(env: PlayEnv, at: Point = hand(env)): boolean {
+    if (!loose.held) return false
+    windup = carry = waiting = undefined
+    if (env.fields.ground(at.x, at.y).kind === 'wall') at = env.hero
+    return !!loose.drop(looseWorld(env), at)
+  }
+
+  /** What a loose thing did in this step, heard and seen where it happened. */
+  function heardOf(f: Fact, env: PlayEnv) {
+    if (!inView(env, f)) return
+    if (f.kind === 'bounced') {
+      if (f.what !== 'leaf') hooks.sound('tok')
+      dust(f.x, f.y, 2)
+    } else if (f.kind === 'skipped' || f.kind === 'splashed') {
+      const big = f.kind === 'splashed' && f.what !== 'leaf'
+      // Each skip is a note higher than the last.
+      if (f.kind === 'skipped') hooks.sound('catch', (f.count ?? 1) - 1)
+      else hooks.sound('plop')
+      for (let i = 0; i < (big ? 3 : 2); i++) mote('ring', f.x, f.y, { life: 0.6 + i * 0.25, c: '#e9fbff' })
+      for (let i = 0; i < (f.what === 'leaf' ? 0 : 6); i++)
+        mote('drip', f.x + (rand() - 0.5) * 8, f.y, {
+          vx: (rand() - 0.5) * 40,
+          vh: 18 + rand() * 26,
+          life: 0.22 + rand() * 0.16,
+          c: '#e9fbff',
+        })
+    }
+  }
+
+  /** The hands stop what they are doing: a moment, a battle or a card has the valley, or the window lost the keys. */
+  function idleHands(_env?: PlayEnv) {
+    breath = windup = carry = waiting = leading = flick = undefined
+  }
+
+  /** Remembers the quickest flick of the last moment, and gives it back. */
+  function flicked(v: Point, env: PlayEnv): Point {
+    if (!flick || env.sim - flick.at > FLICK_KEEP || Math.hypot(v.x, v.y) >= Math.hypot(flick.v.x, flick.v.y))
+      flick = { v: { x: v.x, y: v.y }, at: env.sim }
+    return flick.v
+  }
+
+  /** A finger or the mouse does something with the valley. */
+  function gesture(m: Gesture, env: PlayEnv) {
+    if (env.hold) return idleHands(env)
+    if (m.kind === 'breath') {
+      if (m.phase === 'end') {
+        if (breath && !breath.key) breath.over = true
+        return
+      }
+      if (m.dir.x === 0 && m.dir.y === 0) return
+      const pull = Math.min(1, PULL_HELP + m.pull)
+      if (!breath || breath.over) breath = { dir: m.dir, pull, key: false, since: env.sim, over: false }
+      else if (!breath.key) Object.assign(breath, { dir: m.dir, pull })
+    } else if (m.kind === 'windup') {
+      if (!loose.held) return
+      if (m.phase === 'start') flick = undefined
+      const v = flicked(m.flick, env)
+      if (m.phase !== 'end') {
+        windup = { dir: m.dir, pull: m.pull, key: false, since: windup?.since ?? env.sim }
+        if (m.dir.x || m.dir.y) env.turn?.(m.dir)
+        return
+      }
+      windup = undefined
+      if (m.pull < THINK_AGAIN) return
+      throwIt(env, throwOf(m.dir, m.pull, v))
+    } else if (m.kind === 'carry') {
+      if (m.phase === 'start') {
+        const t = loose.get(m.id)
+        flick = undefined
+        if (!t || !take(t, env)) return
+        carry = { at: m.at, x: { x: t.x, v: 0 }, y: { x: t.y - 3 - t.z, v: 0 } }
+      }
+      if (!carry) return
+      carry.at = m.at
+      const v = flicked(m.vel, env)
+      if (m.phase !== 'end') return
+      const now = { x: carry.x.x, y: carry.y.x }
+      carry = undefined
+      const under = { x: now.x, y: now.y + HAND_UP + 3 }
+      if (Math.hypot(v.x, v.y) > FLING) {
+        const t = throwOf(v, 0, v),
+          wall = env.fields.ground(under.x, under.y).kind === 'wall'
+        throwIt(env, t, wall ? undefined : under)
+      }
+      // Brought to the hero and let go, it stays in the hand. Anywhere else it falls from where it is.
+      else if (distance(now, { x: env.hero.x, y: env.hero.y - 12 }) < 15) heldAge = 0
+      else drop(env, under)
+    } else if (m.kind === 'lead') {
+      const dx = m.at.x - env.hero.x,
+        dy = m.at.y - env.hero.y,
+        k = Math.min(1, HAND_REACH / (Math.hypot(dx, dy) || 1))
+      leading = m.phase === 'end' ? undefined : { x: env.hero.x + dx * k, y: env.hero.y + dy * k }
+    }
+  }
+
+  /** One step of the hands: the breath, the thing in the hand, and a hand held out while the hero is led along. */
+  function handsStep(dt: number, env: PlayEnv, a: Air, t: number) {
+    breathing(dt, env, a, t)
+    if (loose.held) {
+      heldAge += dt
+      if (waiting && !loose.flying) throwIt(env, waiting)
+      if (windup?.key) windup.pull = Math.min(1, env.sim - windup.since)
+      if (carry) {
+        // The thing hangs on a spring from the finger, no farther from the hero than an arm can reach.
+        const cx = env.hero.x,
+          cy = env.hero.y - 10,
+          d = distance(carry.at, { x: cx, y: cy }),
+          k = Math.min(1, HAND_REACH / (d || 1))
+        critStep(carry.x, cx + (carry.at.x - cx) * k, CARRY_OMEGA, dt)
+        critStep(carry.y, cy + (carry.at.y - cy) * k, CARRY_OMEGA, dt)
+        loose.hold(carry.x.x, carry.y.x + HAND_UP + 3, HAND_UP)
+      } else {
+        const at = hand(env),
+          back = windup ? 5 + 9 * windup.pull : 0
+        loose.hold(
+          windup ? env.hero.x - windup.dir.x * back : at.x,
+          windup ? env.hero.y - windup.dir.y * back * 0.6 + 1 : at.y + 1,
+          HAND_UP,
+        )
+      }
+    } else if (!carry) windup = waiting = undefined
+    if (leading) {
+      brushPast({ x: leading.x, y: leading.y + 4 }, amidHand, env)
+      // A hand trailed over the water leaves rings on it.
+      if (water(leading.x, leading.y) && (leadRing -= dt) <= 0) {
+        leadRing = 0.22
+        mote('ring', leading.x, leading.y, { life: 0.6, c: '#e9fbff' })
+      }
+    } else amidHand.clear()
+  }
+
+  // ---------- kin sight ----------
+
+  /** For a few seconds the child sees what the kin feels: the air, the warm air going up, the water going by. */
+  function sight(env: PlayEnv): boolean {
+    if (env.hold || env.sim - sightAt < SIGHT + SIGHT_REST) return false
+    sightAt = env.sim
+    tracers.length = 0
+    for (let n = 0; n < 48; n++)
+      tracers.push({ x: 0, y: 0, n, age: SIGHT_RIDE * hash2(n, 3), v: { x: 0, y: 0 }, wet: false, rise: 0, on: false })
+    for (const q of tracers) setOut(q, env)
+    hooks.sound('chirp')
+    return true
+  }
+  /** Puts an arrow at its place in the grid round the hero, eight across and six down. */
+  function setOut(q: (typeof tracers)[number], env: PlayEnv) {
+    q.x = (Math.round(env.hero.x / SIGHT_GRID) + (q.n % 8) - 3.5) * SIGHT_GRID
+    q.y = (Math.round(env.hero.y / SIGHT_GRID) + Math.floor(q.n / 8) - 2.5) * SIGHT_GRID
+    q.on = true
+    feel(q, env)
+  }
+  /** Reads the same fields every body in the valley moves by. */
+  function feel(q: (typeof tracers)[number], env: PlayEnv) {
+    const c = env.fields.current(q.x, q.y)
+    q.wet = !!c && !onBridge(q.x, q.y)
+    q.v = q.wet ? c! : env.fields.wind(q.x, q.y, SIGHT_Z)
+    q.rise = q.wet ? 0 : env.fields.rise(q.x, q.y, SIGHT_Z)
+  }
+  /** One step of kin sight. With less motion the arrows stand still at their places and only turn with the air. */
+  function look(dt: number, env: PlayEnv) {
+    if (!tracers.length) return
+    if (env.hold || env.sim - sightAt >= SIGHT) {
+      tracers.length = 0
+      return
+    }
+    for (const q of tracers) {
+      if ((q.age += dt) >= SIGHT_RIDE) {
+        q.age -= SIGHT_RIDE
+        setOut(q, env)
+      } else feel(q, env)
+      if (env.reduced) continue
+      const k = (q.wet ? WATER : AIR) * dt
+      q.x += q.v.x * k
+      q.y += q.v.y * k
+    }
+  }
+
   /** Where the last hand-blown puff started, to notice when its seeds have gone a long way. */
   let farFrom: Point | undefined
 
@@ -688,6 +1156,10 @@ export function createPlayView(hooks: PlayHooks) {
         carried = undefined
         // Put down at the hero's feet, the clock is in their hand. If the hero has run off, it goes back on its stalk.
         if (c && !held && distance(e.at, env.hero) < 70) {
+          // One thing at a time: the hand opens for the gift.
+          drop(env)
+          heldMask = 0
+          heldDue = []
           held = true
           heldKey = c
           heldAge = 0
@@ -1108,6 +1580,8 @@ export function createPlayView(hooks: PlayHooks) {
     if (env.moving) brushPast(env.hero, amidHero, env)
     else amidHero.clear()
     stillAge = env.moving ? 0 : stillAge + dt
+    if (env.hold) idleHands(env)
+    handsStep(dt, env, a, t)
     if (!env.hold) {
       // Brushing through a ripe clock sets its seeds off; a clock shut for the wet only drips.
       if (env.moving && !held) {
@@ -1220,6 +1694,8 @@ export function createPlayView(hooks: PlayHooks) {
       }
       mote('fluff', d.x, d.y, { life: 0.8, vh: 0 })
     }
+    // Loose things fall, bounce, skip, roll, float and come to rest.
+    for (const f of loose.step(dt, looseWorld(env))) heardOf(f, env)
     // Seeds on the water ride it downstream for a few seconds before they are gone.
     const afloat = stepFloaters(floaters, dt, {
       current: (x, y) => env.fields.current(x, y),
@@ -1333,6 +1809,7 @@ export function createPlayView(hooks: PlayHooks) {
       }
     } else streaks.length = 0
     sway(dt, env)
+    look(dt, env)
   }
 
   /**
@@ -1351,35 +1828,40 @@ export function createPlayView(hooks: PlayHooks) {
     for (let i = Math.min(SHED_EACH, watched.length); i > 0; i--) {
       const c = watched[(shedTurn = (shedTurn + 1) % watched.length)]
       if (headNow(c, t, a) !== 'clock') continue
-      const w = env.fields.wind(c.x, c.y, STALK_Z),
-        mask = shed.get(c.key) ?? 0,
-        going = headShed(c.key, mask, Math.hypot(w.x, w.y), env.sky.weather.windSpeed)
-      if (going.length === 0) continue
-      let now = mask
-      for (const k of going) now |= 1 << k
-      const gone = bitsOf(now)
-      shed.set(c.key, now)
-      if (gone >= HEAD_BARE_AT) {
-        // Picture rule: there is no drawing of a head with a few seeds left, so the rest go together.
-        shed.set(c.key, mask)
-        puff(c, 'gust', env)
-      } else {
-        fly(env, release({ x: c.x, y: c.y }, STALK, going.length, 'gust', rand))
-        logRelease(env, c, STALK_Z, 'gust', going.length)
-      }
-      env.log.push({
-        kind: 'stripped',
-        t: env.sim,
-        id: 0,
-        what: 'head',
-        by: 'wind',
-        x: c.x,
-        y: c.y,
-        wind: Math.hypot(w.x, w.y),
-        open: env.sky.weather.windSpeed,
-        count: gone >= HEAD_BARE_AT ? HEAD_SEEDS - bitsOf(mask) : going.length,
-      })
+      shedHead(c, env, 'gust')
     }
+  }
+  /** The seeds whose hold the air at one standing head beats let go of it. */
+  function shedHead(c: Clock, env: PlayEnv, by: 'gust' | 'hero') {
+    const w = env.fields.wind(c.x, c.y, STALK_Z),
+      mask = shed.get(c.key) ?? 0,
+      going = headShed(c.key, mask, Math.hypot(w.x, w.y), env.sky.weather.windSpeed)
+    if (going.length === 0) return
+    let now = mask
+    for (const k of going) now |= 1 << k
+    const gone = bitsOf(now)
+    shed.set(c.key, now)
+    if (gone >= HEAD_BARE_AT) {
+      // Picture rule: there is no drawing of a head with a few seeds left, so the rest go together.
+      shed.set(c.key, mask)
+      puff(c, by, env)
+      if (by === 'hero') farFrom = { x: c.x, y: c.y }
+    } else {
+      fly(env, release({ x: c.x, y: c.y }, STALK, going.length, by, rand))
+      logRelease(env, c, STALK_Z, by, going.length)
+    }
+    env.log.push({
+      kind: 'stripped',
+      t: env.sim,
+      id: 0,
+      what: 'head',
+      by: factBy(by),
+      x: c.x,
+      y: c.y,
+      wind: Math.hypot(w.x, w.y),
+      open: env.sky.weather.windSpeed,
+      count: gone >= HEAD_BARE_AT ? HEAD_SEEDS - bitsOf(mask) : going.length,
+    })
   }
 
   /**
@@ -1514,12 +1996,21 @@ export function createPlayView(hooks: PlayHooks) {
     return true
   }
 
-  /** E. True when play used it. */
-  function interact(env: PlayEnv): boolean {
+  /** E goes down. True when play used it. `what` is the world's choice between the things in reach. */
+  function interact(env: PlayEnv, what?: 'blow' | 'pick' | 'take' | 'throw' | 'other'): boolean {
     if (env.hold) return false
     if (held) {
-      blow(env)
+      blow(env, true)
       return true
+    }
+    if (loose.held) {
+      const f = ahead(env)
+      if (!waiting) windup = { dir: f, pull: 0, key: true, since: env.sim }
+      return true
+    }
+    if (what === 'take') {
+      const t = looseNear(env)
+      return !!t && take(t, env)
     }
     const c = ripeNear(env, env.hero, PICK)
     if (c) {
@@ -1527,6 +2018,17 @@ export function createPlayView(hooks: PlayHooks) {
       return true
     }
     return false
+  }
+  /** E comes up: the breath may end, and a wound-up arm lets go. */
+  function interactUp(env: PlayEnv) {
+    if (breath?.key) breath.over = true
+    if (windup?.key) {
+      const { dir, since } = windup,
+        k = clamp(env.sim - since, KEY_TOSS, 1)
+      windup = undefined
+      // The longer the arm is drawn back, the more of a flick is in it. A full second is as hard as a child can throw.
+      throwIt(env, throwOf(dir, k, { x: dir.x * KEY_FLICK * k * k, y: dir.y * KEY_FLICK * k * k }))
+    }
   }
   /**
    * A tap at a world point. True when play used it; a place to walk to and what to do there when the hero must
@@ -1537,6 +2039,8 @@ export function createPlayView(hooks: PlayHooks) {
     env: PlayEnv,
     /** How far the tap is from the nearest sign, instrument, landmark or companion it also lands near. */
     beat = Infinity,
+    /** The tap lands on the drawing of a plant, a rock or some other thing of the valley. */
+    busy = false,
   ): boolean | { walk: Point; reach: number; then: () => void } {
     if (env.hold) return false
     if (held && distance(p, { x: env.hero.x, y: env.hero.y - 18 }) < 26) {
@@ -1550,8 +2054,37 @@ export function createPlayView(hooks: PlayHooks) {
       }
       return false
     }
+    if (loose.held) {
+      // On the hero: let it fall. On a sign or the companion: that is what is meant. Anywhere else: a lob to that spot.
+      if (distance(p, { x: env.hero.x, y: env.hero.y - 18 }) < 26) return drop(env)
+      if (beat < 16) return false
+      const dx = p.x - env.hero.x,
+        dy = p.y - env.hero.y
+      throwIt(env, lobTo(throwFrom(env, { x: dx, y: dy }), p))
+      return true
+    }
     if (!held) {
       const c = ripeNear(env, { x: p.x, y: p.y + 6 }, TAP)
+      const under = { x: p.x, y: p.y + 3 },
+        t = loose.nearest(under, LOOSE_TAP),
+        near = t ? distance(t, under) : Infinity
+      // A small thing lying in front of a big one is what is meant only when the tap is right on it.
+      if (
+        t &&
+        near < beat &&
+        (!busy || near < 9) &&
+        !(c && distance(c, { x: p.x, y: p.y + 6 }) <= near) &&
+        (t.state === 'rest' || distance(t, env.hero) < LOOSE_NEAR)
+      ) {
+        if (distance(t, env.hero) < LOOSE_NEAR - 8) return take(t, env)
+        const d = distance(t, env.hero),
+          k = (d - 14) / d
+        return {
+          walk: { x: env.hero.x + (t.x - env.hero.x) * k, y: env.hero.y + (t.y - env.hero.y) * k },
+          reach: 8,
+          then: () => env0 && take(t, env0),
+        }
+      }
       // Whatever else the tap lands nearer to is what it means.
       if (c && distance(c, { x: p.x, y: p.y + 6 }) < beat) {
         if (distance(c, env.hero) < PICK) {
@@ -1649,6 +2182,53 @@ export function createPlayView(hooks: PlayHooks) {
     }
   }
 
+  /** A pebble, a cone, a stick or a leaf, over its shadow. In reach, it has the glow of a thing to touch. */
+  function looseThing(q: LooseThing, env: PlayEnv, offered: boolean): PlayThing {
+    const lie = restTurn(q)
+    return {
+      x: q.x,
+      y: q.y + (q.state === 'sunk' ? -6 : 0.2),
+      paint: (ctx) => {
+        if (q.state === 'sunk') {
+          // Going down through the water: dimmer, smaller, and gone.
+          const k = clamp((env.sim - (q.sunk ?? env.sim)) / SINK_SHOW, 0, 1)
+          ctx.globalAlpha = 0.75
+          drawLoose(ctx, q.kind, q.id, q.x + Math.sin(k * 9) * 2, q.y + k * 5, lie, k, 1 - k * 0.35)
+          ctx.globalAlpha = 1
+          return
+        }
+        const afloat = q.state === 'float',
+          bob = afloat && !env.reduced ? Math.sin(env.wall * 3 + q.id) : 0
+        if (afloat) {
+          // The water shows round it: a pale line at each side, and the lower edge is under.
+          ctx.globalAlpha = 0.55
+          ctx.fillStyle = '#e9fbff'
+          ctx.fillRect(Math.round(q.x) - 11, Math.round(q.y) + 1, 5, 1)
+          ctx.fillRect(Math.round(q.x) + 6, Math.round(q.y) + 1, 5, 1)
+          ctx.fillRect(Math.round(q.x) - 7, Math.round(q.y) + 3, 14, 1)
+          ctx.globalAlpha = 1
+        } else dropShadow(ctx, q.x, q.y, q.z, q.kind === 'stick' ? 7 : 4)
+        const y = q.y - 3 - q.z + bob
+        if (offered) {
+          const frame = 0,
+            glow = glowOutline(looseArt(q.kind, q.id, frame), `loose:${q.kind}:${q.id % 6}`)
+          ctx.save()
+          ctx.translate(Math.round(q.x), Math.round(y))
+          if (q.kind !== 'pebble') ctx.rotate(Math.round(lie / (Math.PI / 8)) * (Math.PI / 8))
+          ctx.globalAlpha = env.reduced ? 0.7 : 0.5 + 0.3 * Math.sin(env.wall * 3.2)
+          ctx.drawImage(glow, -13, -13)
+          ctx.restore()
+        }
+        drawLoose(ctx, q.kind, q.id, q.x, y, lie)
+      },
+    }
+  }
+  /** The way a thing lies: each at its own angle, and however it had turned when it stopped. */
+  const restTurn = (q: LooseThing) =>
+    q.turn +
+    (q.kind === 'cone' ? Math.PI / 2 : 0) +
+    (hash2(q.id, 7) - 0.5) * (q.kind === 'pebble' ? 0 : q.kind === 'cone' ? 1.2 : 1.6)
+
   /** Everything play stands in the world this frame. */
   function things(env: PlayEnv): PlayThing[] {
     const out: PlayThing[] = []
@@ -1684,6 +2264,8 @@ export function createPlayView(hooks: PlayHooks) {
       })
     })
     if (shy && inView(env, shy, 40)) out.push(kinThing(shy, env))
+    const offer = !env.moving && !held && !loose.held && !env.hold ? looseNear(env) : undefined
+    for (const q of loose.list()) if (q !== loose.held && inView(env, q)) out.push(looseThing(q, env, q === offer))
     return out
   }
 
@@ -1767,8 +2349,149 @@ export function createPlayView(hooks: PlayHooks) {
     }
   }
 
+  /** The breath, seen: small curls of air that stream from the lips the way it goes, thinning as the lungs empty. */
+  function drawBreath(ctx: Ctx, env: PlayEnv) {
+    if (puffing <= 0) return
+    const x0 = env.hero.x + along.x * 8,
+      y0 = env.hero.y - 13 + along.y * 7,
+      far = 14 + puffing * 4.4,
+      strong = clamp(puffing / 8, 0.25, 1)
+    // Two passes: a soft blue edge first, so the white shows on pale paths as well as on grass.
+    for (const edge of [true, false])
+      for (let i = 0; i < 14; i++) {
+        const k = ((env.reduced ? 0 : env.sim * 2.2) + hash2(i, 11)) % 1,
+          d = 4 + far * k,
+          side = (hash2(i, 5) - 0.5) * (3 + d * 0.32) + Math.sin(k * 7 + i) * 1.5 * k,
+          x = Math.round(x0 + along.x * d - along.y * side),
+          y = Math.round(y0 + along.y * d + along.x * side),
+          // Each curl starts as a thin streak and opens out into a small round puff.
+          long = 5 - Math.round(2 * k),
+          wide = k > 0.6 ? 3 : 2,
+          flat = Math.abs(along.x) > Math.abs(along.y),
+          w = flat ? long : wide,
+          h = flat ? wide : long
+        ctx.globalAlpha = strong * Math.min(1, k * 6) * (1 - k * k) * (edge ? 0.45 : 0.95)
+        ctx.fillStyle = edge ? '#4f7fa6' : i % 3 ? '#ffffff' : '#dff3fb'
+        if (edge) ctx.fillRect(x - 1, y - 1, w + 2, h + 2)
+        else ctx.fillRect(x, y, w, h)
+      }
+    ctx.globalAlpha = 1
+  }
+
+  /** The loose thing in the hand, at the end of a finger, or drawn back to throw with the start of its path marked. */
+  function drawInHand(ctx: Ctx, env: PlayEnv) {
+    const q = loose.held
+    if (!q) return
+    const lie = q.kind === 'cone' ? 0.4 : q.kind === 'stick' ? -0.8 : q.kind === 'leaf' ? -0.4 : 0
+    if (carry) {
+      dropShadow(ctx, q.x, q.y, q.z, q.kind === 'stick' ? 7 : 4)
+      // It swings from the finger: it leans the way it is lagging.
+      drawLoose(ctx, q.kind, q.id, q.x, q.y - q.z - 3, lie + clamp(carry.x.v / 400, -0.9, 0.9))
+      return
+    }
+    if (windup) {
+      // The first part of the way it would go if it were let go now. The rest is for the child to guess.
+      const t = windup.key
+          ? throwOf(windup.dir, Math.max(KEY_TOSS, windup.pull), {
+              x: windup.dir.x * KEY_FLICK * windup.pull * windup.pull,
+              y: windup.dir.y * KEY_FLICK * windup.pull * windup.pull,
+            })
+          : throwOf(windup.dir, windup.pull, { x: 0, y: 0 }),
+        at = throwFrom(env, windup.dir),
+        fall = (t.vz + Math.sqrt(t.vz * t.vz + 2 * G_BODY * HAND_UP)) / G_BODY
+      if (windup.key || windup.pull >= THINK_AGAIN)
+        for (let i = 1; i <= 7; i++) {
+          const s = (fall * 0.62 * i) / 7,
+            x = Math.round(at.x + t.vx * s),
+            y = Math.round(at.y - HAND_UP - 3 + t.vy * s - (t.vz * s - (G_BODY / 2) * s * s)),
+            r = i < 4 ? 2 : 1
+          ctx.globalAlpha = 1 - i * 0.08
+          ctx.fillStyle = '#26304c'
+          ctx.fillRect(x - r - 1, y - r, 2 * r + 3, 2 * r + 1)
+          ctx.fillRect(x - r, y - r - 1, 2 * r + 1, 2 * r + 3)
+          ctx.fillStyle = i < 4 ? '#ffe9a0' : '#fff7e0'
+          ctx.fillRect(x - r, y - r, 2 * r + 1, 2 * r + 1)
+        }
+      ctx.globalAlpha = 1
+    }
+    const bob = env.moving ? Math.round(Math.sin(env.wall * 12)) : 0,
+      // Wound up hard, the hand trembles a little.
+      shake = windup && windup.pull > 0.9 && !env.reduced ? Math.round(Math.sin(env.wall * 40)) : 0
+    drawLoose(ctx, q.kind, q.id, q.x + shake, q.y - q.z - 1 + bob, lie)
+  }
+
+  /**
+   * What the kin feels, drawn: arrows on the wind (longer where it is faster), warm air going up in gold, and blue
+   * lines on the water. It opens out from the companion, and the valley dims a little so it can be read.
+   */
+  function drawSight(ctx: Ctx, env: PlayEnv) {
+    if (!tracers.length) return
+    const t = env.sim - sightAt,
+      show = clamp(Math.min(t / 0.25, (SIGHT - t) / 0.5), 0, 1)
+    ctx.globalAlpha = 0.34 * show
+    ctx.fillStyle = '#0f2140'
+    ctx.fillRect(env.cam.x, env.cam.y, env.w, env.h)
+    const wave = env.reduced ? 1e6 : t * 420
+    for (const q of tracers) {
+      const reach = clamp((wave - distance(q, env.partner)) / 50, 0, 1),
+        ride = env.reduced ? 0.5 : q.age / SIGHT_RIDE,
+        a = show * reach * Math.min(1, Math.sin(ride * Math.PI) * 1.6)
+      if (a <= 0.02) continue
+      if (q.rise > 0.1) {
+        // Warm air going up: three soft curls climbing, quicker where it rises quicker.
+        for (let i = 0; i < 3; i++) {
+          const up = ((env.reduced ? 0.3 : env.sim * (0.5 + q.rise * 0.4)) + i / 3) % 1,
+            x = Math.round(q.x + 5 + Math.sin(up * 8 + q.n) * 2),
+            y = Math.round(q.y - 4 - up * 26)
+          ctx.globalAlpha = a * Math.sin(up * Math.PI)
+          ctx.fillStyle = '#ffcf5a'
+          ctx.fillRect(x - 2, y, 2, 2)
+          ctx.fillRect(x, y - 2, 2, 2)
+          ctx.fillRect(x + 2, y, 2, 2)
+        }
+      }
+      const speed = Math.hypot(q.v.x, q.v.y)
+      if (speed < 0.12) continue
+      const ux = q.v.x / speed,
+        uy = q.v.y / speed,
+        long = q.wet ? clamp(speed * 26, 5, 30) : clamp(speed * 4.5, 4, 40)
+      arrow(ctx, q.x, q.y, ux, uy, long, q.wet ? '#8fe6ff' : '#ffffff', a)
+    }
+    ctx.globalAlpha = 1
+  }
+  /** A pixel arrow with its tip at a point: a tail that fades back, and a small head. */
+  function arrow(ctx: Ctx, x: number, y: number, ux: number, uy: number, long: number, colour: string, a: number) {
+    const n = Math.ceil(long / 2),
+      dot = (px: number, py: number, big: number, c: string) => {
+        ctx.fillStyle = c
+        ctx.fillRect(Math.round(px), Math.round(py), big, big)
+      }
+    for (const pass of [0, 1]) {
+      const c = pass ? colour : '#1b2c4a',
+        big = pass ? 2 : 4,
+        off = pass ? 0 : 1
+      for (let i = 0; i <= n; i++) {
+        const k = i / n
+        ctx.globalAlpha = a * (0.25 + 0.75 * k) * (pass ? 1 : 0.4)
+        dot(x - ux * long * (1 - k) - off, y - uy * long * (1 - k) - off, big, c)
+      }
+      ctx.globalAlpha = a * (pass ? 1 : 0.4)
+      for (const side of [1, -1])
+        for (let i = 1; i <= 3; i++)
+          dot(
+            x - ux * i * 1.6 - uy * side * i * 1.5 - off,
+            y - uy * i * 1.6 + ux * side * i * 1.5 - off,
+            big,
+            c,
+          )
+    }
+  }
+
   /** Over the scene: what the hero holds, and the kin's moods. */
   function top(ctx: Ctx, env: PlayEnv) {
+    drawSight(ctx, env)
+    drawBreath(ctx, env)
+    drawInHand(ctx, env)
     if (held) {
       const d = downwind(env.sky.weather.windFrom),
         blowing = env.sky.weather.windSpeed > 1.2,
@@ -1776,7 +2499,10 @@ export function createPlayView(hooks: PlayHooks) {
       const at = hand(env),
         art = heldArt(stream as -1 | 0 | 1),
         bob = env.moving ? Math.round(Math.sin(env.wall * 12)) : 0
-      ctx.drawImage(art, Math.round(at.x) - 6, Math.round(at.y) - 38 + bob)
+      // To blow, it is held out in front of the lips.
+      if (puffing > 0)
+        ctx.drawImage(art, Math.round(env.hero.x + along.x * 15) - 6, Math.round(env.hero.y - 14 + along.y * 9) - 6)
+      else ctx.drawImage(art, Math.round(at.x) - 6, Math.round(at.y) - 38 + bob)
     }
     const bubble = (kind: Emote, x: number, y: number) => {
       const art = emoteArt(kind),
@@ -1792,14 +2518,34 @@ export function createPlayView(hooks: PlayHooks) {
     if (led?.emote) bubble(led.emote.kind, led.x, led.y - led.hop - high - 2)
   }
 
-  /** What E or a tap on the chip would do now, for the world to label. */
-  function prompt(env: PlayEnv): { x: number; y: number; text: string; act: () => void } | undefined {
+  /**
+   * What E or a tap on the chip would do now, for the world to label. `what` is the world's choice between the
+   * things in reach. With a loose thing in the hand there are two chips: throw it, or let it fall.
+   */
+  function prompt(
+    env: PlayEnv,
+    what?: 'blow' | 'pick' | 'take' | 'throw' | 'other',
+  ): Chip | undefined {
     if (env.hold) return undefined
     if (held)
-      return heldAge > 0.4
+      return heldAge > 0.4 && !breath
         ? { x: hand(env).x, y: hand(env).y - 44, text: 'Blow', act: () => blow(env) }
         : undefined
-    if (env.moving) return undefined
+    if (loose.held) {
+      if (heldAge < 0.4 || windup || carry || env.moving) return undefined
+      return {
+        x: env.hero.x,
+        y: env.hero.y - 44,
+        text: 'Throw',
+        act: () => throwIt(env, throwOf(ahead(env), 0.7, { x: 0, y: 0 })),
+        also: { x: env.hero.x, y: env.hero.y + 20, text: 'Drop', act: () => drop(env) },
+      }
+    }
+    if (env.moving || what === 'other') return undefined
+    if (what === 'take') {
+      const t = looseNear(env)
+      return t ? { x: t.x, y: t.y - 16, text: 'Pick up', act: () => take(t, env) } : undefined
+    }
     const c = ripeNear(env, env.hero, PICK)
     return c ? { x: c.x, y: c.y - 24, text: 'Pick', act: () => pick(c, env) } : undefined
   }
@@ -1812,21 +2558,46 @@ export function createPlayView(hooks: PlayHooks) {
     top,
     tap,
     interact,
+    interactUp,
+    /** Lets fall what is in the hand. False when there is no loose thing in it. */
+    drop,
+    /** A gesture made on the valley with a finger or the mouse (src/physics/hands.ts). */
+    hand: gesture,
+    /** The hands stop what they are doing, with nothing blown and nothing thrown. */
+    letGo: idleHands,
+    /** A breath with nothing in the hands, for as long as E is held. */
+    breathe: (env: PlayEnv) => {
+      if (env.hold || held || loose.held || breath) return false
+      breath = { dir: ahead(env), pull: 1, key: true, since: env.sim, over: false }
+      return true
+    },
+    sight,
+    looseAt,
     touch,
     lean,
     prompt,
     /** The ripe clock the hands could pick now: how far it is, and the patch it grows in. For the world's priority. */
     reach: (env: PlayEnv) => {
-      const c = env.hold || held ? undefined : ripeNear(env, env.hero, PICK)
+      const c = env.hold || held || loose.held ? undefined : ripeNear(env, env.hero, PICK)
       return c ? { dist: distance(c, env.hero), patch: c.patch } : undefined
+    },
+    /** The loose thing the hands could take up now, and how far off it is. */
+    looseReach: (env: PlayEnv) => {
+      const t = env.hold || held || loose.held ? undefined : looseNear(env)
+      return t ? distance(t, env.hero) : undefined
     },
     /** Where the lead kin is while it plays, for the world to draw it there. */
     partner: () => {
       const k = pal ?? scout
       return k ? { x: k.x, y: k.y, hop: k.hop, face: k.face } : undefined
     },
+    /** A clock is in the hand. */
     get holding() {
       return held
+    },
+    /** What is in the hand. */
+    get inHand(): 'none' | 'clock' | 'loose' {
+      return held ? 'clock' : loose.held ? 'loose' : 'none'
     },
     /** For the browser checks and playtest links. */
     debug: {
@@ -1856,7 +2627,16 @@ export function createPlayView(hooks: PlayHooks) {
         sown: play.sown.length,
         firsts: Object.keys(play.firsts),
         springs: springs.size(),
+        loose: loose.list().length,
+        holding: held ? 'clock' : (loose.held?.kind ?? 'none'),
+        lungs: lungs.air,
+        tracers: tracers.filter((q) => q.on).length,
       }),
+      /** The loose things about the hero: what each is, where it lies and what it is doing. */
+      looseNow: () => loose.list().map((q) => ({ id: q.id, kind: q.kind, state: q.state, x: q.x, y: q.y, z: q.z })),
+      /** For the checks: puts a loose thing in the world, lying still or already on its way. Returns its id. */
+      drop: (kind: LooseKind, x: number, y: number, v?: { vx: number; vy: number; vz: number }) =>
+        env0 ? loose.put(kind, x, y, looseWorld(env0), v) : 0,
       clocks: () => {
         if (!env0) return []
         const a = air(env0),

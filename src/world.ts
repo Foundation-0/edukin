@@ -5,6 +5,8 @@ import { active, awaitingEvolution, canEncounter, evolved, shownEvolved, species
 import { dress, lookOf, stamp, stampSway, scenery, STAKE_GAP, type Motion, type Placed, type Sprite } from './scenery'
 import type { PlayEnv, PlayView } from './play/view'
 import { chooseInteraction } from './play/priority'
+import { recogniser, type Gesture, type HandsWorld } from './physics/hands'
+import type { LooseKind } from './physics/bodies'
 import { stir } from './stir'
 import {
   blades,
@@ -380,6 +382,8 @@ function solid(art: HTMLCanvasElement, tan: number) {
 }
 
 /** A thing in the world that is not a specimen but can be examined: a stirring sign or a lost instrument. */
+/** A drawn button: its middle, its size and what a tap on it does. */
+type Chip = Point & { w: number; h: number; act: () => void }
 type Thing = Point & ({ kind: 'sign'; id: Id } | { kind: 'instrument'; id: InstrumentId })
 
 type Flier = {
@@ -546,7 +550,8 @@ export function world(
     lookFor: string | undefined,
     toldTouched = false,
     toldSpec: Specimen | undefined,
-    prompt: (Point & { w: number; h: number; act: () => void }) | undefined
+    /** The chip drawn in the world now, which is also a button. `also` is a second one, for a thing in the hand. */
+    prompt: (Chip & { also?: Chip }) | undefined
   // What only lasts a moment lives here, never in the saved game: how fast the hero and the companion are
   // moving, where the last step left them, and the spring the camera rides on.
   const heroVel: Vel = { vx: 0, vy: 0 },
@@ -1001,7 +1006,7 @@ export function world(
     }
     return box ? { t: box } : {}
   }
-  const toWorld = (e: MouseEvent) => ({
+  const toWorld = (e: { clientX: number; clientY: number }) => ({
     x: cam.x + ((e.clientX - canvas.offsetLeft) * canvas.width) / canvas.clientWidth,
     y: cam.y + ((e.clientY - canvas.offsetTop) * canvas.height) / canvas.clientHeight,
   })
@@ -1129,6 +1134,96 @@ export function world(
       events.interact(t)
     }
   }
+  // ---------- hands ----------
+
+  // What a press on the valley means: a tap, or a pull that blows, throws, carries or leads (src/physics/hands.ts).
+  // Taps are left to the click handler below, as before; the click after a pull is swallowed there.
+  const hands = recogniser()
+  /** The finger or button being followed, and where it was last on the page. */
+  let press: { id: number; clientX: number; clientY: number } | undefined,
+    /** Where the finger is leading the hero. */
+    leadTo: Point | undefined
+  const handsOff = () =>
+    !events.play ||
+    events.paused() ||
+    fighting() ||
+    !!events.moment?.active ||
+    !!shot ||
+    !!ceremony ||
+    !!reveal
+  const handsWorld = (): HandsWorld => ({
+    hero,
+    held: events.play?.inHand ?? 'none',
+    // Its middle, where a finger would press it.
+    kin: companionHere() ? { x: partner.x, y: partner.y - 13 } : undefined,
+    looseAt: (p) => events.play?.looseAt(p, playEnv()),
+    scale: canvas.getBoundingClientRect().width / canvas.width,
+    view: cam,
+    off: handsOff(),
+  })
+  const inSeconds = () => performance.now() / 1000
+  function onGesture(m: Gesture | null) {
+    if (!m || m.kind === 'tap' || !events.play) return
+    if (m.kind === 'sight') {
+      sight()
+      return
+    }
+    if (m.phase === 'start') {
+      // The hands take over from wherever a tap was sending the hero.
+      route = []
+      dest = destSpec = undefined
+      destThing = undefined
+      destPlay = undefined
+    }
+    if (m.kind === 'lead') leadTo = m.phase === 'end' ? undefined : m.at
+    events.play.hand(m, playEnv())
+  }
+  /** The press comes to nothing: a card has opened, the window has gone, or the browser took the finger away. */
+  function letGoHands() {
+    hands.cancel()
+    leadTo = undefined
+    events.play?.letGo()
+  }
+  /** Once a frame. The view moves under a finger that keeps still, so where it points is read again. */
+  function followFinger() {
+    if (!hands.active()) onGesture(hands.tick(inSeconds(), handsWorld()))
+    else if (handsOff()) letGoHands()
+    else if (press) onGesture(hands.move(toWorld(press), inSeconds(), handsWorld()))
+  }
+  canvas.addEventListener('pointerdown', (e) => {
+    // One finger, or the main button. A second finger changes nothing.
+    if (!e.isPrimary || e.button !== 0) return
+    press = { id: e.pointerId, clientX: e.clientX, clientY: e.clientY }
+    try {
+      canvas.setPointerCapture(e.pointerId)
+    } catch {
+      // The pointer has already gone. The press is followed all the same while it stays over the valley.
+    }
+    hands.down(toWorld(e), inSeconds(), handsWorld())
+  })
+  canvas.addEventListener('pointermove', (e) => {
+    if (!press || e.pointerId !== press.id) return
+    press.clientX = e.clientX
+    press.clientY = e.clientY
+    onGesture(hands.move(toWorld(e), inSeconds(), handsWorld()))
+  })
+  canvas.addEventListener('pointerup', (e) => {
+    if (!press || e.pointerId !== press.id) return
+    press = undefined
+    onGesture(hands.up(toWorld(e), inSeconds(), handsWorld()))
+  })
+  canvas.addEventListener('pointercancel', (e) => {
+    if (!press || e.pointerId !== press.id) return
+    press = undefined
+    letGoHands()
+  })
+  // A long press is for the companion, not for the browser's own menu.
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault())
+  /** The child asks what the companion feels: V, or a long press on it. */
+  function sight() {
+    return !handsOff() && companionHere() && !!events.play?.sight(playEnv())
+  }
+
   canvas.addEventListener('pointermove', (e) => {
     if (e.pointerType === 'touch' || fighting()) return
     mouse = toWorld(e)
@@ -1144,6 +1239,7 @@ export function world(
   // Taps act on click, after the finger lifts, so the click of the same touch cannot land on a panel that
   // the tap itself opened.
   canvas.addEventListener('click', (e) => {
+    if (hands.swallowClick()) return
     // A tap while a companion changes hurries it along (after the first couple of seconds).
     if (ceremony && !events.paused() && e.button === 0) return hurryCeremony()
     if (events.paused() || e.button !== 0 || shot) return
@@ -1162,6 +1258,12 @@ export function world(
       act()
       return
     }
+    if (prompt?.also && Math.abs(p.x - prompt.also.x) <= prompt.also.w / 2 && Math.abs(p.y - prompt.also.y) <= prompt.also.h / 2) {
+      const act = prompt.also.act
+      stop()
+      act()
+      return
+    }
     if (events.play) {
       // Play first: a clock to pick, a breath to blow, the shy kin to stroke.
       // A sign, instrument, landmark or companion the tap lands nearer to than the clock is what it means.
@@ -1170,7 +1272,7 @@ export function world(
       if (under0.th) rivals.push(distance(under0.th, p))
       if (under0.t) rivals.push(distance(under0.t, p))
       if (!fighting() && companionHere()) rivals.push(distance(p, { x: partner.x, y: partner.y - 13 }) - 4)
-      const used = events.play.tap(p, playEnv(), rivals.length ? Math.min(...rivals) : Infinity)
+      const used = events.play.tap(p, playEnv(), rivals.length ? Math.min(...rivals) : Infinity, !!under0.s)
       if (used === true) return stop()
       if (used) {
         stop()
@@ -1212,13 +1314,15 @@ export function world(
       const clock = events.play.reach(playEnv())
       const choice = chooseInteraction({
         held: events.play.holding,
+        carrying: events.play.inHand === 'loose',
         clock: clock?.dist,
+        loose: events.play.looseReach(playEnv()),
         thing: th ? distance(th, hero) : undefined,
         target: t ? distanceTo(t) : undefined,
         companion: listening() && companionHere() ? distance(hero, partner) : undefined,
         specimen: s ? { gap: gap(s), patch: !!clock?.patch && clock.patch === s.id } : undefined,
       })
-      if (choice !== 'other' && events.play.interact(playEnv())) return stop()
+      if (choice !== 'other' && events.play.interact(playEnv(), choice)) return stop()
     }
     // While the companion sits wondering by something, E asks it what, when the hero is beside it or nothing
     // else is in reach. Otherwise E does what it always does.
@@ -1232,9 +1336,13 @@ export function world(
     } else if (s) {
       stop()
       reachFor(s)
-    } else if (!toldGetCloser) {
-      toldGetCloser = true
-      events.message('Get closer to something')
+    } else {
+      // Nothing in reach and nothing in the hands: a breath of air, for as long as E is held.
+      events.play?.breathe(playEnv())
+      if (!toldGetCloser) {
+        toldGetCloser = true
+        events.message('Get closer to something')
+      }
     }
   }
   /** Looks at a sign or picks up an instrument. */
@@ -1854,7 +1962,8 @@ export function world(
       grip = land.grip
     // What the legs are asked for, as a share of full speed: the held keys, or the way along the route.
     let want = { x: 0, y: 0 },
-      pace = 1
+      pace = 1,
+      led = false
     // Uphill and into the wind are slower going; a gentle downhill and a tail wind help a little.
     const paceToward = (ux: number, uy: number) => {
       let k = 1
@@ -1872,6 +1981,17 @@ export function world(
         far = distance(next, hero)
       if (far > 0.01) pace = paceToward((next.x - hero.x) / far, (next.y - hero.y) / far)
       want = routeWant(hero, heroVel, route, HERO, pace, grip)
+    } else if (leadTo && !keyed && !on) {
+      // Led by a finger: the hero makes for it, and slows to stop under it.
+      const far = distance(leadTo, hero)
+      if (far > 6) {
+        const ux = (leadTo.x - hero.x) / far,
+          uy = (leadTo.y - hero.y) / far,
+          share = Math.min(1, arriveSpeed(far - 4, HERO, grip) / HERO.top)
+        pace = paceToward(ux, uy)
+        want = { x: ux * share, y: uy * share }
+        led = true
+      }
     } else if (keyed) {
       const far = Math.hypot(dx, dy)
       want = { x: dx / far, y: dy / far }
@@ -1887,7 +2007,7 @@ export function world(
     stepWalker(heroVel, want, HERO, pace, grip, dt)
     let pacing = Math.hypot(heroVel.vx, heroVel.vy)
     // With nothing asked of the legs, the last crawl is rounded off to standing still.
-    if (!keyed && !route.length && pacing < 0.5) heroVel.vx = heroVel.vy = pacing = 0
+    if (!keyed && !route.length && !led && pacing < 0.5) heroVel.vx = heroVel.vy = pacing = 0
     if (pacing > 0) {
       slideMove(hero, heroVel, dt, (x, y) => paths.walkable(x, y))
       pacing = Math.hypot(heroVel.vx, heroVel.vy)
@@ -1900,7 +2020,7 @@ export function world(
       route = []
       balked = 0
     }
-    walking = keyed || route.length > 0 || pacing > 6
+    walking = keyed || route.length > 0 || led || pacing > 6
     if (walking) {
       hasMoved = true
       // The hero's feet keep the music's time: two footfalls to each eighth of the bar, and the one that falls on
@@ -1996,7 +2116,10 @@ export function world(
     }
     if (attended && attended.id !== s?.id && wall - attended.at > 1.5) attended = undefined
     // With a clock in hand, E blows it: no specimen is offered for a closer look until it is blown.
-    const offered = events.play?.holding ? undefined : s
+    // The same with a pebble or a stick in hand, and with one lying nearer than the specimen.
+    const scrap = s && events.play?.looseReach(playEnv())
+    const offered =
+      (events.play && events.play.inHand !== 'none') || (s && scrap !== undefined && scrap < gap(s)) ? undefined : s
     if (s !== nearSpec || touchedNow() !== toldTouched || offered !== toldSpec) {
       nearSpec = s
       toldSpec = offered
@@ -3210,27 +3333,33 @@ export function world(
     events.play?.top(ctx, penv)
     prompt = undefined
     const thing = labelsOff ? undefined : (nearThing ?? hoverThing)
-    let handy = labelsOff ? undefined : events.play?.prompt(penv)
-    // The prompt for the clock yields to anything nearer that E would act on.
-    if (handy && events.play && !events.play.holding) {
-      const clock = events.play.reach(penv)
-      if (
-        chooseInteraction({
-          held: false,
-          clock: clock?.dist,
-          thing: nearThing ? distance(nearThing, hero) : undefined,
-          target: near ? distanceTo(near) : undefined,
-          specimen: nearSpec ? { gap: gap(nearSpec), patch: !!clock?.patch && clock.patch === nearSpec.id } : undefined,
-        }) === 'other'
-      )
-        handy = undefined
-    }
+    // What the hands could do now. The chip for a clock or a loose thing yields to anything nearer that E would act on.
+    const ripe = labelsOff || !events.play || events.play.inHand !== 'none' ? undefined : events.play.reach(penv)
+    const handy =
+      labelsOff || !events.play
+        ? undefined
+        : events.play.prompt(
+            penv,
+            chooseInteraction({
+              held: events.play.holding,
+              carrying: events.play.inHand === 'loose',
+              clock: ripe?.dist,
+              loose: events.play.looseReach(penv),
+              thing: nearThing ? distance(nearThing, hero) : undefined,
+              target: near ? distanceTo(near) : undefined,
+              specimen: nearSpec ? { gap: gap(nearSpec), patch: !!ripe?.patch && ripe.patch === nearSpec.id } : undefined,
+            }),
+          )
     if (labelsOff) {
       // nothing
     } else if (handy) {
-      // Something for the hands: a clock to pick, a breath to blow.
+      // Something for the hands: a clock to pick, a breath to blow, a pebble to throw or let fall.
       const w = label(handy.x, handy.y, handy.text)
       prompt = { x: labelAt.x, y: labelAt.y - 3.5, w, h: 17, act: handy.act }
+      if (handy.also) {
+        const w2 = label(handy.also.x, handy.also.y, handy.also.text)
+        prompt.also = { x: labelAt.x, y: labelAt.y - 3.5, w: w2, h: 17, act: handy.also.act }
+      }
     } else if (thing && !hover) {
       const lift = thing.kind === 'sign' ? 34 : 22,
         w = label(thing.x, thing.y - lift, thingName(thing)),
@@ -3285,6 +3414,9 @@ export function world(
       lead: companionHere() && !fighting() ? g.lead : undefined,
       partner,
       hold: fighting() || !!events.moment?.active || !!ceremony || !!shot || !!reveal,
+      turn: (d) => {
+        if (!walking) facing = Math.abs(d.x) > Math.abs(d.y) ? (d.x > 0 ? 'right' : 'left') : d.y > 0 ? 'down' : 'up'
+      },
     }
   }
   function momentEnv(): ViewEnv {
@@ -3417,6 +3549,7 @@ export function world(
   }
   /** One drawn frame. `real` is the seconds since the last one; `dt` is the same, capped, for easing the picture. */
   function runFrame(real: number, dt: number) {
+    followFinger()
     if (!events.paused()) {
       // One second of walking the world is one game minute.
       owed += real * MINUTES_PER_SECOND
@@ -3499,7 +3632,10 @@ export function world(
   draw()
   performance.mark('world:first-frame')
   requestAnimationFrame(frame)
-  window.addEventListener('blur', stop)
+  window.addEventListener('blur', () => {
+    stop()
+    letGoHands()
+  })
   const api = {
     stop,
     keyboard,
@@ -3514,6 +3650,11 @@ export function world(
       return attended && attended.id === nearSpec?.id && wall - attended.at < 12 ? attended.id : null
     },
     interact,
+    /** E has come up: a breath may end, and a wound-up arm lets go. */
+    interactUp: () => events.play?.interactUp(playEnv()),
+    /** Lets fall what is in the hand. False when there is nothing to drop. */
+    drop: () => !handsOff() && !!events.play?.drop(playEnv()),
+    sight,
     /** The whole valley at half size for the map panel, made when first asked for after the day changes. */
     get overview() {
       return mapPicture()
@@ -3581,10 +3722,11 @@ export function world(
     hideWild(id: Id, seconds = 40) {
       for (const w of wild) if (w.id === id) gone.set(w, playSeconds + seconds)
     },
-    /** For tests: the hero's place, the wild ones' places, and the canvas scale (css pixels per world unit). */
+    /** For tests: the places of the hero, the companion and the wild ones, and the canvas scale (css pixels per world unit). */
     get stage() {
       return {
         hero: { ...hero },
+        partner: { x: partner.x, y: partner.y },
         wild: wild.filter((w) => shownWild.has(w)).map((w) => ({ id: w.id, x: w.x, y: w.y })),
         scale: canvas.clientWidth / canvas.width,
         camera: { ...cam },
@@ -3628,11 +3770,11 @@ export function world(
           pools: {
             seeds: pools?.seeds ?? 0,
             floaters: pools?.floaters ?? 0,
-            loose: 0,
+            loose: pools?.loose ?? 0,
             jets: fields.jets.length,
             fronts: fields.fronts.length,
             springs: pools?.springs ?? 0,
-            tracers: 0,
+            tracers: pools?.tracers ?? 0,
           },
         }
       },
@@ -3646,6 +3788,9 @@ export function world(
         }
       },
       log: () => [...facts.all()],
+      /** Puts a loose thing in the world, lying still or already moving. Returns its id. */
+      drop: (kind: LooseKind, x: number, y: number, v?: { vx: number; vy: number; vz: number }) =>
+        events.play?.debug.drop(kind, x, y, v) ?? 0,
       /** For tests: whether hills change the hero's pace. */
       get feelSlope() {
         return feelSlope

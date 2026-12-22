@@ -227,7 +227,10 @@ try {
       if (!spots.length) continue
       await put(c)
       await atRest()
+      // A tap on a pebble or a stick walks up to it and picks it up, and stops an arm short. This is a tap on bare ground.
+      const litter = await page.evaluate(() => window.edumonDev.play.looseNow())
       for (const p of spots) {
+        if (litter.some((t) => far(t, p) < 24)) continue
         const at = await page.evaluate((p) => {
           const at = window.edumonWorld.toScreen(p)
           return document.elementFromPoint(at.x, at.y)?.id === 'world' ? at : null

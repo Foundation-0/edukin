@@ -674,3 +674,37 @@ test('gestures turned off in the middle of a still press do not fire sight', () 
   r.down(KIN, 0, w)
   assert.equal(r.tick(1, { ...w, off: true }), null)
 })
+
+test('a tap made while the view slides over the world is still a tap, and a flick is measured on the glass', () => {
+  for (const scale of SCALES) {
+    const r = recogniser()
+    // The hero walks on at 104 units a second and the view goes along: a finger kept still crosses the ground.
+    const w = (t: number) => world(scale, { view: { x: 104 * t, y: 0 } })
+    const at = (t: number): Vec => ({ x: OPEN.x + 104 * t, y: OPEN.y })
+    r.down(at(0), 0, w(0))
+    for (let t = 0.016; t < 0.3; t += 0.016) assert.equal(r.move(at(t), t, w(t)), null)
+    assert.equal(r.up(at(0.3), 0.3, w(0.3))?.kind, 'tap')
+    assert.equal(r.swallowClick(), false)
+    // A wound-up arm held still while the view slides has no flick in it.
+    const h = (t: number) => world(scale, { held: 'loose', view: { x: 104 * t, y: 0 }, hero: { x: HERO.x + 104 * t, y: HERO.y } })
+    const chest = { x: HERO.x, y: HERO.y - 12 }
+    r.down(chest, 1, h(0))
+    r.move({ x: chest.x + 40, y: chest.y }, 1.1, h(0))
+    let g: Gesture | null = null
+    for (let t = 0.02; t < 0.4; t += 0.02) g = r.move({ x: chest.x + 40 + 104 * t, y: chest.y }, 1.1 + t, h(t))
+    assert.ok(g && g.kind === 'windup')
+    assert.ok(Math.hypot(g.flick.x, g.flick.y) < 1e-6, 'flick ' + g.flick.x)
+  }
+})
+
+test('a companion sitting on a loose thing: held still the press is kin sight, pulled it carries the thing', () => {
+  const w = world(2.5, { looseAt: () => ROCK_ID })
+  const r = recogniser()
+  r.down(KIN, 0, w)
+  assert.equal(r.tick(LONG_PRESS - 0.05, w), null)
+  assert.deepEqual(r.tick(LONG_PRESS + 0.01, w), { kind: 'sight' })
+  assert.equal(r.up(KIN, 0.7, w), null)
+  r.down(KIN, 2, w)
+  assert.equal(r.move({ x: KIN.x + 9, y: KIN.y }, 2.1, w)?.kind, 'carry')
+  assert.equal(r.tick(2 + LONG_PRESS + 0.1, w), null, 'a pull is a pull, however long it lasts')
+})

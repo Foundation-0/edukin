@@ -2,10 +2,13 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { downwind } from '../src/play/wind'
 import { skyAt } from '../src/living/almanac'
-import { NEW_GAME_START } from '../src/living/state'
+import { NEW_GAME_START, freshLiving } from '../src/living/state'
 import { fineStart } from '../src/play/morning'
-import { STALK, headShed } from '../src/play/seeds'
-import { airAt, type Front } from '../src/physics/air'
+import { STALK, headShed, numbers } from '../src/play/seeds'
+import { airAt, jetAt, type Front, type Jet } from '../src/physics/air'
+import { eventLog } from '../src/physics/log'
+import { newGame } from '../src/game'
+import { createPlayView, type PlayEnv, type PlayHooks } from '../src/play/view'
 import { HEAD_SEEDS } from '../src/physics/heads'
 import { AIR, H } from '../src/physics/units'
 import { REGROW, chooseGust, gustStamp, headOf, type Air } from '../src/play/clocks'
@@ -407,6 +410,17 @@ test('a sign, instrument, landmark, companion or specimen in reach beats a clock
   assert.equal(chooseInteraction({ held: false, thing: 8 }), 'other', 'no clock: whatever is there')
 })
 
+test('E throws what is in the hand, and takes up a loose thing only when it is the nearest thing', () => {
+  assert.equal(chooseInteraction({ held: false, carrying: true, clock: 4, thing: 2, specimen: { gap: 1, patch: false } }), 'throw')
+  assert.equal(chooseInteraction({ held: true, loose: 3 }), 'blow', 'a clock in the hand is for blowing')
+  assert.equal(chooseInteraction({ held: false, loose: 20 }), 'take')
+  assert.equal(chooseInteraction({ held: false, clock: 20, loose: 8 }), 'take', 'much nearer than the clock')
+  assert.equal(chooseInteraction({ held: false, clock: 20, loose: 17 }), 'pick', 'as good as level: the clock wins')
+  assert.equal(chooseInteraction({ held: false, loose: 12, thing: 9 }), 'other')
+  assert.equal(chooseInteraction({ held: false, loose: 12, specimen: { gap: 12, patch: false } }), 'other', 'a level specimen wins')
+  assert.equal(chooseInteraction({ held: false, loose: 6, specimen: { gap: 9, patch: false }, companion: 30 }), 'take')
+})
+
 test('a seed the wind brought does not start the waiting again', () => {
   const s = sitting(0.6)
   const hero = { x: 60, y: 0 }
@@ -426,4 +440,337 @@ test('a head held up in the hand is saved and restored, and a damaged one is dro
   assert.equal(restorePlay({ held: 5 }).held, undefined)
   assert.equal(restorePlay({ held: '<script>' }).held, undefined)
   assert.equal(restorePlay({}).held, undefined)
+})
+
+// ---------- hands in the world: the play view with no screen ----------
+
+type Still = { x: number; y: number }
+/** The play view in a flat dry field of its own, stepped by hand. East of `river` the ground is water. */
+function field(o: { wind?: number; river?: number; reduced?: boolean } = {}) {
+  const g = Object.assign(newGame({ x: 0, y: 0 }), {
+    living: freshLiving(42),
+    play: restorePlay(undefined),
+  }) as PlayHooks['game']
+  g.living.t = 199280
+  const sounds: string[] = []
+  const view = createPlayView({
+    game: g,
+    persist: () => {},
+    sound: (s) => sounds.push(s),
+    befriended: () => {},
+    first: () => {},
+  })
+  const sky = structuredClone(skyAt(199280, 42))
+  Object.assign(sky.weather, { windFrom: 270, windSpeed: o.wind ?? 0.5, rain: 0, fog: false, state: 'fair' })
+  sky.daylight = true
+  const jets: Jet[] = []
+  const wet = (x: number) => x > (o.river ?? Infinity)
+  const env: PlayEnv = {
+    hero: { x: 0, y: 0 },
+    moving: false,
+    facing: 'right',
+    sky,
+    wall: 0,
+    sim: 0,
+    fields: {
+      t: 0,
+      jets,
+      wind: (x, y) => {
+        let w = { x: o.wind ?? 0.5, y: 0 }
+        for (const j of jets) {
+          const v = jetAt(j, x, y, env.sim)
+          w = { x: w.x + v.x, y: w.y + v.y }
+        }
+        return w
+      },
+      rise: () => 0,
+      current: (x) => (wet(x) ? { x: 0, y: 0.6 } : null),
+      depth: (x) => (wet(x) ? 1 : 0),
+      ground: (x) => ({ kind: wet(x) ? 'water' : 'grass', slope: { x: 0, y: 0 }, grip: 1, wet: 0 }),
+    },
+    log: eventLog(),
+    cam: { x: -200, y: -140 },
+    w: 400,
+    h: 280,
+    wet: 0,
+    dewy: 0,
+    reduced: o.reduced ?? false,
+    open: (x) => !wet(x),
+    clear: (x) => !wet(x),
+    partner: { x: -32, y: 0 },
+    hold: false,
+    turn: (d) => {
+      env.facing = Math.abs(d.x) > Math.abs(d.y) ? (d.x > 0 ? 'right' : 'left') : d.y > 0 ? 'down' : 'up'
+    },
+  }
+  const run = (seconds: number, each?: () => void) => {
+    for (let i = Math.round(seconds / H); i > 0; i--) {
+      env.sim += H
+      ;(env.fields as { t: number }).t = env.sim
+      env.wall += H
+      each?.()
+      view.step(H, env)
+      for (let k = jets.length - 1; k >= 0; k--) if (env.sim > jets[k].born + jets[k].life) jets.splice(k, 1)
+    }
+  }
+  run(H)
+  const facts = (kind: string) => env.log.all().filter((f) => f.kind === kind)
+  const thing = (id: number) => view.debug.looseNow().find((q) => q.id === id)!
+  /** Walks the hero (in one jump) to stand `off` units west of the nearest ripe clock, and gives the clock. */
+  const besideClock = (off: number) => {
+    const c = view.debug.clocks().filter((q) => q.head === 'clock').sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y))[0]
+    Object.assign(env.hero, { x: c.x - off, y: c.y })
+    env.cam = { x: env.hero.x - 200, y: env.hero.y - 140 }
+    return c
+  }
+  return { g, view, env, run, facts, thing, sounds, besideClock }
+}
+const EAST: Still = { x: 1, y: 0 }
+
+test('a pull from the hero blows every seed off the clock in the hand within half a second', () => {
+  const m = field()
+  const c = m.besideClock(16)
+  assert.ok(m.view.interact(m.env, 'pick'))
+  assert.equal(m.view.inHand, 'clock')
+  m.view.hand({ kind: 'breath', phase: 'start', dir: EAST, pull: 0.2 }, m.env)
+  m.view.hand({ kind: 'breath', phase: 'move', dir: EAST, pull: 0.9 }, m.env)
+  let most = 0
+  m.run(0.5, () => (most = Math.max(most, m.view.debug.state().seeds)))
+  assert.equal(m.view.inHand, 'none', 'the bald stalk is let fall')
+  assert.ok(most >= 13, 'every seed flew: ' + most)
+  assert.equal(m.g.play.blown[c.key], 199280, 'the head it came from is bare')
+  assert.ok(m.g.play.firsts['first-puff'] !== undefined)
+  assert.ok(m.view.debug.state().lungs < 0.8, 'and the lungs are emptier')
+})
+
+test('one tap of E is a whole breath, and holding E goes on until the lungs are empty', () => {
+  const m = field()
+  m.besideClock(16)
+  m.view.interact(m.env, 'pick')
+  assert.ok(m.view.interact(m.env))
+  m.view.interactUp(m.env)
+  m.run(0.6)
+  assert.equal(m.view.inHand, 'none')
+  assert.ok(m.view.debug.state().seeds >= 8)
+  m.run(2)
+  assert.equal(m.view.debug.state().lungs, 1, 'the breath ended by itself and the lungs filled again')
+  // Now with nothing in the hand and nothing in reach: only the air.
+  Object.assign(m.env.hero, { x: m.env.hero.x - 400 })
+  assert.ok(m.view.breathe(m.env))
+  m.run(1.8)
+  assert.ok(m.view.debug.state().lungs < 0.02, 'a long E empties the lungs')
+  m.view.interactUp(m.env)
+  m.run(1.3)
+  assert.equal(m.view.debug.state().lungs, 1)
+})
+
+test('empty handed, a breath pulled roughly toward a standing clock takes its seeds, and they are the child\u2019s', () => {
+  const m = field()
+  const c = m.besideClock(18)
+  // Pulled 20 degrees wide of it: a child points, and does not measure.
+  const dir = { x: Math.cos(0.35), y: Math.sin(0.35) }
+  m.view.hand({ kind: 'breath', phase: 'start', dir, pull: 0.8 }, m.env)
+  m.run(0.6)
+  const shed = m.facts('stripped').filter((f) => f.by === 'hero')
+  assert.ok(shed.length > 0 && Math.hypot(shed[0].x - c.x, shed[0].y - c.y) < 1, 'the clock it was meant for')
+  assert.ok(m.view.debug.seeds().some((s) => s.by === 'hero'))
+  m.view.hand({ kind: 'breath', phase: 'end', dir, pull: 0.8 }, m.env)
+  m.run(0.1)
+  const air = m.view.debug.state().lungs
+  m.run(0.3)
+  assert.ok(m.view.debug.state().lungs > air, 'letting go ends the breath')
+})
+
+test('a leaf on the ground scuds away from a breath', () => {
+  const m = field({ wind: 0 })
+  const id = m.view.debug.drop('leaf', 24, 1)
+  m.run(0.1)
+  m.view.hand({ kind: 'breath', phase: 'start', dir: EAST, pull: 1 }, m.env)
+  m.run(1)
+  m.view.hand({ kind: 'breath', phase: 'end', dir: EAST, pull: 1 }, m.env)
+  m.run(1)
+  assert.ok(m.thing(id).x > 32, 'pushed along: ' + m.thing(id).x)
+  assert.equal(m.thing(id).state, 'rest')
+})
+
+test('a loose thing is picked up, one at a time, thrown by E, and a longer hold throws farther', () => {
+  const reach = (hold: number) => {
+    const m = field()
+    const id = m.view.debug.drop('pebble', 10, 2)
+    m.view.debug.drop('stick', -12, 2)
+    m.run(0.1)
+    assert.equal(m.view.interact(m.env, 'take'), true)
+    assert.equal(m.view.debug.state().holding, 'pebble')
+    assert.equal(m.view.interact(m.env, 'take'), true, 'with something in the hand E winds up instead')
+    assert.equal(m.view.debug.state().holding, 'pebble', 'and never takes a second thing')
+    m.run(hold)
+    assert.equal(m.view.debug.state().holding, 'pebble', 'nothing flies before the key comes up')
+    m.view.interactUp(m.env)
+    m.run(3)
+    assert.equal(m.facts('thrown').length, 1)
+    // A hard throw may still be rolling, or have rolled out of the ring that is kept. A toss lies where it stopped.
+    if (hold < 1) {
+      assert.ok(m.facts('rested').some((f) => f.id === id))
+      assert.equal(m.thing(id).state, 'rest')
+    }
+    return m.facts('bounced')[0].x
+  }
+  const toss = reach(0.05),
+    half = reach(0.6),
+    full = reach(1.2)
+  assert.ok(toss > 25 && toss + 20 < half && half + 20 < full, `${toss} < ${half} < ${full}`)
+})
+
+test('a tap somewhere lobs the thing there, a tap on the hero lets it fall, and a tap on the thing walks over to it', () => {
+  const m = field()
+  const id = m.view.debug.drop('cone', 90, 10)
+  m.run(0.1)
+  const go = m.view.tap({ x: 91, y: 8 }, m.env)
+  assert.ok(typeof go === 'object', 'too far to reach: walk first')
+  assert.ok(Math.hypot(go.walk.x - 90, go.walk.y - 10) < 20)
+  Object.assign(m.env.hero, go.walk)
+  go.then()
+  assert.equal(m.view.debug.state().holding, 'cone')
+  const hero = { ...m.env.hero }
+  assert.equal(m.view.tap({ x: hero.x - 100, y: hero.y + 30 }, m.env), true)
+  m.run(0.9)
+  const hit = m.facts('bounced')[0] ?? m.facts('rolled')[0]
+  assert.ok(Math.hypot(hit.x - (hero.x - 100), hit.y - (hero.y + 30)) < 14, 'it came down by the spot')
+  m.run(3)
+  const at = m.thing(id)
+  Object.assign(m.env.hero, { x: at.x + 8, y: at.y })
+  assert.equal(m.view.tap({ x: at.x, y: at.y - 2 }, m.env), true, 'in reach: straight into the hand')
+  assert.equal(m.view.tap({ x: m.env.hero.x, y: m.env.hero.y - 14 }, m.env), true)
+  assert.equal(m.view.inHand, 'none')
+  m.run(1.5)
+  assert.ok(Math.hypot(m.thing(id).x - m.env.hero.x, m.thing(id).y - m.env.hero.y) < 16, 'at the feet')
+  assert.equal(m.facts('thrown').length, 1, 'letting it fall is not a throw')
+})
+
+test('a pebble flicked at the river skips, and a lob or a stick does not', () => {
+  const at = (kind: 'pebble' | 'stick', act: (m: ReturnType<typeof field>) => void) => {
+    const m = field({ river: 20 })
+    m.view.debug.drop(kind, 6, 3)
+    m.run(0.1)
+    m.view.interact(m.env, 'take')
+    act(m)
+    m.run(3)
+    return m
+  }
+  const flick = (m: ReturnType<typeof field>) => {
+    // The hand slows as it opens: the quickest part of the flick, a moment before, is the one that counts.
+    m.view.hand({ kind: 'windup', phase: 'start', dir: EAST, pull: 0.3, flick: { x: 500, y: 0 } }, m.env)
+    m.run(0.05)
+    m.view.hand({ kind: 'windup', phase: 'move', dir: EAST, pull: 0.9, flick: { x: 90, y: 0 } }, m.env)
+    m.view.hand({ kind: 'windup', phase: 'end', dir: EAST, pull: 0.9, flick: { x: 10, y: 0 } }, m.env)
+  }
+  const stone = at('pebble', flick)
+  assert.ok(stone.facts('skipped').length >= 2, 'skips: ' + stone.facts('skipped').length)
+  assert.equal(stone.facts('sank').length, 1, 'and goes under in the end')
+  const lob = at('pebble', (m) => void m.view.tap({ x: 90, y: 0 }, m.env))
+  assert.equal(lob.facts('skipped').length, 0)
+  assert.equal(lob.facts('sank').length, 1)
+  const stick = at('stick', flick)
+  assert.equal(stick.facts('skipped').length, 0)
+  assert.equal(stick.facts('splashed').length, 1)
+  assert.equal(stick.view.debug.looseNow().filter((q) => q.state === 'float').length, 1, 'a stick floats')
+  const full = at('pebble', (m) => {
+    m.view.interact(m.env, 'throw')
+    m.run(1.05)
+    m.view.interactUp(m.env)
+  })
+  assert.ok(full.facts('skipped').length >= 1, 'E held for a second can skip a stone too')
+})
+
+test('an arm let back again keeps hold of the thing', () => {
+  const m = field()
+  m.view.debug.drop('pebble', 6, 3)
+  m.run(0.1)
+  m.view.interact(m.env, 'take')
+  m.view.hand({ kind: 'windup', phase: 'start', dir: EAST, pull: 0.5, flick: { x: 0, y: 0 } }, m.env)
+  m.run(0.3)
+  m.view.hand({ kind: 'windup', phase: 'end', dir: EAST, pull: 0.05, flick: { x: 0, y: 0 } }, m.env)
+  assert.equal(m.view.debug.state().holding, 'pebble')
+})
+
+test('a thing pulled along follows on a spring, falls when let go slowly, flies when let go fast', () => {
+  const m = field()
+  const id = m.view.debug.drop('pebble', 20, 2)
+  m.run(0.1)
+  assert.equal(m.view.looseAt({ x: 21, y: 0 }, m.env), id)
+  const still = { x: 0, y: 0 }
+  m.view.hand({ kind: 'carry', phase: 'start', id, at: { x: 20, y: -4 }, vel: still }, m.env)
+  m.view.hand({ kind: 'carry', phase: 'move', id, at: { x: 120, y: -20 }, vel: still }, m.env)
+  m.run(0.02)
+  assert.ok(m.thing(id).x < 27, 'it lags behind the finger')
+  m.run(0.6)
+  assert.ok(m.thing(id).x > 26 && m.thing(id).x < 31, 'no farther than an arm can reach: ' + m.thing(id).x)
+  m.view.hand({ kind: 'carry', phase: 'end', id, at: { x: 120, y: -20 }, vel: still }, m.env)
+  assert.equal(m.view.inHand, 'none')
+  m.run(1.5)
+  assert.equal(m.facts('thrown').length, 0)
+  const lay = m.thing(id)
+  assert.equal(lay.state, 'rest')
+  m.view.hand({ kind: 'carry', phase: 'start', id, at: { x: lay.x, y: lay.y - 4 }, vel: still }, m.env)
+  m.run(0.1)
+  m.view.hand({ kind: 'carry', phase: 'end', id, at: { x: 40, y: -10 }, vel: { x: 360, y: 0 } }, m.env)
+  assert.equal(m.facts('thrown').length, 1)
+  m.run(3)
+  assert.ok(m.thing(id).x > lay.x + 60)
+  // Brought to the hero, it stays in the hand.
+  const id2 = m.view.debug.drop('cone', -16, 2)
+  m.run(0.1)
+  m.view.hand({ kind: 'carry', phase: 'start', id: id2, at: { x: -16, y: 0 }, vel: still }, m.env)
+  m.view.hand({ kind: 'carry', phase: 'move', id: id2, at: { x: 0, y: -12 }, vel: still }, m.env)
+  m.run(0.5)
+  m.view.hand({ kind: 'carry', phase: 'end', id: id2, at: { x: 0, y: -12 }, vel: still }, m.env)
+  assert.equal(m.view.debug.state().holding, 'cone')
+})
+
+test('a moment or a card stops the hands with nothing blown and nothing thrown', () => {
+  const m = field()
+  m.view.debug.drop('pebble', 6, 3)
+  m.run(0.1)
+  m.view.interact(m.env, 'take')
+  m.view.hand({ kind: 'windup', phase: 'start', dir: EAST, pull: 0.9, flick: { x: 300, y: 0 } }, m.env)
+  m.env.hold = true
+  m.view.hand({ kind: 'windup', phase: 'end', dir: EAST, pull: 0.9, flick: { x: 300, y: 0 } }, m.env)
+  m.run(0.2)
+  assert.equal(m.view.interact(m.env), false)
+  assert.equal(m.view.looseAt({ x: 6, y: 0 }, m.env), undefined)
+  assert.equal(m.view.sight(m.env), false)
+  assert.equal(m.facts('thrown').length, 0)
+  assert.equal(m.view.debug.state().holding, 'pebble')
+})
+
+test('kin sight lasts four seconds, rests two, and draws no more than 48 marks', () => {
+  const m = field()
+  assert.ok(m.view.sight(m.env))
+  assert.equal(m.view.debug.state().tracers, 48)
+  assert.equal(m.view.sight(m.env), false, 'not twice at once')
+  m.run(3.9)
+  assert.equal(m.view.debug.state().tracers, 48)
+  m.run(0.2)
+  assert.equal(m.view.debug.state().tracers, 0)
+  m.run(1)
+  assert.equal(m.view.sight(m.env), false, 'it rests')
+  m.run(1.1)
+  assert.ok(m.view.sight(m.env))
+})
+
+test('less motion changes nothing about a throw or a breath', () => {
+  const tell = (reduced: boolean) => {
+    const m = field({ reduced, river: 60 })
+    numbers.next = 0
+    m.view.debug.drop('pebble', 6, 3)
+    m.run(0.1)
+    m.view.interact(m.env, 'take')
+    m.view.interact(m.env)
+    m.run(0.8)
+    m.view.interactUp(m.env)
+    m.view.hand({ kind: 'breath', phase: 'start', dir: EAST, pull: 0.5 }, m.env)
+    m.run(3)
+    return JSON.stringify(m.env.log.all())
+  }
+  assert.equal(tell(true), tell(false))
 })
