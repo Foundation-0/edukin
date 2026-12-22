@@ -301,7 +301,8 @@ const moments = createMomentView({
   parent: find('main'),
   persist,
   chime: (s) => effects(s),
-  toast: (m, ms) => toast(m, ms, 'answer'),
+  // Smoke, high water or a frost to come: the valley's own news, so it waits for the answer the child is reading.
+  toast: (m, ms) => toast(m, ms),
   blocked: () => !overlay.hidden || inFlight || ceremonyOn,
   reduced: () => quiet,
   hideWild: (id, seconds) => field.hideWild(id, seconds),
