@@ -1471,7 +1471,7 @@ export function world(
   let shipPush = { n: 0, at: -99 }
   let beckoned = -9,
     /** What the hero or the companion has just pointed out: it is lit for a moment. */
-    pointedOut: { s?: Specimen; until: number } | undefined,
+    pointedOut: { s?: Specimen; clock?: string; until: number } | undefined,
     /** The companion hops once, to say "over there". */
     pointHop = -9
   /** E with nothing in reach still answers: the nearest thing worth a visit is pointed out, and never in words. */
@@ -1498,7 +1498,7 @@ export function world(
       lookFlip = at.x < partner.x
       pointHop = wall
     }
-    if (s) pointedOut = { s, until: wall + 1.4 }
+    if (at) pointedOut = { s, clock: ripe?.key, until: wall + 1.4 }
     events.play.beckon(env, at)
   }
   /** Looks at a sign or picks up an instrument. */
@@ -2323,7 +2323,7 @@ export function world(
     if (on && (on.t || on.s || on.th)) return { ...on, any: true }
     if ((hover || hoverSpec || hoverThing) && wall >= hoverQuiet) return { t: hover, s: hoverSpec, th: hoverThing, any: true }
     if (now) return { t: now.t, s: now.s, th: now.th, clock: now.clock, any: now.act !== 'blow' && now.act !== 'ask' }
-    if (pointedOut && wall < pointedOut.until) return { s: pointedOut.s, any: true }
+    if (pointedOut && wall < pointedOut.until) return { s: pointedOut.s, clock: pointedOut.clock, any: true }
     return none
   }
   function lightUp(aim: ReturnType<typeof aimedAt>) {
