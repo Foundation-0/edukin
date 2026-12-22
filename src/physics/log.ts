@@ -8,8 +8,9 @@
 import type { Vec } from './num'
 
 /**
- * 'floated' is written once, when a thing has been on the water for a set time (`FLOAT_SEEN`), so its `aloft` is
- * always about the same. It says that a thing floats, never how fast: a race needs a fact of its own at the finish.
+ * 'floated' is written once for each thing. A seed writes it when it has been on the water for a set time (`FLOAT_SEEN`),
+ * so its `aloft` is always about the same and says only that it floats. A leaf in a race writes it as it crosses the
+ * finish line, so there `aloft` is its time in the race.
  */
 export type FactKind =
   | 'released' | 'landed' | 'left' | 'rose' | 'floated' | 'beached' | 'soaked'
