@@ -6,6 +6,7 @@
 //   1. shows "Seen this before!" with both pictures side by side;
 //   2. replies to a wrong idea right under it, with the pictures still there, and leaves the other ideas open;
 //   3. on the right answer links the pattern, saves it and opens the Patterns page with both slots filled;
+//      Escape puts the card away for later, and nothing else opens;
 //   4. lets the same question be asked and answered on the Patterns page itself, where the book opens;
 //   5. keeps a kin's question in the book, leads the child back to it, and turns a wonder's postcard over;
 //   6. keeps the alpha field book to four tabs, opens Reactions with its pictures and shadows, and the
@@ -186,6 +187,27 @@ try {
   await press(page, pill)
   await page.locator('.seen').waitFor()
   await press(page, page.locator('.seen-later'))
+  await page.locator('.seen').waitFor({ state: 'detached' })
+  // From the keyboard: Tab stays on the card, and Escape puts it away like "Later" and goes back to the pill.
+  await pill.focus()
+  await page.keyboard.press('Enter')
+  await page.locator('.seen').waitFor()
+  const stops = []
+  for (let i = 0; i < 5; i++) {
+    await page.keyboard.press('Tab')
+    stops.push(await page.evaluate(() => (document.activeElement.closest('.seen') ? document.activeElement.textContent : 'off the card')))
+  }
+  assert.equal(new Set(stops).size, 4, 'three ideas and Later, and round again: ' + stops)
+  assert.equal(stops[4], stops[0])
+  await page.keyboard.press('Shift+Tab')
+  assert.equal(await page.evaluate(() => document.activeElement.className), 'seen-later')
+  await page.keyboard.press('Escape')
+  assert.equal(await page.locator('.seen').count(), 0, 'Escape puts the card away')
+  assert.equal(await page.locator('#overlay').isHidden(), true, 'and opens nothing')
+  assert.equal(await page.evaluate(() => document.activeElement.matches('#hud .goal')), true, 'the keyboard is back on the pill')
+  await page.keyboard.press('Escape')
+  await page.locator('#overlay .paper').waitFor()
+  await page.keyboard.press('Escape')
   await press(page, page.locator('#hud .book-link'))
   const ready = page.locator('#fb-pg-wind-carries')
   await ready.waitFor()
@@ -250,6 +272,19 @@ try {
   assert.match(await postcard.innerText(), /See it again/i)
   await shot(page, 'postcard-back')
   await bookContext.close()
+
+  // ---- seeds blown and seeds caught are one thing seen twice: the page is named after the first picture on it ----
+  const seedContext = await newContext()
+  const firsts = { 'first-puff': t - 90, 'first-catch': t - 80 }
+  page = await open(seedContext, { fixture: { ...fixture, reactions: [], play: { ...fixture.play, firsts } } })
+  await page.waitForFunction((key) => JSON.parse(localStorage.getItem(key)).sightings?.length > 1, saveKey)
+  await press(page, page.locator('#hud .book-link'))
+  await press(page, page.locator('#fb-tab-patterns'))
+  const seeds = page.locator('#fb-pg-wind-carries')
+  assert.equal(await seeds.locator('h2').innerText(), 'Seeds on the wind: where else?')
+  assert.equal(await seeds.locator('.pg-slot').count(), 2)
+  await shot(page, 'where-else')
+  await seedContext.close()
 
   // ---- #full brings the old tabs back ----
   const fullContext = await newContext()

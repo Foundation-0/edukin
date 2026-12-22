@@ -7,13 +7,17 @@
 //      redraw, a panel and a switch;
 //   4. a panel leaves softly but frees the game at once;
 //   5. a berry is eaten without a number, and without the Bag being opened again;
-//   6. a damaged save opens with the kin in it, and says so once. One that cannot be opened is kept.
+//   6. a damaged save opens with the kin in it, and says so once. One that cannot be opened is kept. The line about it
+//      outlives a tap, and so does the one that nothing can be saved, on a new game too;
+//   7. a tool picked up before the first kin asks nothing then, and its question the first time it is used with one.
+// SHOTS=<dir> saves pictures.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { skipCreator } from './lib/creator.mjs'
 
 const base = (process.env.BASE_URL || 'http://127.0.0.1:5173/valley/').replace(/[?#].*$/, '')
 const mobile = process.env.MOBILE === '1'
+const shots = process.env.SHOTS
 const LONG = 'The needle shakes by a dark, heavy boulder. Is something in it pulling? Walk round it and watch the needle.'
 const SIZES = mobile
   ? [
@@ -218,13 +222,89 @@ try {
   assert.deepEqual(await mended.p.evaluate(() => window.edumonDev.g.team.map((m) => m.id)), kin, 'the kin are still there')
   assert.match(await mended.p.locator('#notice').textContent(), /A copy is kept safe|a copy is kept safe/)
   assert.equal(await mended.rescue(), cut)
+  // Something is tapped at once, and answers. The line about the save comes back to be read.
+  await mended.p.evaluate(() => window.edumonDev.say('Oak bark.', undefined, 'answer'))
+  assert.equal(await mended.p.locator('#notice').textContent(), 'Oak bark.')
+  await mended.p.locator('#notice', { hasText: 'a copy is kept safe' }).waitFor({ timeout: 8000 })
   await mended.done()
   const lost = await reopen('{"team":')
   await skipCreator(lost.p)
   await lost.p.locator('#notice', { hasText: 'Your old valley could not be opened. A copy is kept safe.' }).waitFor()
   assert.equal(await lost.rescue(), '{"team":')
   await lost.done()
+  // With storage off there is never a save, so the explorer's creator is always first. The warning waits for it to close.
+  const off = await browser.newContext({ viewport: { width: SIZES[0][0], height: SIZES[0][1] }, isMobile: mobile, hasTouch: mobile })
+  await off.addInitScript(() => (Storage.prototype.setItem = () => { throw new DOMException('off', 'QuotaExceededError') }))
+  const unsaved = await off.newPage()
+  await unsaved.goto(base)
+  await skipCreator(unsaved)
+  await unsaved.locator('#notice', { hasText: 'This game will last until you close it.' }).waitFor({ timeout: 5000 })
+  await unsaved.waitForTimeout(500)
+  if (shots) await unsaved.screenshot({ path: `${shots}/storage-off-${mobile ? 'phone' : 'desktop'}.png` })
+  await off.close()
   console.log('A damaged save passed')
+
+  // ---- 7. A tool from before the first kin ----
+  const alone = await browser.newContext({ viewport: { width: SIZES[0][0], height: SIZES[0][1] }, isMobile: mobile, hasTouch: mobile })
+  const t = await alone.newPage()
+  t.setDefaultTimeout(30000)
+  t.on('pageerror', (e) => errors.push(e.message))
+  await t.goto(base)
+  await skipCreator(t)
+  await t.locator('#hud .dial').waitFor()
+  await t.evaluate(() => window.edumonDev.found('thermometer'))
+  await t.locator('#notice', { hasText: 'Thermometer. It is for temperature' }).waitFor()
+  assert.equal(await t.locator('#overlay').isHidden(), true, 'no card in the opening')
+  // A kin has come along since, and the page has been opened again.
+  await t.evaluate(() => {
+    const { g, persist } = window.edumonDev
+    g.team.push({ id: 'pip', level: 5, mastery: 0, xp: 0, hp: 33, battles: 0 })
+    persist()
+  })
+  await t.reload()
+  await t.locator('#hud .dial').waitFor()
+  await t.waitForTimeout(800)
+  assert.equal(await t.locator('#overlay').isHidden(), true, 'it asks nothing by itself')
+  const lens = async () => {
+    await t.evaluate(() => {
+      const b = document.createElement('button')
+      b.dataset.do = 'examine:river'
+      document.body.append(b)
+      b.click()
+      b.remove()
+    })
+    await t.locator('.paper.lens').waitFor()
+  }
+  const measure = t.locator('.lens [data-act="run"][data-id="water-temp"]')
+  const shot = async (name) => shots && (await t.waitForTimeout(500), await t.screenshot({ path: `${shots}/${name}-${mobile ? 'phone' : 'desktop'}.png` }))
+  await lens()
+  await press(measure)
+  const asked = t.locator('.paper.work-panel')
+  await asked.waitFor()
+  assert.match(await asked.innerText(), /How do you hold a thermometer/)
+  assert.doesNotMatch(await asked.innerText(), /You found/, 'it was found long ago')
+  await shot('tool-asks')
+  // Closed, it is no gate: the lens is back, and the next press measures. It is kept for another visit.
+  await press(asked.locator('[data-do="close"]'))
+  await t.locator('.paper.lens').waitFor()
+  await press(measure)
+  await t.locator('.lens.is-bench').waitFor()
+  assert.deepEqual(await t.evaluate(() => window.edumonDev.g.unasked), ['thermometer'])
+  await t.reload()
+  await t.locator('#hud .dial').waitFor()
+  await lens()
+  await press(measure)
+  await asked.waitFor()
+  await press(asked.locator('[data-choice="1"]'))
+  const taught = t.locator('.paper.result')
+  assert.match(await taught.innerText(), /In shade with moving air it matches the air/)
+  await shot('tool-taught')
+  await press(taught.getByRole('button', { name: 'Use it now' }))
+  await t.locator('.lens.is-bench').waitFor()
+  assert.equal(await t.evaluate(() => window.edumonDev.g.unasked), undefined, 'asked and answered')
+  assert.ok(await t.evaluate(() => window.edumonDev.g.living.kit.includes('thermometer')), 'it was in the kit all along')
+  await alone.close()
+  console.log('A tool from before the first kin passed')
 
   assert.deepEqual(errors, [])
   console.log(`frame: ok (${mobile ? 'phone' : 'desktop'})`)

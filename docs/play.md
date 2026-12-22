@@ -205,13 +205,17 @@ the airship's invitation: while it is up the invitation waits behind it, and the
 in the field book but nothing more is said. It is not used up: once a friend is there to share it, whatever is in
 sight counts as new.
 
+A tool picked up before the first friend goes along at once, with one line and no card. Its question comes the first
+time the child goes to use it with a kin beside them (`src/main-found.ts`), and then the measuring goes on. Closed, it
+is not asked again that visit, and the tool works all the same.
+
 Everything said over the valley has one place, low in the middle, above the buttons (`#says`): one line, with any chip
 to tap stacked on top of it, so none can cover another. One line shows at a time (`src/says.ts`):
 
 - A line stays at least as long as it takes a child to read it: 1.4 seconds and a third of a second for each word, up
   to nine.
 - What the child asked for (a sign read, a thing touched) shows at once. News that comes by itself waits its turn, and
-  no more than two lines wait. The name of a place just walked into is never worth interrupting for, so it is dropped if
+  no more than two lines wait. News that an answer cuts off before it could be read comes back after it. The name of a place just walked into is never worth interrupting for, so it is dropped if
   something is being read. On a phone it is not said at all: the pin at the top opens with it.
 - One chip asks to be tapped at a time. On a short screen a chip and the arrow wait until the line has been read.
 - While the first question floats over the meadow nothing else on the screen has words, and for four seconds after a
@@ -234,7 +238,8 @@ None of this is explained. The ears are the first kin's, and the child will meet
 ### A game is never lost
 
 A save with a bad value in it is put right when it is loaded (`src/rescue.ts`): only the part that is wrong is mended or
-left out, and a save cut short keeps everything before the cut. Whatever could not be read is kept beside the save, in
+left out, and a save cut short keeps everything before the cut. What came after the cut, or a field book, sketches or
+wonders that make no sense, are taken from the copy of the visit before, when there is one. Whatever could not be read is kept beside the save, in
 `edumon.save.v1.rescue`, and one plain line tells the child so. Every visit also starts by keeping a copy of the last
 good save (`edumon.save.v1.last`), which is opened if the save itself cannot be.
 
