@@ -10,6 +10,7 @@ import { specimenBlocks, specimensOf, trailDistance } from '../src/living/specim
 import type { Sky } from '../src/living/types'
 import { shelterIndex, type Shelter } from '../src/physics/air'
 import { fieldsOf, type LiveFields } from '../src/physics/fields'
+import { BARE } from '../src/physics/frost'
 import type { Patch } from '../src/physics/heat'
 import { MAP } from '../src/physics/units'
 import type { RiverGeom } from '../src/physics/water'
@@ -80,7 +81,7 @@ export function valley(seed: number, minute: number): Valley {
         breeze: () => sky.weather,
         airC: () => airC,
         wet: () => 0,
-        frost: () => false,
+        white: () => BARE,
         riverFactor: () => flow,
         water,
         walkable,

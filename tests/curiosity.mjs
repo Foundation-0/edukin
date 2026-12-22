@@ -98,17 +98,16 @@ try {
     const tapSpecimen = async (s) => {
       const spot = await page.evaluate(
         ({ s }) => {
-          const on = (x, y) => window.edumonWorld.pickAt(x, y) === s.id
-          let edge = null
-          for (let r = 0; r <= 16; r += 2)
+          const world = window.edumonWorld
+          for (let r = 0; r <= 24; r += 2)
             for (let a = 0; a < 360; a += 30) {
               const x = s.x + r * Math.cos((a * Math.PI) / 180),
                 y = s.y - 4 + r * Math.sin((a * Math.PI) / 180)
-              if (!on(x, y)) continue
-              if (on(x - 1, y) && on(x + 1, y) && on(x, y - 1) && on(x, y + 1)) return { x, y }
-              edge ??= { x, y }
+              // Not a spot on the rim of the picture: the view may stand a pixel off by the time the tap lands.
+              const deep = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]
+              if (deep.every(([i, j]) => world.pickAt(x + i, y + j) === s.id)) return { x, y }
             }
-          return edge
+          return null
         },
         { s: { id: s.id, x: s.x, y: s.y } },
       )
@@ -144,7 +143,12 @@ try {
           await page.waitForTimeout(400)
           continue
         }
-        return tapSpecimen(s)
+        // Beside a plant touched a while ago the first tap may be the touch or the reach. If the lens is not up after
+        // the second, tap again as a child would.
+        if (await page.locator('.paper.lens').isVisible()) return
+        await tapSpecimen(s)
+        const up = await page.locator('.paper.lens').waitFor({ timeout: 8000 }).then(() => true, () => false)
+        if (up) return
       }
       assert.fail('the lens can be opened on ' + s.id)
     }
@@ -431,12 +435,15 @@ try {
   const west = { x: stones[0].x - 40, y: -562 }
   const crossed = async (hash) => {
     const p = await open({ fixture: { ...spring, position: west }, hash })
-    const tt = tools(p)
     await p.waitForTimeout(500)
+    // The walk is timed on the game's own clock, and where the hero stands is read from the live world: the save is
+    // written now and then, so it can lag behind the walk, and a busy machine draws fewer steps in 4.5 seconds.
+    const tick = () => p.evaluate(() => window.edumonDev.physics.state().tick)
+    const from = await tick()
     await p.keyboard.down('d')
-    await p.waitForTimeout(4500)
+    await p.waitForFunction((end) => window.edumonDev.physics.state().tick >= end, from + 270, { timeout: 30000 })
     await p.keyboard.up('d')
-    const x = (await tt.save()).position.x
+    const x = await p.evaluate(() => window.edumonWorld.stage.hero.x)
     await p.context().close()
     return x
   }

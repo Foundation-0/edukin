@@ -14,7 +14,7 @@
  *
  * Everything here is a pure function of its inputs. Speeds are in metres a second. Positions are in map units.
  */
-import { downwind, DRIFT, windAt, type Breeze } from '../play/wind'
+import { BAND_PACE, downwind, DRIFT, windAt, type Breeze } from '../play/wind'
 import { clamp, type Vec } from './num'
 import { BODY, MAP } from './units'
 
@@ -157,9 +157,16 @@ export interface Front {
 /** The most fronts a caller should keep alive at once. */
 export const FRONT_MAX = 3
 /** A front travels at this share of the drift speed, the same as the gust bands in `gustAt`. */
-const FRONT_PACE = 0.8
+export const FRONT_PACE = BAND_PACE
 const FRONT_IN = 0.3
 const FRONT_OUT = 0.6
+
+/** Where the middle of a front is at time t. */
+export function frontAt(f: Front, breeze: Breeze, t: number): Vec {
+  const d = downwind(breeze.windFrom),
+    gone = breeze.windSpeed * DRIFT * FRONT_PACE * (t - f.born)
+  return { x: f.x + d.x * gone, y: f.y + d.y * gone }
+}
 
 /** What the wind is multiplied by at (x, y) at time t: 1 with no front near, more inside one. */
 export function frontGain(fronts: readonly Front[], breeze: Breeze, x: number, y: number, t: number): number {

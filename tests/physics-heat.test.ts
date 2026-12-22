@@ -41,7 +41,9 @@ test('the surface table and the two game choices hold the recorded values', () =
   assert.deepEqual(SURFACES.grass, { albedo: 0.23, capacity: 2.0e4, bDry: 0.35, bWet: 0.25, deep: 4 })
   assert.deepEqual(SURFACES.soil, { albedo: 0.3, capacity: 6.5e4, bDry: 0.5, bWet: 0.25, deep: 6 })
   assert.deepEqual(SURFACES.rock, { albedo: 0.25, capacity: 2.0e5, bDry: 1, bWet: 0.4, deep: 12 })
-  assert.equal(PLUME_GAIN, 4.8)
+  // CHANGED on purpose, from 4.8: there a seed only just climbed, and a child who aimed well saw it about one time in
+  // nine (tests/physics-rise.test.ts counts it).
+  assert.equal(PLUME_GAIN, 7)
   assert.equal(Z_TOP, 8)
 })
 
@@ -49,17 +51,17 @@ test('midday steady state: rock heat, rock warmth and the rise over rock, path a
   const f = fixed(60)
   within(flux('rock', f), 250, 420, 'rock QH')
   within(steady('rock', f), 12, 28, 'rock theta')
-  within(rise('rock', f), 0.6, 0.9, 'rise over rock')
-  within(rise('soil', f), 0.25, 0.47, 'rise over a path')
+  within(rise('rock', f), 0.85, 1.1, 'rise over rock')
+  within(rise('soil', f), 0.5, 0.7, 'rise over a path')
   assert.equal(rise('grass', f), 0)
   // Hand checks from the spec.
   within(flux('rock', f), 295, 301, 'rock QH hand check')
   within(steady('rock', f), 17.3, 17.6, 'rock theta hand check')
-  within(rise('rock', f), 0.66, 0.68, 'rock rise hand check')
-  within(rise('soil', f), 0.41, 0.43, 'path rise hand check')
-  // A seed climbs over rock and only falls slower over a path.
-  assert.ok(rise('rock', f) > SEED_FALL)
-  assert.ok(rise('soil', f) < SEED_FALL)
+  within(rise('rock', f), 0.97, 0.99, 'rock rise hand check')
+  within(rise('soil', f), 0.6, 0.63, 'path rise hand check')
+  // A seed climbs well over rock, and about holds its height over a path at midday.
+  assert.ok(rise('rock', f) > SEED_FALL * 1.8)
+  assert.ok(rise('soil', f) - SEED_FALL < 0.3 * (rise('rock', f) - SEED_FALL))
 })
 
 test('the replay reaches the closed form steady state', () => {
@@ -71,8 +73,9 @@ test('the replay reaches the closed form steady state', () => {
   }
 })
 
-test('a morning sun at 35 degrees: a seed hovers or climbs slowly over caught-up rock', () => {
-  within(rise('rock', fixed(35)), 0.45, 0.65, 'morning rise over rock')
+test('a morning sun at 35 degrees: a seed climbs over caught-up rock, more slowly than at midday', () => {
+  within(rise('rock', fixed(35)), 0.7, 0.9, 'morning rise over rock')
+  assert.ok(rise('rock', fixed(35)) < rise('rock', fixed(60)))
 })
 
 test('from a cold start the morning rock has not caught up', () => {
@@ -81,13 +84,14 @@ test('from a cold start the morning rock has not caught up', () => {
   assert.ok(cold < 0.5 * steady('rock', f))
 })
 
-test('night gives no rise anywhere, and a fully overcast midday cannot lift a seed', () => {
+test('night gives no rise anywhere, and a fully overcast midday hardly lifts a seed', () => {
   for (const s of ['grass', 'soil', 'rock'] as const) {
     assert.equal(rise(s, NIGHT), 0, s)
     for (const z of [0.1, 1.3, 4, 7.9]) assert.equal(rise(s, NIGHT, z), 0)
   }
   const over = rise('rock', fixed(60, 1))
-  assert.ok(over > 0 && over < SEED_FALL, `overcast rise ${over}`)
+  // Daylight through cloud still warms dry rock. The climb left over from the fall is a quarter of a sunny one.
+  assert.ok(over > 0 && over - SEED_FALL < 0.3 * (rise('rock', fixed(60)) - SEED_FALL), `overcast rise ${over}`)
 })
 
 test('plumeSpeed has a finite top and is finite for every height', () => {
