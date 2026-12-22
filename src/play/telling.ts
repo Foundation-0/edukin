@@ -37,8 +37,9 @@ export function createTelling(root: HTMLElement, /** The kin has just done talki
     const { classList } = document.body
     // What is drawn over the kin's head must not lie under the page's own pictures. The answers are clear of them.
     classList.toggle('kin-showing', wondering || (!now && !!says.textContent))
-    // The page's own line comes up where the answers stand. It waits for them, and is read afterwards.
-    if (now || says.textContent) {
+    // The page's own line waits for a sentence, and is read afterwards. An open question holds nothing up: the line
+    // comes up over the answers.
+    if (!now && says.textContent) {
       classList.add('kin-talking')
       clearTimeout(pause)
       pause = 0
@@ -49,6 +50,11 @@ export function createTelling(root: HTMLElement, /** The kin has just done talki
         done?.()
       }, BETWEEN)
   }
+
+  // How far up the page the answers reach, for what stands on top of them (#says in src/game.css).
+  new ResizeObserver(() => {
+    if (box.offsetHeight) root.style.setProperty('--answers', `${root.clientHeight - box.offsetTop}px`)
+  }).observe(box)
 
   const buttons = () => [...box.querySelectorAll<HTMLButtonElement>('button')]
   /** The answers stand side by side on a wide screen, and one under the other on a phone. */

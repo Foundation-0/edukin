@@ -1538,12 +1538,14 @@ export function world(
     // The companion wins over a landmark it stands in front of, as it does over a plant: the tap is on its body.
     if ((!t || (landmark(t) && partner.y > t.y)) && onKin(p)) {
       halt()
+      // One that is ready to grow starts its moment, whatever else it is at.
+      if (awaitingEvolution(g)?.id === g.lead) return events.pet()
       // In the middle of a show of its own it only chirps back.
       if (events.play?.answer(playEnv())) return
-      // While the companion is wondering about something, a tap on it asks what.
+      // While the companion is wondering about something, a tap on it asks what. Any other time it is glad of the hand,
+      // and no page opens.
       if (listening()) ask()
-      // One that is ready to grow starts its moment. Any other time it is glad of the hand, and no page opens.
-      else if (awaitingEvolution(g)?.id === g.lead || !events.play?.pat(playEnv())) events.pet()
+      else if (!events.play?.pat(playEnv())) events.pet()
       return
     }
     // Like the lead, a friend wins over the plant it stands in front of, for a tap on its body.
@@ -4025,7 +4027,7 @@ export function world(
     // A name would cover the breath, or the way a throw is about to go, or the kin's own words.
     const busy = !!events.play?.working || !!events.play?.talking
     // Nor may one lie over a kin at a show of its own, or over the picture it is thinking. A tap there is for the kin.
-    const thinking = companionHere() && !!events.play?.showing(),
+    const thinking = companionHere() && !!events.play?.atShow,
       onThought = (p: Point, text: string) => {
         if (!thinking) return false
         const { x, y, w } = labelSpot(p.x, p.y, text)

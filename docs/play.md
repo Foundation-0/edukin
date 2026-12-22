@@ -223,9 +223,13 @@ There are four of these shows (`src/physics/shows.ts`):
   said back, saved in the sketchbook ("I worked it out"), and linked to its pattern's page.
 - One question at a time: while the kin's other question is up over its head (`src/play/askaloud.ts`) no show begins, and one
   that is only a thought is let go.
+- The question never holds the child. It goes away at once when the child picks, blows, throws or shakes something, or
+  walks off, and by itself after 40 seconds. Nothing is written down, and the kin may wonder about it another time.
 - One voice at a time: the page's own chips wait while the kin thinks or talks. Its line still answers what the child
-  touches while the kin only thinks. While the kin talks and asks, the line waits, and has its whole time afterwards
-  (`src/says.ts`). A card the child opens comes before the kin's question.
+  touches while the kin only thinks. While the kin says a sentence, the line and new sketches wait, and have their whole
+  time afterwards (`src/says.ts`). While it waits for an answer they come as ever, above the three answers. A card the
+  child opens comes before the kin's question.
+- A kin that is ready to grow begins no show, and a tap on it starts its moment even in the middle of one.
 - At most one show in a minute and a half, none in the first minute after a kin joins, and none while the child's hands
   are at something.
 
@@ -403,13 +407,13 @@ Two things were taken away so the sky can be looked at:
 
 The world calls the view through one optional `play` entry, the same way it calls battles and moments. Rules have unit
 tests in `tests/play.test.ts`, `tests/meadow.test.ts`, `tests/toy.test.ts`, `tests/hand.test.ts` and
-`tests/show-runner.test.ts`. `tests/hand.mjs` checks taps, holds, the button and the keys in a browser, with a mouse and
-(MOBILE=1) with a finger. `tests/hands.mjs` blows, picks up, throws, skips and carries, and `tests/shows.mjs` plays one
-show from the wondering to the sketchbook. `tests/frame.mjs` checks the lines, chips, buttons and
-panels. `tests/play.mjs` plays the opening in a browser, then a second game for
-the kin that asks, hops, and fetches a clock, and for seeds that float. The airship's seeds are drawn by
-`src/sky/airfx.ts` and stepped by `src/sky/flight.ts`. Their rules are tested in `tests/sky-tufts.test.ts`, and
-`tests/voyage.mjs` blows a clock in a warm column and in open air.
+`tests/show-runner.test.ts` (and `tests/show-valley.test.ts` on the real map). `tests/hand.mjs` checks taps, holds, the
+button and the keys in a browser, with a mouse and (MOBILE=1) with a finger. `tests/hands.mjs` blows, picks up, throws,
+skips and carries, and `tests/shows.mjs` plays one show from the wondering to the sketchbook. `tests/frame.mjs` checks
+the lines, chips, buttons and panels. `tests/play.mjs` plays the opening in a browser, then a second game for the kin
+that asks, hops, and fetches a clock, and for seeds that float. The airship's seeds are drawn by `src/sky/airfx.ts` and
+stepped by `src/sky/flight.ts`. Their rules are tested in `tests/sky-tufts.test.ts`, and `tests/voyage.mjs` blows a
+clock in a warm column and in open air.
 
 ## The alpha
 

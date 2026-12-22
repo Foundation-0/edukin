@@ -1102,7 +1102,11 @@ main:has(#overlay:not([hidden])) #kin-choices {
 .quiet #kin-choices {
   animation: none;
 }
-/* One thing at a time: the small chips and notes wait until the kin has done talking. */
+/* While the question is open, what else is said stands on top of the answers. */
+main:has(#kin-choices:not([hidden])) #says {
+  bottom: calc(var(--answers, 0px) + 10px);
+}
+/* One thing at a time: the small chips and notes wait until the kin has said its sentence. */
 body.kin-talking #says,
 body.kin-talking .evolve-chip,
 body.kin-showing .goal,
