@@ -516,7 +516,13 @@ try {
   assert.equal(await page.locator('a.home').textContent(), 'Home')
   await page.locator('a.home').click()
   await page.waitForSelector('a.card')
-  assert.equal(await page.locator('a.card[data-version="afield"] .last:visible').count(), 1)
+  // The cards are in the page itself. The script that marks one comes a moment later.
+  await page.locator('a.card .last:visible').first().waitFor({ timeout: 10_000 })
+  assert.deepEqual(
+    await page.locator('a.card:has(.last:visible)').evaluateAll((cards) => cards.map((c) => c.dataset.version)),
+    ['afield'],
+    'the card of what was played last',
+  )
 
   assert.deepEqual(errors, [])
   console.log(`afield: ok (${mobile ? 'touch' : 'keys'})`)
