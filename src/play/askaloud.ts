@@ -31,6 +31,15 @@ export interface AskOptions {
   later(from: ScreenPoint): void
 }
 
+/** A question that is up, as the world needs to know it: E, the big button and the light go by it (`decide` in world.ts). */
+export interface Aloud {
+  /** The words on its main button. */
+  label: string
+  /** True while E is for it: it can be seen, and the child has not taken a step since. */
+  mine(): boolean
+  run(): void
+}
+
 /** Left alone this long, it goes to the book by itself. Long enough to read twice, and it never blocks the world. */
 const WAIT_MS = 60000
 /** The key press that asked is not also the one that answers. */
@@ -43,6 +52,10 @@ const EDGE = 10
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 let shut: (() => void) | undefined
+let up: Aloud | undefined
+
+/** The question that is up now, if there is one. */
+export const aloud = () => up
 
 /** Puts away a bubble that is up, saying nothing. */
 export const hushAsk = () => shut?.()
@@ -65,7 +78,7 @@ export function askAloud(host: HTMLElement, o: AskOptions): void {
     cancelAnimationFrame(raf)
     document.removeEventListener('keydown', key, true)
     el.remove()
-    if (shut === end) shut = undefined
+    if (shut === end) shut = up = undefined
   }
   shut = end
   const later = () => {
@@ -78,16 +91,21 @@ export function askAloud(host: HTMLElement, o: AskOptions): void {
     end()
     o.go.run()
   }
-  // E asked the kin, so E follows it too, until the child walks on. Escape puts it away. Everything else (walking) goes on to the world.
+  const early = () => performance.now() - born < GUARD_MS
+  // E asked the kin, so E follows it too, until the child walks on.
+  up = {
+    label: o.go?.label ?? 'Later',
+    mine: () => !el.hidden && o.still(),
+    run: () => {
+      if (!early()) go()
+    },
+  }
+  // Escape puts it away. Every other key goes on to the world.
   const key = (e: KeyboardEvent) => {
-    if (el.hidden || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
-    const k = e.key.toLowerCase()
-    if (k !== 'escape' && !(k === 'e' && o.still())) return
+    if (el.hidden || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.key !== 'Escape') return
     e.preventDefault()
     e.stopImmediatePropagation()
-    if (performance.now() - born < GUARD_MS) return
-    if (k === 'e') go()
-    else later()
+    if (!early()) later()
   }
   document.addEventListener('keydown', key, true)
   el.querySelector<HTMLButtonElement>('.ask-go')?.addEventListener('click', go)

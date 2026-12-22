@@ -66,7 +66,7 @@ export interface LooseThing extends Point {
   moved: boolean
   /** It was lobbed at a spot: it goes over a bush or a rock, whose boxes only stop feet. */
   over?: boolean
-  /** A pebble taken off the ground and lobbed in one go, with empty hands. */
+  /** A pebble taken off the ground and lobbed in one go, never held. */
   lobbed?: boolean
   /** The body that flies it. A leaf in the air is a light body, and a floating leaf floats as a stick does. */
   body?: Heavy | Light

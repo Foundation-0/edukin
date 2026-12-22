@@ -116,7 +116,7 @@ import { SUMMIT_LINE, chipMayShow, chipText, createCardQueue, recordSighting, sh
 import type { Curiosity, WonderId } from './curiosity/types'
 import { createPlayView } from './play/view'
 import type { Doing } from './play/doing'
-import { askAloud, hushAsk } from './play/askaloud'
+import { aloud, askAloud, hushAsk } from './play/askaloud'
 import { burst, feedKin, flyToBook, floatQuestion, holdSketch, joinCelebration } from './play/celebrate'
 import { freshPlay } from './play/save'
 import { BOLD } from './play/shy'
@@ -465,6 +465,7 @@ const field = world(canvas, g, {
   },
   instrument: (id) => found(id),
   wondering: (key, extra?: { companion?: Id; specimen?: string }) => wonderingCard(key, extra),
+  aloud,
   place: (id) => {
     const c = g.curiosity
     if (!c.places.includes(id)) c.places.push(id)

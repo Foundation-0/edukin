@@ -4,6 +4,7 @@ import { skyship, skyshipDusk } from './art/sky-world'
 import { active, awaitingEvolution, canEncounter, evolved, shownEvolved, shownName, species, type Game, type Id } from './game'
 import { dress, lookOf, stamp, stampSway, scenery, STAKE_GAP, type Motion, type Placed, type Sprite } from './scenery'
 import type { PlayEnv, PlayView } from './play/view'
+import type { Aloud } from './play/askaloud'
 import type { ShowGround } from './play/show'
 import type { ShowId } from './physics/shows'
 import { chooseInteraction } from './play/priority'
@@ -458,6 +459,8 @@ export function world(
      * the companion that asked and the specimen it was sitting by.
      */
     wondering?: (key: InvestigationId | PatternId, about?: { companion: Id; specimen: string }) => void
+    /** The companion's question that is up over its head now (src/play/askaloud.ts). */
+    aloud?: () => Aloud | undefined
     /**
      * The hero entered a named place for the first time. For the Ridge Summit this fires on reaching the top
      * itself (within 70 units of the summit), and the world then pans slowly over the valley.
@@ -1313,6 +1316,18 @@ export function world(
     const id = tailHere() ? tail.at(p, near) : undefined
     return tail.line.find((f) => f.id === id)
   }
+  /**
+   * A tap close to the hero that is not for what they hold: on a kin, and nearer to it than to the hero, or on the
+   * picture of a sign, a tool or a landmark beside them.
+   */
+  function pastHand(p: Point, on: ReturnType<typeof under>, mate = friendAt(p)) {
+    const near = distance(p, { x: hero.x, y: hero.y - 18 })
+    return (
+      ((!!on.t || !!on.th) && !onHero(p)) ||
+      (onKin(p) && distance(p, { x: partner.x, y: partner.y - 13 }) < near) ||
+      (!!mate && distance(p, { x: mate.x, y: mate.y - 12 }) < near)
+    )
+  }
   /** A tap on the hero is on the hero (it means "stop here"), and not a near miss on whatever grows beside them. */
   const onHero = (p: Point) => Math.abs(p.x - hero.x) < 10 && p.y > hero.y - 32 && p.y < hero.y + 4
   /** The chip a press is on. For a finger it is bigger than it looks, but never at the cost of a thing beside it. */
@@ -1405,7 +1420,7 @@ export function world(
       on = under(p, blunt),
       chip = chipAt(p, blunt),
       // A clock or a kin is not in `on`: ask play without doing anything.
-      toy = !!events.play?.over(p, playEnv(blunt)),
+      toy = !!events.play?.over(p, playEnv(blunt), pastHand(p, on)),
       // Held still, a press by the hero waits for a pull (a breath, a throw). In a moment the hands are not asked.
       self = !handsOff() && distance(p, { x: hero.x, y: hero.y - 12 }) <= SELF_R,
       bare = !chip && !toy && !self && !on.t && !on.s && !on.th && !onKin(p) && !friendAt(p)
@@ -1498,7 +1513,8 @@ export function world(
       act()
       return
     }
-    const { t, s, th } = under(p, blunt),
+    const on = under(p, blunt),
+      { t, s, th } = on,
       // A friend in the line behind.
       mate = t ? undefined : friendAt(p, s ? 13 : 16)
     if (events.play) {
@@ -1514,7 +1530,7 @@ export function world(
       if (onHero(p)) rivals.push(distance(p, { x: hero.x, y: hero.y - 14 }))
       // What the hand does with the tap ends any walk, so the hero may turn to it at once.
       const env = { ...playEnv(blunt), turn: (d: Point) => face(d.x, d.y) },
-        used = events.play.tap(p, env, rivals.length ? Math.min(...rivals) : Infinity, s?.id, !!(s || t || th))
+        used = events.play.tap(p, env, rivals.length ? Math.min(...rivals) : Infinity, s?.id, !!(s || t || th), pastHand(p, on, mate))
       if (used === true) return halt()
       if (used) return fetch(used)
     }
@@ -1632,6 +1648,9 @@ export function world(
       if (!key) return undefined
       return kind ? { act: 'take', name: LOOSE_NAMES[kind], going, toy: key, run: onTheWay } : { act: 'pick', going, toy: key, run: onTheWay }
     }
+    // The question over the kin's head goes with E until the child takes a step, or has tapped something else.
+    const aloud = going || meant?.tapped ? undefined : events.aloud?.()
+    if (aloud?.mine()) return { act: 'follow', name: aloud.label, run: aloud.run }
     // A kin that wonders waits for the child to come to it (src/play/show.ts).
     const wondering = companionHere() && !!play?.wondering,
       asks = !going && !meant?.tapped && companionHere() && (listening() || wondering)
@@ -2243,7 +2262,7 @@ export function world(
     }
     // The lead companion notices something now and then.
     // Not in the middle of a small experiment of its own, nor just ahead of one (src/play/show.ts).
-    if (companionHere() && !reveal && !notice && !events.play?.showing() && (noticeWait -= 1) <= 0) {
+    if (companionHere() && !reveal && !notice && !events.aloud?.() && !events.play?.showing() && (noticeWait -= 1) <= 0) {
       const candidates = inReach
         .filter((s) => distance(s, partner) <= NOTICE_RANGE && !seen.has(s.id) && standable(s))
         .filter((s) => s.taxon !== 'cottage' && s.taxon !== 'signpost' && questionFor(s.taxon, [], 0, 0, undefined, letRest))
@@ -2301,6 +2320,8 @@ export function world(
     const n = notice
     notice = undefined
     if (!n) return
+    // The child has turned to the kin, away from what they tapped before.
+    meant = undefined
     const key = questionFor(n.s.taxon, g.curiosity?.wonderings ?? [], living.seed, n.n, (k) => canTryHere(g, k, n.s), letRest)
     if (key) events.wondering?.(key, { companion: g.lead, specimen: n.s.id })
   }
@@ -2689,7 +2710,7 @@ export function world(
     const on = pressing()?.on
     if (on && (on.t || on.s || on.th)) return { ...on, any: true }
     if ((hover || hoverSpec || hoverThing) && wall >= hoverQuiet) return { t: hover, s: hoverSpec, th: hoverThing, any: true }
-    if (now) return { t: now.t, s: now.s, th: now.th, toy: now.toy, any: now.act !== 'blow' && now.act !== 'throw' && now.act !== 'ask' }
+    if (now) return { t: now.t, s: now.s, th: now.th, toy: now.toy, any: now.act !== 'blow' && now.act !== 'throw' && now.act !== 'ask' && now.act !== 'follow' }
     if (pointedOut && wall < pointedOut.until) return { s: pointedOut.s, toy: pointedOut.toy, any: true }
     return none
   }
@@ -4121,7 +4142,7 @@ export function world(
       partner,
       hold: fighting() || !!events.moment?.active || !!ceremony || !!shot || !!reveal,
       late: STEP * (1 - between()),
-      noticing: !!notice || document.body.classList.contains('celebrating') || document.body.classList.contains('asking'),
+      noticing: !!notice || !!events.aloud?.() || document.body.classList.contains('celebrating') || document.body.classList.contains('asking'),
       reading: !!document.getElementById('notice')?.textContent,
       roof: roof(),
       ground: showGround,

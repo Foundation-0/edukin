@@ -123,6 +123,7 @@ test('the button names what it does and what it does it to', () => {
   assert.equal(doingWords({ act: 'touch', verb: 'Dip a hand in', name: 'River' }), 'Dip a hand in · River')
   assert.equal(doingWords({ act: 'examine', name: 'Oak' }), 'Examine · Oak')
   assert.equal(doingWords({ act: 'ask', name: 'Spriglet' }), 'Ask Spriglet')
+  assert.equal(doingWords({ act: 'follow', name: "Let's look" }), "Let's look")
   assert.equal(doingWords({ act: 'take', name: 'Tally counter' }), 'Pick up · Tally counter')
   assert.equal(doingWords({ act: 'throw', name: LOOSE_NAMES.pebble }), 'Throw · Pebble')
   assert.equal(doingWords({ act: 'visit', name: 'Read sign' }), 'Read sign')

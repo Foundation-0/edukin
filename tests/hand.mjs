@@ -18,7 +18,12 @@
 //  14. a wild kin that is met looks at the hero, walks off, is hidden only once it is out of sight, and comes back;
 //  15. a seed head seen just over the hero's hat is picked by a tap on it;
 //  16. the name of a thing nearby, which is a button, never lies over the kin;
-//  17. the hero turns to what the hand does: to a seed head it walked to and picked, and to a plant it brushes.
+//  17. the hero turns to what the hand does: to a seed head it walked to and picked, and to a plant it brushes;
+//  20. while the kin's question is up, the kin does not start to wonder about a show of its own;
+//  21. the button, the light and E are all for that question until the child takes a step, but for a thing in the hand;
+//  22. with a pebble in the hand, a tap on the picture of the signpost, the cottage or a flag goes there;
+//  23. with a pebble or a seed head in the hand, a tap on the kin is a stroke, on whatever side of the hero it stands;
+//  24. with a seed head in the hand, a tap on water throws a pebble from the ground, and the seed head stays.
 //
 // Frames are driven by hand, with exact times, so a busy machine cannot change what is measured.
 import assert from 'node:assert/strict'
@@ -867,6 +872,316 @@ try {
     assert.ok(touched >= 2, 'plants were walked to and touched: ' + touched)
     assert.deepEqual(wrong, [], 'the hero looks at what the hand does')
     console.log(`${picked} seed heads picked and ${touched} plants touched on arrival, each looked at`)
+  }
+
+  // What the blocks below share: open ground by the start, a thing for the hand, and the kin beside the hero.
+  if (!(await page.evaluate(() => window.edumonDev.g.team.length))) {
+    await page.evaluate(() => window.edumonDev.befriend('pip', { x: window.edumonDev.g.position.x - 34, y: window.edumonDev.g.position.y + 4 }))
+    for (let i = 0; i < 80 && (i < 4 || (await page.locator('body.celebrating').count())); i++) {
+      await pass(15)
+      await page.waitForTimeout(150)
+    }
+  }
+  /** What is in the hand, and what the hero has thrown and dropped so far. */
+  const inHand = () => page.evaluate(() => window.edumonDev.play.state().holding)
+  const flown = () => page.evaluate(() => window.edumonDev.physics.log().filter((f) => f.kind === 'thrown' && f.by === 'hero').at(-1)?.t ?? 0)
+  const empty = async () => {
+    if ((await inHand()) === 'clock') {
+      await page.evaluate(() => window.edumonWorld.interact())
+      await pass(150)
+    } else if ((await inHand()) !== 'none') {
+      await page.evaluate(() => window.edumonWorld.drop())
+      await pass(40)
+    }
+    assert.equal(await inHand(), 'none')
+  }
+  const lay = async (dx, dy) => {
+    const p = await page.evaluate(([dx, dy]) => {
+      const d = window.edumonDev,
+        p = { x: d.g.position.x + dx, y: d.g.position.y + dy }
+      d.play.drop('pebble', p.x, p.y)
+      return p
+    }, [dx, dy])
+    await pass(3)
+    return p
+  }
+  const holdPebble = async () => {
+    if ((await inHand()) === 'pebble') return
+    await empty()
+    const p = await lay(14, 4)
+    await tap({ x: p.x, y: p.y - 2 })
+    await pass(40)
+    assert.equal(await inHand(), 'pebble')
+  }
+  const holdClock = async () => {
+    if ((await inHand()) === 'clock') return
+    await empty()
+    for (let n = 0; n < 6 && (await inHand()) !== 'clock'; n++) {
+      const at = await state(),
+        c = (await clocks()).sort((a, b) => far(a, at) - far(b, at))[n]
+      await put({ x: c.x - 16, y: c.y + 4 })
+      await tap({ x: c.x, y: c.y - 6 })
+      for (let i = 0; i < 12 && (await inHand()) !== 'clock'; i++) await pass(10)
+    }
+    assert.equal(await inHand(), 'clock')
+    await pass(40)
+  }
+  const kinAt = (dx, dy) =>
+    page.evaluate(([dx, dy]) => {
+      const h = window.edumonDev.g.position
+      window.edumonWorld.placePartner({ x: h.x + dx, y: h.y + dy })
+    }, [dx, dy])
+  /** Open ground, with nothing on it to tap for some way round. */
+  const lawn = () =>
+    page.evaluate(async () => {
+      const { specimensOf } = await import('/src/living/specimens.ts'),
+        grown = specimensOf('valley'),
+        w = window.edumonWorld,
+        d = window.edumonDev,
+        clocks = d.play.clocks()
+      for (let r = 0; r < 700; r += 20)
+        for (let a = 0; a < 24; a++) {
+          const o = d.openSpot({ x: Math.cos(a) * r, y: Math.sin(a) * r + 20 })
+          if (!o || clocks.some((c) => Math.hypot(c.x - o.x, c.y - o.y) < 40)) continue
+          if (grown.some((s) => Math.hypot(s.x - o.x, s.y - o.y) < 60)) continue
+          let bare = !w.pickAt(o.x + 48, o.y)
+          for (let k = 0; k < 8 && bare; k++)
+            for (const q of [20, 32]) {
+              const x = o.x + Math.cos((k * Math.PI) / 4) * q,
+                y = o.y + Math.sin((k * Math.PI) / 4) * q
+              if (!w.paths.walkable(x, y) || w.pickAt(x, y) || w.pickAt(x, y - 12)) bare = false
+            }
+          if (bare) return o
+        }
+    })
+  const green = await lawn()
+  assert.ok(green, 'a bare bit of grass')
+  const bubble = page.locator('.ask')
+  /** The kin asks its question aloud. */
+  const ask = async () => {
+    await page.evaluate(() => window.edumonDev.wondering('tree-height', { companion: window.edumonDev.g.lead }))
+    await bubble.waitFor()
+    await pass(3)
+    // The press that asked is not taken for the one that answers.
+    await page.waitForTimeout(400)
+  }
+  const pressButton = async () => {
+    await pass(1)
+    if (mobile) await page.locator('#keys .prompt').tap()
+    else await page.keyboard.press('e')
+    await settle()
+  }
+
+  // 20. One question at a time.
+  {
+    const show = () => page.evaluate(() => window.edumonDev.play.state().show ?? null)
+    /** Somewhere a show can be had. The kin begins to wonder about it. */
+    const wonder = async () => {
+      for (let n = 0; n < 60; n++) {
+        const c = (await clocks())[n]
+        if (!c) break
+        await put({ x: c.x - 30, y: c.y + 6 })
+        await kinAt(-30, 4)
+        await pass(2)
+        if (!(await page.evaluate(() => window.edumonDev.physics.show('show-downwind')))) continue
+        await pass(20)
+        if ((await show())?.phase === 'wonder') return true
+      }
+      return false
+    }
+    assert.ok(await wonder(), 'the kin wonders about a show of its own')
+    await ask()
+    await pass(10)
+    assert.equal(await show(), null, 'it has asked aloud, and thinks of nothing else')
+    assert.match((await state()).button, /Let's look/)
+    await page.evaluate(() => window.edumonDev.physics.show('show-downwind'))
+    await pass(10)
+    assert.equal(await show(), null, 'nor does it begin to while the question is up')
+    await page.keyboard.press('Escape')
+    await bubble.waitFor({ state: 'detached' })
+    await page.evaluate(() => window.edumonDev.physics.show('show-downwind'))
+    await pass(10)
+    assert.equal((await show())?.phase, 'wonder', 'with the question put away it is free to')
+    // The child goes off, and the kin lets it be.
+    await put(green)
+    for (let i = 0; i < 20 && (await show()); i++) await pass(30)
+    assert.equal(await show(), null)
+    console.log('one question at a time')
+  }
+
+  // 21. The question over the kin's head, and everything that says what E does.
+  {
+    await put(green)
+    await empty()
+    await kinAt(-34, 4)
+    await ask()
+    const p = await lay(14, 4)
+    await pass(10)
+    let s = await state()
+    assert.match(s.button, /Let's look/, 'the button says what E will do')
+    assert.equal(s.lit, undefined, 'and nothing is lit that E is not for')
+    assert.equal(await page.evaluate(() => window.edumonWorld.lit.chip ?? null), null, 'and no chip offers something else')
+    // What is taken into the hand comes first, for all of them.
+    await tap({ x: p.x, y: p.y - 2 })
+    await pass(40)
+    assert.equal(await inHand(), 'pebble')
+    assert.match((await state()).button, /Throw/)
+    const before = await flown()
+    await pressButton()
+    if (!mobile) await page.keyboard.up('e')
+    await pass(40)
+    assert.ok((await flown()) > before, 'the button said Throw, and it was thrown')
+    assert.equal(await bubble.count(), 1, 'the question still stands')
+    assert.match((await state()).button, /Let's look/)
+    const from = await state()
+    await pressButton()
+    await pass(24)
+    s = await state()
+    assert.equal(await bubble.count(), 0)
+    assert.ok(far(s, from) > 10, 'the hero is off to look')
+    await page.evaluate(() => window.edumonWorld.halt())
+    // After a step the button and E are for what the child has walked up to.
+    await put(green)
+    await ask()
+    await put({ x: green.x + 24, y: green.y })
+    await lay(14, 4)
+    await pass(10)
+    assert.equal(await bubble.count(), 1)
+    assert.match((await state()).button, /Pick up · Pebble/)
+    await pressButton()
+    await pass(40)
+    assert.equal(await inHand(), 'pebble', 'the button said Pick up, and it is in the hand')
+    await page.keyboard.press('Escape')
+    await bubble.waitFor({ state: 'detached' })
+    await empty()
+    console.log("the button and E agree while the kin's question is up")
+  }
+
+  // 22. The pictures of the signpost, the cottage and a flag.
+  {
+    const marks = await page.evaluate(async () => {
+      const land = await import('/src/land.ts'),
+        { sites } = await import('/src/sites.ts').catch(() => ({}))
+      return { sign: land.sign, home: land.home, flag: sites?.[0] ?? { x: -148, y: 8 } }
+    })
+    for (const [name, at, up] of [
+      ['signpost', marks.sign, 24],
+      ['cottage', marks.home, 40],
+      ['flag', marks.flag, 24],
+    ]) {
+      await put({ x: at.x + 6, y: at.y + 62 })
+      await holdPebble()
+      const p = { x: at.x, y: at.y - up }
+      const picked = await page.evaluate((p) => window.edumonWorld.pickAt(p.x, p.y), p)
+      assert.ok(['sign', 'home', 'site'].includes(picked), `${name}: the tap is on its picture: ${picked}`)
+      const before = await flown(),
+        from = await state()
+      await tap(p)
+      let s
+      for (let i = 0; i < 40; i++) {
+        await pass(6)
+        s = await state()
+        if (s.card || far(s, from) > 24) break
+      }
+      assert.equal(await flown(), before, `${name}: nothing is thrown at it`)
+      assert.equal(await inHand(), 'pebble', `${name}: the pebble stays in the hand`)
+      assert.ok(s.card || far(s, from) > 24, `${name}: the hero goes there: ` + JSON.stringify(s))
+      for (let i = 0; i < 30 && !(await state()).card; i++) await pass(6)
+      await page.waitForTimeout(100)
+      if ((await state()).card) {
+        await page.keyboard.press('Escape')
+        await page.waitForFunction(() => document.querySelector('#overlay').hidden)
+        await pass(5)
+      }
+    }
+    await put(green)
+    await holdPebble()
+    const before = await flown()
+    await tap({ x: green.x + 48, y: green.y })
+    await pass(10)
+    assert.ok((await flown()) > before, 'a tap on the bare ground still throws')
+    console.log('a tap on the picture of a sign, the cottage or a flag goes there, whatever is in the hand')
+  }
+
+  // 23. The kin, all round the hero.
+  {
+    // A Spriglet runs ahead of a seed head and after every seed. Another kin keeps by the hero's side.
+    const led = await page.evaluate(() => {
+      const { g } = window.edumonDev,
+        led = g.lead
+      if (!g.team.some((m) => m.id === 'stone')) g.team.push({ ...g.team[0], id: 'stone' })
+      g.lead = 'stone'
+      return led
+    })
+    for (const [what, hold] of [
+      ['pebble', holdPebble],
+      ['clock', holdClock],
+    ]) {
+      await hold()
+      await put(green)
+      for (let k = 0; k < 8; k++) {
+        // Until its last stroke is over, or while it is after a seed, the kin has a place of its own.
+        const by = { x: Math.cos((k * Math.PI) / 4) * 31, y: Math.sin((k * Math.PI) / 4) * 31 }
+        let kin
+        for (let i = 0; i < 60 && !kin; i++) {
+          await pass(20)
+          await kinAt(by.x, by.y)
+          await pass(1)
+          const at = await page.evaluate(() => window.edumonWorld.partnerAt())
+          if (!(await state()).glad && far(at, { x: green.x + by.x, y: green.y + by.y }) < 3) kin = at
+        }
+        assert.ok(kin, `the kin stands at ${k * 45} degrees`)
+        const before = (await state()).glad
+        await tap({ x: kin.x, y: kin.y - 8 })
+        await pass(2)
+        assert.equal(await inHand(), what, `the kin at ${k * 45} degrees: the ${what} stays in the hand`)
+        assert.ok((await state()).glad > before, `the kin at ${k * 45} degrees is stroked, with a ${what} in the hand`)
+        await pass(20)
+      }
+      // The kin close by, and the tap on the hero all the same: that is for the hand.
+      await kinAt(-31, 0)
+      await pass(1)
+      const h = await state()
+      await tap({ x: h.x, y: h.y - 16 })
+      await pass(40)
+      assert.equal(await inHand(), 'none', `a tap on the hero lets go of the ${what}`)
+    }
+    await page.evaluate((led) => void (window.edumonDev.g.lead = led), led)
+    console.log('a tap on the kin strokes it on every side of the hero, whatever is in the hand')
+  }
+
+  // 24. Water, with a seed head in the hand.
+  {
+    await holdClock()
+    const open = await page.evaluate(async () => {
+      const { river, onBridge } = await import('/src/land.ts'),
+        w = window.edumonWorld
+      for (let y = -60; y < 300; y += 6) {
+        const x = river(y)
+        let clear = true
+        for (let dx = -24; dx <= 24; dx += 8)
+          for (let dy = -16; dy <= 32; dy += 8) if (w.pickAt(x + dx, y + dy) || onBridge(x + dx, y + dy)) clear = false
+        if (clear) return { x, y }
+      }
+    })
+    for (const [what, from] of [
+      ['from the bank', { x: open.x - 60, y: open.y }],
+      ['from farther off', { x: open.x - 130, y: open.y + 40 }],
+    ]) {
+      await put(from)
+      await pass(240)
+      assert.equal((await state()).rings.length, 0, 'the water is still')
+      await tap(open)
+      let wet = []
+      for (let i = 0; i < 50 && !wet.length; i++) {
+        await pass(8)
+        wet = (await state()).rings
+      }
+      assert.ok(wet.length, `${what}: a pebble goes in`)
+      assert.ok(far(wet[0], open) < 16, `${what}: where the finger pointed: ` + JSON.stringify([wet[0], open]))
+      assert.equal(await inHand(), 'clock', `${what}: the seed head stays in the hand`)
+    }
+    console.log('a tap on water throws a pebble with a seed head in the hand')
   }
 
   assert.deepEqual(errors, [])
