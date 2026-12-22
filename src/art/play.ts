@@ -84,21 +84,18 @@ export function plantArt(head: Head, lean = 0, tall = 7, winter = false, gone = 
   })
 }
 
-/** Where the tufts of a clock sit round its middle, in the order the wind takes them. */
-const TUFTS = [
-  [2, -3], [-4, 0], [3, 1], [-3, -3], [0, 3], [-3, 2], [0, -4], [3, -1],
-] as const
-/** A clock some of whose seeds have gone: the tufts still there, with the gaps between them showing. */
+/** The order in which the eleven tufts round a clock's middle go, counted round from the right. */
+const GOING = [9, 5, 1, 7, 3, 10, 6, 0, 4, 8, 2]
+/** A clock some of whose seeds have gone: the same ball, with a gap for each tuft the wind has taken. */
 function thinned(box: (x: number, y: number, w: number, h: number, c: string) => void, x: number, y: number, gone: number) {
-  box(x - 1, y - 1, 3, 3, '#9db4c4')
-  box(x - 1, y, 3, 1, '#dbe8ef')
-  box(x, y - 1, 1, 3, '#dbe8ef')
-  box(x, y, 1, 1, '#b9a58a')
-  for (const [dx, dy] of TUFTS.slice(Math.min(6, gone))) {
-    box(x + dx, y + dy, 2, 2, '#f4fbff')
-    box(x + dx + (dx < 0 ? 0 : 1), y + dy + 1, 1, 1, '#cfe0ea')
-    box(x + Math.round(dx / 2), y + Math.round(dy / 2), 1, 1, '#dbe8ef')
-  }
+  const bare = GOING.slice(0, gone)
+  for (let dy = -4; dy <= 4; dy++)
+    for (let dx = -4; dx <= 4; dx++) {
+      const r = Math.hypot(dx, dy),
+        tuft = Math.floor(((Math.atan2(dy, dx) / (Math.PI * 2) + 1) % 1) * GOING.length)
+      if (r > 4.3 || (r > 1.5 && bare.includes(tuft))) continue
+      box(x + dx, y + dy, 1, 1, r < 0.5 ? '#b9a58a' : r > 3.3 ? '#9db4c4' : r < 1.5 ? '#dbe8ef' : '#f4fbff')
+    }
 }
 
 /** The head of a clock held up in a hand: the ball on a short stalk, hairs streaming to one side. */
