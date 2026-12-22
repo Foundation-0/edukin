@@ -571,6 +571,7 @@ main {
 }
 .tell .next {
   display: block;
+  min-height: 44px;
   margin: 12px 0 0 auto;
   background: var(--gold);
   font: 400 19px/1 var(--display);
@@ -725,7 +726,7 @@ main {
     top: 118px;
   }
   .lens {
-    top: 118px;
+    top: calc(var(--under) + 5px);
     transform: none;
     width: 152px;
   }
@@ -762,6 +763,36 @@ main {
   .show canvas {
     width: 100px;
     height: 100px;
+  }
+}
+/* Low screens: the close look keeps under the kin and the buttons, and its words stand beside a smaller picture. */
+@media (max-height: 640px) {
+  .lens {
+    top: calc(var(--under) + 5px);
+    transform: none;
+  }
+}
+@media (max-height: 460px), (max-width: 560px) and (max-height: 640px) {
+  .lens {
+    display: grid;
+    grid-template: auto auto / 96px 1fr;
+    column-gap: 8px;
+    width: min(270px, calc(100vw - 2 * var(--edge)));
+  }
+  .lens canvas {
+    width: 96px;
+    height: 96px;
+  }
+  .lens p {
+    grid-area: 1 / 2 / 3 / 3;
+    margin: 0;
+    line-height: 1.2;
+  }
+}
+@media (max-width: 560px) and (max-height: 640px) {
+  /* Just above the round buttons, which leaves the close look its place. */
+  .say:not(.there) {
+    bottom: calc(var(--foot) + 144px);
   }
 }
 @media (prefers-reduced-motion: reduce) {

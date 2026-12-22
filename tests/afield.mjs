@@ -307,6 +307,7 @@ try {
     const next = tell.locator('button.next')
     if (await next.count()) {
       const label = await next.textContent()
+      assert.ok((await next.boundingBox()).height >= 43.9, `"${label}" is too small to press`)
       if (label === 'Think again') wrongs++
       // In the first talk every reply has a moving picture beside it.
       if (label === 'Think again' || label === 'Go on')
@@ -442,9 +443,35 @@ try {
     'the words of the close look are too small',
   )
   assert.match(await lens.locator('p').textContent(), /bits/)
+  // On the smallest screens, with two kin along, it opens under their chips and the buttons.
+  for (const [width, height] of [[320, 568], [667, 320], [844, 390], [size.width, size.height]]) {
+    await page.setViewportSize({ width, height })
+    const over = () =>
+      ev(() => {
+        const r = document.querySelector('.lens').getBoundingClientRect(),
+          hit = [...document.querySelectorAll('.chip, .tools > *')].filter((e) => {
+            const b = e.getBoundingClientRect()
+            return b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top
+          })
+        return hit.map((e) => e.textContent).concat(r.bottom > innerHeight ? 'the lower edge' : [])
+      })
+    await page.waitForTimeout(400)
+    assert.deepEqual(await over(), [], `the close look at ${width}x${height} covers something`)
+  }
   if (mobile) await page.locator('.pad button', { hasText: 'Look close' }).tap()
   else await page.keyboard.press('l')
   await lens.waitFor({ state: 'hidden' })
+  // The name of a thing fades where it was read when the hero turns away; it does not jump to the foot of the screen.
+  await ev(() => window.afieldDev.pause(true))
+  await face(H.x + 28, H.z + 14, H.x, H.z)
+  await run(0.3)
+  const named = () => ev(() => [...document.querySelector('.prompt').classList].sort().join(' '))
+  assert.equal(await named(), 'on prompt there')
+  await ev(() => (window.afieldDev.game.rocks.away = window.afieldDev.game.rocks.splice(0)))
+  await run(0.1)
+  assert.equal(await named(), 'prompt there')
+  await ev(() => window.afieldDev.game.rocks.push(...window.afieldDev.game.rocks.away))
+  await ev(() => window.afieldDev.pause(false))
 
   // ---- 8. Sound off and on, and the save ----
   const sound = page.locator('.sound')

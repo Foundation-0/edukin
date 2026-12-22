@@ -145,13 +145,25 @@ export function createHud(root: HTMLElement, portraits: Record<KinId, HTMLCanvas
 
   // ---- Words that belong to a place in the valley stand beside it. ----
   let sayBox = { w: 0, h: 0 },
-    promptBox = { w: 0, h: 0 }
+    promptBox = { w: 0, h: 0 },
+    /** Where the top bar ends, and the right and lower edge of the close look: words keep clear of them. */
+    under = 0,
+    lensEnd = { x: 0, y: 0 }
+  // The bar is one row, two or three, with the kin who are along and the width of the screen.
+  const measure = new ResizeObserver(() => {
+    under = top.offsetTop + top.offsetHeight
+    root.style.setProperty('--under', under + 'px')
+    lensEnd = { x: lens.offsetLeft + lens.offsetWidth, y: lens.offsetTop + lens.offsetHeight }
+  })
+  measure.observe(top)
+  measure.observe(lens)
   const upright = () => innerWidth <= 560
   /** What the top bar and the round buttons cover, so that words keep clear of them. */
   const roomFor = (w: number, h: number, s: Spot, below: boolean): Spot => {
     const edge = 12 + w / 2,
-      x = Math.max(edge, Math.min(innerWidth - edge, s.x)),
-      top = upright() ? 116 : 66,
+      close = shown(lens),
+      x = Math.max(close && !upright() ? lensEnd.x + 8 + w / 2 : edge, Math.min(innerWidth - edge, s.x)),
+      top = !upright() ? 66 : close && x - w / 2 < lensEnd.x + 8 ? lensEnd.y + 8 : Math.max(116, under + 3),
       // The buttons stand in the lower right corner: words that would run into them stop above.
       foot = innerHeight - (upright() ? 206 : x + w / 2 > innerWidth - 220 ? 190 : 20),
       y = below ? Math.max(top, Math.min(foot - h, s.y)) : Math.max(top + h, Math.min(foot, s.y))
@@ -175,6 +187,8 @@ export function createHud(root: HTMLElement, portraits: Record<KinId, HTMLCanvas
     },
     /** Puts the prompt at the foot of the thing it names, or at the bottom of the screen if that is out of sight. */
     promptAt(s: Spot | undefined) {
+      // Words that are fading out stay where they were read.
+      if (!s && !prompt.classList.contains('on')) return
       prompt.classList.toggle('there', !!s)
       if (!s) return
       const p = roomFor(promptBox.w, promptBox.h, s, true)
