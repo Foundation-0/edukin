@@ -258,6 +258,7 @@ export const FIRST_TAGS: Record<FirstId, Tag> = {
   'first-puff': t('wind-carries', 'plants'),
   'first-catch': t('wind-carries', 'animals'),
   'first-sprout': t('needs-met', 'plants'),
+  'first-bloom': t('needs-met', 'plants'),
   'first-friend': t('needs-met', 'animals'),
   'first-far': t('wind-carries', 'air'),
   'first-damp': t('needs-met', 'plants'),

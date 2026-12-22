@@ -70,8 +70,8 @@ import './field/view.css'
 import { createMomentView } from './field/view'
 import { isTaught, startGuidedCalm } from './field/guide'
 import { createBeacons } from './field/beacon'
-import { HINTS, nextQuestion } from './curiosity/trail'
-import { WAIT, eventSpot, rise } from './field/valley'
+import { HINTS, hushTrail, nextQuestion } from './curiosity/trail'
+import { WAIT, eventSpot, joinedAt, rise } from './field/valley'
 import { startCalm, startEvent } from './field/sim'
 import type { Need, Point } from './field/types'
 import { comboCard } from './curiosity/companionbook'
@@ -111,7 +111,7 @@ import { freshCuriosity } from './curiosity/state'
 import { exploredFraction } from './curiosity/explore'
 import { WHOLE, mapSigns, mapView, onMap, walked } from './curiosity/mapsigns'
 import { fogSheet, pencilMark } from './art/mapfog'
-import { SUMMIT_LINE, chipMayShow, chipText, createCardQueue, recordSighting } from './main-cards'
+import { SUMMIT_LINE, chipMayShow, chipText, createCardQueue, recordSighting, sharedBefore } from './main-cards'
 import type { Curiosity, WonderId } from './curiosity/types'
 import { createPlayView } from './play/view'
 import { askAloud, hushAsk } from './play/askaloud'
@@ -121,6 +121,9 @@ import { fineStart } from './play/morning'
 import { FIRSTS, type FirstId } from './play/firsts'
 import type { Play } from './play/types'
 import { sketchArt } from './art/play'
+import { beenAway, grewBetween, noteOvernight } from './play/grown'
+import { callOf } from './curiosity/calls'
+import { flagSays } from './art/wind-flag'
 
 const find = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!
 const canvas = find<HTMLCanvasElement>('#world'),
@@ -184,6 +187,15 @@ const unpinned = { t: g.living.t, seed: g.living.seed }
 if (pin) {
   g.living.t = Number(pin[1])
   g.living.seed = playtest ? PLAYTEST_SEED : Number(/[#&]seed=(\d+)/.exec(location.hash)?.[1] ?? g.living.seed)
+}
+// A child who was last here hours ago comes back to a new morning, and what was growing has had the night to grow.
+/** Whether that is so now. */
+const slept = () => !pin && g.team.length > 0 && !g.battle && !g.moment && !g.sky?.aboard && beenAway(g.play.left, Date.now())
+const wokeFrom = slept() ? g.living.t : undefined
+if (wokeFrom !== undefined) {
+  advance(g.living, nextMorning(wokeFrom, 360) - wokeFrom)
+  // Whatever was brewing when they left is over.
+  if (g.valley?.brewing && g.valley.brewing.until <= g.living.t) g.valley.brewing = null
 }
 // Dev only: `#playtest=voyage` lands straight in the sky with a companion, ready to try the takeoff-free voyage.
 if (import.meta.env.DEV && /[#&]playtest=voyage/.test(location.hash)) {
@@ -265,7 +277,10 @@ function persist() {
     } finally {
       Object.assign(g.living, shown)
     }
-  } else wrote = saveGame(g)
+  } else {
+    g.play.left = Date.now()
+    wrote = saveGame(g)
+  }
   if (!wrote && !notified) {
     notified = true
     toast('Browser storage is full or off. This game will last until you close it.')
@@ -278,6 +293,8 @@ const cards = createCardQueue()
 let greetHold = 0,
   quietUntil = 0
 const wonderChips: WonderId[] = []
+/** The first friend has just come: wonders seen before it count as new once the quiet after the join is over. */
+let forgetLater = false
 /** How long a postcard chip waits to be tapped, and how much of that is left for the one showing. */
 const CHIP_MS = 20000
 let chipEl: HTMLButtonElement | undefined, chipLeft = 0
@@ -365,6 +382,11 @@ const field = world(canvas, g, {
     if (ready && ready.id === g.lead && watchEvolution(ready.id)) return
     if (hasCompanion(g)) details(active(g))
   },
+  friend: (id) => {
+    if (awaitingEvolution(g)?.id === id && watchEvolution(id)) return
+    const m = g.team.find((x) => x.id === id)
+    if (m) details(m)
+  },
   evolvePhase,
   evolveCard,
   reduced: () => quiet,
@@ -385,7 +407,12 @@ const field = world(canvas, g, {
   },
   sign: (id) => {
     effects('tap')
-    toast(LORE[id].signHint, 7000, 'answer')
+    // One that has only to wait for the sky says what it is waiting for.
+    const call = callOf(g, id)
+    toast(ALPHA && stageOf(g, id) === 'ready' ? call.hint : LORE[id].signHint, 7000, 'answer')
+  },
+  revealing: (id, line) => {
+    if (ALPHA) toast(line ?? LORE[id].emergeLine, 3800, 'answer')
   },
   revealed: (id, line) => reveal(id, line),
   wonder: (id, strength, at) => sawWonder(id, strength, at),
@@ -467,6 +494,9 @@ function understood(id: Id): { title: string; says: string } | null {
 // A companion that is ready (evolved by the rules, not yet watched) glows in the world with a "!". The player
 // taps it, or the chip, and the world plays the ceremony (world.ts, ceremony.ts); its card comes last.
 let evolveChipEl: HTMLButtonElement | undefined
+/** How long a glowing kin waits to be tapped before the chip says so, and when it began to glow. */
+const CHIP_PATIENCE_MS = 20000
+let glowing: number | undefined
 let evolveBanner: HTMLElement | undefined, evolveHint: HTMLElement | undefined
 /** Starts the moment for a ready companion (or a replay). False when the world is busy with something else. */
 function watchEvolution(id: Id, replay = false) {
@@ -478,7 +508,11 @@ function watchEvolution(id: Id, replay = false) {
 /** The big chip that says a companion is ready, until it is watched. It never covers a card or a battle. */
 function evolveChip() {
   const ready = awaitingEvolution(g)
-  const show = !!ready && !busy() && !battleView.scene.active && !greet && performance.now() >= greetHold
+  // The kin glows and the goal pill asks about it. Only a child who has not tapped it for a while gets the big chip.
+  if (!ready) glowing = undefined
+  else glowing ??= performance.now()
+  const patient = ALPHA && performance.now() - (glowing ?? 0) < CHIP_PATIENCE_MS
+  const show = !!ready && !patient && !busy() && !battleView.scene.active && !greet && performance.now() >= greetHold
   if (!show) {
     if (evolveChipEl) evolveChipEl.hidden = true
     return
@@ -620,10 +654,18 @@ function reveal(id: Id, line?: string) {
   emerge(g, id, t)
   const first = !hasCompanion(g)
   const m = join(g, id, t)
+  if (first) forgetLater = true
   persist()
+  if (ALPHA) {
+    const welcomed = welcome(id, first)
+    // A first friend found by naming plants, and not in play, has shown nobody what a friend is. Its card says so.
+    if (first) void welcomed.then(() => showCard('reveal:' + id, card))
+    return
+  }
   if (g.audio) playMotif(LORE[id].sound)
-  const lore = LORE[id]
-  showCard('reveal:' + id, () =>
+  showCard('reveal:' + id, card)
+  function card() {
+    const lore = LORE[id]
     panel(
       species[id].name + ' came out!',
       'leaf',
@@ -634,8 +676,42 @@ function reveal(id: Id, line?: string) {
     ${first ? '<p>It will travel with you now. Tap it' + (isTouch() ? '' : ', or press T,') + ' to study together.</p>' : ''}
     ${action('partner:' + id, 'Meet ' + species[id].name)}${action('close', 'Keep exploring', 'secondary')}`,
       'result',
-    ),
-  )
+    )
+  }
+}
+/** The join, loud and short: motes, a rising chime, a heart and its name in big letters, and the hero glad of it too. */
+function celebrate(id: Id, at: Point) {
+  const side = at.x < g.position.x ? -1 : 1
+  field.look(at)
+  // From this frame on, so that the pill does not show for one of them.
+  hushTrail(performance.now())
+  // The hero hops with it, twice. With less movement on, turning to it is enough.
+  if (!quiet) for (const ms of [430, 940]) window.setTimeout(() => field.hop(), ms)
+  return joinCelebration({
+    name: species[id].name,
+    at: field.toScreen({ x: at.x, y: at.y - 10 }),
+    side,
+    reduced: quiet,
+    chime: (i) => {
+      if (g.audio) playSound('catch', i)
+    },
+  })
+}
+/**
+ * A kin has come out where the child found it. It is welcomed there, with no card over it: its name, then its first
+ * words, floating by it. Then it falls in with the others.
+ */
+function welcome(id: Id, card = false) {
+  if (g.audio && !music.playing()) playMotif(LORE[id].sound)
+  const done = celebrate(id, field.newcomerAt(id))
+  conduct()
+  render()
+  quietUntil = Math.max(quietUntil, performance.now() + 14000)
+  return done.then(() => {
+    if (card || busy()) return
+    const p = field.newcomerAt(id)
+    return floatQuestion('\u201c' + LORE[id].firstWords + '\u201d', field.toScreen({ x: p.x, y: p.y - 10 }), { ms: 4600, reduced: quiet })
+  })
 }
 /**
  * A wild kin has come over through play (seeds sent its way, patience). It joins where it stands, in the world:
@@ -652,14 +728,10 @@ function befriend(id: Id, at: Point) {
   // The loudest moment of the first minutes: motes, a rising chime, a heart and its name in big letters. The
   // sketch of the friendship lifts off in the middle of it (see sketched()). It starts before the screen is
   // drawn for a friend, because the screen waits for it to be over.
-  void joinCelebration({
-    name: species[id].name,
-    at: field.toScreen({ x: at.x, y: at.y - 10 }),
-    reduced: quiet,
-    chime: (i) => {
-      if (g.audio) playSound('catch', i)
-    },
-  })
+  void celebrate(id, at)
+  // Three bounces on the chime, then once round its new friend.
+  if (!quiet && id === g.lead) playView.cheer('join', at)
+  forgetLater = true
   conduct()
   render()
   // The moment is theirs for a while: the airship's call and the valley's other news can wait.
@@ -711,10 +783,11 @@ function sawWonder(id: WonderId, _strength: number, at?: Point) {
   const seen = c.wonders[id]
   c.wonders[id] = recordSighting(seen, t)
   persist()
-  if (seen?.length) return
+  // Before the first friend the valley stays quiet: the sighting is noted and nothing is said. It is not used up. Once
+  // a friend has come and settled in, whatever is in sight is told as new (`forgetWonders`).
+  if (!g.team.length || sharedBefore(seen, joinedAt(g))) return
   if (!wonderChips.includes(id)) wonderChips.push(id)
-  // Before the first friend the valley stays quiet: the sighting is kept and nothing more is said.
-  if (!g.team.length || !at) return
+  if (!at) return
   // The sighting itself is the reward: a burst and a chime where it is, the companion turns to look (the world
   // does that), and a postcard of it lifts into the field book like a sketch. The card is only if they tap the chip.
   const spot = field.toScreen({ x: at.x, y: at.y - (WONDERS[id].where === 'sky' ? 96 : 30) })
@@ -822,6 +895,10 @@ function pump() {
   // A companion can become ready between cards (a pattern worked out in the world), so the rule is checked here.
   if (!g.battle && !ceremonyOn && evolveReady(g).length) persist()
   evolveChip()
+  if (forgetLater && !busy() && performance.now() >= quietUntil) {
+    forgetLater = false
+    field.forgetWonders()
+  }
   if (cards.size && !busy()) cards.take()!()
   else wonderChip()
   airshipChip()
@@ -1107,10 +1184,15 @@ function interact(t: Target) {
   }
   if (t.id === 'site') {
     effects('tap')
+    // The projects behind these flags belong to the older game. In the alpha a flag shows the wind, and says so.
+    if (ALPHA) return toast(flagSays(skyAt(Math.floor(g.living.t), g.living.seed).weather), 5000, 'answer')
     if (projectState(g, t.project) === 'ready') runProject(t)
     else project(t)
   } else if (t.id === 'home') {
     effects('tap')
+    // On the first morning nobody is tired. The bed is offered once there is a friend, or once it gets dark.
+    if (ALPHA && !g.team.length && skyAt(Math.floor(g.living.t), g.living.seed).daylight)
+      return toast('This is your cottage. The kettle is warm.', 4200, 'answer')
     panel(
       'Meadow Cottage',
       'home',
@@ -1639,12 +1721,36 @@ function map(showSites = false) {
   for (const picture of [field.overview, fogSheet(g.curiosity, W, H)])
     mc.drawImage(picture, (view.x - view.w / 2 + halfW) / 2, (view.y - view.h / 2 + halfH) / 2, view.w / 2, view.h / 2, 0, 0, W, H)
 }
+/** The next 06:00 after `t`, at least `sleep` game minutes away. */
+function nextMorning(t: number, sleep = 1) {
+  const six = (Math.floor((t - 360) / DAY) + 1) * DAY + 360
+  return six - t < sleep ? six + DAY : six
+}
+/**
+ * A new morning. Seeds that came down have grown on since `asleep`: the goal pill asks about the nearest one that looks
+ * different, and the kin hops and runs that way.
+ */
+function morning(asleep: number) {
+  const day = (t: number) => skyAt(Math.floor(t), g.living.seed).dayOfYear
+  const grew = hasCompanion(g) ? grewBetween(g.play, asleep, g.living.t, day, g.position) : undefined
+  noteOvernight(grew)
+  if (g.audio && !music.playing()) playSound('chirp')
+  if (grew && !quiet && !awaitingEvolution(g)) playView.cheer('morning', field.partnerAt(), grew.at)
+}
+function goodMorning(asleep: number) {
+  if (busy()) return
+  morning(asleep)
+  toast(`Good morning. It is ${clockText(g.living.t)}.`, 5000)
+}
 function quest() {
   const q = nextQuestion(g, g.position)
   // Two pictures are waiting to be compared: go straight to them.
   if (q.step === 'pattern' && openPair(g, { persist, openBook: fieldbook })) return
+  // A kin is glowing: the pill starts the moment, the same as a tap on the kin.
+  const ready = q.step === 'evolve' ? awaitingEvolution(g) : undefined
+  if (ready && watchEvolution(ready.id)) return
   const go = q.opens === 'book' ? 'fieldbook:patterns' : q.opens === 'kin' && hasCompanion(g) ? 'companion' : q.target ? 'showme' : 'close'
-  panel('Next question', 'star', `<h2>${q.text}</h2><p>${HINTS[q.step]}</p>${action(go, go === 'close' ? 'OK' : 'Show me')}`)
+  panel('Next question', 'star', `<h2>${q.text}</h2><p>${q.hint ?? HINTS[q.step]}</p>${action(go, go === 'close' ? 'OK' : 'Show me')}`)
 }
 /** The child puts a panel away: the X, Escape, a tap outside and "Keep exploring" all sound and look the same. */
 function closePanel() {
@@ -1854,14 +1960,15 @@ function dispatch(cmd: string, source?: HTMLElement) {
     case 'rest': {
       effects('heal')
       music.event('settle')
-      const healed = rest(g)
+      const healed = rest(g),
+        asleep = g.living.t
       // A night's sleep: the clock moves on to the next 06:00. Rested at exactly 06:00, the night is
       // already over, so the rest ends then instead of sleeping a full extra day.
-      const restUntil = (Math.floor((g.living.t - 360) / DAY) + 1) * DAY + 360
-      clock(mod(g.living.t, DAY) === 360 ? g.living.t : restUntil)
+      clock(mod(g.living.t, DAY) === 360 ? g.living.t : nextMorning(g.living.t))
       resume()
+      if (ALPHA) morning(asleep)
       toast(
-        `${ALPHA ? '' : healed + ' '}${ALPHA && hasCompanion(g) ? 'You and your kin' : 'You'} slept until ${clockText(g.living.t)} on ${dateText(g.living.t).split(',')[0]}.`,
+        `${ALPHA ? 'Good morning. ' : healed + ' '}${ALPHA && hasCompanion(g) ? 'You and your kin' : 'You'} slept until ${clockText(g.living.t)} on ${dateText(g.living.t).split(',')[0]}.`,
         5000,
         'answer',
       )
@@ -2035,10 +2142,16 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     field.stop()
     persist()
+  } else if (!inFlight && !busy() && slept()) {
+    // The page was left open, and hours have gone by.
+    const asleep = g.living.t
+    clock(nextMorning(asleep, 360))
+    goodMorning(asleep)
   }
 })
 render()
 persist()
+if (wokeFrom !== undefined) window.setTimeout(() => goodMorning(wokeFrom), 1200)
 
 // Preserve an active encounter when someone follows a direct link.
 function openDestination() {
@@ -2099,6 +2212,8 @@ if (import.meta.env.DEV)
     edumonDev: {
       g,
       play: playView.debug,
+      befriend,
+      rest: () => dispatch('rest'),
       physics: field.physics,
       music,
       stir,

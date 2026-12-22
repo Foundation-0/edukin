@@ -7,7 +7,7 @@
  * kin's own play once it has joined.
  */
 import { distance, onBridge, water, type Point } from '../land'
-import type { Game, Id } from '../game'
+import { awaitingEvolution, type Game, type Id } from '../game'
 import type { Living, Sky, Specimen } from '../living/types'
 import { specimensOf, trailDistance } from '../living/specimens'
 import { BEANS_AT } from '../living/reach'
@@ -17,7 +17,9 @@ import { glowOutline, drawGlint, drawSeed, emoteArt, heldArt, plantArt, PLANT_H,
 import type { Ctx } from '../art/pixel'
 import type { PlaySound } from '../audio'
 import { BRUSH, GROWS, REGROW, chooseGust, gustStamp, hash, headOf, sownClock, takesRoot, tidyBlown, wildClocks, type Air } from './clocks'
+import { startCheer, stepCheer, type Cheer, type CheerKind } from './cheer'
 import { FIRSTS, type FirstId } from './firsts'
+import { noteOvernight, overnight } from './grown'
 import { FLOAT_LIFE, stepFloaters, type Floater } from './floats'
 import { HAND, STALK, headShed, landingGuess, release, stepSeeds, type SeedAir } from './seeds'
 import { BOLD, FETCH_AFTER, FOLLOW, freshShy, pet, stepShy, type Emote, type Shy } from './shy'
@@ -186,6 +188,8 @@ export function createPlayView(hooks: PlayHooks) {
     shyChecked = false,
     /** The lead kin when it has run off after seeds. */
     pal: Shy | undefined,
+    /** The lead kin when it is glad of something and runs about (see cheer.ts). */
+    glad: Cheer | undefined,
     /** The lead kin gone ahead downwind, waiting for the hero to blow. */
     scout:
       | (Point & {
@@ -762,7 +766,8 @@ export function createPlayView(hooks: PlayHooks) {
   }
   /** Once it has joined, the Spriglet still cannot let a seed go by. */
   function tendPal(dt: number, env: PlayEnv) {
-    if (env.lead !== 'pip' || env.hold) {
+    // A kin that is ready to change stays by the hero's side, glowing, and lets the seeds go by.
+    if (env.lead !== 'pip' || env.hold || awaitingEvolution(g)?.id === 'pip') {
       pal = scout = undefined
       return
     }
@@ -863,7 +868,7 @@ export function createPlayView(hooks: PlayHooks) {
   /** One fixed physics step of `dt` seconds: everything that moves or keeps time. */
   function step(dt: number, env: PlayEnv) {
     env0 = env
-    for (const k of [shy, pal, scout]) if (k) was.set(k, { x: k.x, y: k.y, hop: k.hop })
+    for (const k of [shy, pal, scout, glad]) if (k) was.set(k, { x: k.x, y: k.y, hop: k.hop })
     const a = air(env),
       t = minute()
     // A head that was in the hand when the page closed is in the hand again, if it is still a ripe clock.
@@ -912,8 +917,9 @@ export function createPlayView(hooks: PlayHooks) {
       pointed = undefined
       tendShy(dt, env)
       tendPal(dt, env)
+      if (glad && (!env.lead || !stepCheer(glad, dt, env.hero, env.open))) glad = undefined
     } else {
-      pal = scout = pointed = undefined
+      pal = scout = pointed = glad = undefined
       // A clock the kin was carrying goes back where it was.
       carried = undefined
     }
@@ -1039,6 +1045,20 @@ export function createPlayView(hooks: PlayHooks) {
           hooks.sound('sprout')
         }
         first('first-sprout', c)
+      }
+      // The child has come to see what the night did.
+      if (!env.hold) {
+        const grew = overnight()
+        if (grew && distance(grew.at, env.hero) < 40) {
+          noteOvernight(undefined)
+          hooks.sound('sprout')
+          for (let i = 0; i < 7; i++)
+            mote('glint', grew.at.x + (rand() - 0.5) * 18, grew.at.y - 2 - rand() * 10, { life: 0.5 + rand() * 0.6, vh: 7, c: i % 2 ? '#fffbe0' : '#c9f7a8' })
+        }
+        if (play.firsts['first-bloom'] === undefined) {
+          const bloom = sown.find((c) => distance(c, env.hero) < 40 && headNow(c, t, a) === 'flower')
+          if (bloom) first('first-bloom', bloom)
+        }
       }
     }
 
@@ -1644,8 +1664,12 @@ export function createPlayView(hooks: PlayHooks) {
     },
     /** Where the lead kin is while it plays, for the world to move it there. With `env`, how it is to be drawn. */
     partner: (env?: PlayEnv) => {
-      const k = pal ?? scout
+      const k = glad ?? pal ?? scout
       return k ? { x: k.x, y: k.y, hop: env ? between(k, env).hop : k.hop, face: k.face } : undefined
+    },
+    /** The lead kin is glad of something, and runs (see cheer.ts). */
+    cheer: (kind: CheerKind, from: Point, to?: Point) => {
+      glad = startCheer(kind, from, to)
     },
     /** Seconds since the last breath, for the world: names wait while the child watches the seeds go. */
     sinceBlow: (wall: number) => wall - blownAt,
@@ -1677,6 +1701,7 @@ export function createPlayView(hooks: PlayHooks) {
         streaks: streaks.length,
         nearStreaks: streaks.filter((q) => q.near).length,
         pal: pal ? { state: pal.state } : undefined,
+        glad: glad ? { kind: glad.kind, x: glad.x, y: glad.y } : undefined,
         sown: play.sown.length,
         firsts: Object.keys(play.firsts),
       }),

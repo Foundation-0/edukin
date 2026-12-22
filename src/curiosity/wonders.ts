@@ -345,6 +345,8 @@ function mayflyStrength(t: Minutes, seed: number, at: Place): number {
 export interface WonderDefW extends WonderDef {
   /** The question on the front of its postcard. The back (`explain`) answers it. */
   ask: string
+  /** What the child saw, in their own plain words, for the front of its postcard. */
+  saw: string
   /** When it can happen, in plain words (field book). The dates come from Britain. */
   when: string
   /** Where the dates and facts come from. */
@@ -354,6 +356,7 @@ export interface WonderDefW extends WonderDef {
 export const WONDERS: Record<WonderId, WonderDefW> = {
   rainbow: {
     id: 'rainbow',
+    saw: 'A bow of colours stood over the valley, red on the outside.',
     ask: 'Where was the Sun when I saw it?',
     name: 'Rainbow',
     strength: rainbowStrength,
@@ -371,6 +374,7 @@ export const WONDERS: Record<WonderId, WonderDefW> = {
   },
   'river-mist': {
     id: 'river-mist',
+    saw: 'White mist lay on the river, as if the water was breathing.',
     ask: 'Where did it come from, and where does it go?',
     name: 'River mist',
     strength: mistStrength,
@@ -388,6 +392,7 @@ export const WONDERS: Record<WonderId, WonderDefW> = {
   },
   'dew-webs': {
     id: 'dew-webs',
+    saw: 'The spider webs were hung with tiny round drops.',
     ask: 'Where did all those drops come from?',
     name: 'Dew on spider webs',
     strength: dewStrength,
@@ -405,6 +410,7 @@ export const WONDERS: Record<WonderId, WonderDefW> = {
   },
   'hoar-frost': {
     id: 'hoar-frost',
+    saw: 'Everything was edged with white needles of ice.',
     ask: 'What makes it grow like feathers?',
     name: 'Hoar frost',
     strength: frostStrength,
@@ -422,6 +428,7 @@ export const WONDERS: Record<WonderId, WonderDefW> = {
   },
   'meteor-shower': {
     id: 'meteor-shower',
+    saw: 'A streak of light shot across the dark sky.',
     ask: 'Is a shooting star really a star?',
     name: 'Meteor shower',
     strength: meteorStrength,
@@ -438,6 +445,7 @@ export const WONDERS: Record<WonderId, WonderDefW> = {
   },
   'moon-halo': {
     id: 'moon-halo',
+    saw: 'A big pale ring stood round the Moon.',
     ask: 'What is the ring made of?',
     name: 'Moon halo',
     strength: haloStrength,
@@ -454,6 +462,7 @@ export const WONDERS: Record<WonderId, WonderDefW> = {
   },
   'fairy-ring': {
     id: 'fairy-ring',
+    saw: 'Mushrooms had come up in a ring in the grass.',
     ask: 'Why do they grow in a ring?',
     name: 'Fairy ring',
     strength: fairyStrength,
@@ -471,6 +480,7 @@ export const WONDERS: Record<WonderId, WonderDefW> = {
   },
   frogspawn: {
     id: 'frogspawn',
+    saw: 'Something small was growing in the shallow water of the pond.',
     ask: 'What will it look like in a few weeks?',
     name: 'Frogspawn and tadpoles',
     strength: frogStrength,
@@ -488,6 +498,7 @@ export const WONDERS: Record<WonderId, WonderDefW> = {
   },
   'dawn-chorus': {
     id: 'dawn-chorus',
+    saw: 'Around sunrise the birds were all singing at once.',
     ask: 'Why do they all sing so early?',
     name: 'Dawn chorus',
     strength: chorusStrength,
@@ -504,6 +515,7 @@ export const WONDERS: Record<WonderId, WonderDefW> = {
   },
   'glow-worms': {
     id: 'glow-worms',
+    saw: 'Little green lights shone in the dark grass.',
     ask: 'Who are they shining for?',
     name: 'Glow-worms',
     strength: glowStrength,
@@ -520,6 +532,7 @@ export const WONDERS: Record<WonderId, WonderDefW> = {
   },
   swallows: {
     id: 'swallows',
+    saw: 'Swallows raced low over the ground, turning and turning.',
     ask: 'Where do they go in winter?',
     name: 'Swallows',
     strength: swallowStrength,
@@ -536,6 +549,7 @@ export const WONDERS: Record<WonderId, WonderDefW> = {
   },
   bluebells: {
     id: 'bluebells',
+    saw: 'The floor of the wood was blue with flowers.',
     ask: 'Why do they flower now, and not in summer?',
     name: 'Bluebell carpet',
     strength: bluebellStrength,
@@ -553,6 +567,7 @@ export const WONDERS: Record<WonderId, WonderDefW> = {
   },
   'mayfly-swarm': {
     id: 'mayfly-swarm',
+    saw: 'A cloud of mayflies danced up and down over the river.',
     ask: 'What are they dancing for?',
     name: 'Mayfly swarm',
     strength: mayflyStrength,

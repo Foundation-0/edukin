@@ -156,7 +156,7 @@ export function sketchesPage(g: Game, view: SketchView = { turned: new Set(), ol
       html: `<article class="sk-card sk-wondercard${view.turned.has(id) ? ' is-turned' : ''}" id="fb-postcard-${id}" tabindex="-1" data-act="turn" data-id="${id}" style="--tilt:${((i++ * 37) % 5) - 2}deg">
         <img class="pixel" alt="" src="${sightingPicture('wonder:' + id, WONDER_TAGS[id as keyof typeof WONDER_TAGS].field)}">
         <div><h2>${esc(w.name)}</h2>
-          <div class="sk-face"${view.turned.has(id) ? ' hidden' : ''}><p>I saw it.</p>
+          <div class="sk-face"${view.turned.has(id) ? ' hidden' : ''}><p>${esc(w.saw)}</p>
           <p class="sk-wonder">${esc(w.ask)}</p>
           <small>${esc(dateText(t))}, ${esc(clockText(t))}</small></div>
           <div class="sk-reverse"${view.turned.has(id) ? '' : ' hidden'}>${view.turned.has(id) ? postcardBack(g, id as keyof typeof WONDERS) : ''}</div>

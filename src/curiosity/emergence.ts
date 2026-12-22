@@ -79,7 +79,7 @@ const rainingOrJustRained = (t: Minutes, seed: number) =>
   skyAt(t, seed).weather.rain > 0 || rainSince(t, seed, 1) >= 0.1
 
 /** Is minute t a wet one: rain falling, fog lying, or the air within 1.5 degrees of its dew point? */
-const wetMoment = (t: Minutes, seed: number) => {
+export const wetMoment = (t: Minutes, seed: number) => {
   const sky = skyAt(t, seed)
   if (sky.weather.rain > 0 || sky.weather.fog) return true
   return airTemperature(t, seed, { altitude: 0 }) - dewPoint(t, seed, 0) <= 1.5
@@ -149,6 +149,11 @@ function moonSightings(hits: Reading[]) {
 }
 /** Which night a minute belongs to: nights run from noon to noon. */
 const nightOf = (r: Reading) => Math.floor((r.t - DAY / 2) / DAY)
+/** Has the Moon been sighted along the stones already on this night? It takes another night to see that it moved. */
+export function moonSeenTonight(g: Game): boolean {
+  const tonight = Math.floor(((g.living?.t ?? 0) - DAY / 2) / DAY)
+  return readingsOf(g).some((r) => r.investigation === 'stone-sight' && r.extra?.moon === 1 && nightOf(r) === tonight)
+}
 const noonHour = (r: Reading) => {
   const h = Number(r.extra?.hour)
   return Number.isFinite(h) && h >= 11.5 && h <= 12.5
@@ -516,7 +521,7 @@ export function newestSign(g: Game): { id: Id; stage: Stage; at: Point; place: P
 }
 
 /** The order kin are looked for when no sign is out: the river is nearest, and the star can only come at night. */
-const CALL_ORDER: Id[] = ['pip', 'dew', 'stone', 'ember', 'volt', 'luna']
+export const CALL_ORDER: Id[] = ['pip', 'dew', 'stone', 'ember', 'volt', 'luna']
 /** The one kin still in hiding that the child is led to next: the newest sign, else the first in order. */
 export function calledKin(g: Game): Id | undefined {
   return newestSign(g)?.id ?? CALL_ORDER.find((id) => !isEmerged(g, id))

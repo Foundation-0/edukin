@@ -2,7 +2,8 @@
 // only ever stands where its thing truly is, and says something to wonder about, never a name. Pure: no DOM.
 import type { Game, Id } from '../game'
 import { river } from '../land'
-import { calledKin, isEmerged } from './emergence'
+import { kinCall } from './calls'
+import { isEmerged } from './emergence'
 import { CELL_SIZE, EXPLORE_COLS, EXPLORE_ROWS, cellCentre, isExplored } from './explore'
 import { BOUNDS, LANDMARKS, RIVER_HEAD, heightAt } from './geography'
 import { HIDING, hidingSpot } from './kinpage'
@@ -107,7 +108,7 @@ export function mapSigns(g: Game, view: MapView, taken: Point[] = []): MapSign[]
     if (first) signs.push({ kind, x: first.p.x, y: first.p.y, line: first.p.line, edge: first.edge })
   }
   // The kin the child is led to comes first, then whichever other hides closest to walked ground.
-  const called = calledKin(g)
+  const called = kinCall(g)?.id
   const kin = (Object.keys(HIDING) as Id[]).filter((id) => id !== 'pip' && !isEmerged(g, id))
   const hideout = (id: Id) => ({ ...hidingSpot(g, id), line: `Someone is hiding ${HIDING[id].where}.` })
   if (called && kin.includes(called)) add('kin', [hideout(called)], 'given')

@@ -104,6 +104,8 @@ export interface JoinOptions {
   name: string
   /** Where the kin stands on screen. */
   at: ScreenPoint
+  /** Which side of the hero the kin is on: the heart drifts that way, clear of the hero. */
+  side?: 1 | -1
   /** Plays the nth note of a rising chime (0, 1, 2, 3). */
   chime: (i: number) => void
   reduced: boolean
@@ -143,13 +145,15 @@ export async function joinCelebration(o: JoinOptions): Promise<void> {
     heart.style.left = Math.round(o.at.x) + 'px'
     heart.style.top = Math.round(o.at.y - 40) + 'px'
     host.append(heart)
+    const drift = o.reduced ? 0 : 20 * (o.side ?? 0),
+      aside = (k: number) => `calc(-50% + ${Math.round(drift * k)}px)`
     heart
       .animate(
         [
           { transform: 'translate(-50%, 0) scale(0.2)', opacity: 0 },
           { transform: 'translate(-50%, -14px) scale(1.15)', opacity: 1, offset: 0.25 },
-          { transform: `translate(-50%, ${o.reduced ? -14 : -60}px) scale(1)`, opacity: 1, offset: 0.75 },
-          { transform: `translate(-50%, ${o.reduced ? -14 : -84}px) scale(0.9)`, opacity: 0 },
+          { transform: `translate(${aside(0.8)}, ${o.reduced ? -14 : -60}px) scale(1)`, opacity: 1, offset: 0.75 },
+          { transform: `translate(${aside(1)}, ${o.reduced ? -14 : -84}px) scale(0.9)`, opacity: 0 },
         ],
         { duration: 2600, easing: 'ease-out', fill: 'forwards' },
       )

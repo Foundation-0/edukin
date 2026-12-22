@@ -8,7 +8,9 @@ import { hash } from '../src/field/paint'
 import { CHANCE, FIRST_AFTER, WAIT, brew, brewFirst, eventSpot, lasts, order, passLine, resetValleyClock, rise, tickValley } from '../src/field/valley'
 import { eventPossible, weatherReason } from '../src/field/sim'
 import { KINDS, type EventKind } from '../src/field/places'
-import { EVENT_PATIENCE, HINTS, nextQuestion, noteSeeds, pillShown, resetTrailClock, riverDownwind, QUIET_START_MS, SEED_QUIET_MS, EVENT_QUESTION } from '../src/curiosity/trail'
+import { kinCall } from '../src/curiosity/calls'
+import { noteOvernight } from '../src/play/grown'
+import { EVENT_PATIENCE, GREW, HINTS, nextQuestion, noteSeeds, pillShown, resetTrailClock, riverDownwind, QUIET_START_MS, SEED_QUIET_MS, EVENT_QUESTION } from '../src/curiosity/trail'
 import { DEFAULT_T, surroundingsAt } from '../src/clash/surroundings'
 import type { Point } from '../src/field/types'
 import { skyAt } from '../src/living/almanac'
@@ -244,13 +246,21 @@ test('trail step 2: after the join it asks where the wind seeds go, pointing at 
   if (Math.hypot(d.x, d.y) > 20) assert.ok(d.x * Math.sin(to) - d.y * Math.cos(to) > 0 || Math.abs(at.y - hero.y) < 1, 'target is on the downwind side or the nearest bank')
 })
 
-test('trail step 3: once first-water is seen, it waits for the first valley event with no arrow; a brewing event asks about itself', () => {
+// It used to wait here with "What will the sky do next?" and nothing to do. The next kin still hiding is asked about
+// instead, and an event that rises still comes first. The wait is only for a game where all six have come out.
+test('trail step 3: once first-water is seen, it leads to the next kin while the sky makes up its mind; a brewing event asks about itself', () => {
   const g = game()
   join(g, 'pip', g.living!.t)
   g.play!.firsts['first-water'] = 5
   const q = nextQuestion(g, hero)
-  assert.equal(q.step, 'event-wait')
-  assert.equal(q.target, undefined, 'nothing real to point at')
+  const call = kinCall(g)!
+  assert.equal(q.step, 'kin')
+  assert.deepEqual([q.text, q.hint, q.target], [call.text, call.hint, call.target])
+  const all = game()
+  for (const id of ['pip', 'dew', 'stone', 'ember', 'volt', 'luna'] as const) join(all, id, all.living!.t)
+  all.play!.firsts['first-water'] = 5
+  assert.equal(nextQuestion(all, hero).step, 'event-wait')
+  assert.equal(nextQuestion(all, hero).target, undefined, 'nothing real to point at')
   for (const kind of KINDS) {
     g.valley = { day: 100, brewing: rise(g, kind, hero, g.living!.t) }
     const e = nextQuestion(g, hero)
@@ -281,10 +291,11 @@ test('with only seeds seen on the wind, the trail asks about other light things 
   assert.ok(trees.some((s) => s.x === q.target!.x && s.y === q.target!.y), 'a real tree')
   assert.equal(far(q.target!), Math.min(...trees.map(far)))
   g.play!.firsts['first-shake'] = 300
-  assert.equal(nextQuestion(g, hero).step, 'more', 'once a tree is shaken it asks no more')
+  // Past the pictures there is always the next kin to look for now, so these go on to that and not to 'more'.
+  assert.equal(nextQuestion(g, hero).step, 'kin', 'once a tree is shaken it asks no more')
   delete g.play!.firsts['first-shake']
   g.living!.t += 200 * 1440
-  assert.equal(nextQuestion(g, hero).step, 'more', 'bare trees drop nothing, so it does not send anyone there')
+  assert.equal(nextQuestion(g, hero).step, 'kin', 'bare trees drop nothing, so it does not send anyone there')
 })
 
 test('trail step 4: after the first event, a page to link is a question that opens the book; linking moves on', () => {
@@ -292,7 +303,8 @@ test('trail step 4: after the first event, a page to link is a question that ope
   join(g, 'pip', 10)
   g.play!.firsts['first-water'] = 5
   g.valley = { day: 100, brewing: null }
-  assert.equal(nextQuestion(g, hero).step, 'more', 'nothing to link yet, so nothing to ask')
+  // With nothing to compare it asks about the next kin (it used to ask 'What else is out there?').
+  assert.equal(nextQuestion(g, hero).step, 'kin', 'nothing to link yet, so nothing to ask')
   // One sketch alone has nothing to be the same as, so it is no longer enough: the step needs a pair to compare.
   g.sightings = [DRIFT]
   assert.notEqual(nextQuestion(g, hero).step, 'pattern', 'one sketch is not a pair')
@@ -302,7 +314,7 @@ test('trail step 4: after the first event, a page to link is a question that ope
   assert.equal(q.opens, 'book')
   assert.match(q.text, /seen this before/)
   ;(g as { linked?: string[] }).linked = ['wind-carries']
-  assert.equal(nextQuestion(g, hero).step, 'more')
+  assert.equal(nextQuestion(g, hero).step, 'kin')
 })
 
 test('a lone Spriglet gets a wild helper for events; on a calm spell the trail still moves on after a few hours of waiting', () => {
@@ -311,7 +323,7 @@ test('a lone Spriglet gets a wild helper for events; on a calm spell the trail s
   join(g, 'pip', t)
   g.play!.firsts['first-water'] = 5
   g.sightings = [PUFF, DRIFT]
-  assert.equal(nextQuestion(g, hero).step, 'event-wait', 'just joined: wait for the sky')
+  assert.equal(nextQuestion(g, hero).step, 'kin', 'just joined: the pictures wait for the first event, and the next kin is there meanwhile')
   // Only the weather holds an event back now: a lone Spriglet knows no move for fire or flood, and a wild kin of the
   // place comes to help, so every kind the weather allows is possible.
   for (const kind of KINDS) {
@@ -321,7 +333,7 @@ test('a lone Spriglet gets a wild helper for events; on a calm spell the trail s
   g.living!.t = t + EVENT_PATIENCE + 1
   assert.equal(nextQuestion(g, hero).step, 'pattern', 'waited long enough, a pattern to link is next')
   g.sightings = []
-  assert.equal(nextQuestion(g, hero).step, 'more', 'with nothing to link it moves on rather than wait for ever')
+  assert.equal(nextQuestion(g, hero).step, 'kin', 'with nothing to link it moves on rather than wait for ever')
 })
 
 test('trail step 5: a kin that is ready to change comes first and points at the companion', () => {
@@ -340,8 +352,21 @@ test('trail step 5: a kin that is ready to change comes first and points at the 
   assert.deepEqual(q.target, hero)
 })
 
+test('a plant that grew in the night is asked about until the child has been to see it', () => {
+  const g = game()
+  join(g, 'pip', 10)
+  g.play!.firsts['first-water'] = 5
+  noteOvernight({ at: { x: 90, y: 12 }, stage: 3 })
+  const q = nextQuestion(g, hero)
+  assert.equal(q.step, 'grown')
+  assert.equal(q.text, GREW[3])
+  assert.deepEqual(q.target, { x: 90, y: 12 })
+  noteOvernight(undefined)
+  assert.notEqual(nextQuestion(g, hero).step, 'grown')
+})
+
 test('every question is short plain words, never a move to learn, and every hint is one short line', () => {
-  const texts = [...Object.values(EVENT_QUESTION), 'What does the shy one in the grass want?', 'Where do the wind seeds go?', 'Where have you seen this before?', 'Does everything light go where the wind goes?', 'Your kin is glowing. What happens if you tap it?', 'What will the sky do next?', 'What else is out there?']
+  const texts = [...Object.values(EVENT_QUESTION), ...Object.values(GREW), 'What does the shy one in the grass want?', 'Where do the wind seeds go?', 'Where have you seen this before?', 'Does everything light go where the wind goes?', 'Your kin is glowing. What happens if you tap it?', 'What will the sky do next?', 'What else is out there?']
   for (const t of texts) {
     assert.ok(t.length <= 50 && !/—/.test(t) && !/Learn a new move/i.test(t), t)
     assert.ok(/\?$/.test(t.split('. ').pop()!), 'a question: ' + t)

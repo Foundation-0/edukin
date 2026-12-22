@@ -25,6 +25,8 @@ export interface Play {
   held?: string
   /** Counts the player never sees as numbers, only as what follows from them: seeds caught, boats raced. */
   tally: Record<string, number>
+  /** The real clock (ms) when the player was last here, so a child who has been away comes back to a new morning. */
+  left?: number
 }
 
 export interface Sown extends Point {

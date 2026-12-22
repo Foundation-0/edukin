@@ -401,6 +401,10 @@ export const WONDER_PLACE: Partial<Record<WonderId, PlaceId>> = {
  */
 export class WonderWatch {
   private told = new Set<WonderId>()
+  /** Tells of everything in sight once more: until the first friend came there was nobody to share it with. */
+  forget() {
+    this.told.clear()
+  }
   /** `happening` is every wonder going on now; `inView` those also drawn on screen. Returns the new sightings. */
   update(happening: ReadonlyMap<WonderId, number>, inView: ReadonlySet<WonderId>): { id: WonderId; strength: number }[] {
     for (const id of [...this.told]) if (!happening.has(id)) this.told.delete(id)

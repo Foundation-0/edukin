@@ -145,7 +145,8 @@ burst and a chime where it is, the companion turns to look, and a postcard of it
 sketch. In the book the postcard asks a question on its front, and turns over to show why it happened and how to see it
 again. The card of facts is only for a child who taps the postcard chip. It is never shown at the same time as
 the airship's invitation: while it is up the invitation waits behind it, and the invitation has its own big green style. Before the first kin, a sighting is still written
-in the field book but nothing more is said.
+in the field book but nothing more is said. It is not used up: once a friend is there to share it, whatever is in
+sight counts as new.
 
 Everything said over the valley has one place, low in the middle, above the buttons (`#says`): one line, with any chip
 to tap stacked on top of it, so none can cover another. One line shows at a time (`src/says.ts`):
@@ -229,6 +230,8 @@ Two things were taken away so the sky can be looked at:
 | `src/play/floats.ts` | A seed floating on water. Pure. |
 | `src/play/priority.ts` | What E does when several things are in reach: the nearest wins. Pure. |
 | `src/play/celebrate.ts`, `celebrate.css` | Bursts, the first question floating up, the join celebration, a paper flying to the book. |
+| `src/play/cheer.ts`, `src/play/tail.ts` | How the lead kin runs about when it is glad, and the line of friends behind it. |
+| `src/play/grown.ts` | Which plant grew in the night, and when a child has been away long enough to wake to a new morning. |
 | `src/play/sketchbook.ts` | The Sketches page: what the kin wondered, then sketches and postcards, the newest first. |
 | `src/play/askaloud.ts`, `askaloud.css` | A kin's question, over its head in the valley. |
 | `src/says.ts` | The one line the game may say at a time, and how long it stays. The rules are pure. |
@@ -256,6 +259,8 @@ The alpha joins several pieces of work on top of the play layer. Each has its ow
   clock glows. Faint wind ribbons near the hero move with the real wind. When the kin joins, motes burst, a chime
   rises, its name shows big and a sketch flies to the book. A child who only waits is not stuck: after a long while
   the kin brings a clock itself.
+- **Friends stay.** Every kin on the team travels with the child, in a line behind the lead, and a new one is welcomed
+  where it came out with no card. The next question always leads to someone still hiding ([trail.md](trail.md)).
 - **A calm screen.** After the join the buttons come one at a time, each when it is first needed. The kin plate shows
   a name and a mood heart, with no levels or health numbers. The skill tree, careers, contracts, Origins and the
   roadmap button are hidden behind `#full`. Touch screens show no key hints. A key opens a page only when its button is

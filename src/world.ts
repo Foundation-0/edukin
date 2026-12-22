@@ -24,6 +24,8 @@ import { underfoot } from './music/valley'
 import type { Walk } from './music/feet'
 import { sites, type Site } from './sites'
 import { flag } from './art/flags'
+import { drawWindFlag } from './art/wind-flag'
+import { createTail } from './play/tail'
 import { projectState } from './fieldwork'
 import { creature } from './art/creatures'
 import type { BattleView } from './clash/view'
@@ -88,7 +90,8 @@ import {
 } from './ceremony'
 import { LANDMARKS, PLACES, RIVER_HEAD, heightAt, placeAt } from './curiosity/geography'
 import { markExplored, revealAll } from './curiosity/explore'
-import { revealLine, signAnchor, signLabel, stageOf, type Spot } from './curiosity/emergence'
+import { kinCall } from './curiosity/calls'
+import { SIGN_WORDS, revealLine, signAnchor, signLabel, stageOf, type Spot } from './curiosity/emergence'
 import { tellRange } from './fieldwork'
 import { LORE } from './curiosity/lore'
 import { WONDERS, frogStage, wondersAt } from './curiosity/wonders'
@@ -169,7 +172,7 @@ import { taxon } from './living/taxa'
 import { wheelRpm } from './living/investigations'
 import { BEANS_AT, Reach, gapFrom, reachOf, useReach } from './living/reach'
 import { MINUTES_PER_SECOND, type Living, type Sky, type Specimen } from './living/types'
-import { airshipOpen } from './flags'
+import { ALPHA, airshipOpen } from './flags'
 import { AIR, H as STEP, MAP, WATER } from './physics/units'
 import { relax } from './physics/num'
 import { HERO, KIN_FOLLOW, followWant, routeWant, slideMove, slopePace, stepWalker, windPace, type Vel } from './physics/walker'
@@ -197,7 +200,7 @@ export const targets: Target[] = [
 export function targetName(t: Target) {
   if (t.id === 'beans') return 'Twin bean beds'
   if (t.id === 'airship') return 'Fly to Skybound'
-  if (t.id === 'site') return t.project.title
+  if (t.id === 'site') return ALPHA ? 'Flag' : t.project.title
   return t.id === 'home' ? 'Rest at cottage' : t.id === 'sign' ? 'Read sign' : species[t.id].name
 }
 export const movementKeys = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright']
@@ -414,6 +417,8 @@ export function world(
     proximity: (target?: Target) => void
     message: (s: string) => void
     pet: () => void
+    /** A tap on one of the friends that follow behind the lead kin. */
+    friend?: (id: Id) => void
     reduced: () => boolean
     /** The player asks for a closer look at a specimen. */
     inspect: (s: Specimen) => void
@@ -429,6 +434,8 @@ export function world(
      * lore's emergeLine fits).
      */
     revealed?: (id: Id, line?: string) => void
+    /** One begins to come out, with the line that says what is happening. */
+    revealing?: (id: Id, line?: string) => void
     /** A wonder became visible to the player (fired once each time it starts; strength 0..1). */
     wonder?: (id: WonderId, strength: number, at: Point) => void
     /** The player examined an instrument lying in the world. */
@@ -531,6 +538,11 @@ export function world(
   Object.assign(hero, settleOnLoad(paths, hero, () => stampBoxes(paths, blocks)))
   const partner = { x: hero.x - 32, y: hero.y + 7 }
   let hopEnds = 0
+  /** Where the lead kin waits while someone new is welcomed, with the view on them. */
+  let staying: Point | undefined
+  /** The other friends, in a line behind (src/play/tail.ts). */
+  const tail = createTail<Id>()
+  const tailHere = () => ALPHA && !fighting() && !events.moment?.active
   const keys = new Set<string>()
   let facing: 'down' | 'up' | 'right' | 'left' = 'down',
     step = 0,
@@ -568,7 +580,8 @@ export function world(
     drawn = { hero: { x: hero.x, y: hero.y }, partner: { x: partner.x, y: partner.y } },
     pinned = { hero: { x: NaN, y: NaN }, partner: { x: NaN, y: NaN } }
   let view = { x: 0, y: 0 },
-    viewWas = view
+    viewWas = view,
+    tailWas = tail.line
   // Whether hills and wind change how fast the hero walks. Tests switch them off to measure the legs alone.
   let feelSlope = true,
     feelWind = true,
@@ -1267,6 +1280,13 @@ export function world(
       else events.pet()
       return
     }
+    // A friend in the line behind. Like the lead it wins over the plant it stands in front of, for a tap on its body.
+    const mate = !t && tailHere() ? tail.at(p, s ? 13 : 16) : undefined
+    if (mate && events.friend) {
+      stop()
+      events.friend(mate)
+      return
+    }
     if (s) walkTo(s, s)
     else walkTo(p, t)
   })
@@ -1584,9 +1604,13 @@ export function world(
   function refreshThings() {
     const c = g.curiosity
     signs = []
+    const called = ALPHA ? kinCall(g)?.id : undefined
     if (c)
       for (const id of Object.keys(species) as Id[]) {
-        if (stageOf(g, id) !== 'stirring') continue
+        // A sign shows while its kin stirs, while it waits for the weather to come out, and as soon as the trail leads there.
+        const stage = stageOf(g, id)
+        if (stage === 'emerged' || (stage === 'hidden' && (!ALPHA || !g.team.length || id === 'pip' || id !== called))) continue
+        if (stage === 'ready' && !ALPHA) continue
         // Horolune's sign is a star out of place, so it only shows in a dark sky.
         if (id === 'luna' && sky.sun.elevation > -6) continue
         // Beside the plant or rock it points to, on open ground in plain view. Rillip's ripple is in the water.
@@ -1715,6 +1739,7 @@ export function world(
           finishReveal,
         )
         if (heard()) playMotif(LORE[due.id].sound)
+        events.revealing?.(due.id, revealLine(g, due.id, due.spot))
       }
     }
     // The lead companion notices something now and then.
@@ -1785,13 +1810,19 @@ export function world(
     const { id, spot } = reveal
     reveal = undefined
     revealed.add(id)
-    // The new companion starts where it appeared and comes over to the hero.
-    Object.assign(partner, { x: spot.x, y: spot.y })
+    // The new companion starts where it appeared and comes over to the hero: as the one that leads, if it is the
+    // first, or else to the end of the line of friends.
+    if (ALPHA && g.team.length) tail.start(id, spot)
+    else Object.assign(partner, { x: spot.x, y: spot.y })
+    // In the alpha it is welcomed right there (main.ts, `welcome`): the view stays while its name is up.
+    const hold = ALPHA ? 2.7 : 0
+    if (ALPHA) staying = { x: partner.x, y: partner.y }
     events.revealed?.(id, revealLine(g, id, spot as Spot))
     film([
       { at: { x: spot.x, y: spot.y }, t: 0 },
-      { at: 'hero', t: 0.9 },
-    ])
+      { at: { x: spot.x, y: spot.y }, t: hold },
+      { at: 'hero', t: hold + 0.9 },
+    ], () => (staying = undefined))
   }
 
   // ---------- the evolution ceremony ----------
@@ -1813,9 +1844,10 @@ export function world(
     if (ceremony || shot || fighting() || reveal || !g.team.some((m) => m.id === id)) return false
     stop()
     notice = undefined
-    // The lead stands where it is; another companion comes out beside the lead for the moment.
+    // A friend stands where it is; in the older game another companion comes out beside the lead for the moment.
+    const behind = tailHere() ? tail.line.find((f) => f.id === id) : undefined
     const spot =
-      id === g.lead ? { x: partner.x, y: partner.y } : { x: Math.round(partner.x + 36), y: Math.round(partner.y + 4) }
+      id === g.lead ? { x: partner.x, y: partner.y } : behind ? { x: behind.x, y: behind.y } : { x: Math.round(partner.x + 36), y: Math.round(partner.y + 4) }
     const s = surroundingsAt(spot, living.t, living.seed),
       pick = rng(Math.floor(living.seed) + id.length * 131)
     const sources = gatherPoints(id, spot, s, { trees: nearest('tree', spot, 170, 6), rocks: nearest('rock', spot, 150, 6) }, pick)
@@ -2022,7 +2054,7 @@ export function world(
     if (notice && (seen.has(notice.s.id) || living.seen.includes(notice.s.id) || distance(hero, notice.at) > NOTICE_LEASH))
       notice = undefined
     // While the lead kin is off at play (chasing seeds), play says where it is.
-    const romp = companionHere() && !on ? events.play?.partner() : undefined
+    const romp = staying ?? (companionHere() && !on ? events.play?.partner() : undefined)
     if (romp) {
       partner.x = romp.x
       partner.y = romp.y
@@ -2047,6 +2079,8 @@ export function world(
       partner.x += partnerVel.vx * dt
       partner.y += partnerVel.vy * dt
     }
+    tailWas = tail.line
+    if (tailHere() && !shot) tail.step(dt, hero, g.team.filter((m) => m.id !== g.lead).map((m) => m.id), openHere)
     if (dest && (distanceTo(dest) < 29 || !route.length)) {
       const t = dest
       stop()
@@ -2348,7 +2382,7 @@ export function world(
       // And each footfall and landing the music played leaves its mark where the foot is.
       (paw) => (paw ? partner : hero),
     )
-    // A companion that is ready to evolve glows, but only the one in the world (the lead) can.
+    // A companion that is ready to evolve glows, wherever it is in the line.
     const ready = awaitingEvolution(g)
     ctx.save()
     ctx.translate(-cam.x, -cam.y)
@@ -2718,6 +2752,28 @@ export function world(
       }
       return y - hop - s * art.height
     }
+    /** A friend in the line: it hops as it trots and breathes when it stands, each in its own time. */
+    const friend = (now: (typeof tail.line)[number]) => {
+      // Drawn between its last two steps, like the hero it follows.
+      const old = tailWas.find((q) => q.id === now.id),
+        u = between(),
+        f = !old || distance(old, now) > 40 ? now : { ...now, x: old.x + (now.x - old.x) * u, y: old.y + (now.y - old.y) * u }
+      // Behind an open page the line has not caught up with a change in who leads or who is here.
+      const mate = g.team.find((m) => m.id === f.id)
+      if (!mate || f.id === g.lead) return
+      const own = f.id.length * 1.7 + f.id.charCodeAt(0),
+        flying = f.id === 'volt' || f.id === 'luna',
+        lift = still ? (flying ? 4 : 0) : flying ? 4 + Math.sin(clock * 3 + own) * 2 : Math.max(0, Math.sin(clock * (f.trotting ? 9 : 2.6) + own)) * (f.trotting ? 4 : 1),
+        art = creature(f.id, shownEvolved(mate, g)),
+        s = 0.7,
+        y = f.y - lift
+      // Many come out under a tree or behind a rock. While it is welcomed the newcomer is drawn in front of that.
+      const front = staying && now === tail.line.at(-1) ? 60 : 0
+      mobs.push({ x: f.x, y, art, scale: s, flip: f.flip, priority: f.y + front, cast: 'round', ground: f.y })
+      if (ceremony || ready?.id !== f.id) return
+      mobs.push({ x: f.x, y: f.y, art: noArt, scale: 1, priority: f.y - 0.01, paint: () => drawReady(ctx, f.id, Math.round(f.x), Math.round(y), s * art.height, wall, still) })
+      cues.push(() => drawBang(ctx, f.x, y - s * art.height - 7, wall, still))
+    }
     if (visible(beans)) {
       const { x, y } = beans
       mobs.push({
@@ -2772,6 +2828,12 @@ export function world(
     }
     for (const site of sites) {
       if (!visible(site)) continue
+      // The old projects are not part of the alpha: there a flag shows the wind, and nothing waits behind it.
+      if (ALPHA) {
+        const { x, y } = site
+        mobs.push({ x, y, art: noArt, scale: 1, paint: () => drawWindFlag(ctx, x, y, weather, simTime(physStep), still) })
+        continue
+      }
       const state = projectState(g, site.project)
       mobs.push({ x: site.x, y: site.y, art: flag(state), scale: 1, cast: 'card' })
       if (!hover && state === 'ready' && distance(hero, site) < 125)
@@ -2838,6 +2900,7 @@ export function world(
         })
     let head = partner.y - 30
     if (companionHere() && !fighting()) head = animated(partner.x, partner.y, 0.77, g.lead, true)
+    if (tailHere()) for (const f of tail.line) if (visible(f) && ceremony?.id !== f.id) friend(f)
     if (ceremony) {
       const c = ceremony,
         old = creature(c.id, false),
@@ -3378,7 +3441,7 @@ export function world(
         motes: ceremony.motes,
       })
   }
-  const thingName = (th: Thing) => (th.kind === 'instrument' ? instruments[th.id].name : signLabel(g, th.id))
+  const thingName = (th: Thing) => (th.kind === 'instrument' ? instruments[th.id].name : ALPHA ? SIGN_WORDS[th.id] : signLabel(g, th.id))
   /** What the kin moment needs to draw itself: the camera, the size of the view and the clock. */
   /** What play needs to know about the valley this frame. */
   function playEnv(): PlayEnv {
@@ -3706,10 +3769,30 @@ export function world(
     },
     /** Where the lead companion stands. */
     partnerAt: (): Point => ({ x: partner.x, y: partner.y }),
+    /** For tests: the friends in the line behind the lead. */
+    friends: (): { id: Id; x: number; y: number }[] => (tailHere() ? tail.line.map((f) => ({ id: f.id, x: f.x, y: f.y })) : []),
+    /** Where a friend who has just joined stands. One that came out nowhere in sight comes from the hero's other side. */
+    newcomerAt(id: Id): Point {
+      if (id === g.lead) return { x: partner.x, y: partner.y }
+      const f = tail.line.find((q) => q.id === id)
+      if (f) return { x: f.x, y: f.y }
+      const at = this.openSpot({ x: hero.x + (partner.x < hero.x ? 34 : -34), y: hero.y + 6 }) ?? { ...partner }
+      tail.start(id, at)
+      return at
+    },
+    /** The hero turns to look at something. */
+    look: (p: Point) => {
+      const dx = p.x - hero.x,
+        dy = p.y - hero.y
+      facing = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up'
+    },
     /** Stands the lead companion at a spot (a kin that has just come over stays where it was). */
     placePartner(p: Point) {
       partner.x = p.x
       partner.y = p.y
+      // It stays by the hero for a while before anything else catches its eye.
+      notice = undefined
+      noticeWait = Math.max(noticeWait, 20)
     },
     /** After a battle is won the wild one has hopped away; it stays out of sight for a while. */
     hideWild(id: Id, seconds = 40) {
@@ -3739,6 +3822,8 @@ export function world(
     hop() {
       hopEnds = wall + HOP
     },
+    /** Wonders in sight count as new again (see `sawWonder`). */
+    forgetWonders: () => watch.forget(),
     startCeremony,
     endCeremony,
     hurryCeremony,
