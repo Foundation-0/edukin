@@ -1,7 +1,8 @@
 // A reading in plain words: what it came to, where and when. The field book's pages and the child's questions all
 // write a reading the same way.
 import { region } from '../land'
-import { clockText, dateText, skyAt } from './almanac'
+import { clockText, compassName, dateText, skyAt } from './almanac'
+import { FLOWER_LOOK } from './investigations'
 import { specimen, specimenName } from './specimens'
 import { taxon } from './taxa'
 import { DAY, YEAR_DAYS, type Living, type Minutes, type Reading } from './types'
@@ -87,7 +88,7 @@ export function readingText(r: Reading, living: Living): { value: string; note: 
         note: `Shadow ${x.length} m long at ${clockText(Math.round(Number(x.hour) * 60))}`,
       }
     case 'stone-sight':
-      return { value: `${r.value}°`, note: `Sun at ${x.event}` }
+      return { value: `${r.value}°`, note: x.moon === 1 ? 'The Moon, at night' : `Sun at ${x.event}` }
     case 'thunder-time':
       return {
         value: `About ${r.value} km away`,
@@ -129,4 +130,70 @@ export function ownText(r: Reading, living: Living): { value: string; note: stri
   const text = readingText(r, living)
   if (!r.mine) return text
   return { value: capital(r.mine), note: r.mine.includes(String(r.value)) ? '' : `A fine tape says ${text.value}` }
+}
+
+/**
+ * A reading as the answer to a question a kin asked: what it says about the question, in words that need no table.
+ * Only what the child read, counted or was shown while they took it.
+ */
+export function foundText(r: Reading, living: Living): string {
+  const x = r.extra ?? {},
+    { value } = ownText(r, living)
+  switch (r.investigation) {
+    case 'tree-girth':
+      return r.mine || x.estimatedAge === undefined ? value : `${value} round, about ${x.estimatedAge} years old`
+    case 'tree-rings':
+      return `${value}, one for each year of its life`
+    case 'shrub-fruit':
+      return r.value > 0 ? value : 'No ripe fruit that day'
+    case 'flower-visitors':
+      return r.value > 0 ? `${plural(r.value, 'insect')} in 30 seconds` : 'No insect in 30 seconds'
+    case 'flower-look':
+      return FLOWER_LOOK[r.taxon] ?? value
+    case 'fungus-look':
+      return `It grew from thin threads ${
+        r.taxon === 'champignon'
+          ? 'that feed on dead grass in the soil'
+          : taxon(r.taxon).fungus?.role === 'mycorrhizal'
+            ? 'joined to the roots of a living tree'
+            : 'inside the wood'
+      }`
+    case 'rock-scratch':
+      return r.value < 2.5
+        ? 'Softer than a fingernail'
+        : r.value < 3.5
+          ? 'Harder than a fingernail, softer than a coin'
+          : r.value < 5.5
+            ? 'Harder than a coin, softer than a steel nail'
+            : 'Harder than a coin, and even than a steel nail'
+    case 'water-speed':
+      return `${r.value} metres every second. A walk is about 1.2`
+    case 'water-temp':
+      return `${value} in the water`
+    case 'air-temp':
+      return `${value} in the ${x.inSun ? 'Sun' : 'shade'}, ${x.altitude} m up`
+    case 'shadow-bearing':
+      return `Pointing ${compassName(r.value)} at ${clockText(r.t)}`
+    case 'stone-sight':
+      return x.moon === 1 ? `The Moon, in the ${compassName(r.value)}` : `The Sun at ${x.event}, in the ${compassName(r.value)}`
+    case 'thunder-time':
+      return x.seconds === undefined ? value : `${x.seconds} s from the flash to the bang`
+    case 'compass-swing':
+      return `The stone itself. ${value} close to it${x.far === undefined ? '' : `, and ${x.far}° from twice as far away`}`
+    case 'log-count':
+      return x.damp === undefined
+        ? value
+        : `Woodlice and beetles: ${x.damp} on the damp, shady side, ${x.dry} on the dry side`
+    case 'pond-dip': {
+      const young = Number(x.tadpoles ?? 0),
+        newts = Number(x.newts ?? 0)
+      return `On ${dateText(r.t).split(',')[0]}: ${young ? `${plural(young, 'tadpole')}, ` : ''}${
+        newts ? `${plural(newts, 'newt')}, ` : ''
+      }pond snails, damselfly nymphs, water beetles and shrimp`
+    }
+    case 'moss-squeeze':
+      return x.ml === undefined ? value : `${x.ml} ml of water, ${r.value} times what the dry moss weighs`
+    default:
+      return value
+  }
 }

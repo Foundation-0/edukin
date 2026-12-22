@@ -1982,6 +1982,8 @@ export function world(
         if (stage === 'ready' && !ALPHA) continue
         // Horolune's sign is a star out of place, so it only shows in a dark sky.
         if (id === 'luna' && sky.sun.elevation > -6) continue
+        // Cindrift's is hot air over a rock the Sun is warming.
+        if (id === 'ember' && !sky.sunny) continue
         // Beside the plant or rock it points to, on open ground in plain view. Rillip's ripple is in the water.
         const a = signAnchor(g, id),
           at = id === 'dew' ? { x: a.x, y: a.y } : openNear(a)

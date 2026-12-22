@@ -22,6 +22,7 @@ import { PLACES } from '../src/curiosity/geography.ts'
 import { steppingStones } from '../src/land.ts'
 import { halfW, halfH } from '../src/land.ts'
 import { skipCreator } from './lib/creator.mjs'
+import { skyAt } from '../src/living/almanac.ts'
 
 const BASE = (process.env.BASE_URL || 'http://127.0.0.1:5173/valley/').replace(/\/+$/, '')
 const saveKey = 'edumon.save.v1'
@@ -433,6 +434,87 @@ try {
   await t.press(page.locator('[data-sv="close"]'))
   await page.context().close()
   console.log('ok 5: the rainbow card on a pinned time, and "Rare sky events"')
+
+  // =====================================================================================================
+  // 5b. The smallest phone: the first screen's arrows, and the questions and sketches in the field book
+  // =====================================================================================================
+  {
+    const small = await browser.newContext({ viewport: { width: 320, height: 568 }, isMobile: mobile, hasTouch: mobile })
+    const first = await small.newPage()
+    await first.goto(BASE + '/')
+    await first.locator('.cc-turn').first().waitFor()
+    for (const width of [320, 344, 360, 390]) {
+      await first.setViewportSize({ width, height: 568 })
+      const arrows = await first.locator('.cc-turn').evaluateAll((all) =>
+        all.map((e) => {
+          const r = e.getBoundingClientRect(),
+            corners = [[r.x + 7, r.y + 7], [r.right - 7, r.bottom - 7], [r.x + r.width / 2, r.y + r.height / 2]]
+          return { w: r.width, h: r.height, whole: corners.every(([x, y]) => document.elementFromPoint(x, y) === e) }
+        }),
+      )
+      assert.equal(arrows.length, 2)
+      for (const a of arrows) assert.ok(a.w >= 44 && a.h >= 44 && a.whole, `an arrow at ${width} px: ${JSON.stringify(a)}`)
+    }
+    await small.close()
+
+    page = await open({ fixture: spring })
+    t = tools(page)
+    await page.setViewportSize({ width: 320, height: 568 })
+    // One look at a bush says how much fruit it had, not why it makes any. One look at a tree says how tall it is.
+    const looked = { bush: specimensOf('valley').find((s) => s.kind === 'shrub'), tree: specimensOf('valley').find((s) => s.kind === 'tree') }
+    await page.evaluate(({ bush, tree }) => {
+      const { g, persist } = window.edumonDev
+      const r = (n, investigation, s, value, unit) =>
+        ({ n, investigation, specimen: s.id, taxon: s.taxon, region: s.region, t: Math.floor(g.living.t) - 200, value, unit, grade: 'exact' })
+      g.living.readings.push(r(9001, 'shrub-fruit', bush, 0, 'fruit'), r(9002, 'tree-height', tree, 12.5, 'm'))
+      g.curiosity.wonderings = ['tree-height', 'shrub-fruit']
+      g.curiosity.asked = { 'tree-height': { who: 'pip', at: tree.id, t: 1 }, 'shrub-fruit': { who: 'pip', at: bush.id, t: 1 } }
+      g.play.firsts['first-puff'] = Math.floor(g.living.t)
+      persist()
+    }, looked)
+    await t.press(page.locator('#hud [data-do="fieldbook"]').first())
+    await t.press(page.locator('#fb-tab-sketches'))
+    const why = page.locator('#fb-ask-shrub-fruit'),
+      tall = page.locator('#fb-ask-tree-height')
+    await why.waitFor()
+    assert.match(await why.innerText(), /So far:\s+No ripe fruit that day/)
+    assert.match(await why.innerText(), /Look at another bush/)
+    assert.doesNotMatch(await why.innerText(), /You found out/)
+    assert.match(await tall.innerText(), /You found out\.\s+12\.5 m/)
+    const card = page.locator('.sk-card').first()
+    await card.scrollIntoViewIfNeeded()
+    const [wide, room] = await page.locator('.fieldbook .panel-body').evaluate((e) => [e.scrollWidth, e.clientWidth])
+    assert.ok(wide <= room, `the sketches fit the page: ${wide} in ${room}`)
+    if (process.env.SHOTS) {
+      await page.screenshot({ path: `${process.env.SHOTS}/sketches-320.png` })
+      await why.scrollIntoViewIfNeeded()
+      await page.screenshot({ path: `${process.env.SHOTS}/asks-320.png` })
+    }
+    // The air wobbles over a rock while the Sun warms it, and not in the dark or under cloud.
+    await t.press(page.locator('.fieldbook [data-act="close"]'))
+    const { t: now, seed } = await page.evaluate(() => {
+      const { g } = window.edumonDev,
+        { living } = g
+      // Cindrift came along for the kin page above. Here it is still in hiding.
+      g.team = g.team.filter((m) => m.id !== 'ember')
+      delete g.curiosity.emerged.ember
+      living.readings.push({ ...living.readings.at(-1), n: 9003, investigation: 'air-temp', value: 11, unit: '°C' })
+      return { t: living.t, seed: living.seed }
+    })
+    const at = (ok) => {
+      for (let m = Math.ceil(now); ; m += 30) if (ok(skyAt(m, seed)) && ok(skyAt(m + 20, seed))) return m
+    }
+    const noon = at((s) => s.sunny)
+    for (const [when, sunny] of [[noon, true], [at((s) => !s.daylight), false], [noon, true], [at((s) => s.daylight && !s.sunny), false]]) {
+      await page.evaluate((m) => (window.edumonDev.g.living.t = m), when)
+      // The valley looks round once a second of its own time, which a busy machine stretches.
+      await page
+        .waitForFunction((sunny) => window.edumonWorld.signs.some((s) => s.id === 'ember') === sunny, sunny, { timeout: 25000 })
+        .catch(() => assert.fail(`the shimmer at minute ${when} should be ${sunny ? 'there' : 'gone'}`))
+    }
+    await page.context().close()
+    console.log('ok 5b: at 320 px the arrows and the sketches fit, one look does not settle a why, and only a sunny rock shimmers')
+  }
 
   // =====================================================================================================
   // 6. The stepping stones: open on a dry week, closed on a wet day

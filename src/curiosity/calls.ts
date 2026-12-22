@@ -102,8 +102,11 @@ function lead(g: Game, id: Id): Omit<Call, 'id'> | undefined {
     }
     case 'ember': {
       const [, pair] = needs
+      // The air only wobbles over a rock the Sun is warming. The river can be asked about in any weather.
       if (!has('thermometer'))
-        return { when: 'do', text: 'Why does the air wobble over that stone?', hint: 'A thermometer hangs by the cottage door. What could it tell?', target: lies('thermometer'), word: 'Look' }
+        return sky.sunny
+          ? { when: 'do', text: 'Why does the air wobble over that stone?', hint: 'A thermometer hangs by the cottage door. What could it tell?', target: lies('thermometer'), word: 'Look' }
+          : { when: 'do', text: 'Is the river as warm as the air?', hint: 'A thermometer hangs by the cottage door. It can tell you.', target: lies('thermometer'), word: 'Look' }
       if (!pair.done)
         return sky.sunny && ok(living, 'air-temp', cottage)
           ? { when: 'do', text: 'Is it as warm in the shade as in the Sun?', hint: 'Read the air by the cottage twice: in the shade, then in the Sun.', target: at(cottage), word: 'Cottage' }

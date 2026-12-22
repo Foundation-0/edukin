@@ -630,8 +630,8 @@
     width: 15px;
   }
   .sk-icon {
-    width: 42px;
-    height: 42px;
+    width: 44px;
+    height: 44px;
   }
   .sk-tools,
   .sk-bar {
@@ -786,6 +786,11 @@
   .sk-tools,
   .sk-place {
     zoom: 0.79;
+  }
+  /* Still 44 px to a finger once the bars are shrunk. */
+  .sk-icon {
+    width: 57px;
+    height: 57px;
   }
   .sk-prompt {
     bottom: var(--bottom);
@@ -1208,6 +1213,15 @@
 @media (max-height: 560px) {
   .vy-stage {
     padding-top: 4%;
+  }
+  /* With the buttons still away there is room at the foot for the one line about how to fly. */
+  .sk-first .sk-prompt {
+    bottom: max(4px, env(safe-area-inset-bottom));
+  }
+  .sk-first .sk-prompt span {
+    display: inline-block;
+    padding: 4px 8px;
+    font-size: 17px;
   }
   .vy-banner b,
   .vy-title b {

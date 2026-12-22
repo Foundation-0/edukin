@@ -1018,7 +1018,7 @@ const PARTS: Record<string, number> = {
   reed: 18,
 }
 /** What each flower looks like under the lens, matching the pictures. */
-const FLOWER_LOOK: Record<string, string> = {
+export const FLOWER_LOOK: Record<string, string> = {
   clover: 'A round ball of small flowers, with leaves in threes',
   dandelion: 'A head of strap-shaped yellow flowers, with seeds on tiny parachutes',
   daisy: 'A ring of white rays round a disc of tiny yellow flowers',

@@ -6,10 +6,10 @@ import { QUESTIONS } from '../src/curiosity/questions'
 import { questionFor } from '../src/curiosity/worldlayer'
 import { availability, investigationsFor, plan, record } from '../src/living/investigations'
 import { claim, instruments, replyTo } from '../src/living/kit'
-import { ownText } from '../src/living/readingwords'
+import { foundText, ownText, readingText } from '../src/living/readingwords'
 import { specimen, specimensOf } from '../src/living/specimens'
 import { freshLiving, restoreLiving } from '../src/living/state'
-import { DAY } from '../src/living/types'
+import { DAY, type InvestigationId, type Reading } from '../src/living/types'
 
 const KEYS = Object.keys(QUESTIONS) as AskKey[]
 /** A sunny noon in early summer, so there are shadows to measure. */
@@ -75,6 +75,106 @@ test("a reading of the child's own answers it, and a measuring question stops be
   assert.equal(a.done, true)
   assert.equal(a.readings[0].specimen, tree.id)
   assert.equal(canTryHere(g, 'tree-height', tree), false, 'found out, so it is not asked again as if it were open')
+})
+
+/** One reading of a kind at the first thing in the valley that offers it, on the first day it can be taken there. */
+function looked(id: InvestigationId): { g: Game; r: Reading } {
+  const g = game(),
+    living = g.living!
+  living.kit = Object.keys(instruments) as typeof living.kit
+  const things = specimensOf('valley').filter((s) => QUESTIONS[id]!.near.includes(s.taxon) && investigationsFor(s).some((i) => i.id === id))
+  for (; living.t < NOON + 400 * DAY; living.t += 37) {
+    const s = things.find((x) => availability(id, x, living).ok)
+    if (!s) continue
+    g.curiosity!.wonderings = [id]
+    g.curiosity!.asked = { [id]: { who: 'pip', at: s.id, t: living.t } }
+    return { g, r: record(living, plan(id, s, living), 'exact') }
+  }
+  throw new Error('never: ' + id)
+}
+const ONE_LOOK = ['tree-height', 'tree-girth', 'tree-rings', 'flower-look', 'fungus-look', 'rock-scratch', 'rock-acid', 'water-speed', 'compass-swing', 'wheel-turns', 'log-count', 'pond-dip', 'moss-squeeze']
+
+test('one look settles what one look can answer; a why or an always stays open, with one more thing to look at', () => {
+  const found: string[] = []
+  for (const k of KEYS.filter((k) => waysToAnswer(k).includes(k as InvestigationId)) as InvestigationId[]) {
+    const { g, r } = looked(k),
+      living = g.living!,
+      a = answerTo(living, k, r.specimen),
+      s = specimen(r.specimen)!
+    assert.deepEqual(a.readings.map((x) => x.n), [r.n], k)
+    assert.doesNotMatch(foundText(r, living), /undefined|NaN|Mohs|°$/, k)
+    if (k === 'flower-visitors') {
+      assert.equal(a.done, r.value > 0, 'none came is not who came')
+      r.value = 6
+      assert.equal(answerTo(living, k, r.specimen).done, true)
+      continue
+    }
+    if (a.done) found.push(k)
+    else {
+      assert.match(a.next ?? '', /\?$/, `${k} asks for another look`)
+      const to = placeToTry(g, k)
+      assert.ok(!('at' in to) || to.at.id !== s.id || k === 'thunder-time', `${k} does not send the child back to what it has just seen`)
+    }
+    // Neither the lens nor a kin asks it again at the very thing that was looked at a moment ago.
+    assert.equal(askedAbout(g, s), null, k)
+    assert.equal(canTryHere(g, k, s), false, k)
+  }
+  assert.deepEqual(found.sort(), [...ONE_LOOK].sort())
+})
+
+test('a question about this tree or this stone is not answered by another one', () => {
+  const { g, r } = looked('tree-height'),
+    other = specimensOf('valley').find((s) => s.kind === 'tree' && s.id !== r.specimen)!
+  assert.equal(answerTo(g.living!, 'tree-height', other.id).done, false)
+  const rock = looked('rock-scratch'),
+    alike = specimensOf('valley').find((s) => s.taxon === rock.r.taxon && s.id !== rock.r.specimen)!,
+    unlike = specimensOf('valley').find((s) => s.kind === 'rock' && s.taxon !== rock.r.taxon)!
+  assert.equal(answerTo(rock.g.living!, 'rock-scratch', alike.id).done, true, 'the same kind of stone is as hard')
+  assert.equal(answerTo(rock.g.living!, 'rock-scratch', unlike.id).done, false)
+})
+
+test('a question about change is settled by two readings that can be compared, and shows both', () => {
+  // Water and air, close together. The Sun on the glass is not the air.
+  const river = looked('water-temp'),
+    book = river.g.living!,
+    air = (t: number, inSun: number): Reading => ({ ...river.r, n: 900 + t, investigation: 'air-temp', t: river.r.t + t, value: 12, extra: { inSun, altitude: 3 } })
+  const to = placeToTry(river.g, 'water-temp')
+  assert.ok('at' in to && investigationsFor(to.at).some((i) => i.id === 'air-temp'), 'it goes on to the air')
+  assert.equal(askedAbout(river.g, to.at)?.ways[0], 'air-temp', 'and the lens there says so')
+  for (const [r, done] of [[air(5, 1), false], [air(600, 0), false], [air(30, 0), true]] as const) {
+    book.readings = [river.r, r]
+    assert.equal(answerTo(book, 'water-temp').done, done)
+  }
+  assert.equal(answerTo(book, 'water-temp').readings.length, 2)
+  // A shadow: an hour apart, on one day.
+  const shade = looked('shadow-bearing'),
+    first = shade.r
+  assert.ok('why' in placeToTry(shade.g, 'shadow-bearing'), 'it needs some time first')
+  for (const [later, done] of [[20, false], [90, true], [DAY + 30, false]] as const) {
+    shade.g.living!.readings = [first, { ...first, n: 2, t: first.t + later, value: first.value + 20 }]
+    assert.equal(answerTo(shade.g.living!, 'shadow-bearing').done, done, `${later} minutes later`)
+  }
+  // Drips: the same wait twice does not say it is always the same.
+  const cave = looked('drip-time')
+  for (const [more, done] of [[0, false], [3, true]] as const) {
+    cave.g.living!.readings = [cave.r, { ...cave.r, n: 2, t: cave.r.t + 3 * DAY, value: cave.r.value + more }]
+    assert.equal(answerTo(cave.g.living!, 'drip-time').done, done)
+  }
+})
+
+test('a pattern worked out answers the open question it belongs to, with its reason', () => {
+  const { g } = looked('thunder-time')
+  g.living!.patterns.push('thunder-distance')
+  const a = answerTo(g.living!, 'thunder-time')
+  assert.equal(a.done, true)
+  assert.match(a.why!, /sound/)
+})
+
+test('a Moon sighting is written as the Moon, and a Sun sighting as the Sun', () => {
+  const living = freshLiving(7)
+  const r: Reading = { n: 1, investigation: 'stone-sight', specimen: 'x', taxon: 'standingstone', region: 'valley', t: NOON, value: 120, unit: '°', grade: 'exact', extra: { event: 'moon', moon: 1 } }
+  assert.equal(readingText(r, living).note, 'The Moon, at night')
+  assert.equal(readingText({ ...r, extra: { event: 'sunrise' } }, living).note, 'Sun at sunrise')
 })
 
 test('a kin asks something the child can try right there, whenever there is such a question', () => {

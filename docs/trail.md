@@ -23,7 +23,7 @@ Each kin still hiding makes a call: one question, one plain hint and a real plac
 - **Where.** To the tool it needs, if that still lies where it was left. Otherwise to the sign, or to the place where the reading can really be taken.
 - **Waiting.** When every one of them waits for the sky the pill says what for ("Who comes to the river when it rains?"), or asks about the night, and points nowhere.
 
-The kin page, the pencil marks on the map and the sign in the valley all speak of the kin the pill is leading to. Its sign is out from the moment it is called (`refreshThings` in `src/world.ts`), and stays while it waits for the weather to come out. A tap on one that is waiting says what it waits for.
+The kin page, the pencil marks on the map and the sign in the valley all speak of the kin the pill is leading to. Its sign is out from the moment it is called (`refreshThings` in `src/world.ts`), and stays while it waits for the weather to come out. A tap on one that is waiting says what it waits for. Two signs follow the sky even then: the star is out only in the dark, and the air wobbles over a rock only while the Sun shines on it.
 
 ## Friends and mornings
 

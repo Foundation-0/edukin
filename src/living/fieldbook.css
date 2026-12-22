@@ -617,7 +617,7 @@
 /* Sketches: the player's own first times, pinned to the page like drawings. */
 .sk-pages {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
   gap: 18px 16px;
   padding: 6px 2px 4px;
 }
@@ -745,7 +745,7 @@
 /* Reactions: drawn when found, a faint shadow until then. */
 .rx-list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
   gap: 10px;
 }
 .rx-card {

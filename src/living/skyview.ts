@@ -20,6 +20,7 @@ import type { Game } from '../game'
 import {
   airTemperature,
   clockText,
+  compassName,
   dateText,
   nextTime,
   rainSince,
@@ -59,9 +60,6 @@ export const svg = (i: IconNode, size = 22) =>
   createElement(i, { width: size, height: size, 'stroke-width': 2.8, 'aria-hidden': 'true' }).outerHTML
 export const closeIcon = svg(X)
 
-const POINTS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west']
-/** The nearest of the eight compass points to a bearing in degrees clockwise from north. */
-export const compassName = (azimuth: number) => POINTS[Math.round(mod(azimuth, 360) / 45) % 8]
 const degrees = (x: number) => `${Math.round(x)}°`
 
 // ---------- the dome's geometry ----------
@@ -878,17 +876,17 @@ const moonShape = (lit: number) =>
 export function plainSky(sky: Sky, snow = false): { sun: string; moon: string; weather: string } {
   const { sun, moon, weather: w } = sky
   const wind = windName(w.windSpeed)
-  const hidden = w.fog || w.cover > 0.8
+  const behind = w.fog ? ', behind the fog' : w.cover > 0.8 ? ', behind the cloud' : ''
   return {
     sun:
       sun.elevation > 0
-        ? `The Sun is in the ${compassName(sun.azimuth)}, ${heightWords(sun.elevation)}${hidden ? `, behind the ${w.fog ? 'fog' : 'cloud'}` : ''}.`
+        ? `The Sun is in the ${compassName(sun.azimuth)}, ${heightWords(sun.elevation)}${behind}.`
         : sky.hour < 12
           ? `The Sun is not up yet. It rises at ${hourText(sky.day, sky.sunrise)}.`
           : `The Sun has set. It went down at ${hourText(sky.day, sky.sunset)}.`,
     moon:
       moon.elevation > 0
-        ? `The Moon is in the ${compassName(moon.azimuth)}: ${moonShape(moon.lit)}.${moon.lit > 0.03 && moon.lit < 0.97 ? ' Its bright side faces the Sun.' : ''}`
+        ? `The Moon is in the ${compassName(moon.azimuth)}${behind || `: ${moonShape(moon.lit)}`}.${!behind && moon.lit > 0.03 && moon.lit < 0.97 ? ' Its bright side faces the Sun.' : ''}`
         : 'The Moon is down below the edge of the land.',
     weather: `${w.fog ? 'Fog' : stateWord(w.state, snow)}. ${wind.name} from the ${compassName(w.windFrom)}: ${wind.sign}.`,
   }

@@ -26,6 +26,21 @@ test('the plain sentences are true to the sky and hold no degrees', () => {
     for (const line of Object.values(said)) assert.doesNotMatch(line, /[°—–]|undefined|NaN/)
   }
 })
+test('a Moon behind cloud or fog is said to be there, and nothing is said of what cannot be seen', () => {
+  let hidden = 0
+  for (let t = day; t < day + 60 * DAY; t += 61) {
+    const sky = skyAt(t, 7),
+      { fog, cover } = sky.weather
+    if (sky.moon.elevation <= 0) continue
+    const said = plainSky(sky).moon
+    if (!fog && cover <= 0.8) assert.doesNotMatch(said, /behind/)
+    else {
+      hidden++
+      assert.match(said, fog ? /, behind the fog\.$/ : /, behind the cloud\.$/)
+    }
+  }
+  assert.ok(hidden > 0)
+})
 test('height words climb with the Sun', () => {
   assert.notEqual(heightWords(5), heightWords(35))
   assert.notEqual(heightWords(35), heightWords(75))
