@@ -49,8 +49,9 @@ Dandelion patches and the open meadow carry seed heads. They are the first toy.
 
 - Walk through a clock and its seeds fly.
 - Tap a clock, or press E beside one, to pick it. Tap again or press E to blow. The nearest thing wins: a sign, an
-  instrument, a landmark or a wondering kin that is nearer than the clock gets the key or the tap, and while a clock is
-  held E always blows it. The "Blow" label floats at the clock's head, and nothing else is offered for a closer look
+  instrument, a landmark or a wondering kin that is nearer than the clock gets the key or the tap. What was tapped wins
+  over what is nearest, for as long as the hero stands by it. While a clock is held E always blows it, walking or not.
+  For ten seconds after a breath E means "again": another ripe clock if one is near, and never a card. The "Blow" label floats at the clock's head, and nothing else is offered for a closer look
   until it is blown (`src/play/priority.ts`).
 - A clock in the hand stays on its stalk in the save until it is blown, so closing the page with one held loses
   nothing.
@@ -111,6 +112,38 @@ the seeds will come over. It is predicting, and showing its prediction with its 
 A tap on a tree, a shrub, a flower patch, a rock or the water now touches it. Trees shed leaves or blossom that drift
 downwind, rocks knock and may send a beetle running, water rings. A second tap on the same thing, or a tap on its name
 label, opens the lens as before. Nothing in the lens has been removed.
+
+A tap on open water throws a pebble there. If the water is too far to reach, the hero walks to the bank first. The
+splash and the flight are the physics core's own, and the rings are part of the water's surface: on the river they
+slide downstream at the pace a floating seed does, and on the pond they stay where they are. A seed boat close to the
+splash is pushed off by it. Nobody says any of this. A tap on the planks of a bridge crosses it.
+
+The airship asleep is a sleeper, not a locked door. Pushed, it rocks and creaks, one lamp blinks, and it dreams on. Only
+a second push gets words, and they are a question.
+
+### The hand is trusted
+
+What the child taps is what the game lights, names, walks to and acts on, all the way through.
+
+- **One answer.** `decide()` in the world works out what E would do now. The big button's words, the name over the
+  thing, its lit outline and the key itself all come from that one answer, so they cannot disagree. The button names
+  the act and the thing: "Shake · Silver birch", "Dip a hand in · River", "Examine · Rock", "Blow". While the hero is on
+  the way it already says what will happen there.
+- **One light.** The thing the hand means has a steady gold outline (a sign or a tool stands in a pool of light), and the
+  glints that say "look here" elsewhere are quiet meanwhile. There is one name on the valley at a time, and a name that
+  had to move aside keeps hold of its owner by a thread.
+- **What was tapped is what was meant.** After a tap on a tree the hero acts on that tree, even when a rock stands
+  nearer, until they move on.
+- **A finger is blunt.** A tap that misses a flower, a seed head or a chip by less than a fingertip is a hit. A mouse is
+  taken exactly.
+- **Holding leads.** Hold the ground for a fifth of a second and the hero follows the finger until it lifts. A slide
+  leads at once, from anywhere. A slow tap is still a tap. (`src/play/finger.ts`)
+- **Straight ways.** The way to a tap is as straight as the land allows and ends on the tap itself. Walking straight at a
+  trunk or a rock with the keys slips round the nearer side of it. There is no slip where water is ahead.
+- **A key never eats a walk.** E in mid step does what it says and the walk goes on. A movement key takes over from a
+  walk to a tap.
+- **E always answers.** With nothing in reach the companion hops and the nearest thing worth a visit lights up for a
+  moment. If there is nothing at all, the grass rustles.
 
 ### First times
 
@@ -219,7 +252,11 @@ Two things were taken away so the sky can be looked at:
 | `src/play/save.ts` | The saved record (`game.play`) and its cleaning on load. |
 | `src/play/view.ts` | Draws all of it in the valley and takes taps. |
 | `src/play/floats.ts` | A seed floating on water. Pure. |
-| `src/play/priority.ts` | What E does when several things are in reach: the nearest wins. Pure. |
+| `src/play/priority.ts` | What E does when several things are in reach: what was tapped, or else the nearest. Pure. |
+| `src/play/finger.ts` | What a press means (tap, hold, slide), how blunt a finger is, the way round a trunk. Pure. |
+| `src/play/doing.ts` | What the hand would do now, and the words for it. Pure. |
+| `src/play/pebble.ts` | Pebbles thrown into water, and rings that ride it. |
+| `src/art/sleeper.ts` | The airship stirring in its sleep. |
 | `src/play/celebrate.ts`, `celebrate.css` | Bursts, the first question floating up, the join celebration, a paper flying to the book. |
 | `src/play/sketchbook.ts` | The Sketches page: what the kin wondered, then sketches and postcards, the newest first. |
 | `src/play/askaloud.ts`, `askaloud.css` | A kin's question, over its head in the valley. |
@@ -234,7 +271,8 @@ Two things were taken away so the sky can be looked at:
 | `src/sky/greet.ts` | Draws a guardian looking out for the ship, and what it wants. |
 
 The world calls the view through one optional `play` entry, the same way it calls battles and moments. Rules have unit
-tests in `tests/play.test.ts` and `tests/meadow.test.ts`. `tests/frame.mjs` checks the lines, chips, buttons and
+tests in `tests/play.test.ts`, `tests/meadow.test.ts` and `tests/hand.test.ts`. `tests/hand.mjs` checks the hand in a
+browser, with a mouse and keys and (MOBILE=1) with a finger. `tests/frame.mjs` checks the lines, chips, buttons and
 panels. `tests/play.mjs` plays the opening in a browser, then a second game for
 the kin that asks, hops, and fetches a clock, and for seeds that float. The airship's seeds are drawn by
 `src/sky/airfx.ts` and stepped by `src/sky/flight.ts`. Their rules are tested in `tests/sky-tufts.test.ts`, and
