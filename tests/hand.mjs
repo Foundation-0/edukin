@@ -16,7 +16,8 @@
 //  12. a friend who joins with seeds in the air, or is stroked on its round, is drawn in one place and never jumps;
 //  13. a tap on a friend in the line is a tap on the friend, with a seed head at its feet;
 //  14. a wild kin that is met looks at the hero, walks off, is hidden only once it is out of sight, and comes back;
-//  15. a seed head seen just over the hero's hat is picked by a tap on it.
+//  15. a seed head seen just over the hero's hat is picked by a tap on it;
+//  16. the name of a thing nearby, which is a button, never lies over the kin.
 //
 // Frames are driven by hand, with exact times, so a busy machine cannot change what is measured.
 import assert from 'node:assert/strict'
@@ -660,6 +661,40 @@ try {
     await page.waitForFunction(() => document.querySelector('#overlay').hidden)
     await pass(5)
     console.log('a tap on a friend by a seed head is on the friend')
+  }
+
+  // 16. The name of the thing nearby is a button. It never lies over the kin, where a stroke would press it.
+  {
+    // No names are up while a new friend is welcomed.
+    for (let i = 0; i < 80 && (await page.locator('body.celebrating').count()); i++) {
+      await pass(15)
+      await page.waitForTimeout(150)
+    }
+    const seen = await page.evaluate(async () => {
+      const { specimensOf } = await import('/src/living/specimens.ts')
+      const d = window.edumonDev,
+        w = window.edumonWorld,
+        over = []
+      let names = 0
+      for (const s of specimensOf('valley').filter((s) => ['rock', 'shrub', 'flower'].includes(s.kind)).slice(0, 60)) {
+        // The kin stands a step to the left of a hero who has just been put down.
+        const o = d.openSpot({ x: s.x + 26, y: s.y - 2 })
+        if (!o || Math.hypot(o.x - s.x, o.y - s.y) > 40) continue
+        Object.assign(d.g.position, { x: o.x, y: o.y > 0 ? o.y - 900 : o.y + 900 })
+        window.__frames(2)
+        Object.assign(d.g.position, o)
+        window.__frames(40)
+        const c = w.lit.chip,
+          k = w.partnerAt()
+        if (!c) continue
+        names++
+        if (Math.abs(c.x - k.x) < c.w / 2 + 6 && Math.abs(c.y - (k.y - 12)) < c.h / 2 + 6) over.push(s.id)
+      }
+      return { names, over }
+    })
+    assert.ok(seen.names >= 15, 'names to look at: ' + seen.names)
+    assert.deepEqual(seen.over, [], 'a name lies over the kin')
+    console.log(`${seen.names} names, none of them over the kin`)
   }
 
   // 14. A wild kin with nothing wrong with it.

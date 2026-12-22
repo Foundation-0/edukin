@@ -478,7 +478,8 @@ try {
       tall = page.locator('#fb-ask-tree-height')
     await why.waitFor()
     assert.match(await why.innerText(), /So far:\s+No ripe fruit that day/)
-    assert.match(await why.innerText(), /Look at another bush/)
+    // In spring no bush has ripe fruit, so the book says when to look again and sends nobody to a bare one.
+    assert.match(await why.innerText(), /No bush has anything ripe just now\. Look again when summer is ending/)
     assert.doesNotMatch(await why.innerText(), /You found out/)
     assert.match(await tall.innerText(), /You found out\.\s+12\.5 m/)
     const card = page.locator('.sk-card').first()

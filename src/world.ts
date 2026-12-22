@@ -3841,6 +3841,12 @@ export function world(
       const crown = hero.y - 38,
         foot = { x, y: y + 5 }
       if (Math.abs(x - hero.x) < w / 2 + 9 && y + 5 > crown && y - 12 < hero.y + 2) y = crown - 6
+      // Nor over the kin: a hand that comes to stroke it would press the name instead.
+      const onto = (p: Point, wide: number, tall: number) => Math.abs(x - p.x) < w / 2 + wide && y + 5 > p.y - tall && y - 12 - more < p.y + 2
+      if (companionHere() && onto(partner, 12, 28)) {
+        y = partner.y - 34
+        if (onto(hero, 9, 38)) y = Math.min(y, crown - 6)
+      }
       // Always inside the picture: a label near the edge slides in instead of being cut off.
       x = Math.min(cam.x + W - w / 2 - 2, Math.max(cam.x + w / 2 + 2, x))
       y = Math.min(cam.y + H - 8, Math.max(cam.y + 14 + more, y))
