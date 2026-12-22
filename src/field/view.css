@@ -773,6 +773,9 @@ body.in-moment .playtest-badge b {
   .km-card {
     height: 44px;
   }
+  .km-skip {
+    min-height: 44px;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .km-meter > span {

@@ -746,6 +746,18 @@ kbd {
   #keys {
     bottom: 98px;
   }
+  .prompt {
+    min-height: 44px;
+  }
+  /* The button sits higher here, so what is said starts above it, between the book on the left and the sky on the right. */
+  #says {
+    --floor: 138px;
+    width: min(100% - 244px, 600px);
+  }
+  #notice {
+    font-size: 21px;
+    padding: 8px 14px;
+  }
 }
 @media (min-width: 611px) and (max-width: 700px) {
   .shortcut {
@@ -974,7 +986,7 @@ kbd {
     translate: 0 14px;
   }
 }
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-height: 600px) {
   .wonder-chip {
     font-size: 20px;
     padding: 9px 16px;
@@ -1014,7 +1026,7 @@ kbd {
       0 0 44px #fff3b0;
   }
 }
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-height: 600px) {
   .evolve-chip {
     font-size: 23px;
     padding: 10px 18px;

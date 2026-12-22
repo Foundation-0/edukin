@@ -128,6 +128,9 @@ It loves a stroke. Tap it, or press E when nothing else is in reach: it looks at
 and every third stroke in a row is a twirl. From farther off it comes running first. No page opens. Its page is behind
 its name on the screen (`src/play/stroke.ts`). A kin that is ready to grow still answers a tap with that.
 
+A wild kin with nothing wrong with it looks at the hero, answers in its own voice, and walks off behind something, with one
+look back. It is hidden only once it is out of sight, and nothing is said about it (`src/play/leave.ts`).
+
 ### Touch first, lens second
 
 A tap on a tree, a shrub, a flower patch, a rock or the water now touches it. Trees shed leaves or blossom that drift
@@ -301,6 +304,7 @@ Two things were taken away so the sky can be looked at:
 | `src/art/sleeper.ts` | The airship stirring in its sleep. |
 | `src/play/celebrate.ts`, `celebrate.css` | Bursts, the first question floating up, the join celebration, a paper flying to the book. |
 | `src/play/cheer.ts`, `src/play/tail.ts` | How the lead kin runs about when it is glad, and the line of friends behind it. |
+| `src/play/leave.ts` | A wild kin that is met: it looks, goes its own way, looks back once, and comes back later. Pure. |
 | `src/play/grown.ts` | Which plant grew in the night, and when a child has been away long enough to wake to a new morning. |
 | `src/play/sketchbook.ts` | The Sketches page: what the kin wondered, then sketches and postcards, the newest first. |
 | `src/play/askaloud.ts`, `askaloud.css` | A kin's question, over its head in the valley. |
