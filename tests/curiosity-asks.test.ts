@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { newGame, type Game } from '../src/game'
-import { answerTo, askedAbout, canTryHere, placeToTry, waysToAnswer, type AskKey } from '../src/curiosity/asks'
+import { answerTo, askedAbout, atRest, canTryHere, placeToTry, waysToAnswer, type AskKey } from '../src/curiosity/asks'
 import { QUESTIONS } from '../src/curiosity/questions'
 import { questionFor } from '../src/curiosity/worldlayer'
 import { availability, investigationsFor, plan, record } from '../src/living/investigations'
@@ -152,7 +152,7 @@ test('a question with no one answer is let rest after a few kinds of thing, and 
     assert.equal(askedAbout(g, alike), null, `${k}: not again at another of the same kind`)
     let steps = 0
     for (let a = answerTo(living, k); !a.resting; a = answerTo(living, k), steps++) {
-      assert.ok(steps < 4 && a.next, k)
+      assert.ok(steps < 400 && a.next, k)
       const to = placeToTry(g, k)
       if ('at' in to) record(living, plan(k, to.at, living), 'exact')
       else living.t += DAY
@@ -162,10 +162,41 @@ test('a question with no one answer is let rest after a few kinds of thing, and 
     for (const s of specimensOf('valley').filter((s) => investigationsFor(s).some((i) => i.id === k))) {
       assert.equal(askedAbout(g, s), null, k)
       assert.equal(canTryHere(g, k, s), false, k)
+      // Nor when the kin has asked everything there is to ask here.
+      for (let n = 0; n < 3; n++)
+        assert.notEqual(questionFor(s.taxon, KEYS, 7, n, (q) => canTryHere(g, q, s), (q) => atRest(living, q)), k, `${k} at ${s.taxon}`)
     }
+    if (k === 'shrub-fruit') for (const r of a.readings) assert.ok(r.value > 0 && !/No ripe/.test(foundText(r, living)), 'only fruit speaks of fruit')
   }
   const leaf = looked('tree-leaf')
   assert.match(foundText(leaf.r, leaf.g.living!), /needles|edge/)
+})
+
+test('a bush with nothing on it does not settle or tire the question about sweet fruit, whatever the month', () => {
+  for (let month = 0; month < 12; month++) {
+    const g = game(),
+      living = g.living!
+    living.t = month * 30 * DAY + 12 * 60
+    g.curiosity!.wonderings = ['shrub-fruit']
+    for (let i = 0; i < 5; i++) {
+      const to = placeToTry(g, 'shrub-fruit')
+      if (!('at' in to)) {
+        assert.match(to.why, /ripe/)
+        assert.ok(living.readings.length, 'the first look is always there to take')
+        break
+      }
+      const r = record(living, plan('shrub-fruit', to.at, living), 'exact')
+      assert.ok(i === 0 || r.value > 0, 'after an empty bush it leads only to a ripe one')
+    }
+    assert.ok(!atRest(living, 'shrub-fruit') || living.readings.filter((r) => r.value > 0).length >= 3, 'month ' + month)
+    // Bare in spring, and worth a look again once the same kind is ripe.
+    if (living.readings.every((r) => r.value === 0)) {
+      const bush = specimen(living.readings[0].specimen)!
+      assert.equal(askedAbout(g, bush), null, 'not again at a bare bush')
+      for (let d = 0; d < 365 && !askedAbout(g, bush); d += 3) living.t += 3 * DAY
+      assert.equal(askedAbout(g, bush)?.key, 'shrub-fruit', bush.taxon)
+    }
+  }
 })
 
 test('a question about change is settled by two readings that can be compared, and shows both', () => {

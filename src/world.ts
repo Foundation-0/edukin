@@ -134,7 +134,7 @@ import {
   tells,
   waterDistance,
 } from './curiosity/worldlayer'
-import { canTryHere } from './curiosity/asks'
+import { atRest, canTryHere } from './curiosity/asks'
 import type { PlaceId, Place, WonderId } from './curiosity/types'
 import { INSTRUMENT_SPOTS, almanacReady, instruments } from './living/kit'
 import type { InstrumentId, InvestigationId, PatternId } from './living/types'
@@ -2126,7 +2126,7 @@ export function world(
     if (companionHere() && !reveal && !notice && (noticeWait -= 1) <= 0) {
       const candidates = inReach
         .filter((s) => distance(s, partner) <= NOTICE_RANGE && !seen.has(s.id) && standable(s))
-        .filter((s) => s.taxon !== 'cottage' && s.taxon !== 'signpost' && questionFor(s.taxon, [], 0, 0))
+        .filter((s) => s.taxon !== 'cottage' && s.taxon !== 'signpost' && questionFor(s.taxon, [], 0, 0, undefined, letRest))
         .map((s) => ({ specimen: s, distance: distance(s, partner) }))
       const s = chooseNotice(candidates, living, g.curiosity?.wonderings ?? [])
       if (s) {
@@ -2174,12 +2174,14 @@ export function world(
       })
     }
   }
+  /** Questions looked at from enough sides: no kin brings them up again. */
+  const letRest = (k: Parameters<typeof atRest>[1]) => atRest(living, k)
   /** The companion wonders aloud about what it noticed. The question goes to the field book; no answer. */
   function ask() {
     const n = notice
     notice = undefined
     if (!n) return
-    const key = questionFor(n.s.taxon, g.curiosity?.wonderings ?? [], living.seed, n.n, (k) => canTryHere(g, k, n.s))
+    const key = questionFor(n.s.taxon, g.curiosity?.wonderings ?? [], living.seed, n.n, (k) => canTryHere(g, k, n.s), letRest)
     if (key) events.wondering?.(key, { companion: g.lead, specimen: n.s.id })
   }
   /** How long the view takes to glide to a reveal before the creature starts to come out. */

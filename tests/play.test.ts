@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { specimensOf } from '../src/living/specimens'
-import { water } from '../src/land'
+import { river, riverWidth, water } from '../src/land'
 import { downwind, gustAt, windAt, DRIFT } from '../src/play/wind'
 import { fineMorning, fineStart } from '../src/play/morning'
 import { skyAt } from '../src/living/almanac'
@@ -357,6 +357,36 @@ test('a seed it cannot get at, over the river or hanging above it, does not hold
     live(s, 0.5, { hero, seeds, open: (x) => !river(x), free: (x) => !river(x) })
     assert.ok(['chase', 'pounce'].includes(s.state) || s.got > 0, 'one the player sends still sets it off: ' + s.state)
   }
+})
+
+test('real seeds in a real wind over the river do not keep it running along the bank', () => {
+  for (const [from, speed] of [[0, 0.5], [0, 1.5], [180, 3]])
+    for (let y = -450; y <= 450; y += 100) {
+      const rand = dice(y + 991),
+        hero = { x: river(y) + riverWidth(y) + 45, y }
+      if (water(hero.x, y)) continue
+      const s = freshShy({ x: hero.x - 10, y: y + 12 }, 0.6),
+        seeds: Seed[] = [],
+        land = (x: number, y: number) => !water(x, y)
+      let now = 0,
+        next = 0,
+        run = 0,
+        caught = 0
+      const air: SeedAir = { wind: (x, y) => windAt({ windFrom: from, windSpeed: speed } as never, now, x, y), lift: () => 0, ground: () => 'grass' }
+      const w = air.wind(hero.x, y)
+      live(s, 40, { hero, seeds, open: land, free: land, rand }, (t) => {
+        now = t
+        if (t >= next) {
+          next += 2
+          seeds.push(...release({ x: river(y) - w.x * 7, y: y - w.y * 7 }, STALK, 1, 'gust', rand))
+        }
+        stepSeeds(seeds, 1 / 60, air)
+        if (s.caught > caught || (s.state !== 'chase' && s.state !== 'pounce')) run = 0
+        else run += 1 / 60
+        caught = s.caught
+        assert.ok(run < 12, `wind ${from} ${speed}, y ${y}: ${run.toFixed(0)} s after a seed it never gets`)
+      })
+    }
 })
 
 test('patience and then one gift of seeds is enough: it never sits beside you a hair short', () => {

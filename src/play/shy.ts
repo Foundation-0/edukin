@@ -49,8 +49,11 @@ export interface Shy extends Point {
   emote?: { kind: Emote; left: number }
   /** The number of the seed it is after. */
   after?: number
-  /** Seconds it has stood still under a seed it cannot get at, and the seeds it has let go for that. */
+  /** Seconds the seed it is after has come no nearer, the nearest that one has been, and the seeds it has let go for that. */
   stuck?: number
+  best?: { n: number; gap: number }
+  /** Seconds it has been running after seeds since the last one it caught. */
+  run?: number
   letGo?: number[]
   /** Seconds until a seed that only the wind brought is worth a run again. */
   tired?: number
@@ -145,6 +148,8 @@ const PET_WAIT = 3
 const NEAR = 46
 /** How long it stands and watches a seed that is over the river, or hanging above it, before it lets it go. */
 const WATCH = 2.5
+/** How long it runs after the wind's seeds without catching one. */
+const RUNS = 8
 /** And how long the wind's seeds leave it cold after that. One the player sends always starts it off. */
 const TIRED = 10
 /** The longest it runs from a fright before it goes to ground wherever it has got to. */
@@ -253,12 +258,15 @@ function refuge(s: Shy, w: ShyWorld): Point {
   return best ?? { x: s.home.x, y: s.home.y }
 }
 
+/** Whether a seed leaves it cold: one it has let go of, or one of the wind's while it has had enough of those. */
+export const leftAlone = (s: Pick<Shy, 'letGo' | 'tired'>, seed: Pick<Seed, 'n' | 'by'>) =>
+  !!s.letGo?.includes(seed.n) || (!!s.tired && seed.by !== 'hero')
 /** The seed worth running for: the nearest one in the air that it can still reach inside its range. */
 function wanted(s: Shy, w: ShyWorld): Seed | undefined {
   let best: Seed | undefined,
     near = SIGHT
   for (const seed of w.seeds) {
-    if (seed.age < 0 || s.letGo?.includes(seed.n) || (s.tired && seed.by !== 'hero') || distance(seed, s.home) > LEASH + 60) continue
+    if (seed.age < 0 || leftAlone(s, seed) || distance(seed, s.home) > LEASH + 60) continue
     const d = distance(seed, s)
     if (d < near) {
       near = d
@@ -315,6 +323,8 @@ export function stepShy(s: Shy, dt: number, w: ShyWorld): ShyEvent[] {
       s.after = seed.n
       s.got = 0
       s.gift = false
+      s.stuck = s.run = 0
+      s.best = undefined
       // Only a seed the child sent starts the waiting again: one the wind brought is nobody's answer.
       if (seed.by === 'hero') {
         s.sitT = 0
@@ -407,9 +417,17 @@ export function stepShy(s: Shy, dt: number, w: ShyWorld): ShyEvent[] {
       // Over water or a hedge the seed is out of reach: it runs as near as it can and watches it go, for a while.
       const { x, y } = s
       go(s, aim, BOUND, dt, w.free ?? w.open)
-      if (distance(s, { x, y }) > 0.1) s.stuck = 0
-      else s.hop = 0
-      if ((s.stuck = (s.stuck ?? 0) + dt) > WATCH) {
+      if (distance(s, { x, y }) <= 0.1) s.hop = 0
+      // Running to and fro along the bank gets it nowhere. Only a seed that comes nearer, or lower, is worth more of a wait.
+      const gap = distance(s, seed) + Math.max(0, seed.h - 17)
+      if (s.best?.n !== seed.n) s.best = { n: seed.n, gap }
+      else if (gap < s.best.gap - 1) {
+        s.best.gap = gap
+        s.stuck = 0
+      }
+      s.stuck = (s.stuck ?? 0) + dt
+      s.run = (s.run ?? 0) + dt
+      if (s.stuck > WATCH || (s.run > RUNS && seed.by !== 'hero')) {
         // It lets go of all it could not run to either, or it would stand there for the next one, and the next.
         s.letGo = w.seeds.filter((q) => q === seed || !clearRun(s, q, w.free ?? w.open)).map((q) => q.n)
         s.tired = TIRED
@@ -439,6 +457,7 @@ export function stepShy(s: Shy, dt: number, w: ShyWorld): ShyEvent[] {
         w.seeds.splice(w.seeds.indexOf(seed), 1)
         s.got++
         s.caught++
+        s.run = 0
         // A seed the player sent is a gift. One the wind brought is only a game, and wins a little ease at most.
         if (seed.by === 'hero') {
           s.trust = Math.min(1, s.trust + (s.gift ? TRUST_MORE : TRUST_SEED))

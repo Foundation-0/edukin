@@ -26,7 +26,7 @@ import { GLAD, MORE, stepGlad, stroke, type Glad } from './stroke'
 import { GRAIN, answerOf, heardBoth } from './answers'
 import { FLOAT_LIFE, stepFloaters, type Floater } from './floats'
 import { HAND, STALK, headShed, landingGuess, release, stepSeeds, type SeedAir } from './seeds'
-import { BOLD, FETCH_AFTER, FOLLOW, freshShy, pet, stepShy, type Emote, type Shy } from './shy'
+import { BOLD, FETCH_AFTER, FOLLOW, freshShy, leftAlone, pet, stepShy, type Emote, type Shy } from './shy'
 import { createPebbles } from './pebble'
 import type { Clock, Ground, Head, Play, Seed } from './types'
 import { DRIFT, downwind } from './wind'
@@ -892,8 +892,11 @@ export function createPlayView(hooks: PlayHooks) {
     }
     if (scout.emote && (scout.emote.left -= dt) <= 0) scout.emote = undefined
   }
+  /** The seeds the Spriglet has let go of, kept while it is back at the hero's side. */
+  let past: Pick<Shy, 'letGo' | 'tired'> = {}
   /** Once it has joined, the Spriglet still cannot let a seed go by. */
   function tendPal(dt: number, env: PlayEnv) {
+    if (!pal && past.tired) past.tired = Math.max(0, past.tired - dt)
     // It is one kin: while it bounces and runs its round (cheer.ts) it is not off after seeds as well. And one that is
     // ready to change stays by the hero's side, glowing, and lets the seeds go by.
     if (cheering || env.lead !== 'pip' || env.hold || awaitingEvolution(g)?.id === 'pip') {
@@ -902,8 +905,8 @@ export function createPlayView(hooks: PlayHooks) {
     }
     if (!pal) {
       const at = scout ?? env.partner
-      if (seeds.some((s) => s.age >= 0 && distance(s, at) < 150)) {
-        pal = { ...freshShy(at, 0.99), state: 'sit', home: { x: env.hero.x, y: env.hero.y } }
+      if (seeds.some((s) => s.age >= 0 && distance(s, at) < 150 && !leftAlone(past, s))) {
+        pal = { ...freshShy(at, 0.99), ...past, state: 'sit', home: { x: env.hero.x, y: env.hero.y } }
         scout = undefined
       } else if (held) tendScout(dt, env)
       else scout = undefined
@@ -932,8 +935,10 @@ export function createPlayView(hooks: PlayHooks) {
       pal.state === 'peek' ||
       pal.state === 'flee' ||
       pal.state === 'home'
-    )
+    ) {
+      past = { letGo: pal.letGo, tired: pal.tired }
       pal = undefined
+    }
   }
 
   /**

@@ -128,10 +128,12 @@ export interface Answer {
   /** Still open, but looked at from enough sides for now: nothing more is asked for. */
   resting?: boolean
 }
-/** Whether every kind a wide-open question needs has been looked at. */
-const rests = (living: Living, id: InvestigationId) => {
-  const kinds = OPEN[id]?.kinds
-  return !!kinds && new Set(newest(living, id).map((r) => r.taxon)).size >= kinds
+/** A bush with nothing sweet on it says nothing about why bushes make something sweet. */
+const bare = (r: Reading) => r.investigation === 'shrub-fruit' && r.value === 0
+/** Whether a wide-open question has been looked at in enough kinds of thing to be let rest. */
+export function atRest(living: Living, key: AskKey): boolean {
+  const kinds = isInvestigation(key) ? OPEN[key]?.kinds : undefined
+  return !!kinds && new Set(newest(living, key as InvestigationId).filter((r) => !bare(r)).map((r) => r.taxon)).size >= kinds
 }
 /** `at` is the thing the kin asked about, when that is known. */
 export function answerTo(living: Living, key: AskKey, at?: string): Answer {
@@ -155,9 +157,11 @@ export function answerTo(living: Living, key: AskKey, at?: string): Answer {
     if (worked) return { done: true, readings: all.slice(0, 1), why: patterns[worked].conclusion.why }
     const settled = open.enough?.(living)
     if (settled) return { done: true, readings: settled }
-    if (rests(living, key)) return { done: false, readings: oneOfEach(all).slice(0, 2), resting: true }
+    const told = all.filter((r) => !bare(r))
+    if (atRest(living, key)) return { done: false, readings: oneOfEach(told).slice(0, 2), resting: true }
+    if (all.length && !told.length) return { done: false, readings: all.slice(0, 1), next: 'There was nothing sweet on it yet. When would there be?' }
     const { water, air } = heatOf(living)
-    const have = key === 'water-temp' ? [...water.slice(0, 1), ...(water.length ? air.slice(0, 1) : [])] : all.slice(0, 2)
+    const have = key === 'water-temp' ? [...water.slice(0, 1), ...(water.length ? air.slice(0, 1) : [])] : told.slice(0, 2)
     const next = stepsNow(living, key)[0] === key ? open.next : 'Now read the air as well, before the day changes. Which is warmer?'
     return { done: false, readings: have, ...(have.length ? { next } : {}) }
   }
@@ -210,10 +214,12 @@ function stepsNow(living: Living, key: AskKey): InvestigationId[] {
 /** Whether a look at this thing could still add something to a question: not when it has just been looked at. */
 function worthALook(living: Living, key: AskKey, s: Specimen): boolean {
   if (!isInvestigation(key)) return true
+  // After a bush with no fruit, only a ripe one has more to show.
+  if (key === 'shrub-fruit' && newest(living, key).length && !trial(living, key, s)?.value) return false
   const again = OPEN[key]?.again
   return !stepsNow(living, key).some((id) =>
     living.readings.some((r) => {
-      if (r.investigation !== id) return false
+      if (r.investigation !== id || bare(r)) return false
       // Another of a kind already looked at adds nothing to what kinds have in common.
       if (OPEN[key]?.kinds && r.taxon === s.taxon) return true
       if (r.specimen === s.id && (again === 'elsewhere' || living.t - r.t < HOUR)) return true
@@ -278,9 +284,10 @@ export function placeToTry(g: Game, key: AskKey, from: At = g.position): Try {
     return { why: open.again > HOUR ? 'Give it a day or so.' : 'Give it an hour or so.' }
   if (open?.again === 'elsewhere' && last) {
     const done = newest(living, id)
-    const others = nearestOf(from, (s) => fit(s) && !done.some((r) => r.specimen === s.id))
+    const others = nearestOf(from, (s) => fit(s) && worthALook(living, key, s))
     const at = others.find((s) => !done.some((r) => r.taxon === s.taxon)) ?? others[0]
     if (at) return { at }
+    if (key === 'shrub-fruit') return { why: 'No bush has anything ripe just now. Look again when summer is ending.' }
   } else if (about && fit(about)) return { at: about }
   const at = placeForTool(living, id, from)
   if (at) return { at }

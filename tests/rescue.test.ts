@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { SITE } from '../src/field/places'
 import { companion, join, loadGame, maxHp, newGame, saveGame, saveNews, type Game } from '../src/game'
 import { closeOff } from '../src/rescue'
 import { freshPlay } from '../src/play/save'
@@ -235,13 +236,17 @@ test('what was written before the cut is newer, so it wins over the older copy',
 
 test('what was only true on the visit before does not come back with a cut save', () => {
   const now = withBook()
-  now.valley = { ...now.valley!, brewing: null }
+  now.valley = { day: 3, brewing: null }
   const was = {
     ...now,
     unasked: ['thermometer'],
-    valley: { ...now.valley, brewing: { kind: 'frost', place: 'reed-pond', from: 0, until: 1e9 } },
+    valley: { ...now.valley, brewing: { kind: 'frost', at: { ...SITE.frost }, line: 'A hard frost is coming.', from: now.living!.t, until: now.living!.t + 600 } },
     sky: { ...now.sky, aboard: true },
   }
+  const whole = shelf()
+  whole.kept.set(KEY, JSON.stringify(was))
+  const kept = loadGame(whole)!
+  assert.ok(kept.unasked?.length && kept.valley?.brewing && kept.sky?.aboard, 'all three are there in a save that is not cut')
   const full = JSON.stringify(now)
   for (const cut of [full.indexOf('"living"') + 400, full.length - 3]) {
     const s = shelf()

@@ -158,6 +158,7 @@ export function questionsNear(taxon: TaxonId): (InvestigationId | PatternId)[] {
  * The question the companion asks about something it noticed: one the child has not heard yet if there is
  * one, picked by the seed and the count of notices so far. Undefined when nothing fits. `ready` says which questions
  * the child could go and try there and then: those come first, so a kin's question nearly always leads somewhere.
+ * `resting` ones have been looked at from enough sides, and are not asked again.
  */
 export function questionFor(
   taxon: TaxonId,
@@ -165,8 +166,10 @@ export function questionFor(
   seed: number,
   n: number,
   ready?: (key: InvestigationId | PatternId) => boolean,
+  resting?: (key: InvestigationId | PatternId) => boolean,
 ): InvestigationId | PatternId | undefined {
-  const all = questionsNear(taxon)
+  const near = questionsNear(taxon),
+    all = resting ? near.filter((k) => !resting(k)) : near
   if (!all.length) return undefined
   const fresh = all.filter((k) => !heard.includes(k))
   const now = ready ? fresh.filter(ready) : []
