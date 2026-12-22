@@ -1,0 +1,33 @@
+/**
+ * Sitting down. A child who touches nothing for a while, with a friend beside them and nobody asking anything, sits
+ * down on the ground, and a little later the buttons of the page fade away. There is nothing to do then, in good
+ * company. Any key, tap or movement of the mouse brings everything back at once.
+ *
+ * It runs on the seconds of the drawn frames and not on the physics clock, because it is about the child and the page:
+ * nothing in the valley depends on it. Nothing here is saved.
+ */
+/** Seconds without a touch until the explorer sits, and from then until the buttons begin to fade. */
+export const SIT_DOWN = 20
+export const FADE_AFTER = 6
+
+export interface Rest {
+  /** Seconds nothing has been touched. */
+  idle: number
+}
+export interface RestIn {
+  /** A companion walks with them. */
+  friend: boolean
+  /** The child is at something, or something is asked of them: they are on their feet. */
+  busy: boolean
+  /** Something is up that is not for them to answer (a note, a friend that looks at a flower): no time goes by. */
+  waits: boolean
+}
+export type Resting = 'up' | 'sits' | 'quiet'
+
+export const freshRest = (): Rest => ({ idle: 0 })
+export const restOf = (r: Rest): Resting => (r.idle >= SIT_DOWN + FADE_AFTER ? 'quiet' : r.idle >= SIT_DOWN ? 'sits' : 'up')
+export function restStep(r: Rest, i: RestIn, dt: number): Resting {
+  if (!i.friend || i.busy) r.idle = 0
+  else if (!i.waits && dt > 0) r.idle += dt
+  return restOf(r)
+}

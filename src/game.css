@@ -80,6 +80,14 @@ img.pixel,
 #hud button {
   pointer-events: auto;
 }
+/*
+ * A child who sits with a friend and touches nothing has the valley to themselves. Only the look of the buttons goes:
+ * they can still be tapped and reached with the keys. Any touch takes the class away, and they are back at once.
+ */
+body.resting #hud {
+  opacity: 0;
+  transition: opacity 3s ease;
+}
 .frame {
   background: #23304b;
   border: 3px solid #151c2e;

@@ -112,6 +112,8 @@ export interface Pose {
   rot: number
   dx: number
   lie: boolean
+  /** It sits. */
+  sits?: true
   /** How much of it is under water, as it swims, in pixels. */
   dip?: number
 }
@@ -129,6 +131,7 @@ export function easePose(p: Pose, to: Pose, h: number, tau = 0.09): Pose {
     rot: relax(p.rot, to.rot, tau, h),
     dx: relax(p.dx, to.dx, tau, h),
     lie: to.lie,
+    ...(to.sits ? { sits: true } : {}),
     ...(p.dip || to.dip ? { dip: relax(p.dip ?? 0, to.dip ?? 0, tau, h) } : {}),
   }
 }
@@ -825,7 +828,7 @@ function asking(k: Life, h: number, w: LifeWorld, out: LifeEvent[], rest: () => 
 
 // ---------- how that looks ----------
 
-const SITS: Pose = { sy: 0.9, rot: 0, dx: 0, lie: false }
+const SITS: Pose = { sy: 0.9, rot: 0, dx: 0, lie: false, sits: true }
 const LIES: Pose = { sy: 0.7, rot: 0, dx: 0, lie: true }
 const NOSE_DOWN = 0.2
 const still = (k: Life) => Math.hypot(k.vx, k.vy) < 12

@@ -144,7 +144,11 @@ test('told nothing: it stands where it is, low against the wind with its ears fl
   m.until(() => m.view.stance()?.still, 4, 'it braces')
   m.step(20)
   const s = m.view.stance()!
-  assert.ok(s.pose.rot < -0.05 && s.pose.sy < 0.96 && s.bent > 0, JSON.stringify(s))
+  assert.ok(s.pose.rot < -0.05 && s.pose.sy < 0.96, JSON.stringify(s))
+  // Its ears are not bent by the pose any more: they are a spring in the real wind (src/play/look.ts), which blows east
+  // here, and its eyes are half shut against it.
+  const { look } = m.view.debug.state()
+  assert.ok(look.x > 1 && look.ear !== 0 && look.face === 'sleepy', JSON.stringify(look))
   assert.equal(m.life(), undefined)
   assert.equal(m.view.partner(), undefined, 'the world still has the body')
   m.gust(1)

@@ -14,15 +14,25 @@ export interface Sprite extends Point {
   flip?: boolean
   priority?: number
   alpha?: number
+  /**
+   * An empty margin round the picture to the left, to the right and above, in painted pixels: room for an ear that
+   * blows out. The picture is as large, and stands where it would, as if it had none.
+   */
+  pad?: number
 }
-export function stamp(ctx: Ctx, { x, y, art, scale, flip, alpha }: Sprite) {
-  const w = Math.round(art.width * scale),
-    h = Math.round(art.height * scale)
+export function stamp(ctx: Ctx, { x, y, art, scale, flip, alpha, pad = 0 }: Sprite) {
+  const w = Math.round((art.width - 2 * pad) * scale),
+    h = Math.round((art.height - pad) * scale)
   ctx.save()
   if (alpha) ctx.globalAlpha = alpha
   ctx.translate(Math.round(x), Math.round(y))
   if (flip) ctx.scale(-1, 1)
-  ctx.drawImage(art, -Math.floor(w / 2), -h, w, h)
+  if (pad) {
+    // The margin is drawn at the exact scale of the picture in it, so each pixel of that is chosen as it was without.
+    const kx = w / (art.width - 2 * pad),
+      ky = h / (art.height - pad)
+    ctx.drawImage(art, -Math.floor(w / 2) - pad * kx, -h - pad * ky, art.width * kx, art.height * ky)
+  } else ctx.drawImage(art, -Math.floor(w / 2), -h, w, h)
   ctx.restore()
 }
 
@@ -58,7 +68,7 @@ export function stampSway(ctx: Ctx, sprite: Sprite, sway: number, rooted = 0) {
  */
 export function stampPosed(ctx: Ctx, sprite: Sprite, pose: { sy: number; rot: number; dx: number; dip?: number }, sway = 0, rooted = 0) {
   const at = { ...sprite, x: 0, y: 0 },
-    h = Math.max(1, Math.round(sprite.art.height * sprite.scale))
+    h = Math.max(1, Math.round((sprite.art.height - (sprite.pad ?? 0)) * sprite.scale))
   ctx.save()
   const x = Math.round(sprite.x + pose.dx),
     y = Math.round(sprite.y),

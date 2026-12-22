@@ -116,7 +116,7 @@ it does it whenever it is time, without ceremony. Another kin that was not told 
 | Explained | Before | After |
 |---|---|---|
 | Seeds go with the wind | It waits half way for the seeds of the clock in your hand | It waits where they really come down. Now and then it shakes a clock itself and races the seeds |
-| It is still behind a tree | In a gust it stands low where it is, its ears flying | It runs to the stillest air within reach and sits one step beside the best place, which is yours |
+| It is still behind a tree | In a gust it stands low where it is, its eyes half shut and its ears flying | It runs to the stillest air within reach and sits one step beside the best place, which is yours |
 | Warm air goes up over a rock | It chases any seed | It plucks one, lets go of it over a warm rock and looks after it with its whole head |
 | Water is quicker round the outside | It throws its stick in at its feet, where the water is slow | It throws it into the outer lane and runs along with it |
 | Rocks hold the warmth of the day | At dusk it lies down wherever you are | At dusk it lies on a rock, as long as that is warmer than the grass |
@@ -184,6 +184,40 @@ within 70 units of the cottage door.
 One body has one boss, highest first: a battle or a moment, something it has noticed, a show, a chase after seeds,
 a game with what you threw, what it was told, its own day, and following you. Each hands the body on with the place and
 the speed it has.
+
+### Somebody looks back
+
+A kin has a face, and each look on it answers something that is there (`src/play/look.ts`). The first of these that
+holds is what it shows:
+
+| Look | When |
+|---|---|
+| Shut | It sleeps, with its chin on the ground and its chest going up and down once in 3.2 seconds |
+| Glad | 1.2 seconds after a catch, 1.6 after a stroke, 2 after a right guess or an idea that came true. And as it meets you |
+| Head on one side | It wonders, or asks you something |
+| Up | A seed flies within 150 units. One you sent it follows to the end, one of the wind's for a moment |
+| Down | A loose thing moves within 40 units |
+| Eyelids low | It has little breath left, lies in the warm, is about to sleep or stands against a gust |
+| Open | Any other time. It blinks every three to six seconds, and one blink in five is a double one |
+
+Sit still beside it for eight seconds and it gives you one slow blink, half a second long. Small animals do that with
+somebody they feel safe with. It does it once each time you sit down, and nothing says so.
+
+**Its ears are a wind vane.** They are a spring (three swings a second, soon settled) in the real air at the height of
+its head, and they lean by the same rule as the flowers. They stream in a gust, hang behind a tree, flap as it lands and
+go back as it gallops. On Cindrift the flame of the tail does this, on Rillip the frills, on Zipfinch the crest and on
+Horolune the feelers. Shardle is a stone. With reduced motion they lean and do not swing. The picture is one of five, so
+a child sees which way the wind goes and roughly how much of it there is.
+
+The blinks have dice of their own, and what a kin looks like changes nothing that happens. At most one new picture is
+painted in a frame, 96 are kept, and until the new one is there the last one shows.
+
+**Sitting down.** Touch nothing for 20 seconds, with a friend beside you and nobody asking anything, and the explorer
+sits down on the ground. Six seconds later the buttons of the page fade away over three seconds. There is nothing to do,
+in good company. Any key, tap, movement of the mouse or focus brings them back at once, and they can be pressed and
+reached all the while (`src/play/rest.ts`, `body.resting` in `src/game.css`). It never happens in a battle, with a page
+open, with something in the hand or before the first friend. A note on the screen, or a friend who looks at something,
+stops the clock for a while.
 
 ### Touch first, lens second
 
@@ -258,6 +292,8 @@ Two things were taken away so the sky can be looked at:
 | `src/play/kinlife.ts` | What a kin's body feels, how it stands, and what it does with its day. Pure. |
 | `src/play/romp.ts` | What each of the six does with a thing the child throws. Pure. |
 | `src/play/day.ts` | Runs both of those with the body of the companion. |
+| `src/play/look.ts` | What the face of a kin shows, when it blinks, and where the wind has its ears. Pure. |
+| `src/play/rest.ts` | When the child sits down, and when the buttons may fade. Pure. |
 | `src/play/habits.ts` | What a kin was told, when it is time for it, the steps of it, where the air is still, and whether it worked. Pure. |
 | `src/play/life.ts` | Runs those steps with the body of the companion. |
 | `src/play/legs.ts` | How a kin trots, hops and turns, for the shows and for what it does by itself. |
@@ -272,8 +308,8 @@ Two things were taken away so the sky can be looked at:
 
 The world calls the view through one optional `play` entry, the same way it calls battles and moments. Rules have unit
 tests in `tests/play.test.ts` and `tests/meadow.test.ts`. What the companion does by itself is tested in
-`tests/calm.test.ts`, `tests/habits.test.ts`, `tests/life.test.ts`, `tests/kinlife.test.ts`, `tests/romp.test.ts` and
-`tests/day.test.ts`, and in a browser in `tests/kin.mjs`. Everything it leads a
+`tests/calm.test.ts`, `tests/habits.test.ts`, `tests/life.test.ts`, `tests/kinlife.test.ts`, `tests/romp.test.ts`,
+`tests/look-kin.test.ts` and `tests/day.test.ts`, and in a browser in `tests/kin.mjs`. Everything it leads a
 child to read goes through `tests/warm-words.test.ts`. `tests/play.mjs` plays the opening in a browser, then a second game for
 the kin that asks, hops, and fetches a clock, and for seeds that float. The airship's seeds are drawn by
 `src/sky/airfx.ts` and stepped by `src/sky/flight.ts`. Their rules are tested in `tests/sky-tufts.test.ts`, and

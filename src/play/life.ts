@@ -142,7 +142,7 @@ const LULL = 8
 /** The rocks have all been looked at in this many seconds. */
 const TURNS = 6
 const LYING: Pose = { sy: 0.72, rot: 0, dx: 0, lie: true }
-const SITTING: Pose = { sy: 0.9, rot: 0, dx: 0, lie: false }
+const SITTING: Pose = { sy: 0.9, rot: 0, dx: 0, lie: false, sits: true }
 const BOWED: Pose = { sy: 0.86, rot: 0, dx: 0, lie: false }
 
 export function createLife(host: LifeHost) {

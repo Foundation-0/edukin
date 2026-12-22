@@ -11,7 +11,7 @@ import type { Game, Id } from '../game'
 import type { Living, Sky, Specimen } from '../living/types'
 import { specimensOf, trailDistance } from '../living/specimens'
 import { BEANS_AT } from '../living/reach'
-import { creature } from '../art/creatures'
+import { creature, KIN_PAD, kinArt, kinReady, PLAIN, type Look } from '../art/creatures'
 import { creatureScale } from '../art/curiosity'
 import { glowOutline, drawGlint, drawSeed, emoteArt, heldArt, plantArt, PLANT_H, PLANT_W, tuftArt } from '../art/play'
 import type { Ctx } from '../art/pixel'
@@ -34,6 +34,8 @@ import { habitKey, type HabitId } from './habits'
 import { createLife } from './life'
 import { createDay } from './day'
 import { UPRIGHT, easePose, isUpright, type Pose } from './kinlife'
+import { EAR_Z, GLAD, freshLook, held as holds, lookStep, stanceOf, type LookIn } from './look'
+import { freshRest, restOf, restStep } from './rest'
 import { excessAt } from '../physics/heat'
 import type { Explained } from '../field/teach'
 import type { Fields } from '../physics/types'
@@ -83,6 +85,8 @@ export interface PlayHooks {
   call?: (id: Id) => void
   /** The companion may run to meet the child as the page opens. */
   greets?: () => boolean
+  /** The child has sat still with a friend for long enough that the buttons of the page may fade, or no longer does. */
+  resting?: (on: boolean) => void
 }
 
 /** What the world tells play each frame. */
@@ -115,6 +119,9 @@ export interface PlayEnv {
   partner: Point
   /** How fast it is going, units a second, for whoever takes over its body to go on from. */
   partnerVel?: Vel
+  /** Which way it looks while it follows or stands, 1 east and -1 west, and whether it is drawn grown. */
+  partnerFace?: 1 | -1
+  evolved?: boolean
   /** A moment, a battle or a ceremony has the valley: play waits. */
   hold: boolean
   /** Turns the hero to face the way the hands are working, when it is standing. */
@@ -205,6 +212,8 @@ const TREK: WalkTune = { top: RUN, a0: 1100, tau: 0.06 }
 const TROT_HOP = 4
 /** How high a flier hovers where it stands by the child, as the world draws it. */
 const HOVER = 4
+/** How far a kin that sits against a sitting child is drawn from its place, so that both faces are seen. */
+const ROOM_FOR_FACE = 5
 /** Once it waits, the kin moves again only when its place has shifted this far. */
 const SHIFT = 12
 /** Units between the footprints the hero leaves for a shy kin to follow, and the most that are kept. */
@@ -456,6 +465,12 @@ export function createPlayView(hooks: PlayHooks) {
         c: i % 3 ? '#fffbe0' : '#ffc2d6',
       })
   }
+  /** The same for the companion, whose face says so too, for so many seconds. */
+  const cheered = (seconds: number) => (at: Point) => {
+    glad(at)
+    cheer = Math.max(cheer, seconds)
+  }
+  let cheer = 0
 
   // ---------- one thing at a time ----------
 
@@ -479,7 +494,7 @@ export function createPlayView(hooks: PlayHooks) {
     seed: (env, at, h, tag) => oneSeed(env, at, h, 'show', tag),
     nextId: () => numbers.next++,
     sound: (s) => hooks.sound(s),
-    glad,
+    glad: cheered(GLAD.right),
     seen: (env, p, pad) => inView(env, p, pad),
     say: (text) => hooks.say?.(text),
     wonder: (on) => hooks.wondering?.(on),
@@ -576,7 +591,7 @@ export function createPlayView(hooks: PlayHooks) {
     },
     letFall: (env, id) => void loose.fling(looseWorld(env), id, { vx: 0, vy: 0, vz: 0, speed: 0, loft: 0 }),
     sound: (s) => hooks.sound(s),
-    glad,
+    glad: cheered(GLAD.right),
     seen: (env, p, pad) => inView(env, p, pad),
     leap: () => leapNow(),
     shelter: (env, at) => day.covers(env, at),
@@ -609,7 +624,7 @@ export function createPlayView(hooks: PlayHooks) {
     leap: () => leapNow(),
     sound: (s) => hooks.sound(s),
     call: (id) => hooks.call?.(id),
-    glad,
+    glad: cheered(GLAD.catch),
     dust: (at, n) => dust(at.x, at.y, n),
     drips(at) {
       for (let i = 0; i < 6; i++)
@@ -681,6 +696,137 @@ export function createPlayView(hooks: PlayHooks) {
     if (!quiver) return pose === UPRIGHT ? undefined : pose
     return { ...pose, dx: pose.dx + quiver.dx, rot: pose.rot + quiver.rot }
   }
+
+  // ---------- faces and ears ----------
+
+  /**
+   * The companion's look and the shy kin's (src/play/look.ts): how each stands, what its picture shows now, and how it
+   * last moved up or down. Never saved, and on dice of their own.
+   */
+  const faced = (salt: number) => ({ s: freshLook(salt ^ (g.living.seed | 0)), shown: PLAIN, of: '', high: 0, fell: 0 })
+  type Faced = ReturnType<typeof faced>
+  const friendFace = faced(0x2c1b3c6d),
+    shyFace = faced(0x297a2d39)
+  /** The shy kin has sat down by the child before, since the page opened. */
+  let satBefore = false,
+    shyCheer = 0
+  /** A new picture may still be painted before the next frame. One is enough: until it is there the last one shows. */
+  let mayPaint = true
+  const wear = (f: Faced, id: Id, evolved: boolean, look: Look): void => {
+    const of = `${id}${evolved}`
+    if (f.of !== of) {
+      // Another kin, or one that has grown: it begins with the picture that every kin has.
+      f.of = of
+      wear(f, id, evolved, PLAIN)
+      f.shown = PLAIN
+    }
+    if (typeof document !== 'undefined' && !kinReady(id, evolved, look)) {
+      if (!mayPaint) return
+      mayPaint = false
+      kinArt(id, evolved, look)
+    }
+    f.shown = look
+  }
+  /** The speed it came down with, if it touched the ground in this step. */
+  const touchdown = (f: Faced, hop: number, dt: number) => {
+    const v = (hop - f.high) / dt,
+      fell = f.fell
+    f.high = hop
+    f.fell = v < 0 ? -v : 0
+    return fell > 25 && (v >= 0 || hop <= 0) ? Math.min(fell, 200) : 0
+  }
+  /** What there is for its eyes and ears near a kin that stands here. */
+  const about = (env: PlayEnv, at: Point): Pick<LookIn, 'seed' | 'low' | 'wind'> => {
+    let seed: LookIn['seed']
+    for (const s of seeds) {
+      if (s.age < 0 || distance(s, at) > 150) continue
+      if (s.by === 'hero' || s.by === 'show') {
+        seed = 'sent'
+        break
+      }
+      seed = 'wild'
+    }
+    const thing = loose.nearest(at, 40, (q) => q.state !== 'rest' && q.state !== 'held' && q.state !== 'sunk')
+    return { seed, low: !!thing, wind: env.fields.wind(at.x, at.y, EAR_Z) }
+  }
+  function lookFriend(dt: number, env: PlayEnv, aim: Pose) {
+    const f = friendFace,
+      id = env.lead
+    if (!id) {
+      f.s = freshLook(f.s.dice)
+      f.shown = PLAIN
+      cheer = 0
+      return
+    }
+    const b = bodyNow(),
+      at = b ?? env.partner,
+      show = shows.view(),
+      stance = stanceOf(pose, aim),
+      asleep = day.dozes,
+      near = distance(at, env.hero) < 45
+    // It is glad to see the child, and as it runs its lap.
+    if (day.laps || (day.greeting && !asleep && !day.drowsy && near)) cheer = Math.max(cheer, 0.3)
+    const look = lookStep(
+      f.s,
+      {
+        ...about(env, at),
+        asleep,
+        stance,
+        glad: cheer,
+        wonders: (!!show && (show.phase === 'wonder' || show.phase === 'ask' || show.tilt > 0)) || day.asks,
+        gust: life.bracing ? (id === 'stone' ? 'shuts' : 'squints') : undefined,
+        breath: life.feels()?.breath ?? 1,
+        drowsy: day.drowsy || (stance === 'asleep' && !asleep),
+        // Gone off for a moment, it has not forgotten who sits there.
+        beside: near ? day.still : Math.min(day.still, 0.01),
+        vel: b ?? env.partnerVel ?? { vx: 0, vy: 0 },
+        face: b?.face ?? env.partnerFace ?? (at.x < env.hero.x ? 1 : -1),
+        landed: touchdown(f, b?.hop ?? 0, dt),
+        reduced: env.reduced,
+      },
+      dt,
+    )
+    cheer = 0
+    wear(f, id, !!env.evolved, look)
+  }
+  function lookShy(dt: number, env: PlayEnv, k: Shy) {
+    const f = shyFace,
+      sits = k.state === 'sit' && k.hop <= 0
+    if (sits && !satBefore) {
+      satBefore = true
+      shyCheer = GLAD.stroke
+    }
+    const look = lookStep(
+      f.s,
+      {
+        ...about(env, k),
+        asleep: false,
+        stance: sits ? 'sit' : 'stand',
+        glad: shyCheer,
+        wonders: k.state === 'nudge',
+        breath: 1,
+        drowsy: false,
+        beside: sits && distance(k, env.hero) < 60 ? stillAge : 0,
+        vel: { vx: k.vx ?? 0, vy: k.vy ?? 0 },
+        face: k.face,
+        landed: touchdown(f, k.hop, dt),
+        reduced: env.reduced,
+      },
+      dt,
+    )
+    shyCheer = 0
+    // Peeping out of the grass it is all eyes.
+    wear(f, 'pip', false, k.state === 'peek' ? { ...look, face: 'open', tilt: 0 } : look)
+  }
+
+  // ---------- sitting down with a friend ----------
+
+  const rest = freshRest()
+  let faded = false
+  const fade = (on: boolean) => {
+    if (on !== faded) hooks.resting?.((faded = on))
+  }
+
   /** What kin sight draws: one for each place of a grid round the hero. */
   const tracers: (Point & { n: number; age: number; v: Point; wet: boolean; rise: number })[] = []
 
@@ -1699,6 +1845,8 @@ export function createPlayView(hooks: PlayHooks) {
     mote('glint', seed.x, seed.y - seed.h, { life: 0.45, c: '#fffbe0' })
     play.tally.caught = (play.tally.caught ?? 0) + 1
     // A seed the wind brought is a quiet bonus; the first catch to write down is one the child sent.
+    if (k === shy) shyCheer = Math.max(shyCheer, GLAD.catch)
+    else cheer = Math.max(cheer, GLAD.catch)
     if (seed.by === 'hero' && inView(env, k)) {
       first('first-catch', k)
       if (env.lead === 'pip') day.proud()
@@ -1865,6 +2013,19 @@ export function createPlayView(hooks: PlayHooks) {
    */
   function update(real: number, env: PlayEnv) {
     env0 = env
+    mayPaint = true
+    const asked = shows.wondering || shows.view()?.phase === 'ask' || day.asks
+    fade(
+      restStep(
+        rest,
+        {
+          friend: !!env.lead,
+          busy: env.moving || env.hold || handsFull() || asked || day.playing,
+          waits: !!env.reading || !!env.noticing || shows.showing(),
+        },
+        real,
+      ) === 'quiet',
+    )
     hooks.heard?.({
       gust: Math.max(
         0,
@@ -1980,10 +2141,16 @@ export function createPlayView(hooks: PlayHooks) {
     // Last of all its own day. A show that waits its turn lets it finish a game, and nothing new begins meanwhile.
     day.step(dt, env, !env.hold && !env.noticing && !shows.on && (!shows.showing() || day.busy) && !pal && !scout && !life.on)
     if (day.at && (day.at.vx || day.at.vy)) brushPast(day.at, amidKin, env)
-    const aim = shows.on || (!life.on && (pal || scout)) ? UPRIGHT : !life.on && day.poses(env) ? day.aim(env) : life.aim
+    let aim = shows.on || (!life.on && (pal || scout)) ? UPRIGHT : !life.on && day.poses(env) ? day.aim(env) : life.aim
+    // A child who sits is lower, and a kin before them would hide their face. It makes a little room.
+    const by = life.legs ?? day.at
+    if (restOf(rest) !== 'up' && by && (aim.sits || aim.lie) && distance(by, env.hero) < 20)
+      aim = { ...aim, dx: aim.dx + (by.x < env.hero.x ? -ROOM_FOR_FACE : ROOM_FOR_FACE) }
     pose = easePose(pose, aim, dt)
     if (aim === UPRIGHT && isUpright(pose)) pose = UPRIGHT
     handOver(dt)
+    lookFriend(dt, env, aim)
+    if (shy) lookShy(dt, env, shy)
     // Nor does a sketch fly while the kin sleeps against the child: it waits.
     const sketch = nextSketch(sketches, env.sim, env.hold || !!env.noticing || !!env.reading || day.asleep)
     if (sketch) first(sketch.id, inView(env, sketch.at) ? sketch.at : env.partner)
@@ -2425,6 +2592,7 @@ export function createPlayView(hooks: PlayHooks) {
     if (shy && distance(p, { x: shy.x, y: shy.y - 10 }) < 18) {
       if (pet(shy) === 'purr') {
         hooks.sound('purr')
+        shyCheer = GLAD.stroke
         return true
       }
       return false
@@ -2500,10 +2668,13 @@ export function createPlayView(hooks: PlayHooks) {
   }
 
   function kinThing(k: Shy, env: PlayEnv): PlayThing {
-    const art = creature('pip'),
+    const art = kinArt('pip', false, shyFace.shown),
       scale = creatureScale('pip'),
-      w = Math.round(art.width * scale),
-      h = Math.round(art.height * scale)
+      // The picture has a margin to the sides and above, and is as large as without.
+      wide = art.width - 2 * KIN_PAD,
+      tall = art.height - KIN_PAD,
+      w = Math.round(wide * scale),
+      h = Math.round(tall * scale)
     const hidden = k.state === 'hide',
       peeking = k.state === 'peek'
     // In the long grass only its ears show; when it peeks it rises to its eyes.
@@ -2536,19 +2707,26 @@ export function createPlayView(hooks: PlayHooks) {
         const dw = Math.round(w * sx),
           dh = Math.round(h * sy)
         if (sunk) {
-          const show = Math.round(h * (1 - sunk))
+          const show = Math.round(h * (1 - sunk)),
+            rows = Math.round(tall * (1 - sunk)),
+            kx = w / wide,
+            ky = show / rows
           ctx.drawImage(
             art,
             0,
             0,
             art.width,
-            Math.round(art.height * (1 - sunk)),
-            -Math.floor(w / 2) + Math.round(tw),
-            -show,
-            w,
-            show,
+            KIN_PAD + rows,
+            -Math.floor(w / 2) + Math.round(tw) - KIN_PAD * kx,
+            -show - KIN_PAD * ky,
+            art.width * kx,
+            (KIN_PAD + rows) * ky,
           )
-        } else ctx.drawImage(art, -Math.floor(dw / 2), -dh, dw, dh)
+        } else {
+          const kx = dw / wide,
+            ky = dh / tall
+          ctx.drawImage(art, -Math.floor(dw / 2) - KIN_PAD * kx, -dh - KIN_PAD * ky, art.width * kx, art.height * ky)
+        }
         ctx.restore()
         if (sunk) {
           const tuft = tuftArt()
@@ -2992,13 +3170,17 @@ export function createPlayView(hooks: PlayHooks) {
     return c ? { x: c.x, y: c.y - 24, text: 'Pick', act: () => pick(c, env) } : undefined
   }
 
-  /** Which way its ears fly as it braces itself against a gust. */
-  const earsNow = () => {
-    if (!env0 || !life.bracing) return 0
-    const w = env0.fields.wind(env0.partner.x, env0.partner.y, SIGHT_Z)
-    let bent = clamp(w.x * 1.1, -7, 7)
-    if (!env0.reduced) bent += Math.sin(env0.sim * 17) * Math.min(1.6, Math.abs(bent) * 0.4)
-    return Math.round(bent)
+  /** Where the companion is while something has its body: a show, an idea of its own, a chase, its own day. */
+  function bodyNow() {
+    const b = shows.body ?? life.legs
+    if (b) return { x: b.x, y: b.y, hop: b.leap.z + over, face: b.face, ...b.vel }
+    const k = pal ?? scout
+    if (k) {
+      const v = 'vel' in k ? k.vel : { vx: k.vx ?? 0, vy: k.vy ?? 0 }
+      return { x: k.x, y: k.y, hop: k.hop + over, face: k.face, ...v }
+    }
+    const d = day.at
+    return d && { x: d.x, y: d.y, hop: d.hop + over, face: d.face, vx: d.vx, vy: d.vy }
   }
 
   return {
@@ -3039,40 +3221,32 @@ export function createPlayView(hooks: PlayHooks) {
     },
     /** Where the lead kin is while it plays, for the world to draw it there. */
     partner: () => {
-      const show = shows.view()
-      if (show) {
-        const b = show.body
-        // Its ears stream with the air it stands in, or its head is on one side.
-        let bent = 0
-        if (show.ears > 0 && env0) {
-          const w = env0.fields.wind(b.x, b.y, SIGHT_Z)
-          bent = clamp(w.x * 1.1, -7, 7) * Math.min(1, show.ears * 4)
-          if (!env0.reduced) bent += Math.sin(env0.sim * 17) * Math.min(1.6, Math.abs(bent) * 0.4)
-        } else if (show.tilt > 0) bent = b.face * 3
-        return { x: b.x, y: b.y, hop: b.leap.z + over, face: b.face, bent: Math.round(bent), ...b.vel, pose: poseNow() }
-      }
-      if (life.legs) {
-        const b = life.legs
-        return { x: b.x, y: b.y, hop: b.leap.z + over, face: b.face, bent: 0, ...b.vel, pose: poseNow() }
-      }
-      const k = pal ?? scout
-      if (!k && day.at) {
-        const b = day.at
-        return { x: b.x, y: b.y, hop: b.hop + over, face: b.face, bent: earsNow(), vx: b.vx, vy: b.vy, pose: poseNow() }
-      }
-      if (!k) return undefined
-      const v = 'vel' in k ? k.vel : { vx: k.vx ?? 0, vy: k.vy ?? 0 }
-      return { x: k.x, y: k.y, hop: k.hop + over, face: k.face, bent: 0, ...v, pose: poseNow() }
+      const b = bodyNow()
+      return b && { ...b, pose: poseNow() }
     },
     /**
-     * How the companion holds itself where it follows or stands: braced against a gust with its ears flying, or on its
-     * way back to upright. Undefined when it stands as it always does. `hush` is how much less it bobs, 0 to 1, and
-     * `up` how high it still is from what it did last.
+     * How the companion holds itself where it follows or stands: braced against a gust, or on its way back to upright.
+     * Undefined when it stands as it always does. `hush` is how much less it bobs, 0 to 1, and `up` how high it still
+     * is from what it did last.
      */
-    stance: (): { pose: Pose; bent: number; still: boolean; hush: number; up: number } | undefined => {
+    stance: (): { pose: Pose; still: boolean; hush: number; up: number } | undefined => {
       const now = poseNow()
       if (!env0 || (!now && !life.bracing && !hush && !over)) return undefined
-      return { pose: now ?? UPRIGHT, bent: earsNow(), still: life.bracing || day.stroked(env0), hush, up: over }
+      return { pose: now ?? UPRIGHT, still: life.bracing || day.stroked(env0), hush, up: over }
+    },
+    /** The picture of the companion now, and how to hold that. A picture of one that lies is not squashed besides. */
+    looks: (): { look: Look; pose?: Pose } => {
+      const now = poseNow()
+      return { look: friendFace.shown, pose: now && holds(friendFace.shown.stance, now) }
+    },
+    /** What the child does while they touch nothing: they are on their feet, or sit, or have sat for a while. */
+    get resting() {
+      return restOf(rest)
+    },
+    /** The child touched something, or a panel is open. */
+    stirred() {
+      rest.idle = 0
+      fade(false)
     },
     /** The world may let the companion notice something: nothing has just been asked of the child. */
     mayNotice: () => !calm || !env0 || mayNotice(calm, env0.sim),
@@ -3100,7 +3274,11 @@ export function createPlayView(hooks: PlayHooks) {
      * The child taps the companion. True when that was a stroke: it leans into the hand and purrs. A second tap within
      * a few seconds is for its page, and so is one while it is at something else.
      */
-    stroke: (env: PlayEnv) => !shows.on && !life.up && day.stroke(env),
+    stroke(env: PlayEnv) {
+      const felt = !shows.on && !life.up && day.stroke(env)
+      if (felt) cheer = Math.max(cheer, GLAD.stroke)
+      return felt
+    },
     /** The page has just opened: where the companion starts from to come and meet the child, if it does. */
     arrive(env: PlayEnv): Point | undefined {
       if (env0 || hooks.greets?.() === false) return undefined
@@ -3177,6 +3355,9 @@ export function createPlayView(hooks: PlayHooks) {
         pal: pal ? { state: pal.state } : undefined,
         sown: play.sown.length,
         firsts: Object.keys(play.firsts),
+        look: { ...friendFace.shown, x: friendFace.s.ear.x },
+        shyLook: { ...shyFace.shown, x: shyFace.s.ear.x },
+        rest: { idle: rest.idle, is: restOf(rest) },
         springs: springs.size(),
         loose: loose.list().length,
         holding: held ? 'clock' : (loose.held?.kind ?? 'none'),
@@ -3189,6 +3370,8 @@ export function createPlayView(hooks: PlayHooks) {
       }),
       /** For the checks: the companion's own day, with the waiting done. */
       day: (act: 'ask' | 'proud' | 'tired' | 'rested') => !!env0 && day.force(act, env0),
+      /** For the checks: the child has touched nothing for this many seconds. */
+      untouched: (seconds: number) => void (rest.idle = seconds),
       /** The loose things about the hero: what each is, where it lies and what it is doing. */
       looseNow: () => loose.list().map((q) => ({ id: q.id, kind: q.kind, state: q.state, x: q.x, y: q.y, z: q.z })),
       /** For the checks: puts a loose thing in the world, lying still or already on its way. Returns its id. */

@@ -3,7 +3,8 @@
  * sits there when a gust comes, and the wind on its fur is a good deal less there. One that was told nothing stays
  * and braces. The wind is the real one: a gust front is sent, and what is measured is what the body feels. And it has a
  * day of its own: it comes to meet the child, is stroked, brings back what is thrown, and falls asleep against a child
- * who keeps still. Needs a
+ * who keeps still. It has a face for all of that, and ears that hang in the real wind. And a child who touches nothing
+ * sits down with it, and the buttons of the page fade until the next touch. Needs a
  * dev server (npm run dev) at BASE_URL (default http://127.0.0.1:5191/valley/). Run on its own:
  * node --import tsx tests/kin.mjs. With MOBILE=1 the page is a phone. SHOTS=<folder> saves pictures.
  */
@@ -11,6 +12,7 @@ import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { chromium } from 'playwright'
 import { skipCreator } from './lib/creator.mjs'
+import { earTarget } from '../src/play/look.ts'
 
 const base = process.env.BASE_URL || 'http://127.0.0.1:5191/valley/'
 const mobile = !!process.env.MOBILE
@@ -68,6 +70,8 @@ const life = (page) =>
     const s = window.edumonDev.play.state()
     return { habit: s.habit, body: s.body, pal: s.pal }
   })
+/** The face of the companion, how it holds itself, its ears as drawn, and where the wind has them (`x`, east of upright). */
+const looks = (page) => page.evaluate(() => window.edumonDev.play.state().look)
 /** A place near home from which there is somewhere to do `id`, with the hero and the kin there. */
 const place = (page, id) =>
   page.evaluate((id) => {
@@ -293,6 +297,7 @@ assert.deepEqual(still, lively, 'reduced motion changes what is drawn and nothin
   await tap()
   await page.waitForTimeout(350)
   await shot(page, 'stroked')
+  assert.equal((await looks(page)).face, 'glad', 'it is glad of a stroke')
   assert.equal(await page.locator('#overlay').isHidden(), true, 'a stroke opens nothing')
   await tap()
   await page.locator('#overlay').waitFor({ state: 'visible' })
@@ -360,12 +365,183 @@ assert.deepEqual(still, lively, 'reduced motion changes what is drawn and nothin
   assert.ok((await now()).still >= 60)
   await page.waitForTimeout(2500)
   await shot(page, 'sleeps')
+  const { face, stance } = await looks(page)
+  assert.deepEqual([face, stance], ['shut', 'asleep'])
   await page.keyboard.down('ArrowLeft')
   await page.waitForTimeout(900)
   await page.keyboard.up('ArrowLeft')
   assert.notEqual((await now()).act, 'sleep')
   const kept = await page.evaluate(() => JSON.stringify(window.edumonDev.g.play))
   assert.doesNotMatch(kept, /breath|tremble|askedAt|playedAt|stroke/, 'and none of it is in the save')
+  await page.close()
+}
+
+// 7. Its ears hang in the air it stands in: behind a tree they are nearly still while they stream out in the open.
+{
+  const page = await valley()
+  /**
+   * A gust goes over both places, with the kin at `p`: how far its ears are over, and what the same seconds of wind do
+   * in the open. (Without one, a lull in the open can be as quiet as the lee for a second or two.)
+   */
+  const ears = async (p) => {
+    await page.evaluate((p) => {
+      const d = window.edumonDev
+      Object.assign(d.g.position, d.openSpot({ x: p.x - 16, y: p.y + 10 }))
+      window.edumonWorld.placePartner(p)
+      d.physics.gust(p.x, p.y)
+    }, p)
+    // (It is kept there: the wind is full of seeds, and it would be off after them.)
+    const seen = await page.evaluate(async ({ open, p }) => {
+      const d = window.edumonDev,
+        end = d.physics.state().tick + 3000,
+        out = []
+      let from = d.physics.state().tick
+      while (d.physics.state().tick < Math.min(end, from + 420)) {
+        await new Promise((r) => requestAnimationFrame(r))
+        window.edumonWorld.placePartner(p)
+        // While it leaps after a seed its ears flap. And the swing of the first moment after that is left out.
+        if (d.play.state().pal) {
+          from = d.physics.state().tick
+          out.length = 0
+        }
+        if (d.physics.state().tick < from + 45) continue
+        out.push({
+          x: d.play.state().look.x,
+          here: d.physics.field(p.x, p.y, 0.4).wind,
+          open: d.physics.field(open.x, open.y, 0.4).wind,
+        })
+      }
+      return out
+    }, { open: lively.from, p })
+    const mean = (of) => seen.reduce((sum, s) => sum + Math.min(3, Math.abs(of(s))), 0) / seen.length
+    return { are: mean((s) => s.x), here: mean((s) => earTarget(s.here)), open: mean((s) => earTarget(s.open)) }
+  }
+  const out = await ears(lively.from),
+    lee = await ears(lively.seat),
+    said = JSON.stringify({ out, lee })
+  assert.ok(out.are > 0.8 && Math.abs(out.are - out.here) < 0.4, `they stream with the wind in the open: ${said}`)
+  assert.ok(Math.abs(lee.are - lee.here) < 0.4, said)
+  assert.ok(lee.are < 0.75 * lee.open, `behind the tree they hang, while the same wind blows outside: ${said}`)
+  await page.close()
+}
+
+// 8. A child who touches nothing sits down with a friend, and later the buttons fade. They are there again at once.
+for (const reduced of [false, true]) {
+  const page = await valley({ reduced })
+  const hud = () => page.evaluate(() => +getComputedStyle(document.querySelector('#hud')).opacity),
+    rests = (is) => page.waitForFunction((is) => window.edumonDev.play.state().rest.is === is, is, { timeout: 90_000 }),
+    faded = () => page.waitForFunction(() => +getComputedStyle(document.querySelector('#hud')).opacity === 0, null, { timeout: 8000 }),
+    quiet = async () => {
+      await page.evaluate(() => window.edumonDev.play.untouched(26.1))
+      await rests('quiet')
+      await faded()
+    }
+  if (!reduced) {
+    // Once with all the waiting. (An idea of the kin's may come between: then the child is asked, and is on their feet.)
+    await rests('sits')
+    await page.waitForTimeout(400)
+    assert.equal(await hud(), 1, 'the buttons stay for a while after the child has sat down')
+    await shot(page, 'rests')
+    await rests('quiet')
+    await page.waitForTimeout(700)
+    const half = await hud()
+    assert.ok(half > 0.2 && half < 1, `they fade slowly: ${half}`)
+    await faded()
+    await shot(page, 'quiet')
+  } else {
+    await page.evaluate(() => window.edumonDev.play.untouched(26.1))
+    await rests('quiet')
+    await page.waitForTimeout(60)
+    assert.equal(await hud(), 0, 'with less motion they go at once')
+  }
+  // Only the look of them goes: each can still be found and pressed.
+  const style = await page.evaluate(() => {
+    const b = document.querySelector('#hud button'),
+      s = getComputedStyle(b)
+    return { events: s.pointerEvents, shown: s.display !== 'none' && s.visibility === 'visible', tab: b.tabIndex }
+  })
+  assert.deepEqual(style, { events: 'auto', shown: true, tab: 0 })
+  // A key that means nothing else.
+  await page.keyboard.press('Shift')
+  assert.equal(await hud(), 1, 'a key brings them back at once')
+  await quiet()
+  // A finger, or the mouse, on the open valley.
+  const at = await page.evaluate(() => {
+    const { hero } = window.edumonWorld.stage
+    return window.edumonWorld.toScreen({ x: hero.x, y: hero.y + 40 })
+  })
+  await (mobile ? page.touchscreen.tap(at.x, at.y) : page.mouse.move(at.x, at.y))
+  assert.equal(await hud(), 1, 'and so does a touch')
+  await page.waitForTimeout(1500)
+  await quiet()
+  await page.keyboard.press('Tab')
+  assert.equal(await hud(), 1, 'and the Tab key')
+  await quiet()
+  // Focus that comes without a key: from a screen reader, or a switch.
+  await page.evaluate(() => {
+    document.activeElement?.blur()
+    document.querySelector('#hud button:last-of-type').focus()
+  })
+  assert.equal(await hud(), 1, 'and the focus that lands on one')
+  assert.equal(await page.evaluate(() => document.body.classList.contains('resting')), false)
+  // An open page is no rest.
+  await page.evaluate(() => document.activeElement?.blur())
+  await page.keyboard.press('Escape')
+  await page.locator('#overlay').waitFor({ state: 'visible' })
+  await page.evaluate(() => window.edumonDev.play.untouched(26.1))
+  await page.waitForTimeout(300)
+  assert.equal(await hud(), 1)
+  await page.close()
+}
+
+// 9. A picture held still is the same picture twice, whatever face the kin has: nothing about it moves in the drawing.
+{
+  const page = await valley()
+  for (const how of ['as it stands', 'stroked']) {
+    if (how === 'stroked') {
+      // A finger is slower than a kin that runs after a seed: the tap is for one that stands. A second tap soon after
+      // a stroke opens its page, so between two tries there is time.
+      let glad = false
+      for (let i = 0; i < 5 && !glad; i++) {
+        if (i) await page.waitForTimeout(3500)
+        await page.waitForFunction(() => !window.edumonDev.play.state().pal, null, { timeout: 20_000 })
+        const at = await page.evaluate(() => {
+          const { partner } = window.edumonWorld.stage
+          return window.edumonWorld.toScreen({ x: partner.x, y: partner.y - 13 })
+        })
+        await (mobile ? page.touchscreen.tap(at.x, at.y) : page.mouse.click(at.x, at.y))
+        await page.waitForTimeout(200)
+        glad = (await looks(page)).face === 'glad'
+      }
+      assert.ok(glad, 'it is glad of a stroke')
+    }
+    const same = await page.evaluate(() => {
+      const d = window.edumonDev,
+        t = d.g.living.t,
+        canvas = document.querySelector('#world')
+      const drawn = () => {
+        d.g.living.t = t
+        window.edumonWorld.draw()
+        const px = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data
+        let h = 0x811c9dc5
+        for (let i = 0; i < px.length; i++) h = Math.imul(h ^ px[i], 0x01000193)
+        return h >>> 0
+      }
+      d.stir.exaggerate(0)
+      const was = JSON.stringify(d.play.state().look)
+      // Shadows are finished a few at a time after arriving (tests/engine.mjs), so the picture may still change once.
+      let held = 0
+      for (let i = 0, last = -1; i < 600 && held < 40; i++) {
+        const now = drawn()
+        held = now === last ? held + 1 : 0
+        last = now
+      }
+      d.stir.exaggerate(1)
+      return { held, look: was === JSON.stringify(d.play.state().look), face: d.play.state().look.face }
+    })
+    assert.ok(same.held >= 40 && same.look, `${how}: ${JSON.stringify(same)}`)
+    if (how === 'stroked') assert.equal(same.face, 'glad')
+  }
   await page.close()
 }
 

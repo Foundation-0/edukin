@@ -349,6 +349,8 @@ const playView = createPlayView({
   },
   // Not where a page is opened to try something out, nor when the friend is waiting to grow.
   greets: () => !playtest && !inFlight && awaitingEvolution(g)?.id !== g.lead,
+  // Sitting with a friend and touching nothing: the buttons fade, and are there again at the first touch.
+  resting: (on) => document.body.classList.toggle('resting', on),
 })
 const field = world(canvas, g, {
   paused: () => inFlight || (!!g.battle && !inField()) || !overlay.hidden,
@@ -1765,6 +1767,17 @@ document.addEventListener('click', (e) => {
   const source = target.closest<HTMLElement>('[data-do]')
   if (source?.dataset.do) dispatch(source.dataset.do, source)
 })
+// The first touch of any kind and the child is no longer at rest: the buttons are back before it does anything else.
+// (A browser also reports a pointer that has not moved, when the page moves under it.)
+for (const kind of ['keydown', 'pointerdown', 'pointermove', 'wheel', 'focusin'] as const)
+  document.addEventListener(
+    kind,
+    (e) => {
+      if (e instanceof PointerEvent && kind === 'pointermove' && !e.movementX && !e.movementY) return
+      playView.stirred()
+    },
+    { capture: true, passive: true },
+  )
 const CARD_KEYS = ['k', 'p', 't', 'b', 'j', 'n', 'y', 'f', 'g', 'o', 'm']
 document.addEventListener('keydown', (e) => {
   if (inFlight || e.altKey || e.ctrlKey || e.metaKey) return

@@ -31,13 +31,14 @@ import type { Walk } from './music/feet'
 import { sites, type Site } from './sites'
 import { flag } from './art/flags'
 import { projectState } from './fieldwork'
-import { creature } from './art/creatures'
+import { creature, kinArt, KIN_PAD } from './art/creatures'
 import type { BattleView } from './clash/view'
 import type { MomentView, ViewEnv } from './field/view'
 import type { BeaconView } from './field/beacon'
 import type { FxEnv } from './clash/fx'
 import { drawOverlay, drawRing, drawUnit } from './clash/stage'
 import { explorer } from './art/village'
+import { SITTING } from './art/explorer'
 import { painter, rng, sheet } from './art/pixel'
 import { silhouette, specimenSprite } from './art/specimens'
 import {
@@ -2727,11 +2728,11 @@ export function world(
       const phase = Math.sin(clock * 3 + x * 0.1),
         flying = id === 'volt' || id === 'luna',
         sitting = isPet && !!notice && distance({ x, y }, notice.at) < 2
-      const romp = isPet ? events.play?.partner() : undefined
+      const romp = isPet ? events.play?.partner() : undefined,
+        looks = isPet ? events.play?.looks() : undefined
       // Braced in a gust, or on its way up again (src/play/kinlife.ts).
       const stance = isPet ? events.play?.stance() : undefined
-      const bent = romp?.bent || stance?.bent || 0
-      const pose = romp?.pose ?? stance?.pose
+      const pose = looks?.pose
       const bob = flying
         ? 4 + phase * (sitting ? 0.5 : 2)
         : sitting
@@ -2741,30 +2742,32 @@ export function world(
             Math.max(0, isPet && bar.bar >= 0 ? Math.sin(bar.phase * 4 * Math.PI) : Math.sin(clock * 3.4 + (isPet ? 0 : x))) *
             (isPet && (walking || !!notice) ? 3 : 1.5)
       const hop = romp ? romp.hop : bob * (1 - (stance?.hush ?? 0)) + (stance?.up ?? 0)
-      const art = creature(id, isPet && shownEvolved(active(g), g))
+      const evolved = isPet && shownEvolved(active(g), g),
+        // The face it has now, and its ears as the wind holds them (src/play/look.ts).
+        art = looks ? kinArt(id, evolved, looks.look) : creature(id, evolved),
+        pad = looks ? KIN_PAD : 0,
+        tall = art.height - pad
       // Every kin is painted looking west, so the picture is turned round for one that looks east.
       // The companion turns to look at what it has noticed, and sits still once it is there.
       const flip = romp
         ? romp.face > 0
-        : isPet && notice
-          ? notice.s.x > x
-          : isPet && wall < lookUntil
-            ? lookFlip
-            : x < hero.x
+        : isPet
+          ? looksEast(x)
+          : x < hero.x
       if (isPet && ceremony?.id === id) {
         // The ceremony paints this companion itself (see below).
-        return y - s * art.height
+        return y - s * tall
       }
       // Sitting or lying beside the child it is in front of them: it is the smaller of the two.
       const priority = romp?.pose && romp.pose.sy < 0.95 ? y + 10 : y
       // The companion is the tune (docs/music.md): it lifts a little on each note it sings (src/stir).
       const sung = isPet ? Math.round(2.4 * stir.voice(id)) : 0
-      mobs.push({ x, y: y - hop - sung, art, scale: s, flip, priority, cast: 'round', ground: y, ...(bent ? { sway: bent, rooted: 0.45 } : {}), ...(pose ? { pose } : {}) })
+      mobs.push({ x, y: y - hop - sung, art, scale: s, flip, priority, cast: 'round', ground: y, ...(pad ? { pad } : {}), ...(pose ? { pose } : {}) })
       if (isPet && settled) friend = mobs[mobs.length - 1]
       if (isPet && !ceremony && ready?.id === id) {
         // Ready to grow: a soft pulsing light behind it, sparkles, and a "!" over its head.
-        const top = y - hop - s * art.height,
-          h = s * art.height
+        const top = y - hop - s * tall,
+          h = s * tall
         mobs.push({
           x,
           y,
@@ -2995,7 +2998,7 @@ export function world(
     }
     mobs.push({
       ...hero,
-      art: explorer(facing, walking ? [1, 0, 2, 0][Math.floor(step) % 4] : 0),
+      art: explorer(facing, heroFrame()),
       scale: 1,
       cast: 'round',
     })
@@ -3042,7 +3045,6 @@ export function world(
     // Under a crown the hero is drawn again over the leaves, with a clear outline and a soft glow, so a child never loses
     // their own explorer. Behind something solid they show through it, fainter.
     if (heroUnder) {
-      const step0 = walking ? [1, 0, 2, 0][Math.floor(step) % 4] : 0
       const hx = Math.round(hero.x),
         hy = Math.round(hero.y - 14)
       ctx.globalAlpha = 0.3
@@ -3057,7 +3059,7 @@ export function world(
       ctx.ellipse(hx, hy, 13, 18, 0, 0, Math.PI * 2)
       ctx.stroke()
       ctx.globalAlpha = heroUnder === 'solid' ? 0.6 : 0.9
-      stamp(ctx, { ...hero, art: explorer(facing, step0), scale: 1 })
+      stamp(ctx, { ...hero, art: explorer(facing, heroFrame()), scale: 1 })
       ctx.globalAlpha = 1
     }
     // And so is a friend who sits or sleeps against them there, or the child would not know that it came.
@@ -3461,6 +3463,10 @@ export function world(
       })
   }
   const thingName = (th: Thing) => (th.kind === 'instrument' ? instruments[th.id].name : signLabel(g, th.id))
+  /** A companion that follows or stands looks at what it has noticed, or where the child just pointed, or at the child. */
+  const looksEast = (x: number) => (notice ? notice.s.x > x : wall < lookUntil ? lookFlip : x < hero.x)
+  /** The picture of the explorer: in stride, standing, or down on the ground beside a friend. */
+  const heroFrame = () => (walking ? [1, 0, 2, 0][Math.floor(step) % 4] : (events.play?.resting ?? 'up') === 'up' ? 0 : SITTING)
   /** What the kin moment needs to draw itself: the camera, the size of the view and the clock. */
   /** What play needs to know about the valley this frame. */
   function playEnv(): PlayEnv {
@@ -3484,6 +3490,8 @@ export function world(
       lead: companionHere() && !fighting() ? g.lead : undefined,
       partner,
       partnerVel,
+      partnerFace: looksEast(partner.x) ? 1 : -1,
+      evolved: companionHere() && shownEvolved(active(g), g),
       hold: fighting() || !!events.moment?.active || !!ceremony || !!shot || !!reveal,
       noticing: !!notice || document.body.classList.contains('celebrating'),
       reading: !!document.getElementById('notice')?.textContent,
@@ -3664,6 +3672,8 @@ export function world(
   /** One drawn frame. `real` is the seconds since the last one; `dt` is the same, capped, for easing the picture. */
   function runFrame(real: number, dt: number) {
     followFinger()
+    // With a card or a page open the child is at something.
+    if (events.paused()) events.play?.stirred()
     if (!events.paused()) {
       // One second of walking the world is one game minute.
       owed += real * MINUTES_PER_SECOND

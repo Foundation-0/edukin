@@ -18,6 +18,7 @@ import {
   CROWN_REACH,
   LEASH,
   SIT_AFTER,
+  SLEEP_AFTER,
   STRAY,
   TOUCHING,
   TOY_REACH,
@@ -87,6 +88,8 @@ export const TWICE = 3
 const FAR = 440
 /** Seconds after it has met the child, been stroked or given a thing back in which it only has eyes for the child. */
 const DEVOTED = 9
+/** Its lids hang for this many seconds before it sleeps. */
+const DROWSY = 14
 /** How long a stroke is felt. */
 const STROKED = 1.3
 /** The places it knows of are looked for again after this many seconds. */
@@ -468,6 +471,26 @@ export function createDay(host: DayHost) {
     },
     get asleep() {
       return !!k && k.act === 'sleep' && k.there
+    },
+    /** Its eyes are shut: against the child, or in the dark until it hears them. */
+    get dozes() {
+      return own() && !playing() && ((k!.act === 'sleep' && k!.there) || (k!.act === 'greet' && k!.step === 10))
+    },
+    /** About to sleep beside a child who has kept still for long, or only just awake. */
+    get drowsy() {
+      return own() && !playing() && (k!.act === 'stretch' || (k!.act === 'greet' && k!.step === 11) || (k!.act === 'lean' && still > SLEEP_AFTER - DROWSY))
+    },
+    /** It bows before the child, with something to play with put down between them. */
+    get asks() {
+      return own() && k!.act === 'ask' && k!.step === 4
+    },
+    /** It runs its lap. */
+    get laps() {
+      return own() && k!.act === 'proud'
+    },
+    /** Seconds the child has kept still. */
+    get still() {
+      return still
     },
     /** It has something of its own in hand: no time for a show, for an idea, or for something to notice. */
     get busy() {
