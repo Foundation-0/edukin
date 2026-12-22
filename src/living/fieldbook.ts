@@ -567,13 +567,13 @@ export function openFieldbook(panel: HTMLElement, g: Game, hooks: BookHooks, tab
       linked = (g.linked ?? []).includes(key),
       pair = linked ? null : pairOf(g, key),
       // While the question is open only the two pictures it is about are on the page.
-      slots = pair ? [pair.a, pair.b] : byField(g, key),
-      newest = sightingsOf(g, key).at(-1)!
+      slots = pair ? [pair.a, pair.b] : byField(g, key)
     const title = linked
       ? def.name
       : pair
         ? `${sightingTitle(pair.a)} and ${sightingTitle(pair.b)}`
-        : `${sightingTitle(newest)}: where else?`
+        : // Named after the first picture on the page: a later one may be about something else as well.
+          `${sightingTitle(slots[0])}: where else?`
     return `<article class="fb-card pg${linked ? ' found' : pair ? ' ready' : ''}" id="fb-pg-${key}" tabindex="-1">
       <header><div><h2>${esc(title)}</h2></div>${
         linked ? `<span class="fb-badge found">${svg(Check, 14)} Same in two places</span>` : ''

@@ -10,7 +10,7 @@ import { eventPossible, weatherReason } from '../src/field/sim'
 import { KINDS, type EventKind } from '../src/field/places'
 import { kinCall } from '../src/curiosity/calls'
 import { noteOvernight } from '../src/play/grown'
-import { EVENT_PATIENCE, GREW, HINTS, nextQuestion, noteSeeds, pillShown, resetTrailClock, riverDownwind, QUIET_START_MS, SEED_QUIET_MS, EVENT_QUESTION } from '../src/curiosity/trail'
+import { EVENT_PATIENCE, GREW, HINTS, nextQuestion, noteSeeds, noteShy, SHY_ASKS, pillShown, resetTrailClock, riverDownwind, QUIET_START_MS, SEED_QUIET_MS, EVENT_QUESTION } from '../src/curiosity/trail'
 import { DEFAULT_T, surroundingsAt } from '../src/clash/surroundings'
 import type { Point } from '../src/field/types'
 import { skyAt } from '../src/living/almanac'
@@ -352,6 +352,20 @@ test('trail step 5: a kin that is ready to change comes first and points at the 
   assert.deepEqual(q.target, hero)
 })
 
+test('once the shy kin has left the grass and come over, the question is what it asks for, and points at the kin', () => {
+  const g = game()
+  g.play!.den = { x: -200, y: 80 }
+  assert.deepEqual([nextQuestion(g, hero).text, nextQuestion(g, hero).target], ['What does the shy one in the grass want?', { x: -200, y: 80 }])
+  noteShy({ x: 30, y: 4 })
+  const q = nextQuestion(g, hero)
+  assert.equal(q.step, 'shy')
+  assert.equal(q.text, SHY_ASKS)
+  assert.doesNotMatch(q.text, /grass/)
+  assert.deepEqual(q.target, { x: 30, y: 4 }, 'where it is, not its empty den')
+  noteShy(undefined)
+  assert.match(nextQuestion(g, hero).text, /in the grass/)
+})
+
 test('a plant that grew in the night is asked about until the child has been to see it', () => {
   const g = game()
   join(g, 'pip', 10)
@@ -366,7 +380,7 @@ test('a plant that grew in the night is asked about until the child has been to 
 })
 
 test('every question is short plain words, never a move to learn, and every hint is one short line', () => {
-  const texts = [...Object.values(EVENT_QUESTION), ...Object.values(GREW), 'What does the shy one in the grass want?', 'Where do the wind seeds go?', 'Where have you seen this before?', 'Does everything light go where the wind goes?', 'Your kin is glowing. What happens if you tap it?', 'What will the sky do next?', 'What else is out there?']
+  const texts = [...Object.values(EVENT_QUESTION), ...Object.values(GREW), 'What does the shy one in the grass want?', SHY_ASKS, 'Where do the wind seeds go?', 'Where have you seen this before?', 'Does everything light go where the wind goes?', 'Your kin is glowing. What happens if you tap it?', 'What will the sky do next?', 'What else is out there?']
   for (const t of texts) {
     assert.ok(t.length <= 50 && !/—/.test(t) && !/Learn a new move/i.test(t), t)
     assert.ok(/\?$/.test(t.split('. ').pop()!), 'a question: ' + t)

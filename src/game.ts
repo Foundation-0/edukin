@@ -5,7 +5,7 @@ import { practiceRoute, restorePractice } from './route-science'
 import { restoreBeds, type BeanBeds } from './bean-model'
 import { jobIds, qualified, type JobId } from './skills'
 import { restoreSky, type Sky } from './sky/state'
-import type { Living } from './living/types'
+import type { InstrumentId, Living } from './living/types'
 import type { Curiosity, MoveFactor, Place, PlaceId } from './curiosity/types'
 import { freshCuriosity, restoreCuriosity } from './curiosity/state'
 import { canEvolve } from './curiosity/emergence'
@@ -31,7 +31,7 @@ import type { Moment, Noticing, Party } from './field/types'
 import type { ValleyState } from './field/places'
 import { restoreExplained, type Explained } from './field/teach'
 import { restoreLook, type Look } from './look'
-import { closeOff, mend } from './rescue'
+import { closeOff, fillIn, mend, mendBook } from './rescue'
 import { restoreCalmed, restoreMoment, restoreNoticing, restoreParty, restoreReactions, restoreTaught, restoreValley } from './field/save'
 import type { Play } from './play/types'
 import { restorePlay } from './play/save'
@@ -130,6 +130,8 @@ export type Game = {
   curiosity?: Curiosity
   /** Games begun in the Curious Valley find their instruments in the world; lessons grant none. Old saves lack it. */
   findKit?: boolean
+  /** Tools picked up before the first kin, whose question is still to be asked (see main-found.ts). Strictly restored. */
+  unasked?: InstrumentId[]
   team: Mon[]
   lead: Id
   position: { x: number; y: number }
@@ -706,7 +708,7 @@ export function restoreSeen(g: Pick<Game, 'team' | 'evolutionsSeen'>): Id[] {
 
 /**
  * What happened to the save the last time it was read, for the one line the child is told:
- *  - `mended`: it opened, but a part of it could not be read and was left out;
+ *  - `mended`: it opened, but a part of it could not be read: that part is from the visit before, or was left out;
  *  - `older`: it could not be opened, so the copy from the visit before is on;
  *  - `lost`: it could not be opened and there was no older copy.
  * In all three the save as it was is kept under its own key with `.rescue` after it.
@@ -732,19 +734,21 @@ export function loadGame(store?: Store): Game | null {
     const storage = store ?? localStorage
     const raw = storage.getItem(saveKey)
     if (!raw) return null
-    const found = readGame(raw)
-    if (found?.whole) {
+    const read = readGame(raw)
+    if (read?.whole) {
       // This one is good: it is the copy to go back to if the next one is not.
       copy(storage, '.last', raw)
-      return found.game
+      return read.game
     }
     copy(storage, '.rescue', raw)
     const kept = storage.getItem(saveKey + '.last')
     const older = kept && kept !== raw ? readGame(kept)?.game : undefined
     // What can still be read is newer, so it wins unless kin are missing from it that the older copy has.
-    if (found && !(found.cut && older && older.team.length > found.game.team.length)) {
+    if (read && !(read.cut && older && older.team.length > read.game.team.length)) {
       news = 'mended'
-      return found.game
+      // The parts that are gone come from the older copy. The next visit keeps this game as its copy, so what is
+      // not put back now would be lost for good.
+      return ((older && readGame(raw, older)) || read).game
     }
     news = older ? 'older' : 'lost'
     return older ?? null
@@ -753,8 +757,11 @@ export function loadGame(store?: Store): Game | null {
   }
 }
 
-/** Reads a save, putting right what one bad value has spoiled. `whole` is false when a part had to be left out. */
-function readGame(raw: string): { game: Game; whole: boolean; cut: boolean } | null {
+/**
+ * Reads a save, putting right what one bad value has spoiled. `whole` is false when a part had to be left out. What is
+ * missing or makes no sense is taken from `older`, the game of the visit before, when it is given.
+ */
+function readGame(raw: string, older?: Game): { game: Game; whole: boolean; cut: boolean } | null {
   let cut = false
   const parse = (): Game => {
     try {
@@ -763,12 +770,14 @@ function readGame(raw: string): { game: Game; whole: boolean; cut: boolean } | n
       const closed = closeOff(raw)
       if (!closed) throw error
       cut = true
-      return JSON.parse(closed)
+      // A battle or a moment of the visit before is over.
+      return older ? fillIn(JSON.parse(closed), { ...older, battle: null, moment: undefined }) : JSON.parse(closed)
     }
   }
   try {
     const g = parse()
     if (!Array.isArray(g?.team)) return null
+    const booked = mendBook(g, older)
     // Before the Curious Valley a companion evolved with three lessons and one battle. Saves from then keep it.
     if ((g as Partial<Game>).curiosity === undefined)
       for (const m of g.team)
@@ -841,6 +850,11 @@ function readGame(raw: string): { game: Game; whole: boolean; cut: boolean } | n
     if (g.beds !== undefined) g.beds = restoreBeds(g.beds)
     if (g.sky !== undefined) g.sky = restoreSky(g.sky, !!g.battle)
     if (g.living !== undefined) g.living = restoreLiving(g.living)
+    if (g.unasked !== undefined) {
+      const owed: unknown[] = Array.isArray(g.unasked) ? g.unasked : []
+      g.unasked = g.living?.kit.filter((id) => owed.includes(id))
+      if (!g.unasked?.length) delete g.unasked
+    }
     if (g.play !== undefined) g.play = restorePlay(g.play)
     if (g.contracts !== undefined) {
       const earned = Array.isArray(g.contracts) ? g.contracts : []
@@ -856,7 +870,7 @@ function readGame(raw: string): { game: Game; whole: boolean; cut: boolean } | n
       if (!g.linked.length) delete g.linked
     }
     g.evolutionsSeen = restoreSeen(g)
-    return { game: g, whole: kept && !cut, cut }
+    return { game: g, whole: kept && booked && !cut, cut }
   } catch {
     return null
   }

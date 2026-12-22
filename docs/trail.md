@@ -4,7 +4,7 @@ There is always one next question. It shows on the goal pill, an arrow at the sc
 
 ## The steps
 
-1. **The shy kin.** "What does the shy one in the grass want?" The arrow points at the den where the kin hides.
+1. **The shy kin.** "What does the shy one in the grass want?" The arrow points at the den where the kin hides. Once it trusts the child enough to leave the grass and come over, the pill asks "What is the shy one asking for?" and points at the kin itself.
 2. **The wind seeds.** After the first kin joins, until the seed-boats sketch (`first-water`): "Where do the wind seeds go?" The arrow points at the river, in the direction the real wind blows from where the hero stands (or the nearest bank if it blows away from the river).
 3. **A plant that grew in the night.** After a sleep, or a real day away, the nearest plant from a sown seed that looks different now: "What did the little seed turn into?" It is asked until the child has been to see it. See "Friends and mornings".
 4. **A valley event.** While an event is brewing (at any time) the pill asks about it ("What is that smoke over the heath?") and the arrow keeps its old look and distance.
@@ -31,7 +31,7 @@ The kin page, the pencil marks on the map and the sign in the valley all speak o
 - **It is welcomed where it came out.** While it comes out a line says what is happening. Then the view stays on it for its name and a heart, its first words float up, and it trots over to the others. There is no card (the older one is behind `#full`), except for a first friend found by naming plants and not in play: after its welcome one card says what a friend is.
 - **The first friend** bounces on three notes of the chime and runs once round the hero, who hops with it (`src/play/cheer.ts`). With less movement on the hero only turns to it.
 - **The controls wait their turn.** Nothing asks anything during a join. Then the kin's plate comes, the pill 1.3 seconds after it and the arrow 1.3 seconds after that (`AFTER_JOIN_MS`).
-- **A new morning.** After a sleep the kin hops twice, runs toward the plant that changed and looks back. A child who was last here five real hours ago or more comes back to the next 06:00, so what was growing has had its night (`src/play/grown.ts`). The real time of the last visit is saved as `play.left` (optional, checked on load). A save without it, a clock set back, and a save in the middle of a battle or a flight wake nobody.
+- **A new morning.** After a sleep the kin hops twice, runs toward the plant that changed and looks back. A child who was last here five real hours ago or more comes back to the next 06:00, so what was growing has had its night (`src/play/grown.ts`). The real time of the last visit is saved as `play.left` (optional, checked on load). A save without it, a clock set back, and a save in the middle of a battle or a flight wake nobody. If the page was left open with the field book or a card over the valley, the morning comes when that is closed.
 - **Wonders wait for company.** Before the first friend a wonder is noted in the book and nothing is said, and it is not used up: the next sighting still counts as the first (`sharedBefore`). When the quiet after the join is over, whatever is in sight counts as new (`forgetWonders`).
 - **Before the first friend** the cottage and the small flags answer with one line and no card. After dark the cottage offers its bed. A flag flies the way the real wind goes and hangs in a calm (`src/art/wind-flag.ts`). The projects behind the flags are part of the older game, and open only with `#full`.
 

@@ -59,7 +59,10 @@ export function burst(reduced: boolean) {
   window.setTimeout(() => box.remove(), 1100)
 }
 
+/** Lets go of the keys the open card holds. */
+let freeKeys = () => {}
 function close() {
+  freeKeys()
   card?.remove()
   card = null
 }
@@ -106,13 +109,29 @@ function show(g: Game, pair: Pair, opts: Pick<TickOptions, 'persist' | 'openBook
     <p class="seen-why" role="status"></p>
     <button type="button" class="seen-later">Later</button>`
   const why = el.querySelector<HTMLElement>('.seen-why')!
+  // The keyboard's place goes back to the pill it came from, or else to the valley.
+  const fromPill = !!document.activeElement?.matches('.goal:focus-visible')
+  const putOff = () => {
+    later.set(pair.pattern, performance.now() + LATER_MS)
+    close()
+    const back = (fromPill && document.querySelector<HTMLElement>('#hud .goal')) || document.querySelector<HTMLElement>('#world')
+    back?.focus({ preventScroll: true })
+  }
+  // Escape means "Later", and Tab stays on the card, wherever the focus has got to. The game's own keys never hear them.
+  const keys = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape' && e.key !== 'Tab') return
+    e.preventDefault()
+    e.stopPropagation()
+    if (e.key === 'Escape') return putOff()
+    const all = [...el.querySelectorAll<HTMLElement>('button:enabled')],
+      at = all.indexOf(document.activeElement as HTMLElement)
+    all.at(e.shiftKey ? Math.max(at, 0) - 1 : (at + 1) % all.length)?.focus()
+  }
+  document.addEventListener('keydown', keys, true)
+  freeKeys = () => document.removeEventListener('keydown', keys, true)
   el.addEventListener('click', (e) => {
     const t = e.target as HTMLElement
-    if (t.closest('.seen-later')) {
-      later.set(pair.pattern, performance.now() + LATER_MS)
-      close()
-      return
-    }
+    if (t.closest('.seen-later')) return putOff()
     const button = t.closest<HTMLButtonElement>('[data-i]')
     if (!button || button.disabled) return
     const choice = choices[Number(button.dataset.i)]

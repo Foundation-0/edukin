@@ -78,3 +78,41 @@ export function closeOff(raw: string): string | undefined {
   if (!best || !open.length) return undefined
   return raw.slice(0, best.at) + best.tail
 }
+
+const plain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+
+/**
+ * What a cut took from the end of a save, filled in from the copy of the visit before. Everything before the cut is
+ * newer and stays. Only the last thing in it can be in parts, so only that is looked into, all the way down.
+ */
+export function fillIn<T>(cut: T, older: unknown): T {
+  if (Array.isArray(cut) && Array.isArray(older)) {
+    if (older.length > cut.length) return older as T
+    const at = cut.length - 1
+    // The last of a list may be in parts too (a kin without its lessons), if it is the same one in both.
+    return (cut[at]?.id && cut[at].id === older[at]?.id ? [...cut.slice(0, at), fillIn(cut[at], older[at])] : cut) as T
+  }
+  if (!plain(cut) || !plain(older)) return cut
+  const out: Record<string, unknown> = { ...older, ...cut },
+    last = Object.keys(cut).at(-1)
+  if (last && last in older) out[last] = fillIn(cut[last], older[last])
+  return out as T
+}
+
+/**
+ * A field book, sketches or wonders that make no sense come from the copy of the visit before, when there is one.
+ * (Without it the caller starts them anew.) Returns false when there was such a part. A save too old to have one is fine.
+ */
+export function mendBook(g: Game, older?: Game): boolean {
+  let kept = true
+  const check = <K extends 'living' | 'play' | 'curiosity'>(key: K, good: (part: NonNullable<Game[K]>) => boolean) => {
+    const part = g[key]
+    if (part === undefined || (plain(part) && good(part))) return
+    kept = false
+    if (older?.[key]) g[key] = older[key]
+  }
+  check('living', (l) => Array.isArray(l.kit))
+  check('play', (p) => plain(p.firsts))
+  check('curiosity', () => true)
+  return kept
+}

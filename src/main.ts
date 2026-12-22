@@ -70,7 +70,7 @@ import './field/view.css'
 import { createMomentView } from './field/view'
 import { isTaught, startGuidedCalm } from './field/guide'
 import { createBeacons } from './field/beacon'
-import { HINTS, hushTrail, nextQuestion } from './curiosity/trail'
+import { HINTS, hushTrail, nextQuestion, noteShy } from './curiosity/trail'
 import { WAIT, eventSpot, joinedAt, rise } from './field/valley'
 import { startCalm, startEvent } from './field/sim'
 import type { Need, Point } from './field/types'
@@ -89,12 +89,12 @@ import { openLens } from './living/lens'
 import { openSky } from './living/skyview'
 import { specimensOf } from './living/specimens'
 import { advance, freshLiving } from './living/state'
-import { DAY, type InstrumentId, type Living, type Sky, type Specimen, type TaxonId } from './living/types'
+import { DAY, type InstrumentId, type InvestigationId, type Living, type Sky, type Specimen, type TaxonId } from './living/types'
 import { createMusic, settingOf, type Scene, type Setting } from './music'
 import { stir } from './stir'
 import { kept, useTable } from './engine/table'
 import { instruments, pending, replyTo } from './living/kit'
-import { findInstrument, finishCalibration } from './main-found'
+import { findInstrument, finishCalibration, owesQuestion, pickUp } from './main-found'
 import { investigations } from './living/investigations'
 import { patterns } from './living/patterns'
 import { skyAt } from './living/almanac'
@@ -118,6 +118,7 @@ import type { Doing } from './play/doing'
 import { askAloud, hushAsk } from './play/askaloud'
 import { burst, feedKin, flyToBook, floatQuestion, holdSketch, joinCelebration } from './play/celebrate'
 import { freshPlay } from './play/save'
+import { BOLD } from './play/shy'
 import { fineStart } from './play/morning'
 import { FIRSTS, type FirstId } from './play/firsts'
 import type { Play } from './play/types'
@@ -213,6 +214,8 @@ try {
   quiet = quiet || localStorage.getItem('edumon.reduced') === 'true'
 } catch {}
 document.documentElement.classList.toggle('quiet', quiet)
+/** The game minute at which the child came back after hours away with a panel still open: the morning waits for it to close. */
+let dozed: number | undefined
 let notified = false,
   closeAction: () => void = resume
 const effects = (sound: Parameters<typeof chime>[0]) => {
@@ -255,8 +258,11 @@ function toast(message: string, ms = 2700, kind: SayKind = 'news') {
   if (inField() || moments.active) return
   says.say(message, ms, kind)
 }
+const STORAGE_OFF = 'Browser storage is full or off. This game will last until you close it.'
 /** One plain line when the save was not what it should be (rescue.ts). Said once, when the child can see it. */
 function tellSave() {
+  // Saving may have failed already, under the explorer's creator, where the line could not be seen.
+  if (notified && !playtest) toast(STORAGE_OFF, 6000)
   const news = playtest ? undefined : saveNews()
   if (!news) return
   toast(
@@ -280,12 +286,13 @@ function persist() {
       Object.assign(g.living, shown)
     }
   } else {
-    g.play.left = Date.now()
+    // Until the morning after hours away has come, the time they left still counts.
+    if (dozed === undefined) g.play.left = Date.now()
     wrote = saveGame(g)
   }
   if (!wrote && !notified) {
     notified = true
-    toast('Browser storage is full or off. This game will last until you close it.')
+    toast(STORAGE_OFF)
   }
 }
 let inFlight = false
@@ -357,6 +364,9 @@ const playView = createPlayView({
   heard: (now) => {
     music.gust(now.gust)
     music.shyKin(now.shy ? 'pip' : undefined, now.shy?.trust, now.shy?.close)
+    // Bold enough, it leaves the grass and comes to the hero: the trail then asks about the kin where it stands.
+    const kin = now.shy && now.shy.trust >= BOLD ? playView.debug.state().shy : undefined
+    noteShy(kin && kin.state !== 'hide' ? { x: kin.x, y: kin.y } : undefined)
   },
 })
 const steps = footsteps()
@@ -399,7 +409,7 @@ const field = world(canvas, g, {
       // A new game says nothing: the meadow, the wind and whatever is hiding in the grass do the inviting.
       greet = false
       greetHold = performance.now() + 7000
-      if (hasCompanion(g) && !document.body.classList.contains('celebrating')) toast('Tap a tree or rock to look closer.', 6000)
+      if (hasCompanion(g) && !document.body.classList.contains('celebrating')) toast('Tap a tree or rock to look closer.', 6000, 'place')
     }
   },
   sign: (id) => {
@@ -476,6 +486,13 @@ function resume() {
   if (!g.battle) (opener?.isConnected ? opener : canvas).focus({ preventScroll: true })
   opener = undefined
   if (!g.battle && !inFlight && evolveReady(g).length) persist()
+  if (dozed !== undefined && !busy()) {
+    // Unless they have just slept or waited for hours themselves.
+    const still = g.living.t - dozed < 60
+    dozed = undefined
+    if (still) wakeUp()
+    else persist()
+  }
 }
 /** The pattern a player worked out in a companion's part of the world, with one plain sentence of what it says. */
 function understood(id: Id): { title: string; says: string } | null {
@@ -970,7 +987,8 @@ function toBook(src: string, from: Point) {
 }
 /**
  * An instrument found lying in the world: one calibration question first, then into the kit, then what it measures.
- * Before the first kin there is no question: the opening belongs to the meadow (docs/play.md), so it is simply picked up.
+ * Before the first kin there is no question: the opening belongs to the meadow (docs/play.md), so it is simply picked up,
+ * and `askFirst` asks when it is used.
  */
 function found(id: InstrumentId) {
   const r = findInstrument(g, id)
@@ -979,7 +997,7 @@ function found(id: InstrumentId) {
     return
   }
   if (!g.team.length) {
-    finishCalibration(g, id)
+    pickUp(g, id)
     persist()
     if (g.audio) playSound('tok')
     const ins = instruments[id]
@@ -989,10 +1007,24 @@ function found(id: InstrumentId) {
   effects('learn')
   calibrate(id)
 }
-function calibrate(id: InstrumentId) {
+/** Tools whose question the child has closed: not asked again this visit. */
+const putOff = new Set<InstrumentId>()
+/**
+ * A tool picked up before the first kin asks its question the first time the child goes to use it with a kin along.
+ * `then` goes on with what they were about to do. Returns whether it is asking now.
+ */
+function askFirst(tool: InstrumentId | null, then: (answered: boolean) => void) {
+  if (!tool || putOff.has(tool) || !owesQuestion(g, tool)) return false
+  effects('tap')
+  putOff.add(tool)
+  calibrate(tool, then)
+  return true
+}
+/** `then`: the tool is in the kit already and about to be used, which goes on when the question is done or closed. */
+function calibrate(id: InstrumentId, then?: (answered: boolean) => void) {
   const ins = instruments[id]
   const frame = panel(
-    'You found the ' + ins.name.toLowerCase() + '!',
+    then ? ins.name : 'You found the ' + ins.name.toLowerCase() + '!',
     'star',
     `<p>Before you use it, one question to check how it works. A miss costs nothing.</p>
     <p class="task-question">${ins.calibration.question}</p>
@@ -1000,6 +1032,7 @@ function calibrate(id: InstrumentId) {
     <p class="task-hint" role="status"></p>`,
     'work-panel',
   )
+  if (then) closeAction = () => then(false)
   for (const button of frame.querySelectorAll<HTMLButtonElement>('[data-choice]')) {
     button.onclick = () => {
       if (Number(button.dataset.choice) !== ins.calibration.answer) {
@@ -1021,9 +1054,10 @@ function calibrate(id: InstrumentId) {
         `<p>${ins.calibration.why}</p>
         <p><b>It measures:</b> ${ins.measures}.</p>
         ${uses.length ? `<p class="card-why">Use it for: ${uses.join(', ').toLowerCase()}.</p>` : ''}
-        ${ALPHA ? `${action('try:' + id, 'Try it now')}${action('close', 'Keep exploring', 'secondary')}` : `${action('close', 'Keep exploring')}${action('fieldbook:kit', 'See your kit', 'secondary')}`}`,
+        ${then ? action('close', 'Use it now') : ALPHA ? `${action('try:' + id, 'Try it now')}${action('close', 'Keep exploring', 'secondary')}` : `${action('close', 'Keep exploring')}${action('fieldbook:kit', 'See your kit', 'secondary')}`}`,
         'result',
       )
+      if (then) closeAction = () => then(true)
     }
   }
 }
@@ -1127,7 +1161,24 @@ const bookHooks: BookHooks = {
 }
 function lens(s: Specimen) {
   field.stop()
-  openLens(modal('paper lens'), g, s, { ...bookHooks, openBook: fieldbook })
+  const p = modal('paper lens')
+  p.addEventListener(
+    'click',
+    (e) => {
+      const id = (e.target as Element).closest<HTMLElement>('[data-act="run"]')?.dataset.id as InvestigationId | undefined
+      const asking =
+        id &&
+        askFirst(investigations[id].instrument, (answered) => {
+          lens(s)
+          const row = overlay.querySelector<HTMLElement>(`[data-act="run"][data-id="${id}"]`)
+          if (answered) row?.click()
+          else row?.focus({ preventScroll: true })
+        })
+      if (asking) e.stopPropagation()
+    },
+    true,
+  )
+  openLens(p, g, s, { ...bookHooks, openBook: fieldbook })
 }
 /** A tool just learned is used at once: the hero goes to the nearest thing it can measure now. */
 function tryTool(id: InstrumentId) {
@@ -1152,6 +1203,8 @@ function fieldbook(tab?: string, at?: string) {
   openFieldbook(modal('paper fieldbook'), g, bookHooks, tab as Parameters<typeof openFieldbook>[3], at)
 }
 function skyview() {
+  // With the almanac along, the sky view reads from it.
+  if (askFirst('almanac', () => skyview())) return
   openSky(modal('paper skyview'), g, bookHooks)
 }
 /** Opens the lens on the nearest specimen of a kind, for the landmarks whose E key does something else. */
@@ -1751,6 +1804,12 @@ function morning(asleep: number) {
   if (g.audio && !music.playing()) playSound('chirp')
   if (grew && !quiet && !awaitingEvolution(g)) playView.cheer('morning', field.partnerAt(), grew.at)
 }
+/** Hours have gone by with the page left open. */
+function wakeUp() {
+  const asleep = g.living.t
+  clock(nextMorning(asleep, 360))
+  goodMorning(asleep)
+}
 function goodMorning(asleep: number) {
   if (busy()) return
   morning(asleep)
@@ -2157,11 +2216,10 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     field.stop()
     persist()
-  } else if (!inFlight && !busy() && slept()) {
-    // The page was left open, and hours have gone by.
-    const asleep = g.living.t
-    clock(nextMorning(asleep, 360))
-    goodMorning(asleep)
+  } else if (slept()) {
+    // With a card or the field book left open, the morning comes when it is closed.
+    if (busy()) dozed ??= g.living.t
+    else wakeUp()
   }
 })
 render()
@@ -2256,6 +2314,8 @@ if (import.meta.env.DEV)
         render()
         return !!awaitingEvolution(g)
       },
+      /** What the trail asks now, before the pill shows it. */
+      question: () => nextQuestion(g, g.position),
       sign: (id: Id) => toast(LORE[id].signHint, 7000, 'answer'),
       /** Says a line the way the game would: `answer`, `news` or `place`. */
       say: toast,

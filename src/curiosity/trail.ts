@@ -100,8 +100,17 @@ export function riverDownwind(g: Game, hero: Point): Point {
 /** Game minutes after the first join that the trail waits for a first event before it moves on to patterns. */
 export const EVENT_PATIENCE = FIRST_AFTER + 180
 
+/** What to ask once the shy kin trusts the hero enough to leave the grass and come over. */
+export const SHY_ASKS = 'What is the shy one asking for?'
+let shyAt: Point | undefined
+/** Where the shy kin is while it is out of the grass and with the hero, or undefined while it hides. */
+export function noteShy(at: Point | undefined): void {
+  shyAt = at
+}
+
 /** The question to ask now, with where to go and what the card can open. */
 export function nextQuestion(g: Game, hero: Point = g.position): Question {
+  if (!g.team.length && shyAt) return { step: 'shy', text: SHY_ASKS, target: { ...shyAt } }
   if (!g.team.length)
     return { step: 'shy', text: 'What does the shy one in the grass want?', ...(g.play?.den ? { target: { ...g.play.den } } : {}) }
   const brewing = g.valley?.brewing

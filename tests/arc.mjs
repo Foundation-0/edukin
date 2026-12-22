@@ -5,7 +5,9 @@
 //   1. before the first friend a flag and the cottage answer in the valley, with no card;
 //   2. while a friend is welcomed nothing asks anything; then the kin's plate, then the pill, then the arrow;
 //   3. a kin that is ready comes out where it was found, is welcomed there with no card, stays, and can be tapped;
-//   4. a child who has been away for hours comes back to a new morning, and is asked about what grew.
+//   4. a child who has been away for hours comes back to a new morning, and is asked about what grew. With the page
+//      left open and the field book over it, the morning comes when the book is closed;
+//   5. the shy kin has come over and sits by the hero: the trail asks what it wants there, and points at the kin.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { skipCreator } from './lib/creator.mjs'
@@ -58,6 +60,17 @@ try {
   await said(/This is your cottage/)
   await noCard('and neither does the cottage by day')
   console.log('ok 1: before the first friend the valley answers with no card')
+
+  // For step 5: this game while there is no friend yet, with a shy kin that trusts the hero.
+  const bold = await page.evaluate(() => {
+    const d = window.edumonDev,
+      s = JSON.parse(JSON.stringify(d.g)),
+      den = window.edumonWorld.openSpot({ x: 40, y: 60 })
+    s.position = window.edumonWorld.openSpot({ x: den.x - 60, y: den.y })
+    s.play.den = den
+    s.play.trust = 0.6
+    return JSON.stringify(s)
+  })
 
   // ---- 2. the welcome ----
   // Well west of the river, so that it is off the screen and the arrow has somewhere to point.
@@ -177,7 +190,56 @@ try {
   await page.locator('#hud .dial').waitFor()
   await page.waitForTimeout(2500)
   assert.ok((await page.evaluate(() => window.edumonDev.g.living.t)) - now.t < 60, 'a reload is not a night')
+  // The page is left open with the field book over the valley, and hours go by.
+  await page.evaluate(() => {
+    const hidden = (v) => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => v })
+      document.dispatchEvent(new Event('visibilitychange'))
+    }
+    window.edumonDev.g.living.t += 14 * 60
+    document.querySelector('#hud .book-link').click()
+    hidden(true)
+    const real = Date.now
+    Date.now = () => real() + 9 * 3600 * 1000
+    hidden(false)
+  })
+  await page.locator('.paper.fieldbook').waitFor()
+  const left = await page.evaluate(() => window.edumonDev.g.living.t)
+  // Whatever saves in between, the hours away are not forgotten.
+  await page.evaluate(() => window.edumonDev.persist())
+  await page.keyboard.press('Escape')
+  await said(/^Good morning\. It is 06:0\d\.$/)
+  const woke = await page.evaluate(() => window.edumonDev.g.living.t)
+  assert.ok(woke - left >= 360, 'the clock moved on to the morning: ' + (woke - left))
+  await page.locator('#hud .book-link').click()
+  await page.locator('.paper.fieldbook').waitFor()
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(400)
+  assert.ok((await page.evaluate(() => window.edumonDev.g.living.t)) - woke < 60, 'and only once')
   console.log('ok 4: after hours away it is a new morning, and the pill asks about what grew')
+
+  // ---- 5. the shy kin sits beside the hero ----
+  const own = await browser.newContext({ viewport: page.viewportSize(), isMobile: mobile, hasTouch: mobile })
+  await own.addInitScript((v) => localStorage.setItem('edumon.save.v1', v), bold)
+  const p = await own.newPage()
+  p.on('pageerror', (e) => errors.push('pageerror: ' + e.message))
+  await p.goto(base)
+  await p.locator('#hud .dial').waitFor()
+  await p.waitForFunction(() => window.edumonDev.play.state().shy?.state === 'sit', undefined, { timeout: 20000 })
+  await p.waitForTimeout(300)
+  const asked = await p.evaluate(() => {
+    const d = window.edumonDev
+    return { q: d.question(), shy: d.play.state().shy, hero: d.g.position }
+  })
+  assert.equal(asked.q.text, 'What is the shy one asking for?')
+  assert.ok(Math.hypot(asked.q.target.x - asked.shy.x, asked.q.target.y - asked.shy.y) < 30, 'the question is where the kin is')
+  assert.ok(Math.hypot(asked.shy.x - asked.hero.x, asked.shy.y - asked.hero.y) < 100, 'and that is beside the hero')
+  if (shots) {
+    await p.locator('#hud .goal', { hasText: 'What is the shy one asking for?' }).waitFor({ timeout: 70000 })
+    await p.screenshot({ path: `${shots}/arc-${mobile ? 'mobile' : 'desktop'}-5-shy.png` })
+  }
+  await own.close()
+  console.log('ok 5: the shy kin beside the hero is asked about there')
 
   assert.deepEqual(errors, [], 'no page errors')
   console.log('ok: no page errors')
