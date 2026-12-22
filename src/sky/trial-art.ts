@@ -37,7 +37,6 @@ export function sky(night: boolean, beacon: boolean) {
     ${
       beacon
         ? `<g transform="translate(95 68)">
-      <path class="st-ray" fill="#fff5ac" opacity=".65" d="M0 -16L-95 -32v23zM0 -16L145 -40v33z"/>
       <path fill="#192342" d="M-6 12V1h2v-14h-2v-6h2v-2h2v-2h4v2h2v2h2v6H4V1h2v11z"/>
       <path fill="#e58d79" d="M-3 -11h6v6h-6zM-4 1h8v6h-8z"/>
       <path fill="#ffe1ac" d="M-3 -5h6v6h-6zM-4 7h8v5h-8z"/>
@@ -47,6 +46,12 @@ export function sky(night: boolean, beacon: boolean) {
     }
   </svg>`
 }
+
+/** Seconds for one turn of the pump. A whole run is over in two and a half. */
+const turnTime = (turns: number) => Math.min(0.8, 2.1 / turns)
+const dropDelay = (scoops: number, turns: number, j: number) => (turnTime(turns) * (j + 0.5)) / scoops
+/** When drop `j` lands in the tank, in ms after the pump starts: its wait, then its fall (st-fill in trials.css). */
+export const landsAt = (scoops: number, turns: number, j: number) => (dropDelay(scoops, turns, j) + 0.3) * 1000
 
 // A belt drives the pump. The windmill always has four sails. Each scoop
 // reaches the upper trough once per turn and adds one drop to that turn’s row.
@@ -70,11 +75,11 @@ export function mill(scoops: number, turns: number, run: boolean) {
       <path fill="#5de8ff" d="M-4 -24h5v4h-5z"/>
     </g>`,
   ).join('')
-  const period = Math.min(0.92, 2.4 / turns)
+  const period = turnTime(turns)
   const drops = run
     ? Array.from({ length: scoops * turns }, (_, j) => {
         const row = Math.floor(j / scoops)
-        const delay = (period * (j + 0.5)) / scoops
+        const delay = dropDelay(scoops, turns, j)
         return `<path class="st-drop" style="animation-delay:${delay}s"
       transform="translate(${154 + 12 * (j % scoops)} ${68 - 7 * row})"
       fill="#61e7fe" d="M0 0h9v5H0zM2 -1h5v1H2z"/>`
@@ -137,3 +142,32 @@ export const lamp = `<svg viewBox="0 0 40 56" aria-hidden="true" shape-rendering
   <path fill="${ink}" opacity=".35" d="M7 21h26v2H7zM7 30h26v2H7z"/>
   <g class="st-spark" transform="translate(21 26)">${star}</g>
 </svg>`
+
+/** A pear on its twig: pale and pinched until it has had its drop. */
+export const pear = `<svg viewBox="0 0 16 22" aria-hidden="true" shape-rendering="crispEdges">
+  <path fill="${ink}" d="M7 0h2v4H7zM5 4h6v5h2v2h1v7h-1v2h-2v1H5v-1H3v-2H2v-7h1V9h2z"/>
+  <path class="st-skin" d="M6 5h4v5h2v2h1v5h-1v2h-2v1H6v-1H4v-2H3v-5h1v-2h2z"/>
+  <path class="st-shine" d="M5 12h2v4H5zM7 6h1v3H7z"/>
+  <path fill="#4b9a46" d="M9 1h4v2h-1v1H9z"/>
+</svg>`
+/** One drop of water, for a tank's mark and for what spills. */
+export const bead = `<svg viewBox="0 0 16 22" aria-hidden="true" shape-rendering="crispEdges">
+  <path fill="${ink}" d="M7 2h2v3h1v3h2v3h1v6h-1v2h-2v1H6v-1H4v-2H3v-6h1V8h2V5h1z"/>
+  <path class="st-skin" d="M7 6h2v3h2v3h1v5h-1v1H9v1H7v-1H5v-1H4v-5h1V9h2z"/>
+  <path class="st-shine" d="M6 12h1v4H6z"/>
+</svg>`
+/** The night ferry, a long way off, with a window for each lantern. */
+export const ferry = `<svg class="st-ferry" viewBox="0 0 64 26" aria-hidden="true" shape-rendering="crispEdges">
+  <path fill="${ink}" d="M12 1h36v2h6v2h3v5h-3v2h-5v3h9v3h-2v4h-3v2H11v-2H8v-4H6v-3h9v-3h-5v-2H7V5h3V3h2z"/>
+  <path fill="#5f5aa0" d="M13 3h34v2h6v3H11V5h2z"/>
+  <path fill="#8d86cf" d="M16 4h22v1H16z"/>
+  <path fill="#8a6a58" d="M9 16h46v2h-2v4h-3v1H13v-1h-3v-4H9z"/>
+  ${[0, 1, 2, 3, 4].map((j) => `<path class="st-window" d="M${14 + j * 8} 17h4v4h-4z"/>`).join('')}
+</svg>`
+/** The shape of a pool's sound: more water, a lower note, a longer wave. Equal pools draw the same line. */
+export function wave(level: number) {
+  const length = 7 + level * 2.6
+  let d = ''
+  for (let x = 0; x <= 100; x += 1) d += `${x ? 'L' : 'M'}${x} ${(12 - 8 * Math.sin((x / length) * 2 * Math.PI)).toFixed(1)}`
+  return d
+}

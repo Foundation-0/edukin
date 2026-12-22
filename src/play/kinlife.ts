@@ -136,6 +136,9 @@ export function easePose(p: Pose, to: Pose, h: number, tau = 0.09): Pose {
   }
 }
 
+/** It is down by the child's side, or bends to their hand: it is drawn before them, being the smaller of the two. */
+export const inFront = (p: Pose | undefined): boolean => !!p && p.sy < 0.95
+
 /** So near upright that it may as well be drawn so. */
 export const isUpright = (p: Pose): boolean =>
   !p.lie && Math.abs(p.sy - 1) < 0.012 && Math.abs(p.rot) < 0.012 && Math.abs(p.dx) < 0.5 && (p.dip ?? 0) < 0.5
@@ -216,6 +219,8 @@ export interface LifeWorld {
   sunny: boolean
   open: (x: number, y: number) => boolean
   grip: (x: number, y: number) => number
+  /** How thick frost or snow lies there, 0 to 1. Without it, there is none. */
+  white?: (x: number, y: number) => number
   /** A dry place under leaves; the step of the cottage; a place by a rock that the Sun has warmed. */
   crown?: Point
   door?: Point
@@ -337,6 +342,11 @@ function carryOn(k: Life, h: number, w: Footing): boolean {
   k.vy = vel.vy
   return stopped
 }
+/**
+ * The hold of paws dug in at a gallop. Feet that walk find some on frost and snow (`gripOf` in fields.ts). Paws that
+ * are dug in tear through the white and slide on it, from half a coat on as far as they ever do.
+ */
+export const dugIn = (grip: number, white: number): number => Math.min(grip, 1 - 0.7 * clamp(white / 0.5, 0, 1))
 /** Its legs bring it to a stand. */
 export function halt(k: Life, h: number, w: Footing, tune: WalkTune = KIN_FOLLOW) {
   const vel = { vx: k.vx, vy: k.vy }
@@ -680,7 +690,7 @@ function meet(k: Life, h: number, w: LifeWorld, out: LifeEvent[], rest: () => vo
     }
     case 4: {
       const way = k.face
-      halt(k, h, w, BRAKE)
+      halt(k, h, { ...w, grip: (x, y) => dugIn(w.grip(x, y), w.white?.(x, y) ?? 0) }, BRAKE)
       gait(k, h, w.id, false)
       k.face = way
       if (Math.hypot(k.vx, k.vy) > 2) return

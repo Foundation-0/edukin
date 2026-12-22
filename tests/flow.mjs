@@ -17,6 +17,9 @@ try {
     if (mobile) {
       await touch('touchStart', first)
       for (const p of rest) await touch('touchMove', p)
+      // The finger comes to rest in the ring before it lifts. These moves come faster than any hand's: without the rest
+      // the browser takes them for a flick, and spends the next tap on stopping it.
+      await page.waitForTimeout(120)
       await touch('touchEnd')
     } else {
       await page.mouse.move(first.x, first.y)
@@ -126,6 +129,8 @@ try {
     persist()
   })
   async function fork(label) {
+    // The board before this one has a ring at its end too, and no gates.
+    await page.locator('.flow-gate').first().waitFor()
     const { start, stars, gates, end } = await geometry()
     assert.equal(stars.length, 2)
     assert.equal(gates.length, 2)
@@ -142,8 +147,11 @@ try {
   await page.getByText(/Teach Spriglet why/).waitFor()
   await press('[data-do="close"]')
   await press('[data-do="sky"]')
-  // The first takeoff plays before the sky controls appear.
-  await page.locator('.sk-bar [data-sky="chart"]').waitFor({ timeout: 25000 })
+  // The first takeoff plays, and the sky controls appear once the ship has been steered for a moment.
+  await page.locator('.sk-keys').waitFor({ timeout: 25000 })
+  await page.keyboard.down('d')
+  await page.locator('.sk-bar [data-sky="chart"]').waitFor()
+  await page.keyboard.up('d')
   await press('.sk-bar [data-sky="chart"]')
   await press('[data-sky="fly:0"]')
   await page.locator('[data-sky="trial:0"]').waitFor({ timeout: 18000 })
@@ -152,7 +160,11 @@ try {
   await press('[data-step="turns-up"]')
   await press('[data-step="turns-up"]')
   await press('[data-check]')
+  // The pump runs, and then the orchard drinks in front of the child before the guardian is met.
+  await page.getByText('Every pear had a drink!').waitFor()
   await press('[data-check]')
+  await page.locator('.vy-go').waitFor()
+  await press('.vy-go')
   await page.locator('.sk-pit .flow-still').waitFor()
   await collect()
   assert.equal((await save()).sky.duel.wild, 27)

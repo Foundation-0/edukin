@@ -1,18 +1,18 @@
-# Edumon
+# Edukin
 
-[Play Edumon](https://foundation-0.github.io/edumon/) · [Explore the roadmap](https://foundation-0.github.io/edumon/roadmap/)
+[Play Edukin](https://foundation-0.github.io/edumon/) · [Explore the roadmap](https://foundation-0.github.io/edumon/roadmap/)
 
-Edumon is a game about being curious, for a child of about nine. You start alone in Sunleaf Valley. Nothing tells you what to do, but the world asks questions, and you answer them by trying things with your hands. Companions called kin come out of what you learn. Nothing is caught, and nobody fights.
+Edukin is a game about being curious, for a child of about nine. You start alone in Sunleaf Valley. Nothing tells you what to do, but the world asks questions, and you answer them by trying things with your hands. Companions called kin come out of what you learn. Nothing is caught, and nobody fights.
 
 This is the alpha. The site opens on one big **Play** card that takes you into the valley, at `valley/` under the site's address. A smaller card, **Walk in close**, opens Afield, an early third-person version at `afield/`. A save from before keeps working: the browser keeps it for the whole site.
 
-For offline play, download [Edumon.html](https://foundation-0.github.io/edumon/Edumon.html) and open it in a browser. The roadmap needs a connection. Saves stay in the current browser profile, so switching from the development server to the file, clearing storage or changing browsers can start a separate save.
+For offline play, download [the game in one file](https://foundation-0.github.io/edumon/Edumon.html) and open it in a browser. The file, the address and the save keep the old name, Edumon, so that nobody loses their game. The roadmap needs a connection. Saves stay in the current browser profile, so switching from the development server to the file, clearing storage or changing browsers can start a separate save.
 
 ## What a child does
 
 1. **Notice.** The wind blows across the meadow. White dandelion clocks are ripe. Something with leaf ears hides in the long grass.
 2. **Wonder.** A question appears in the world and goes in your sketchbook.
-3. **Try it with your hands.** Walk through a clock and its seeds fly off downwind. Pick one and blow it. The shy kin cannot resist a seed on the wind, so work out where to stand so that your seeds drift its way. After a few gifts it trusts you and joins you.
+3. **Try it with your hands.** Walk through a clock and its seeds fly off downwind. Pick one and blow it. The shy kin cannot resist a seed on the wind, so work out where to stand so that your seeds drift its way. After a few gifts it trusts you and joins you. Pick up a stone and skip it over the river, or send a stick down it. Your kin tries things too: it races two leaves round a bend, tells you what it measured, and asks you why.
 4. **See the real result.** Wind, water, heat and seeds do what they would really do, and the game never claims something you did not see.
 5. **Explain it to your kin.** After a moment in the valley is over, your kin asks why it worked. You pick from a few explanations built from what was on screen. A kin that "gets it" learns the idea, and the explanation goes in your sketchbook in plain words.
 6. **Patterns.** The same idea shows up in different places: heat flows from hot to cold, heavy fluids run downhill, wind carries light things. The patterns book fills as you find them, and the game says "Seen this before" when a new place shows a pattern you already know.
@@ -29,7 +29,7 @@ The design is in [docs/kin-moments.md](docs/kin-moments.md). Crossings, friendly
 
 ### Above the valley
 
-Press **K** or board the airship. Fly with the arrow keys, tap an island or use the chart. Your lead kin rides at the bow with a dandelion clock: tap the ship or press **B** and it blows the seeds, which go wherever the air is going. Watch where they climb. Fix the windmill, balance the bell pools and restore the festival lights in any order, then bring them to Stormcrown.
+Press **K** or board the airship. Fly with the arrow keys, tap an island or use the chart. Your lead kin rides at the bow with a dandelion clock: tap the ship or press **B** and it blows the seeds, which go wherever the air is going. Watch where they climb. Fix the windmill, balance the bell pools and restore the festival lights in any order, and see each island come to life. Then take what you learned to Stormcrown and light its lighthouse.
 
 ### The wider valley
 
@@ -90,6 +90,8 @@ The browser tests use Chromium. Start Vite on port 5173 for journey, roadmap, sk
 npx playwright install chromium
 npm run play
 MOBILE=1 npm run play
+npm run frame
+MOBILE=1 npm run frame
 npm run voyage
 MOBILE=1 npm run voyage
 npm run journey
@@ -116,12 +118,26 @@ npm run patterns
 MOBILE=1 npm run patterns
 npm run trail
 MOBILE=1 npm run trail
+npm run arc
+MOBILE=1 npm run arc
+npm run hand
+MOBILE=1 npm run hand
+npm run hands
+MOBILE=1 npm run hands
+npm run shows
+MOBILE=1 npm run shows
+npm run physics
+MOBILE=1 npm run physics
+npm run walk
+MOBILE=1 npm run walk
+npm run motion
+MOBILE=1 npm run motion
 npm run living
 npm run curiosity
 npm run evolution
 ```
 
-`moments`, `first-moment`, `patterns`, `trail`, `living`, `curiosity` and `evolution` need a dev server: set `BASE_URL` to the game's address (`http://127.0.0.1:5173/valley/`).
+`frame`, `moments`, `first-moment`, `patterns`, `trail`, `arc`, `hand`, `hands`, `shows`, `physics`, `walk`, `motion`, `living`, `curiosity` and `evolution` need a dev server: set `BASE_URL` to the game's address (`http://127.0.0.1:5173/valley/`).
 
 ## Playtest links
 

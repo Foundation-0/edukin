@@ -1,9 +1,11 @@
 /**
  * Plant sway. Each plant near the hero is a damped spring pushed by the drag of the wind along the screen.
  *
- * The drag grows with the square of the wind, so the lean a steady wind holds a plant at is
- * gain * Ux * |U| * limber. A gust front makes a plant bend, swing past and ring. Brushing past a plant, or
- * blowing on it, gives its spring a kick of speed.
+ * In light air the drag grows with the square of the wind. A plant is not a post, though: as it blows harder the
+ * leaves fold and stream, and the push then grows only about as fast as the wind (Vogel 1984; the wind speed it
+ * turns at is a game value). The further a plant leans, the harder it is to bend more. So flowers toss in a strong
+ * wind instead of being held flat, and a gust can be seen at any wind speed. A gust front makes a plant bend,
+ * swing past and ring. Brushing past a plant, or blowing on it, gives its spring a kick of speed.
  *
  * Springs move only in `step`. `read` never moves one, so drawing twice with the clock held gives the same
  * picture. A plant with no spring yet reads as its steady lean and gets a spring that starts there.
@@ -14,8 +16,10 @@ import { clamp, springStep, type Spring } from './num'
 export const SWAY_CAP = 256
 /** Damping ratio of a swaying plant. */
 export const SWAY_ZETA = 0.25
-/** Lean in pixels for one unit of wind squared on a plant of limber 1. */
-export const SWAY_GAIN = 0.06
+/** Lean in pixels for one unit of wind squared on a plant of limber 1, in light air. */
+export const SWAY_GAIN = 0.12
+/** The wind, m/s, at which a plant is well into folding out of the wind's way. */
+const FOLD_AT = 2.5
 
 /** The furthest a plant leans, in pixels, either way. */
 const LEAN_MAX = 3
@@ -24,7 +28,8 @@ const UNREAD_S = 2
 
 /** The lean a steady wind holds a plant at, in pixels. `windX` is the screen-x part of a wind of size `windMag`. */
 export function staticLean(windX: number, windMag: number, limber: number): number {
-  return clamp(SWAY_GAIN * windX * windMag * limber, -LEAN_MAX, LEAN_MAX)
+  const push = (SWAY_GAIN * windX * windMag * limber) / (1 + windMag / FOLD_AT)
+  return LEAN_MAX * Math.tanh(push / LEAN_MAX)
 }
 
 /**

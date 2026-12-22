@@ -1,10 +1,16 @@
 import { balanced, insights, mirrored, pour, pumped, type Tanks } from './learning'
-import { aqueduct, lamp, mill, sky } from './trial-art'
+import { aqueduct, bead, ferry, lamp, landsAt, mill, pear, sky, wave } from './trial-art'
 import './trials.css'
 
 interface TrialOptions {
   solved: () => void
-  sound: (tone: 'tap' | 'learn' | 'miss') => void
+  sound: (tone: 'tap' | 'learn') => void
+  /** Rings one pool holding `level` drops. More water, lower note. */
+  ring?: (level: number) => void
+  /** The `n`th drop lands, counted from 0. */
+  drop?: (n: number) => void
+  /** Who is waiting at Stormcrown, for the last button. */
+  guardian?: string
   reduced: boolean
   changed?: (
     stage: number,
@@ -17,6 +23,10 @@ interface TrialOptions {
   ) => void
 }
 
+const sides = ['left', 'middle', 'right']
+/** How long the notes ring before the pools' answer is read out, ms. */
+const LISTEN = 650
+
 function stepper(name: string) {
   const label = name.toLowerCase()
   const key = name === 'Scoops' ? 'sails' : label
@@ -28,20 +38,23 @@ function stepper(name: string) {
 }
 
 function valves() {
-  const names = ['left', 'middle', 'right']
   return [0, 1]
     .map(
       (i) =>
         `<div class="st-valve">${[i + 1, i]
           .map((from) => {
             const to = from === i ? i + 1 : i
-            return `<button data-pour="${from}${to}" aria-label="Pour from ${names[from]} to ${names[to]}">${from < to ? '→' : '←'}</button>`
+            return `<button data-pour="${from}${to}" aria-label="Pour from ${sides[from]} to ${sides[to]}">${from < to ? '→' : '←'}</button>`
           })
           .join('')}</div>`,
     )
     .join('')
 }
 
+/**
+ * A repair the child works out by trying it. Nothing here marks a try right or wrong: the pump lifts what it lifts,
+ * the pools sound the way they sound, and the ferry answers or stays dark. The line of words says only what happened.
+ */
 export function renderTrial(root: HTMLElement, i: number, options: TrialOptions): () => void {
   const final = i === 3
   let stage = final ? 0 : i
@@ -52,27 +65,65 @@ export function renderTrial(root: HTMLElement, i: number, options: TrialOptions)
   const drops = final ? 9 : 12
   let goal = 4
   let won = false
-  let tested = final
+  /** The pump has run with these numbers, so the sign may say how much came up. */
+  let tested = false
+  /** Water is falling or bells are ringing: the controls wait. */
+  let busy = false
+  const timers = new Set<number>()
   const panel = document.createElement('section')
   panel.className = 'st-trial' + (options.reduced ? ' st-still' : '')
   root.replaceChildren(panel)
   const find = (selector: string) => panel.querySelector<HTMLElement>(selector)!
+  const say = (text: string) => (find('.st-report').textContent = text)
+  function later(ms: number, then: () => void) {
+    const id = window.setTimeout(() => {
+      timers.delete(id)
+      then()
+    }, ms)
+    timers.add(id)
+  }
+  function hold(on: boolean) {
+    busy = on
+    panel.classList.toggle('st-busy', on)
+    // aria-disabled and not disabled, so the keyboard stays on the button that was pressed.
+    panel.querySelectorAll('button').forEach((b) => b.setAttribute('aria-disabled', String(on)))
+    if (!on && stage === 0) limits()
+  }
+  /** One scoop and one turn are the fewest, six of each the most. */
+  function limits() {
+    for (const [key, n] of [
+      ['sails', sails],
+      ['turns', turns],
+    ] as const) {
+      find(`[data-step="${key}-down"]`).setAttribute('aria-disabled', String(n <= 1))
+      find(`[data-step="${key}-up"]`).setAttribute('aria-disabled', String(n >= 6))
+    }
+  }
 
   function show() {
     const instructions = [
-      `Pump ${drops} drops. Each scoop lifts one drop per turn.`,
-      `Share ${drops} drops equally. Each arrow moves one drop.`,
-      `Light ${goal} lanterns. Make the two sides mirror each other.`,
+      final
+        ? `The three tanks need ${drops} drops. Each scoop lifts one drop per turn.`
+        : `Give each of the ${drops} pears one drop. Each scoop lifts one drop per turn.`,
+      `Share the ${drops} drops until all three pools ring the same note.`,
+      final
+        ? `Set ${goal} lamps so the row looks the same from both sides.`
+        : `Light ${goal} lanterns so the signal looks the same from both sides.`,
     ]
     const controls = [stepper('Scoops') + stepper('Turns'), valves(), '']
+    const strips = [
+      `<div class="st-strip st-need${final ? ' st-beads' : ''}">${`<i>${final ? bead : pear}</i>`.repeat(drops)}</div>`,
+      `<div class="st-strip st-waves">${'<svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><path/></svg>'.repeat(3)}</div>`,
+      `<div class="st-strip st-far">${ferry}<span class="st-seen" aria-hidden="true"></span></div>`,
+    ]
     panel.innerHTML = `
       ${final ? `<div class="st-progress">Step ${stage + 1} of 3 · ${insights[stage].title}</div>` : ''}
       <p class="st-instruction" tabindex="-1">${instructions[stage]}</p>
       <div class="st-scene">
         ${sky(stage === 2, final && stage === 2)}
         <div class="st-machine">${stage === 1 ? aqueduct() : ''}</div>
-        ${stage === 0 ? '<strong class="st-product" aria-live="polite"></strong>' : ''}
-        ${stage === 1 ? '<div class="st-levels"><b></b><b></b><b></b></div>' : ''}
+        ${stage === 0 ? '<strong class="st-product"></strong>' : ''}
+        ${stage === 1 ? `<div class="st-levels">${sides.map((_, j) => `<button class="st-pool" data-ring="${j}"><b></b></button>`).join('')}</div>` : ''}
         ${
           stage === 2
             ? `<div class="st-lamps">${lights
@@ -81,144 +132,219 @@ export function renderTrial(root: HTMLElement, i: number, options: TrialOptions)
             : ''
         }
       </div>
+      ${strips[stage]}
       ${controls[stage] ? `<div class="st-controls">${controls[stage]}</div>` : ''}
       <div class="st-report" role="status"></div>
-      <button data-check>Check</button>`
+      <button data-check>${['Run the pump', 'Ring all three', final ? 'Set the lamps' : 'Send the signal'][stage]}</button>`
     update()
+    // The pools are heard before they are touched: one after another, and none the same.
+    if (stage === 1) for (const j of [0, 1, 2]) later(350 + j * 380, () => ringPool(j))
   }
 
   function update() {
-    const machine = find('.st-machine')
-    let report = ''
     if (stage === 0) {
-      machine.innerHTML = mill(sails, turns, tested)
+      find('.st-machine').innerHTML = mill(sails, turns, tested)
       find('[data-sails]').textContent = String(sails)
       find('[data-turns]').textContent = String(turns)
-      find('.st-product').textContent = `${sails} × ${turns} = ${tested ? pumped(sails, turns) : '?'}`
-      report = tested ? 'Each row holds one turn’s catch.' : 'Use + or − to run the pump.'
+      if (!tested) {
+        find('.st-product').textContent = `${sails} × ${turns} = ?`
+        dry()
+        say(final ? 'Will that be enough?' : 'How many pears will get a drink?')
+      }
+      limits()
     } else if (stage === 1) {
-      machine.querySelectorAll<SVGGElement>('.st-water').forEach((el, j) => {
+      panel.querySelectorAll<SVGGElement>('.st-water').forEach((el, j) => {
         el.style.transform = `translateY(${53 - tanks[j] * 6}px)`
       })
-      panel.querySelectorAll('.st-levels b').forEach((el, j) => {
-        el.textContent = String(tanks[j])
+      panel.querySelectorAll<HTMLElement>('.st-pool').forEach((el, j) => {
+        el.firstElementChild!.textContent = String(tanks[j])
+        el.setAttribute('aria-label', `Ring the ${sides[j]} pool, ${tanks[j]} ${tanks[j] === 1 ? 'drop' : 'drops'}`)
       })
-      report = `${tanks.join(' + ')} = ${drops} drops`
+      panel.querySelectorAll('.st-waves path').forEach((el, j) => el.setAttribute('d', wave(tanks[j])))
+      say(`${tanks.join(' + ')} = ${drops} drops`)
     } else {
       panel
         .querySelectorAll('[data-light]')
         .forEach((el, j) => el.setAttribute('aria-pressed', String(lights[j])))
-      report = `${lights.filter(Boolean).length} of ${goal} lit · ${mirrored(lights) ? 'Sides match' : 'Sides differ'}`
+      find('.st-far').classList.remove('st-answer')
+      find('.st-seen').innerHTML = ''
+      say(`${lights.filter(Boolean).length} of ${goal} lit`)
     }
-    find('.st-report').textContent = report
-    panel.classList.remove('st-miss')
-    options.changed?.(stage, { sails, turns, tanks: [...tanks], lights: [...lights] })
+    // The island behind the panel shows the pump only once it has been run, or it would give the answer away.
+    if (stage > 0 || tested) options.changed?.(stage, { sails, turns, tanks: [...tanks], lights: [...lights] })
   }
 
-  function miss(message: string) {
-    options.sound('miss')
-    panel.classList.add('st-miss')
-    find('.st-report').textContent = message
+  // ---- The pump ---------------------------------------------------------------------------------------------------
+  /** The pears (or the tanks' marks) as they were before any water came. */
+  function dry() {
+    const strip = find('.st-need')
+    strip.classList.remove('st-over')
+    strip.querySelectorAll('.st-spill').forEach((el) => el.remove())
+    strip.querySelectorAll('i').forEach((el) => (el.className = ''))
+  }
+  function land(n: number) {
+    find('.st-product').textContent = `${sails} × ${turns} = ${n + 1}`
+    const marks = panel.querySelectorAll('.st-need i:not(.st-spill)')
+    if (marks[n]) marks[n].className = 'st-full'
+    else if (n - drops < 6) {
+      const strip = find('.st-need')
+      strip.classList.add('st-over')
+      strip.insertAdjacentHTML('beforeend', `<i class="st-spill" style="--at:${n - drops}">${bead}</i>`)
+    }
+  }
+  function run() {
+    const total = pumped(sails, turns).toNumber()
+    dry()
+    tested = true
+    update()
+    say('')
+    if (options.reduced) {
+      for (let n = 0; n < total; n++) land(n)
+      return poured(total)
+    }
+    hold(true)
+    for (let n = 0; n < total; n++)
+      later(landsAt(sails, turns, n), () => {
+        land(n)
+        options.drop?.(n)
+        if (n === total - 1)
+          later(260, () => {
+            hold(false)
+            poured(total)
+          })
+      })
+  }
+  function poured(total: number) {
+    if (total < drops) {
+      const short = drops - total
+      panel.querySelectorAll('.st-need i:not(.st-full)').forEach((el) => (el.className = 'st-droop'))
+      return say(
+        final
+          ? `${total} drops came up. The tanks still need ${short} more.`
+          : short === 1
+            ? 'One pear is still thirsty.'
+            : `${short} pears are still thirsty.`,
+      )
+    }
+    if (total > drops) return say(total - drops === 1 ? 'One drop spilled over.' : `${total - drops} drops spilled over.`)
+    if (final) tanks = [1, total - 3, 2]
+    done(
+      final
+        ? `${sails} scoops × ${turns} turns lifted ${total} drops into the tanks.`
+        : `${sails} scoops × ${turns} turns lifted ${total} drops. Every pear had a drink!`,
+    )
   }
 
-  function check() {
-    if (won) {
-      panel.removeEventListener('click', click)
-      options.solved()
-      return
+  // ---- The pools ----------------------------------------------------------------------------------------------------
+  function ringPool(j: number) {
+    options.ring?.(tanks[j])
+    const strip = panel.querySelectorAll('.st-waves svg')[j]
+    const pool = panel.querySelectorAll('.st-pool')[j]
+    for (const el of [strip, pool]) {
+      if (!el) continue
+      el.classList.remove('st-rung')
+      void (el as HTMLElement).getBoundingClientRect()
+      el.classList.add('st-rung')
     }
-    let report = ''
-    if (stage === 0) {
-      if (!tested) {
-        tested = true
-        update()
+  }
+  function ringAll() {
+    for (const j of [0, 1, 2]) ringPool(j)
+    say('')
+    hold(true)
+    later(options.reduced ? 0 : LISTEN, () => {
+      hold(false)
+      if (balanced(tanks, drops)) {
+        if (final) goal = tanks[0]
+        return done(`One clear note! ${drops} drops shared by 3 pools is ${tanks[0]} in each.`)
       }
-      const total = pumped(sails, turns)
-      if (!total.eq(drops)) {
-        const delta = drops - total.toNumber()
-        if (sails === 1 || turns === 1) return miss('One is too few. Try at least two scoops and two turns.')
-        return miss(
-          delta > 0
-            ? `Still short by ${delta}. Add scoops or turns.`
-            : `${-delta} too many. Try fewer scoops or turns.`,
-        )
-      }
-      report = `${sails} scoops × ${turns} turns sent ${total} drops to the tanks.`
-      if (final) tanks = [1, total.toNumber() - 3, 2]
-    } else if (stage === 1) {
-      if (!balanced(tanks, drops)) {
-        const high = ['left', 'middle', 'right'][tanks.indexOf(Math.max(...tanks))]
-        return miss(`The ${high} tank has extra water. Aim for ${drops} ÷ 3 drops in each.`)
-      }
-      report = `${drops} drops ÷ 3 tanks = ${tanks[0]} each.`
-      if (final) {
-        goal = tanks[0]
-        report += ' Each tank feeds one row of lights.'
-      }
-    } else {
-      const count = lights.filter(Boolean).length
-      if (!mirrored(lights)) {
-        return miss(
-          lights[0] !== lights[4]
-            ? 'Match the two ends. Both can be on or off.'
-            : 'Lanterns 2 and 4 must match. Try changing one.',
-        )
-      }
-      if (count !== goal)
-        return miss(`${count} lit. Keep the pairs together. The middle light counts as one.`)
-      report = final
-        ? 'Nine drops, three per tank, three lights per row. The beacon shines!'
-        : 'Two matching pairs shine across the village. The middle stays dark.'
-    }
+      const most = Math.max(...tanks),
+        least = Math.min(...tanks)
+      say(
+        tanks.filter((n) => n === most).length === 1
+          ? `They wobble. The ${sides[tanks.indexOf(most)]} pool sounds the lowest.`
+          : `They wobble. The ${sides[tanks.indexOf(least)]} pool sounds the highest.`,
+      )
+    })
+  }
+
+  // ---- The signal ---------------------------------------------------------------------------------------------------
+  function signal() {
+    // The ferry is on the far side, so it sees the row the other way round.
+    const seen = [...lights].reverse()
+    find('.st-seen').innerHTML = 'It sees ' + seen.map((on) => `<i class="${on ? 'on' : ''}"></i>`).join('')
+    const far = find('.st-far')
+    const count = lights.filter(Boolean).length
+    if (!mirrored(lights)) return say('From the ferry, left and right swap. It sees a different signal, so it waits.')
+    if (count !== goal) return say(`It looks the same from both sides. The ferry is waiting for ${goal} lights and sees ${count}.`)
+    far.querySelectorAll('.st-window').forEach((el, j) => el.classList.toggle('on', lights[j]))
+    if (!final) far.classList.add('st-answer')
+    done(
+      final
+        ? 'Nine drops, three in each tank, three lamps in the row. The lighthouse is ready.'
+        : 'The same from both sides! The ferry flashes it back.',
+    )
+  }
+
+  /** The world gave the answer the child was after. On to the next step, or out to see what it did. */
+  function done(report: string) {
     options.sound('learn')
     if (final && stage < 2) {
       stage++
       show()
-      find('.st-report').textContent = report
+      say(report)
       find('.st-instruction').focus()
-    } else {
-      won = true
-      panel.classList.remove('st-miss')
-      panel.classList.add('st-won')
-      panel.querySelectorAll<HTMLButtonElement>('button:not([data-check])').forEach((b) => {
-        b.disabled = true
-      })
-      find('.st-report').textContent = report
-      find('[data-check]').textContent = 'Meet guardian'
-      find('[data-check]').focus()
+      return
     }
+    won = true
+    panel.classList.add('st-won')
+    panel.querySelectorAll<HTMLButtonElement>('button:not([data-check])').forEach((b) => {
+      b.disabled = true
+    })
+    say(report)
+    find('[data-check]').textContent = final ? 'Meet ' + (options.guardian ?? 'the guardian') : 'Look!'
+    find('[data-check]').focus()
   }
 
   function click(e: MouseEvent) {
     const button = (e.target as Element).closest('button')
-    if (!button || button.disabled) return
+    if (!button || button.disabled || busy || button.getAttribute('aria-disabled') === 'true') return
     const data = button.dataset
-    if (data.check !== undefined) return check()
+    if (data.check !== undefined) {
+      if (won) {
+        panel.removeEventListener('click', click)
+        return options.solved()
+      }
+      return [run, ringAll, signal][stage]()
+    }
     if (won) return
+    if (data.ring) return ringPool(Number(data.ring))
     if (data.step) {
       const delta = data.step.endsWith('up') ? 1 : -1
-      const sail = data.step.startsWith('sails')
-      const value = (sail ? sails : turns) + delta
-      if (value < 1 || value > 6) return miss('Choose a number from 1 to 6.')
-      tested = true
-      if (sail) sails = value
-      else turns = value
+      if (data.step.startsWith('sails')) sails += delta
+      else turns += delta
+      // New numbers are a new guess: the sign goes back to a question until the pump has run.
+      tested = false
+      options.sound('tap')
     } else if (data.pour) {
       const [from, to] = data.pour.split('').map(Number)
-      if (!tanks[from]) return miss('That tank is empty. Pour water into it first.')
-      if (tanks[to] === 8) return miss('That tank is full. Pour some water out first.')
+      if (!tanks[from]) return say(`The ${sides[from]} pool is empty. There is nothing to pour.`)
+      if (tanks[to] === 8) return say(`The ${sides[to]} pool is full to the brim.`)
       tanks = pour(tanks, from, to)
+      ringPool(from)
+      later(120, () => ringPool(to))
     } else if (data.light !== undefined) {
       const j = Number(data.light)
       lights[j] = !lights[j]
+      options.sound('tap')
     } else return
-    options.sound('tap')
     update()
   }
 
   panel.addEventListener('click', click)
   show()
   return () => {
+    for (const id of timers) clearTimeout(id)
+    timers.clear()
     panel.removeEventListener('click', click)
     panel.remove()
   }

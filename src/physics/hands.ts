@@ -37,11 +37,16 @@ export interface HandsWorld {
    * the way somewhere would count as a pull. Leave it out when the view stands still.
    */
   view?: Vec
+  /** Gestures are off: a card, a moment or a battle has the screen. A pull in progress ends at the next call. */
   off: boolean
 }
 
 /** A pull is recognised after this many CSS pixels of travel. */
 export const SLOP_PX = 10
+/** A quick press that slid less far than this, in CSS pixels, is still a tap: small fingers slide as they tap. */
+export const TAP_PX = 24
+/** Seconds a press may last and still be such a tap. */
+export const TAP_S = 0.25
 /** Seconds of still press on the companion before kin sight fires. */
 export const LONG_PRESS = 0.5
 /** A pull that starts within this many units of the hero's chest uses the hands. */
@@ -53,16 +58,22 @@ export const PULL_FULL = 70
 
 /** The chest sits this far above the hero's feet, in units. */
 const CHEST_UP = 12
+/** Lower down than this above the hero's feet, a press by the hero is on the ground there and not on the hero. */
+const KNEE_UP = 4
 /** A press within this many units of the companion starts on the companion. */
 const KIN_R = 18
 /** Hand velocity is the mean over this many seconds. */
 const VEL_WINDOW = 0.08
 
 export interface Recogniser {
-  down(p: Vec, t: number, w: HandsWorld): void
+  /** Gives something back only when the press before it never came up: the end of its pull. */
+  down(p: Vec, t: number, w: HandsWorld): Gesture | null
   move(p: Vec, t: number, w: HandsWorld): Gesture | null
   up(p: Vec, t: number, w: HandsWorld): Gesture | null
-  /** Call once per frame: fires the long press. */
+  /**
+   * Call once per frame. Fires the long press, starts the pull of a finger that slid a little and then stayed, and ends
+   * a pull when gestures are switched off.
+   */
   tick(t: number, w: HandsWorld): Gesture | null
   cancel(): Gesture | null
   active(): Gesture['kind'] | null
@@ -70,7 +81,7 @@ export interface Recogniser {
   swallowClick(): boolean
 }
 
-type Under = 'self' | 'loose' | 'kin' | 'open'
+type Under = 'self' | 'loose' | 'open'
 type Pull = 'breath' | 'windup' | 'carry' | 'lead'
 interface Sample {
   x: number
@@ -89,6 +100,9 @@ export function recogniser(): Recogniser {
   let start: Vec = { x: 0, y: 0 }
   let touched: Vec = { x: 0, y: 0 }
   let startT = 0
+  /** Where the finger was last, and the farthest it has been from where it began, on the glass. */
+  let at: Vec = { x: 0, y: 0 }
+  let slid = 0
   let under: Under = 'open'
   let looseId = 0
   let fixed: Pull | null = null
@@ -102,8 +116,8 @@ export function recogniser(): Recogniser {
   /** A world point as a place on the glass, still in world units. */
   const onGlass = (p: Vec, w: HandsWorld): Vec => ({ x: p.x - (w.view?.x ?? 0), y: p.y - (w.view?.y ?? 0) })
 
-  const sample = (at: Vec, t: number, w: HandsWorld): void => {
-    const p = onGlass(at, w)
+  const sample = (here: Vec, t: number, w: HandsWorld): void => {
+    const p = onGlass(here, w)
     samples.push({ x: p.x, y: p.y, t })
     // Keep the window and the one sample just before it, so the place of the hand 80 ms ago can be read
     // even when pointer events come slowly.
@@ -126,16 +140,16 @@ export function recogniser(): Recogniser {
     while (i < samples.length - 1 && samples[i].t < t0) i++
     let ax = samples[i].x
     let ay = samples[i].y
-    let at = samples[i].t
+    let then = samples[i].t
     if (i > 0) {
       const o = samples[i - 1]
-      const span = at - o.t
+      const span = then - o.t
       const f = span > 1e-9 ? (t0 - o.t) / span : 1
       ax = o.x + (ax - o.x) * f
       ay = o.y + (ay - o.y) * f
-      at = t0
+      then = t0
     }
-    const dt = b.t - at
+    const dt = b.t - then
     if (!(dt > 1e-6)) return { x: 0, y: 0 }
     return { x: (b.x - ax) / dt, y: (b.y - ay) / dt }
   }
@@ -162,46 +176,72 @@ export function recogniser(): Recogniser {
     samples = []
   }
 
+  /** Starts the pull once the finger has gone far enough, or not quite so far but for longer than a tap lasts. */
+  const begin = (t: number, w: HandsWorld): Gesture | null => {
+    const px = slid * (w.scale > 0 ? w.scale : 1)
+    if (px < SLOP_PX || (px < TAP_PX && t - startT < TAP_S)) return null
+    if (under === 'self') fixed = w.held === 'loose' ? 'windup' : 'breath'
+    else if (under === 'loose') fixed = 'carry'
+    else fixed = 'lead'
+    last = build(fixed, 'start', at, w)
+    return last
+  }
+
+  /** Ends the press where it is. The pointer may still be down: nothing more comes from it until it lifts. */
+  const stop = (): Gesture | null => {
+    if (!pressed) return null
+    let out: Gesture | null = null
+    if (!dead) {
+      if (fixed && last && last.kind !== 'tap' && last.kind !== 'sight') out = { ...last, phase: 'end' }
+      swallow = true
+    }
+    reset()
+    pressed = true
+    dead = true
+    return out
+  }
+
   return {
     down(p, t, w) {
+      const lost = stop()
       reset()
       // A new press starts clean: a swallow armed by a press that never produced a click must not eat this one.
       swallow = false
       pressed = true
       if (w.off) {
         dead = true
-        return
+        return lost
       }
-      start = { x: p.x, y: p.y }
+      start = at = { x: p.x, y: p.y }
       touched = onGlass(p, w)
+      slid = 0
       startT = t
       sample(p, t, w)
       const c = chestOf(w)
-      const id = Math.hypot(p.x - c.x, p.y - c.y) <= SELF_R ? undefined : w.looseAt(p)
-      // A companion that sits on a cone is still a companion: held still, the press is for it, and pulled, for the cone.
-      onKin = !!w.kin && Math.hypot(p.x - w.kin.x, p.y - w.kin.y) <= KIN_R
-      if (Math.hypot(p.x - c.x, p.y - c.y) <= SELF_R) under = 'self'
-      else if (id !== undefined) {
+      const chest = Math.hypot(p.x - c.x, p.y - c.y)
+      const self = chest <= SELF_R
+      // A thing at the hero's feet lies inside the self zone. Empty hands pick it up from the ground there.
+      const id = self && (w.held !== 'none' || p.y < w.hero.y - KNEE_UP) ? undefined : w.looseAt(p)
+      if (id !== undefined) {
         under = 'loose'
         looseId = id
-      } else if (onKin) under = 'kin'
-      else under = 'open'
+      } else under = self ? 'self' : 'open'
+      // A companion that sits on a cone is still a companion: held still, the press is for it, and pulled, for the cone.
+      // It may stand right against the hero: then the nearer of the two is the one being held.
+      const kin = w.kin ? Math.hypot(p.x - w.kin.x, p.y - w.kin.y) : Infinity
+      onKin = kin <= KIN_R && (!self || kin < chest)
+      return lost
     },
 
     move(p, t, w) {
       if (!pressed || dead) return null
+      if (w.off) return stop()
       sample(p, t, w)
-      if (fixed) {
-        last = build(fixed, 'move', p, w)
-        return last
-      }
-      const slop = SLOP_PX / (w.scale > 0 ? w.scale : 1)
+      at = { x: p.x, y: p.y }
       const now = onGlass(p, w)
-      if (Math.hypot(now.x - touched.x, now.y - touched.y) < slop) return null
-      if (under === 'self') fixed = w.held === 'loose' ? 'windup' : 'breath'
-      else if (under === 'loose') fixed = 'carry'
-      else fixed = 'lead'
-      last = build(fixed, 'start', p, w)
+      slid = Math.max(slid, Math.hypot(now.x - touched.x, now.y - touched.y))
+      if (!fixed) return begin(t, w)
+      last = build(fixed, 'move', p, w)
       return last
     },
 
@@ -212,6 +252,11 @@ export function recogniser(): Recogniser {
         // by kin sight or a cancel has already armed the swallow.
         reset()
         return null
+      }
+      if (w.off) {
+        const cut = stop()
+        reset()
+        return cut
       }
       let out: Gesture | null
       if (fixed) {
@@ -227,8 +272,12 @@ export function recogniser(): Recogniser {
     },
 
     tick(t, w) {
-      if (!pressed || dead || fixed || sighted || w.off) return null
-      if (!onKin || under === 'self' || t - startT < LONG_PRESS) return null
+      if (!pressed || dead) return null
+      if (w.off) return stop()
+      if (fixed) return null
+      const pull = begin(t, w)
+      if (pull) return pull
+      if (sighted || !onKin || t - startT < LONG_PRESS) return null
       // The press is used up: no pull and no tap can come from it, and the click that follows is swallowed.
       sighted = true
       dead = true
@@ -236,19 +285,7 @@ export function recogniser(): Recogniser {
       return { kind: 'sight' }
     },
 
-    cancel() {
-      if (!pressed) return null
-      let out: Gesture | null = null
-      if (!dead) {
-        if (fixed && last && last.kind !== 'tap' && last.kind !== 'sight') out = { ...last, phase: 'end' }
-        swallow = true
-      }
-      reset()
-      // The pointer may still be down. Nothing more comes from this press until it lifts.
-      pressed = true
-      dead = true
-      return out
-    },
+    cancel: stop,
 
     active() {
       return pressed && !dead ? fixed : null
@@ -321,13 +358,20 @@ function launch(dir: Vec, speed: number, loft: number): Throw {
   return { vx: ux * flat, vy: uy * flat, vz: speed * Math.sin(a) * BODY, speed, loft }
 }
 
-/** A throw along `dir`. `pull` runs 0..1 and `flick` is the hand velocity in units per second. */
+/**
+ * A throw. `pull` runs 0..1 along `dir`, and `flick` is the hand velocity in units per second.
+ *
+ * A thing let go keeps going the way the hand was moving, so the two pushes add as arrows. A still hand throws along
+ * the pull. A swing throws the way it swings, also when it lets go before it has passed the chest. A pull brought back
+ * to the body and let go there is only put down.
+ */
 export function throwOf(dir: Vec, pull: number, flick: Vec): Throw {
-  const f = Math.hypot(flick.x, flick.y)
-  const k = pull > 0 ? clamp(pull, 0, 1) : 0
-  const speed = Math.min(THROW_MAX, (0.9 * (f > 0 ? f : 0)) / BODY + 5 * k)
-  const loft = 35 - 25 * clamp((speed - 4) / 4, 0, 1)
-  return launch(dir, speed, loft)
+  const d = Math.hypot(dir.x, dir.y)
+  const k = (pull > 0 ? clamp(pull, 0, 1) : 0) * (d > 1e-9 ? 5 / d : 0)
+  const hand = Number.isFinite(flick.x) && Number.isFinite(flick.y) ? flick : { x: 0, y: 0 }
+  const push = { x: k * dir.x + (0.9 * hand.x) / BODY, y: k * dir.y + (0.9 * hand.y) / BODY }
+  const speed = Math.min(THROW_MAX, Math.hypot(push.x, push.y))
+  return launch(push, speed, 35 - 25 * clamp((speed - 4) / 4, 0, 1))
 }
 
 /**

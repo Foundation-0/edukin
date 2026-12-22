@@ -302,13 +302,14 @@
   background: #ffe297;
   border-radius: 6px;
 }
+/* An idea already tried is set aside, not marked wrong. */
 .task-choices button:disabled {
-  background: #fae3d9;
-  color: #763a29;
-  opacity: 0.75;
+  background: #f3ecd8;
+  box-shadow: none;
+  color: #5c5345;
 }
 .task-choices button:disabled span {
-  background: #edab97;
+  background: #e3d8bb;
 }
 .task-hint:empty {
   display: none;

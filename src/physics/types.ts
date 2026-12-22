@@ -14,6 +14,8 @@ export interface GroundInfo {
   grip: number
   /** 0 dry .. 1 soaked. */
   wet: number
+  /** Frost or snow on this ground, 0 or missing for none .. 1 for a thick coat. */
+  white?: number
 }
 
 export interface Fields {
@@ -21,6 +23,8 @@ export interface Fields {
   readonly t: number
   /** Air velocity, m/s, at map point (x, y) and z metres above the ground. */
   wind(x: number, y: number, z: number): Vec
+  /** The same wind at the same moment with nothing in its way (no shelter, no breath), to compare `wind` with. */
+  open?(x: number, y: number, z: number): Vec
   /** Rising air, m/s, never negative. */
   rise(x: number, y: number, z: number): number
   /** Water surface velocity, m/s. Null on land. */

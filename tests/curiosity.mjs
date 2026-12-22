@@ -15,13 +15,14 @@ import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { plan } from '../src/living/investigations.ts'
 import { specimen, specimensOf } from '../src/living/specimens.ts'
-import { instruments, INSTRUMENT_SPOTS } from '../src/living/kit.ts'
+import { instruments, INSTRUMENT_SPOTS, replyTo } from '../src/living/kit.ts'
 import { taxon as taxonOf } from '../src/living/taxa.ts'
 import { RULES } from '../src/curiosity/emergence.ts'
 import { PLACES } from '../src/curiosity/geography.ts'
 import { steppingStones } from '../src/land.ts'
 import { halfW, halfH } from '../src/land.ts'
 import { skipCreator } from './lib/creator.mjs'
+import { skyAt } from '../src/living/almanac.ts'
 
 const BASE = (process.env.BASE_URL || 'http://127.0.0.1:5173/valley/').replace(/\/+$/, '')
 const saveKey = 'edumon.save.v1'
@@ -98,16 +99,20 @@ try {
     }
     const tapAt = (p) => (mobile ? page.touchscreen.tap(p.x, p.y) : page.mouse.click(p.x, p.y))
     const tapWorld = async (wx, wy) => tapAt(await screen(wx, wy))
-    /** Taps a specimen where a tap really picks it: a taller plant drawn in front can cover its middle. */
+    /**
+     * Taps a specimen where a tap really picks it: a taller plant drawn in front can cover its middle. A finger lands
+     * a fraction of a pixel off, so a spot with the same plant all round it comes before one between two petals.
+     * (A flower's name used to catch such a miss. It now waits while blown seeds fly, so the tap has to be good.)
+     */
     const tapSpecimen = async (s) => {
       const spot = await page.evaluate(
         ({ s }) => {
           const world = window.edumonWorld
           const on = (x, y) => world.pickAt(x, y) === s.id
-          // A tap lands up to half a unit off the spot it is meant for, so a spot with the plant on every side of it
-          // is best, and one at the very edge of the picture will only do when there is no other.
+          // The view may stand a pixel off by the time the tap lands. So a spot with the plant on every side of it is
+          // best, and one at the very edge of the picture will only do when there is no other.
           let edge = null
-          for (let r = 0; r <= 16; r += 2)
+          for (let r = 0; r <= 24; r += 2)
             for (let a = 0; a < 360; a += 30) {
               const x = s.x + r * Math.cos((a * Math.PI) / 180),
                 y = s.y - 4 + r * Math.sin((a * Math.PI) / 180)
@@ -151,7 +156,12 @@ try {
           await page.waitForTimeout(400)
           continue
         }
-        return tapSpecimen(s)
+        // Beside a plant touched a while ago the first tap may be the touch or the reach. If the lens is not up after
+        // the second, tap again as a child would.
+        if (await page.locator('.paper.lens').isVisible()) return
+        await tapSpecimen(s)
+        const up = await page.locator('.paper.lens').waitFor({ timeout: 8000 }).then(() => true, () => false)
+        if (up) return
       }
       assert.fail('the lens can be opened on ' + s.id)
     }
@@ -225,19 +235,30 @@ try {
   assert.equal(Math.floor(start.living.t / 1440), 134, 'on day 134 (mid May)')
   assert.deepEqual(await t.questionMarks(), [], 'no "?" markers on the world screen')
   assert.equal(await page.locator('#hud .lead-name').count(), 0, 'the HUD has no companion card')
-  // The panels that used to carry "?" silhouettes for unmet companions. Their dock buttons arrive with the first
-  // companion; the keys open them before that.
-  for (const [key, name] of [
-    ['t', 'Team'],
-    ['b', 'Bag'],
-    ['m', 'Map'],
-  ]) {
+  // A key opens a panel only when its button is on the screen. These buttons are earned later, so a stray key in a
+  // new game no longer opens a page about things the child has not met yet.
+  for (const key of ['t', 'b', 'j', 'n', 'k']) {
     await page.keyboard.press(key)
-    await page.locator('.paper').waitFor()
-    assert.deepEqual(await t.questionMarks(), [], `no "?" in ${name}`)
-    await t.press(page.locator('.paper [data-do="close"], .paper button[aria-label="Close"]').first())
-    await page.locator('.paper').waitFor({ state: 'detached' })
+    await page.waitForTimeout(120)
+    assert.equal(await page.locator('.paper').count(), 0, `the ${key} key opens nothing yet`)
   }
+  // The place name opens the map from the start. It used to carry "?" silhouettes for unmet companions.
+  await page.keyboard.press('m')
+  await page.locator('.paper').waitFor()
+  // The map now asks whole questions about its pencil marks. A "?" standing in for something is still never shown.
+  const asked = await page.locator('.paper').innerText()
+  assert.doesNotMatch(asked, /(^|\s)\?/, 'no lone "?" in Map')
+  assert.doesNotMatch(asked, /Spriglet|Cindrift|Rillip|Shardle|Zipfinch|Horolune/, 'and no kin named before it is met')
+  const marks = page.locator('.map-sign')
+  assert.ok((await marks.count()) <= 3, 'three pencil marks at most')
+  if (await marks.count()) {
+    assert.equal((await marks.first().innerText()).trim(), '', 'a mark is a drawing, with no word or "?" on it')
+    await t.press(marks.first())
+    await page.locator('.map-note [data-do^="edge:"]').waitFor()
+  }
+  assert.equal(await page.locator('.map-area [aria-label="Walk to Meadow Cottage"]').count(), 1, 'the way home')
+  await t.press(page.locator('.paper [data-do="close"], .paper button[aria-label="Close"]').first())
+  await page.locator('.paper').waitFor({ state: 'detached' })
 
   // The hand lens and the plants: the greeting sends the child to the plants; a tap walks there and opens the lens.
   // (The lens's glint and the tells are drawn on the canvas, and are covered by tests/curiosity-world.test.ts.)
@@ -251,30 +272,15 @@ try {
   await page.locator('.paper.lens').waitFor({ state: 'detached' })
   assert.ok((await t.save()).living.seen.includes(FIRST), 'examining marks the flower as seen')
 
-  // The tally counter lies on a flat stone near the start. Tapping it picks it up, and asks one question.
+  // The tally counter lies on a flat stone near the start. Before the first kin a tap simply picks it up: no question.
   const tallySpot = INSTRUMENT_SPOTS.tally
   assert.ok(!(await t.save()).living.kit.includes('tally'), 'the tally counter is not in the kit yet')
   await t.tapWorld(tallySpot.x, tallySpot.y)
-  const found = page.getByRole('dialog', { name: 'You found the tally counter!' })
-  await found.waitFor({ timeout: 30000 })
-  assert.ok(!(await t.save()).living.kit.includes('tally'), 'it stays out of the kit until the question is answered')
-  const { question, choices, answer, why } = instruments.tally.calibration
-  assert.ok(await found.getByText(question).isVisible())
-  const wrong = (answer + 1) % choices.length
-  await t.press(found.locator(`[data-choice="${wrong}"]`))
-  assert.match(await found.locator('.task-hint').innerText(), /Not quite/)
-  assert.ok(await found.locator(`[data-choice="${wrong}"]`).isDisabled(), 'the wrong choice is struck out')
-  assert.ok(await found.locator(`[data-choice="${answer}"]`).isEnabled(), 'the right one is still there')
-  assert.ok(!(await t.save()).living.kit.includes('tally'), 'a wrong answer leaves it out of the kit')
-  await t.press(found.locator(`[data-choice="${answer}"]`))
-  const tallyCard = page.getByRole('dialog', { name: instruments.tally.name })
-  await tallyCard.waitFor()
-  assert.ok((await t.save()).living.kit.includes('tally'), 'the right answer puts it in the kit')
-  assert.match(await tallyCard.innerText(), new RegExp(why.slice(0, 30)))
-  assert.match(await tallyCard.innerText(), /It measures:/)
-  await t.close(tallyCard)
+  await page.locator('#notice', { hasText: instruments.tally.name }).waitFor({ timeout: 30000 })
+  assert.equal(await page.locator('#overlay').isHidden(), true, 'no card opens in the first minutes')
+  assert.ok((await t.save()).living.kit.includes('tally'), 'it goes into the kit')
   assert.ok(!(await t.save()).living.kit.includes('lantern'))
-  console.log('ok 1: empty start, no "?", lens and first examine, tally counter and its question')
+  console.log('ok 1: empty start, no "?", lens and first examine, the tally counter is picked up')
 
   // =====================================================================================================
   // 2. Naming plants: the daisy, then the dandelion and the red clover, until Spriglet shows itself
@@ -325,7 +331,7 @@ try {
   assert.equal(await page.locator('#hud .lead .mood').count(), 1, 'the plate has a mood heart')
   assert.equal(await page.locator('#hud .skill-link, #hud .roadmap').count(), 0, 'no Skills chip and no Roadmap button')
   if (mobile) assert.equal(await page.locator('#hud kbd').count(), 0, 'a touch screen shows no keyboard hints')
-  // The pieces arrive one at a time: one kin means no Team yet. A second kin joining reveals it.
+  // The pieces arrive one at a time: one kin and nothing explained means no Kin page yet. A second kin joining reveals it.
   assert.equal(await page.locator('#hud [data-do="team"]').count(), 0, 'Team waits for a second kin')
   // While a join celebration plays (the body is 'celebrating') no new piece shows; when it ends the piece pops.
   await page.evaluate(() => {
@@ -339,11 +345,15 @@ try {
   await page.evaluate(() => document.body.classList.remove('celebrating'))
   await page.locator('#hud [data-do="team"]').waitFor()
   assert.equal(await page.locator('#hud .dock .pop').count() <= 1, true, 'one piece pops at a time')
-  // The Team list and a kin's page show no levels, and no Fieldwork link, in the alpha.
+  // The Kin page has a row for each friend, and one shadow to go and look for, with no name on it.
+  // It and a kin's page show no levels, and no Fieldwork link, in the alpha.
   await page.locator('#hud [data-do="team"]').click()
-  await page.locator('#overlay .party-row').first().waitFor()
-  assert.doesNotMatch(await page.locator('#overlay').innerText(), /Lv\.|HP/, 'no levels on the Team list')
-  await page.locator('#overlay .party-row').first().click()
+  await page.locator('#overlay .kin-row').first().waitFor()
+  assert.doesNotMatch(await page.locator('#overlay').innerText(), /Lv\.|HP/, 'no levels on the Kin page')
+  assert.equal(await page.locator('#overlay .kin-row').count(), 2)
+  assert.equal(await page.locator('#overlay .kin-hiding').count() >= 1, true, 'someone is still hiding')
+  assert.doesNotMatch(await page.locator('#overlay').innerText(), /Rillip|Shardle|Zipfinch|Horolune/, 'and it keeps its name a secret')
+  await page.locator('#overlay .kin-row').first().click()
   await page.locator('#overlay .bio').waitFor()
   assert.doesNotMatch(await page.locator('#overlay').innerText(), /Lv\.|XP|Fieldwork|Battle moves/, 'no levels, xp, fieldwork or battle moves on a kin page')
   await page.keyboard.press('Escape')
@@ -364,7 +374,31 @@ try {
   // The Map tab is one of the older field-book tabs: #full brings it back.
   page = await open({ fixture: standAt(before, grove.x, grove.y), hash: '#full' })
   t = tools(page)
-  await page.locator('#notice', { hasText: 'Crystal Grove' }).waitFor()
+  // A wide screen says the place in a line. On a phone the pin at the top opens with it instead, so it is not said twice.
+  await page.locator(mobile ? '#hud .place #region' : '#notice', { hasText: 'Crystal Grove' }).waitFor()
+  // The scratch kit lies in the rocks here. With a kin on the team, a tool asks one question before it joins the kit.
+  const toolSpot = INSTRUMENT_SPOTS.scratch
+  assert.ok(!(await t.save()).living.kit.includes('scratch'), 'the scratch kit is not in the kit yet')
+  await t.tapWorld(toolSpot.x, toolSpot.y)
+  const found = page.getByRole('dialog', { name: 'You found the scratch kit!' })
+  await found.waitFor({ timeout: 30000 })
+  assert.ok(!(await t.save()).living.kit.includes('scratch'), 'it stays out of the kit until the question is answered')
+  const { question, choices, answer, why } = instruments.scratch.calibration
+  assert.ok(await found.getByText(question).isVisible())
+  const wrong = (answer + 1) % choices.length
+  await t.press(found.locator(`[data-choice="${wrong}"]`))
+  // Each wrong idea now gets a reply to that very idea (it used to be "Not quite" for all of them).
+  assert.equal((await found.locator('.task-hint').innerText()).trim(), replyTo('scratch', wrong))
+  assert.ok(await found.locator(`[data-choice="${wrong}"]`).isDisabled(), 'the wrong choice is struck out')
+  assert.ok(await found.locator(`[data-choice="${answer}"]`).isEnabled(), 'the right one is still there')
+  assert.ok(!(await t.save()).living.kit.includes('scratch'), 'a wrong answer leaves it out of the kit')
+  await t.press(found.locator(`[data-choice="${answer}"]`))
+  const toolCard = page.getByRole('dialog', { name: instruments.scratch.name })
+  await toolCard.waitFor()
+  assert.ok((await t.save()).living.kit.includes('scratch'), 'the right answer puts it in the kit')
+  assert.match(await toolCard.innerText(), new RegExp(why.slice(0, 30)))
+  assert.match(await toolCard.innerText(), /It measures:/)
+  await t.close(toolCard)
   await t.press(page.locator('#hud [data-do="fieldbook"]').first())
   await page.locator('.paper.fieldbook').waitFor()
   await t.press(page.locator('#fb-tab-map'))
@@ -373,7 +407,7 @@ try {
   assert.ok((await t.save()).curiosity.places.includes('crystal-grove'), 'the place is saved')
   assert.match(await mapPage.innerText(), /Sunleaf Meadow/)
   await t.press(page.locator('.fieldbook [data-act="close"]'))
-  console.log('ok 3: a new place on the Map tab')
+  console.log('ok 3: a new place on the Map tab, and a tool and its question')
 
   // =====================================================================================================
   // 4. The field guide's "Walk to nearest" reaches a daisy the lens can open
@@ -398,7 +432,7 @@ try {
   page = await open({ fixture: spring, hash: '#t=81580&seed=7' })
   t = tools(page)
   const rainbow = await t.openWonder('Rainbow')
-  assert.match(await rainbow.innerText(), /Saved in your field book/)
+  assert.match(await rainbow.innerText(), /in your field book now/)
   await t.close(rainbow)
   assert.ok((await t.save()).curiosity.wonders.rainbow?.length >= 1, 'the sighting is saved with its time')
   assert.notEqual((await t.save()).living.t, 81580, 'the pinned time never reaches the save')
@@ -414,6 +448,88 @@ try {
   console.log('ok 5: the rainbow card on a pinned time, and "Rare sky events"')
 
   // =====================================================================================================
+  // 5b. The smallest phone: the first screen's arrows, and the questions and sketches in the field book
+  // =====================================================================================================
+  {
+    const small = await browser.newContext({ viewport: { width: 320, height: 568 }, isMobile: mobile, hasTouch: mobile })
+    const first = await small.newPage()
+    await first.goto(BASE + '/')
+    await first.locator('.cc-turn').first().waitFor()
+    for (const width of [320, 344, 360, 390]) {
+      await first.setViewportSize({ width, height: 568 })
+      const arrows = await first.locator('.cc-turn').evaluateAll((all) =>
+        all.map((e) => {
+          const r = e.getBoundingClientRect(),
+            corners = [[r.x + 7, r.y + 7], [r.right - 7, r.bottom - 7], [r.x + r.width / 2, r.y + r.height / 2]]
+          return { w: r.width, h: r.height, whole: corners.every(([x, y]) => document.elementFromPoint(x, y) === e) }
+        }),
+      )
+      assert.equal(arrows.length, 2)
+      for (const a of arrows) assert.ok(a.w >= 44 && a.h >= 44 && a.whole, `an arrow at ${width} px: ${JSON.stringify(a)}`)
+    }
+    await small.close()
+
+    page = await open({ fixture: spring })
+    t = tools(page)
+    await page.setViewportSize({ width: 320, height: 568 })
+    // One look at a bush says how much fruit it had, not why it makes any. One look at a tree says how tall it is.
+    const looked = { bush: specimensOf('valley').find((s) => s.kind === 'shrub'), tree: specimensOf('valley').find((s) => s.kind === 'tree') }
+    await page.evaluate(({ bush, tree }) => {
+      const { g, persist } = window.edumonDev
+      const r = (n, investigation, s, value, unit) =>
+        ({ n, investigation, specimen: s.id, taxon: s.taxon, region: s.region, t: Math.floor(g.living.t) - 200, value, unit, grade: 'exact' })
+      g.living.readings.push(r(9001, 'shrub-fruit', bush, 0, 'fruit'), r(9002, 'tree-height', tree, 12.5, 'm'))
+      g.curiosity.wonderings = ['tree-height', 'shrub-fruit']
+      g.curiosity.asked = { 'tree-height': { who: 'pip', at: tree.id, t: 1 }, 'shrub-fruit': { who: 'pip', at: bush.id, t: 1 } }
+      g.play.firsts['first-puff'] = Math.floor(g.living.t)
+      persist()
+    }, looked)
+    await t.press(page.locator('#hud [data-do="fieldbook"]').first())
+    await t.press(page.locator('#fb-tab-sketches'))
+    const why = page.locator('#fb-ask-shrub-fruit'),
+      tall = page.locator('#fb-ask-tree-height')
+    await why.waitFor()
+    assert.match(await why.innerText(), /So far:\s+No ripe fruit that day/)
+    // In spring no bush has ripe fruit, so the book says when to look again and sends nobody to a bare one.
+    assert.match(await why.innerText(), /No bush has anything ripe just now\. Look again when summer is ending/)
+    assert.doesNotMatch(await why.innerText(), /You found out/)
+    assert.match(await tall.innerText(), /You found out\.\s+12\.5 m/)
+    const card = page.locator('.sk-card').first()
+    await card.scrollIntoViewIfNeeded()
+    const [wide, room] = await page.locator('.fieldbook .panel-body').evaluate((e) => [e.scrollWidth, e.clientWidth])
+    assert.ok(wide <= room, `the sketches fit the page: ${wide} in ${room}`)
+    if (process.env.SHOTS) {
+      await page.screenshot({ path: `${process.env.SHOTS}/sketches-320.png` })
+      await why.scrollIntoViewIfNeeded()
+      await page.screenshot({ path: `${process.env.SHOTS}/asks-320.png` })
+    }
+    // The air wobbles over a rock while the Sun warms it, and not in the dark or under cloud.
+    await t.press(page.locator('.fieldbook [data-act="close"]'))
+    const { t: now, seed } = await page.evaluate(() => {
+      const { g } = window.edumonDev,
+        { living } = g
+      // Cindrift came along for the kin page above. Here it is still in hiding.
+      g.team = g.team.filter((m) => m.id !== 'ember')
+      delete g.curiosity.emerged.ember
+      living.readings.push({ ...living.readings.at(-1), n: 9003, investigation: 'air-temp', value: 11, unit: '°C' })
+      return { t: living.t, seed: living.seed }
+    })
+    const at = (ok) => {
+      for (let m = Math.ceil(now); ; m += 30) if (ok(skyAt(m, seed)) && ok(skyAt(m + 20, seed))) return m
+    }
+    const noon = at((s) => s.sunny)
+    for (const [when, sunny] of [[noon, true], [at((s) => !s.daylight), false], [noon, true], [at((s) => s.daylight && !s.sunny), false]]) {
+      await page.evaluate((m) => (window.edumonDev.g.living.t = m), when)
+      // The valley looks round once a second of its own time, which a busy machine stretches.
+      await page
+        .waitForFunction((sunny) => window.edumonWorld.signs.some((s) => s.id === 'ember') === sunny, sunny, { timeout: 25000 })
+        .catch(() => assert.fail(`the shimmer at minute ${when} should be ${sunny ? 'there' : 'gone'}`))
+    }
+    await page.context().close()
+    console.log('ok 5b: at 320 px the arrows and the sketches fit, one look does not settle a why, and only a sunny rock shimmers')
+  }
+
+  // =====================================================================================================
   // 6. The stepping stones: open on a dry week, closed on a wet day
   // =====================================================================================================
   const stones = steppingStones()
@@ -421,17 +537,15 @@ try {
   const west = { x: stones[0].x - 40, y: -562 }
   const crossed = async (hash) => {
     const p = await open({ fixture: { ...spring, position: west }, hash })
-    const tt = tools(p)
     await p.waitForTimeout(500)
+    // The walk is timed on the game's own clock, and where the hero stands is read from the live world: the save is
+    // written now and then, so it can lag behind the walk, and a busy machine draws fewer steps in 4.5 seconds.
+    const tick = () => p.evaluate(() => window.edumonDev.physics.state().tick)
+    const from = await tick()
     await p.keyboard.down('d')
-    await p.waitForTimeout(4500)
+    await p.waitForFunction((end) => window.edumonDev.physics.state().tick >= end, from + 270, { timeout: 30000 })
     await p.keyboard.up('d')
-    // The hero's legs take a moment to stop, and the game saves where the hero stands once it has.
-    await p.waitForFunction(
-      (key) => Math.abs(JSON.parse(localStorage.getItem(key)).position.x - window.edumonDev.g.position.x) < 0.5,
-      saveKey,
-    )
-    const x = (await tt.save()).position.x
+    const x = await p.evaluate(() => window.edumonWorld.stage.hero.x)
     await p.context().close()
     return x
   }

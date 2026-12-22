@@ -6,6 +6,7 @@ import { trailDistance } from '../src/living/specimens'
 import { shelterIndex } from '../src/physics/air'
 import { SKIP_ANGLE, SKIP_SPEED, stepHeavy, type Heavy } from '../src/physics/bodies'
 import { fieldsOf } from '../src/physics/fields'
+import { BARE } from '../src/physics/frost'
 import { lobTo, throwOf, type Throw } from '../src/physics/hands'
 import { eventLog, type Fact } from '../src/physics/log'
 import type { Vec } from '../src/physics/num'
@@ -35,7 +36,7 @@ const VALLEY = fieldsOf({
   breeze: () => ({ windFrom: 270, windSpeed: 0 }),
   airC: () => 15,
   wet: () => 0,
-  frost: () => false,
+  white: () => BARE,
   riverFactor: () => 1,
   water,
   walkable: (x, y) => !water(x, y) || onBridge(x, y),

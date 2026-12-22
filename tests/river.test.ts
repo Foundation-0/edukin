@@ -6,6 +6,7 @@ import { specimenBlocks, specimensOf, trailDistance } from '../src/living/specim
 import { shelterIndex } from '../src/physics/air'
 import { stepHeavy, type Heavy } from '../src/physics/bodies'
 import { fieldsOf } from '../src/physics/fields'
+import { BARE } from '../src/physics/frost'
 import { lobTo } from '../src/physics/hands'
 import { eventLog, type Fact } from '../src/physics/log'
 import { SKIP_UP, skipThrow } from '../src/physics/skip'
@@ -36,7 +37,7 @@ const valley = (windSpeed = 0, windFrom = 270) =>
     breeze: () => ({ windFrom, windSpeed }),
     airC: () => 15,
     wet: () => 0,
-    frost: () => false,
+    white: () => BARE,
     riverFactor: () => 1,
     water,
     walkable: open,

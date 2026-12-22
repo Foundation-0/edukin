@@ -62,6 +62,14 @@ export interface Shy extends Point {
   emote?: { kind: Emote; left: number }
   /** The number of the seed it is after. */
   after?: number
+  /** Seconds the seed it is after has come no nearer, the nearest that one has been, and the seeds it has let go for that. */
+  stuck?: number
+  best?: { n: number; gap: number }
+  /** Seconds it has been running after seeds since the last one it caught. */
+  run?: number
+  letGo?: number[]
+  /** Seconds until a seed that only the wind brought is worth a run again. */
+  tired?: number
   /** Seeds caught in this chase, and ever. */
   got: number
   caught: number
@@ -159,6 +167,18 @@ const PET_WAIT = 3
 
 /** How near the player it must be for the last happy bounce that makes it theirs. */
 const NEAR = 46
+/** How long it stands and watches a seed it cannot get under, out over the river, before it lets it go. */
+const WATCH = 2.5
+/** How long it runs after the wind's seeds without catching one, and waits under one that hangs above it. */
+const RUNS = 8
+/** How many of the wind's seeds it catches in one go before it has had enough of the game. */
+export const FILL = 4
+/** Seconds it then rests in its tuft: longer than the gust that fed it takes to blow over. */
+export const FULL = 30
+/** How long the wind's seeds leave it cold after either. One the player sends always starts it off. */
+const TIRED = 10
+/** Slower than this over the ground, in units a second, it stands and does not bound. */
+const PACING = 6
 /** The longest it runs from a fright before it goes to ground wherever it has got to. */
 const FLIGHT = 2.6
 /** How hard its legs can push on dry ground (units a second squared), and how late they answer (seconds). */
@@ -335,13 +355,18 @@ function refuge(s: Shy, w: ShyWorld): Point {
   return best ?? { x: s.home.x, y: s.home.y }
 }
 
+/**
+ * Whether a seed leaves it cold: one the companion let go to watch where it falls (in a show, or by itself with the
+ * child's own idea), one it has let go of itself, or one of the wind's while it has had enough of those.
+ */
+export const leftAlone = (s: Pick<Shy, 'letGo' | 'tired'>, seed: Pick<Seed, 'n' | 'by' | 'tag'>) =>
+  seed.by === 'show' || (seed.by === 'kin' && !!seed.tag) || !!s.letGo?.includes(seed.n) || (!!s.tired && seed.by !== 'hero')
 /** The seed worth running for: the nearest one in the air that it can still reach inside its range. */
 function wanted(s: Shy, w: ShyWorld): Seed | undefined {
   let best: Seed | undefined,
     near = SIGHT
   for (const seed of w.seeds) {
-    // A seed the companion let go to watch where it falls is not for chasing.
-    if (seed.by === 'show' || (seed.by === 'kin' && seed.tag) || seed.age < 0 || distance(seed, s.home) > LEASH + 60) continue
+    if (seed.age < 0 || leftAlone(s, seed) || distance(seed, s.home) > LEASH + 60) continue
     const d = distance(seed, s)
     if (d < near) {
       near = d
@@ -387,6 +412,7 @@ export function stepShy(s: Shy, dt: number, w: ShyWorld): ShyEvent[] {
   }
   s.t += dt
   s.petWait = Math.max(0, s.petWait - dt)
+  if (s.tired) s.tired = Math.max(0, s.tired - dt)
   if (s.emote && (s.emote.left -= dt) <= 0) s.emote = undefined
   const far = distance(s, w.hero),
     ring = shyRadius(s.trust)
@@ -414,6 +440,8 @@ export function stepShy(s: Shy, dt: number, w: ShyWorld): ShyEvent[] {
       s.after = seed.n
       s.got = 0
       s.gift = false
+      s.stuck = s.run = 0
+      s.best = undefined
       // Only a seed the child sent starts the waiting again: one the wind brought is nobody's answer.
       if (seed.by === 'hero') {
         s.sitT = 0
@@ -509,9 +537,33 @@ export function stepShy(s: Shy, dt: number, w: ShyWorld): ShyEvent[] {
         lead = Math.min(0.5, Math.max(near, distance(s, seed) / 260)),
         aim = { x: seed.x + seed.vx * lead, y: seed.y + seed.vy * lead }
       bound(s, 5, dt)
-      // Over water or a hedge the seed is out of reach: it runs as near as it can and watches it go.
+      // Over water or a hedge the seed is out of reach: it runs as near as it can and watches it go, for a while.
       // Under a seed still too high to leap at, it keeps step with it and waits for it to sink.
       run(aim, BOUND, w.free ?? w.open, seed)
+      // It does not hop on the spot.
+      if (Math.hypot(s.vx ?? 0, s.vy ?? 0) < PACING) land(s)
+      // Running to and fro along the bank gets it nowhere. Only a seed that comes nearer, or lower, is worth more of a wait.
+      const gap = distance(s, seed) + Math.max(0, seed.h - 17)
+      if (s.best?.n !== seed.n) s.best = { n: seed.n, gap }
+      else if (gap < s.best.gap - 1) {
+        s.best.gap = gap
+        s.stuck = 0
+      }
+      s.stuck = (s.stuck ?? 0) + dt
+      s.run = (s.run ?? 0) + dt
+      if (s.stuck > (distance(s, seed) < LEAP_NEAR ? RUNS : WATCH) || (s.run > RUNS && seed.by !== 'hero')) {
+        // It lets go of all it could not run to either, or it would stand there for the next one, and the next.
+        s.letGo = w.seeds.filter((q) => q === seed || !clearRun(s, q, w.free ?? w.open)).map((q) => q.n)
+        s.tired = TIRED
+        s.stuck = 0
+        s.after = undefined
+        if (s.got) enter(s, 'joy')
+        else if (s.trust >= BOLD) {
+          s.to = undefined
+          enter(s, 'come')
+        } else goHome(s, 1.5)
+        break
+      }
       if (distance(s, seed) < LEAP_NEAR && seed.h < 17) {
         enter(s, 'pounce')
         out.push({ kind: 'leapt' })
@@ -552,6 +604,7 @@ export function stepShy(s: Shy, dt: number, w: ShyWorld): ShyEvent[] {
         w.seeds.splice(w.seeds.indexOf(seed), 1)
         s.got++
         s.caught++
+        s.run = 0
         // A seed the player sent is a gift. One the wind brought is only a game, and wins a little ease at most.
         if (seed.by === 'hero') {
           s.trust = Math.min(1, s.trust + (s.gift ? TRUST_MORE : TRUST_SEED))
@@ -565,6 +618,7 @@ export function stepShy(s: Shy, dt: number, w: ShyWorld): ShyEvent[] {
       }
       if (down) {
         land(s)
+        if (s.got >= FILL && !s.gift) s.tired = FULL
         if (wanted(s, w)) enter(s, 'chase')
         else if (s.got) enter(s, 'joy')
         else {

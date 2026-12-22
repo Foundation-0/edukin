@@ -8,6 +8,7 @@ import {
   approachAirspeed,
   ceiling,
   cloudDepth,
+  cloudMist,
   draftBoost,
   draftPocket,
   facingWind,
@@ -49,13 +50,28 @@ import {
   type CrewLook,
 } from './airfx'
 import { HEAD, releaseTufts, risen, stepTufts, type Tuft } from './tufts'
-import { landingTimeline, takeoffTimeline, unlockTimeline, type Mark } from './cine'
+import {
+  PARTED,
+  bloomTimeline,
+  landingTimeline,
+  relightTimeline,
+  takeoffTimeline,
+  wayTimeline,
+  type BloomState,
+  type Mark,
+  type RelightState,
+  type WayState,
+} from './cine'
+import { drawBloom, drawFerry, drawOrchard, drawRunnel, drawSignal, drawThread, during, dusk, lights } from './bloom'
+import { drawEyes, drawGuardian, drawWant } from './greet'
+import { islands as people } from './encounter'
 import { stir } from '../stir'
 
 type Point = { x: number; y: number }
-export type Scene = 'takeoff' | 'landing' | 'unlock'
+/** `unlock` is the way opening to Stormcrown, `relight` its lighthouse, `bloom` a repaired island coming to life. */
+export type Scene = 'takeoff' | 'landing' | 'unlock' | 'relight' | 'bloom'
 export type Cue =
-  | { kind: 'approach'; i: number; full: boolean }
+  | { kind: 'approach'; i: number }
   | { kind: 'bump'; i: number }
   | { kind: 'landing'; i: number; ground: number; wind: number; full: boolean; auto: boolean; into: boolean }
   | { kind: 'mark'; scene: Scene; name: string; i?: number }
@@ -72,8 +88,10 @@ type Events = {
   cue?: (cue: Cue) => void
   firstArrival?: (i: number) => boolean
   air?: (id: LogId) => void
-  guide?: (text: string | null, tone: 'ok' | 'warn') => void
-  boost?: (text: string | null) => void
+  /** Once: the child has steered for long enough to know how. Until then the sky keeps its other news back. */
+  steered?: () => void
+  /** Whether that had happened before this flight. */
+  knows?: () => boolean
   unlocked?: () => boolean
   open?: (i: number) => boolean
   land: (i: number) => void
@@ -81,6 +99,8 @@ type Events = {
   paused: () => boolean
   reduced: () => boolean
   progress: () => number[]
+  /** Islands that are repaired, whether or not their guardian has joined. */
+  solved?: () => number[]
   wind?: () => number
   repairs?: () => Works | null
   telemetry?: (sample: Sample) => void
@@ -89,6 +109,8 @@ type Events = {
   crew?: () => HTMLCanvasElement | null
   /** A whole head of seeds was blown from the bow. */
   puffed?: () => void
+  /** The ship was tapped while the head was still growing back. */
+  teased?: () => void
   /** Seeds from the bow were seen to be carried up by rising air. */
   seedsRose?: () => void
   /**
@@ -125,11 +147,13 @@ const wrap = (v: number, size: number) => ((v % size) + size) % size
 type Active = {
   scene: Scene
   u: number
-  line: { duration: number; marks: Mark[]; at: (u: number) => any }
+  /** A line with a `hold` waits there until something lets it go on. */
+  line: { duration: number; marks: Mark[]; at: (u: number) => any; hold?: number }
   fired: number
   island?: number
   from?: Point
   skippable: number
+  held?: boolean
 }
 type Stick = { id: number; ax: number; ay: number; x: number; y: number; moved: boolean; at: number }
 const rings = islands.map((p) => dock(p))
@@ -140,6 +164,7 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
   const ctx = sheet(1, 1)
   const { box, oval, shape, line } = painter(ctx)
   const art = islands.map((_, i) => skyIsland(i, false))
+  const lush = skyIsland(0, true)
   const restored = skyIsland(3, true)
   const clouds = cloudBank(85, true),
     mist = cloudBank(721, false),
@@ -162,6 +187,22 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
   let near: number | null = null,
     hover: number | null = null
   let target: (Point & { island?: number }) | null = null
+  // The ship's own way through the air eases toward the course it is asked for, so it gathers speed and glides to a
+  // stop. What the air does to it (lift, the geese's draft, a bump) goes on top.
+  const own = { x: 0, y: 0 }
+  /** The dock the ship is tied to. It stays there, whatever the air does, until the child steers. */
+  let moored: number | null = start != null && islands[start] ? start : null
+  /** Seconds the child has steered in all, and whether that is enough to know how. */
+  let helm = 0,
+    steered = events.knows?.() ?? true
+  /** How much too fast the ship is closing on a ring, 0 to 1, and which ring. */
+  let hot = 0,
+    hotRing: number | null = null
+  /** The air's pictures come in one by one after a takeoff. */
+  let airFade = 1,
+    gooseOffset = 0,
+    cloudTime = 0,
+    teaseRest = 0
   let vx = 0,
     vy = 0,
     wind = 4,
@@ -170,7 +211,9 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
     surge = 0,
     /** The birds' wingbeat, in radians. */
     wings = 0
-  let focus: number | null = null
+  let focus: number | null = null,
+    /** A repaired island's scene has no board under it, so the island is drawn larger. */
+    closeUp = false
   let lastSample = ''
   // Voyage state
   let cine: Active | null = null
@@ -204,13 +247,17 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
   let ringFlash = 0
   const armed = islands.map((_, i) => !(start === i))
   const approached = islands.map((_, i) => start === i)
-  let lastGuide = ''
-  let lastBoost = ''
+  /** The guardian looking out: how far it has come (0 to 1) and how long it has been there. */
+  const peek = islands.map(() => ({ out: 0, since: 0 }))
+  /** An island's sign pops when the ship first comes near. */
+  const pop = islands.map(() => 0)
   const seconds: Partial<Record<LogId, number>> = {}
   let dockLamps = islands.map((_, i) => (events.firstArrival?.(i) === false ? 1 : 0))
   let landed: { i: number; state: ReturnType<ReturnType<typeof landingTimeline>['at']> } | null = null
   let takeoffState: ReturnType<ReturnType<typeof takeoffTimeline>['at']> | null = null
-  let unlockState: ReturnType<ReturnType<typeof unlockTimeline>['at']> | null = null
+  let wayState: WayState | null = null
+  let lightState: RelightState | null = null
+  let bloom: { i: number; state: BloomState } | null = null
   const localWind = () => windAt(wind, ship.y)
   const calm = () => events.reduced()
 
@@ -220,12 +267,18 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
     lastSample = key
     events.telemetry?.(sample)
   }
-  const cleared3 = () => [0, 1, 2].every((i) => events.progress().includes(i)) && events.unlocked?.() !== false
+  // Two different things. The storm draws apart when three guardians are aboard and the way in has been seen. It goes
+  // for good only when Stormcrown itself is won and its lighthouse lit.
+  const wayOpen = () => [0, 1, 2].every((i) => events.progress().includes(i)) && events.unlocked?.() !== false
+  const stormGone = () => events.progress().includes(3)
+  const geese = () => flock(t, gooseOffset)
 
   function watch(i: number) {
     stop()
     const next = islands[i] ? i : null
-    if (next !== focus) {
+    bloom = null
+    if (next !== focus || closeUp) {
+      closeUp = false
       focus = next
       resize()
     }
@@ -239,7 +292,7 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
     canvas.height = h
     screen.imageSmoothingEnabled = false
     scale = clamp(Math.min(w / (w < h ? 230 : 525), (h - 170) / 334), 1.12, 3.5)
-    if (focus !== null) scale = clamp(Math.min(w / 200, (h * 0.74 - 80) / 168), 1, 5)
+    if (focus !== null) scale = clamp(Math.min(w / 200, (h * (closeUp ? 0.88 : 0.74) - 80) / 168), 1, 5)
     ctx.canvas.width = Math.ceil(w / scale)
     ctx.canvas.height = Math.ceil(h / scale)
     ctx.imageSmoothingEnabled = false
@@ -263,8 +316,9 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
     const shift = 52 * narrow * clamp(ship.x / 29, -1, 1) * clamp((196 - Math.abs(ship.x)) / 104, 0, 1)
     cameraX = ship.x + shift + lead.x
     cameraY = ship.y + lead.y
-    if (unlockState && unlockState.pan > 0) {
-      const p = unlockState.pan
+    const away = wayState ?? lightState
+    if (away && away.pan > 0) {
+      const p = away.pan
       cameraX += (islands[3].x - cameraX) * p
       cameraY += (islands[3].y - 20 - cameraY) * p
     }
@@ -273,7 +327,7 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
       cameraY = islands[focus].y - 14
     }
     originX = Math.round(ctx.canvas.width / 2 - cameraX)
-    originY = Math.round((focus === null ? h / 2 - 8 : h * 0.37 + 40) / scale - cameraY)
+    originY = Math.round((focus === null ? h / 2 - 8 : h * (closeUp ? 0.43 : 0.37) + 40) / scale - cameraY)
   }
 
   function updateNear() {
@@ -291,24 +345,30 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
       events.near(near)
     }
   }
-  function stop() {
+  /** Lets go of the controls. The ship keeps the way it has and glides. */
+  function release() {
     keys.clear()
     target = null
-    vx = vy = 0
     hover = null
     stick = null
     events.inspected(null)
     canvas.style.cursor = 'crosshair'
   }
+  /** Lets go and stands still, for when a panel or a scene takes over. */
+  function stop() {
+    release()
+    vx = vy = own.x = own.y = 0
+  }
   const ringDistance = (i: number) => Math.hypot(ship.x - rings[i].x, ship.y - rings[i].y)
   function land(i: number) {
     stop()
     armed[i] = false
+    moored = i
     events.land(i)
   }
   function flyTo(i: number) {
     if (focus !== null || !islands[i] || cine) return
-    stop()
+    release()
     if (ringDistance(i) <= RING_RADIUS + 8) return land(i)
     target = { ...rings[i], island: i }
     events.inspected(i)
@@ -318,9 +378,20 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
   }
   /** Where the clock is held, just ahead of the bow. */
   const prow = () => ({ x: ship.x + facing * 24, y: ship.y + 5 })
-  /** The kin blows the whole head. The seeds leave with some of the ship's speed and then belong to the air. */
+  /**
+   * The kin blows the whole head. The seeds leave with some of the ship's speed and then belong to the air. While the
+   * head is still growing back the kin hops at the asking, and lets one seed go when it has one to give.
+   */
   function blow() {
-    if (focus !== null || cine || events.paused() || head < 1) return false
+    if (focus !== null || cine || events.paused()) return false
+    if (head < 1) {
+      if (teaseRest > 0) return false
+      teaseRest = 0.3
+      hop = 0.6
+      if (head > 0.3) tufts.push(...releaseTufts(prow(), { x: vx, y: vy }, 1, tuftRand))
+      events.teased?.()
+      return false
+    }
     head = 0
     heads++
     hop = 1
@@ -330,11 +401,11 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
     return true
   }
 
-  // ---- Scenes: takeoff, landing, unlock ---------------------------------------------------------------------
+  // ---- Scenes: takeoff, landing, an island coming to life, the way in, the lighthouse ---------------------------------------------------------------------
   function begin(scene: Scene, line: Active['line'], extra: Partial<Active> = {}) {
     stop()
     tufts.length = 0
-    cine = { scene, u: 0, line, fired: 0, skippable: 2, ...extra }
+    cine = { scene, u: 0, line, fired: 0, skippable: 2, held: line.hold != null, ...extra }
     update()
   }
   function takeoff(full: boolean) {
@@ -343,7 +414,22 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
   }
   function unlock() {
     if (focus !== null) return
-    begin('unlock', unlockTimeline(calm()), { island: 3 })
+    begin('unlock', wayTimeline(calm()), { island: 3 })
+  }
+  /** The last scene. It waits at the dark lamp until `strike` is called: the child lights it. */
+  function relight() {
+    if (focus !== null) return
+    begin('relight', relightTimeline(calm()), { island: 3, skippable: 4 })
+  }
+  function strike() {
+    if (cine?.scene === 'relight') cine.held = false
+  }
+  /** One island, close up, answering the repair the child has just made. The last picture stays until `watch`. */
+  function celebrate(i: number) {
+    watch(i)
+    closeUp = true
+    resize()
+    begin('bloom', bloomTimeline(i, calm()), { island: i, skippable: 1.5 })
   }
   function startLanding(i: number, ground: number, auto: boolean, into: boolean) {
     const full = events.firstArrival?.(i) ?? false
@@ -351,6 +437,8 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
     events.cue?.({ kind: 'landing', i, ground, wind: lw, full, auto, into })
     begin('landing', landingTimeline(full, calm()), { island: i, from: { x: ship.x, y: ship.y }, skippable: full ? 2 : 1 })
     ringState[i] = 'ok'
+    // Coming in against the wind, the kin's seeds blow back past the ship.
+    if (into) tufts.push(...releaseTufts(prow(), { x: vx, y: vy }, HEAD, tuftRand))
   }
   function bump(i: number) {
     const dx = ship.x - rings[i].x,
@@ -358,16 +446,21 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
       d = Math.hypot(dx, dy) || 1
     // A soft rebound off the bumper, away from the ring along the way the ship came in.
     push = { x: (dx / d) * 9, y: (dy / d) * 4, left: 0.7 }
+    own.x = own.y = 0
+    moored = null
     armed[i] = false
     ringState[i] = 'bump'
     ringFlash = 1
     target = null
     keys.clear()
     stick = null
+    // The knock empties the clock at the bow, and the seeds go off the way the air is pushing.
+    head = 1
+    blow()
     events.cue?.({ kind: 'bump', i })
   }
   function skip() {
-    if (cine && cine.u >= cine.skippable) {
+    if (cine && !cine.held && cine.u >= cine.skippable) {
       for (; cine.fired < cine.line.marks.length; cine.fired++) {
         const mark = cine.line.marks[cine.fired]
         if (mark.keep) events.cue?.({ kind: 'mark', scene: cine.scene, name: mark.name, i: cine.island })
@@ -379,7 +472,8 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
     if (!cine) return
     const done = cine
     cine = null
-    takeoffState = unlockState = null
+    if (done.scene === 'takeoff') gooseOffset = -t * 120 // the flock starts behind the left edge
+    takeoffState = wayState = lightState = null
     if (done.scene === 'landing' && done.island != null) {
       dockLamps[done.island] = 1
       const at = rings[done.island]
@@ -394,13 +488,15 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
   }
   function advance(dt: number) {
     if (!cine) return
-    cine.u = Math.min(cine.u + dt, cine.line.duration)
+    cine.u = Math.min(cine.u + dt, cine.held ? cine.line.hold! : cine.line.duration)
     for (; cine.fired < cine.line.marks.length && cine.line.marks[cine.fired].at <= cine.u; cine.fired++) {
       const m = cine.line.marks[cine.fired]
       events.cue?.({ kind: 'mark', scene: cine.scene, name: m.name, i: cine.island })
     }
     if (cine.scene === 'takeoff') takeoffState = cine.line.at(cine.u)
-    if (cine.scene === 'unlock') unlockState = cine.line.at(cine.u)
+    if (cine.scene === 'unlock') wayState = cine.line.at(cine.u)
+    if (cine.scene === 'relight') lightState = cine.line.at(cine.u)
+    if (cine.scene === 'bloom') bloom = { i: cine.island!, state: cine.line.at(cine.u) }
     if (cine.scene === 'landing') {
       const st = cine.line.at(cine.u)
       landed = { i: cine.island!, state: st }
@@ -442,6 +538,15 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
       dx = target.x - ship.x
       dy = target.y - ship.y
     }
+    const steering = !!(dx || dy)
+    if (steering) {
+      moored = null
+      helm += dt
+      if (!steered && helm >= 1.5) {
+        steered = true
+        events.steered?.()
+      }
+    } else if (moored != null) return ride(moored, dt)
     const lw = localWind()
     const ringIndex = target?.island ?? nearestRing()
     const rd = ringIndex == null ? Infinity : ringDistance(ringIndex)
@@ -449,17 +554,28 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
     if (ringIndex != null) airspeed = approachAirspeed(airspeed, rd)
     if (target?.island != null && rd < 70) airspeed = Math.min(airspeed, 8)
     let v = courseVelocity(dx, dy, airspeed, lw)
-    const air = v.x - lw
+    const away = Math.hypot(dx, dy)
+    if (target && target.island == null) {
+      // Slow down on the way to a tapped spot, so the ship settles on it.
+      const most = away / (pxPerMetre * 0.5),
+        fast = Math.hypot(v.x, v.y)
+      if (fast > most) v = { x: (v.x * most) / fast, y: (v.y * most) / fast }
+    }
     if (v.x || v.y) {
       const heading = v.x - lw
       if (Math.abs(heading) > 0.01) facing = Math.sign(heading)
     }
+    // About a third of a second to gather way, and a soft half second to lose it.
+    const take = calm() ? 1 : 1 - Math.exp(-dt * (steering ? 5 : 3.2))
+    own.x += (v.x - own.x) * take
+    own.y += (v.y - own.y) * take
+    const air = own.x - lw
     // Air that lifts or carries the ship, each from the same numbers the picture is drawn from.
     let up = 0,
       along = 0,
       source = ''
     if (focus === null) {
-      for (const th of thermals(cleared3())) {
+      for (const th of thermals(stormGone())) {
         const l = thermalLift(th, ship.x, ship.y, wind)
         if (l > up) {
           up = l
@@ -467,33 +583,30 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
         }
       }
       for (const r of ridges(wind)) {
+        // Under the storm nothing rises at Stormcrown, for the ship as for the seeds (tufts.ts).
+        if (r.island === 3 && !stormGone()) continue
         const l = ridgeLift(r, ship.x, ship.y, wind)
         if (l > up) {
           up = l
           source = 'ridge'
         }
       }
-      const f = flock(t)
-      if (draftPocket(f, ship.x, ship.y)) along = draftBoost
+      if (draftPocket(geese(), ship.x, ship.y)) along = draftBoost
     }
-    lift = up
-    draft = along
+    // Close to a tapped spot the pilot trims the ship against the air, so it can stop there.
+    const trim = target && target.island == null ? clamp(away / 40, 0, 1) : 1
+    lift = up * trim
+    draft += (along * trim - draft) * Math.min(1, dt * 6)
+    if (draft < 0.05 && !along) draft = 0
     liftFrom = source
-    v = { x: v.x + along, y: v.y - up }
+    v = { x: own.x + draft, y: own.y - lift }
     if (push.left > 0) {
       push.left -= dt
       v = { x: push.x * (push.left / 0.7) + v.x * 0.1, y: push.y * (push.left / 0.7) + v.y * 0.1 }
     }
     const step = pxPerMetre * dt
-    const dist = Math.hypot(dx, dy)
-    // Arrival at an ordinary point: stop on it.
-    if (target && target.island == null && dist <= Math.hypot(v.x, v.y) * step) {
-      ship.x = target.x
-      ship.y = target.y
-      stop()
-      updateNear()
-      return
-    }
+    // Arrival at an ordinary point.
+    if (target && target.island == null && away < 2.5) release()
     if (step > 0) {
       const x = clamp(ship.x + v.x * step, -355, 355)
       const y = clamp(ship.y + v.y * step, -230, 230)
@@ -503,9 +616,19 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
       ship.y = y
       updateNear()
     }
-    report({ air, wind: lw, ground: vx, lift: up, draft: along })
-    events.heard?.({ height: clamp((floor - ship.y) / (floor - ceiling), 0, 1), speed: Math.hypot(vx, vy), wind: Math.abs(lw), lift: up + along })
+    report({ air, wind: lw, ground: vx, lift, draft })
+    events.heard?.({ height: clamp((floor - ship.y) / (floor - ceiling), 0, 1), speed: Math.hypot(vx, vy), wind: Math.abs(lw), lift: lift + draft })
     checkRings(lw)
+  }
+  /** Tied up at a dock: the ropes hold the ship and nothing in the air moves it. */
+  function ride(i: number, dt: number) {
+    const k = Math.min(1, dt * 4)
+    ship.x += (rings[i].x - ship.x) * k
+    ship.y += (rings[i].y - ship.y) * k
+    vx = vy = own.x = own.y = lift = draft = 0
+    liftFrom = ''
+    updateNear()
+    report({ air: -localWind(), wind: localWind(), ground: 0, lift: 0, draft: 0 })
   }
   function nearestRing() {
     let best: number | null = null,
@@ -531,16 +654,18 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
       const ground = Math.hypot(vx, vy)
       const auto = target?.island === i
       const td = touchdown(ground, vx - lw, lw)
-      if (td.soft || auto) startLanding(i, ground, auto, facingWind(vx - lw, lw))
+      if (td.soft || auto) startLanding(i, ground, auto, facingWind(facing, lw))
       else bump(i)
     })
-    // The island's name arrives as the ship does.
+    // The island's sign pops as the ship comes near, once the child knows how to steer there.
+    if (!steered) return
     islands.forEach((p, i) => {
       if (approached[i]) return
       const d = Math.hypot((p.x - ship.x) / 106, (p.y - 16 - ship.y) / 76)
       if (d < 1.45) {
         approached[i] = true
-        events.cue?.({ kind: 'approach', i, full: events.firstArrival?.(i) ?? false })
+        pop[i] = 1
+        events.cue?.({ kind: 'approach', i })
       }
     })
   }
@@ -565,9 +690,9 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
   function tap(e: { clientX: number; clientY: number }) {
     const { x, y, island } = hit(e.clientX, e.clientY)
     // A tap on the ship itself is for the kin at the bow.
-    if (Math.abs(x - ship.x) < 30 && Math.abs(y - ship.y) < 24 && blow()) return
+    if (Math.abs(x - ship.x) < 30 && Math.abs(y - ship.y) < 24) return void blow()
     if (island >= 0) return flyTo(island)
-    stop()
+    release()
     target = { x: clamp(x, -355, 355), y: clamp(y, -230, 230) }
   }
   function down(e: PointerEvent) {
@@ -687,6 +812,8 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
     return { layer }
   }
 
+  /** How far one kind of air has faded in. The kinds follow each other, so a child notices them one at a time. */
+  const fade = (from: number) => clamp((airFade - from) / 0.4, 0, 1)
   /** Streaks of moving air, in world space. Higher streaks run faster, because the wind does. */
   function streaks() {
     if (!wind) return
@@ -701,7 +828,7 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
       const length = 3 + Math.abs(speed) * 1.7
       const high = inUpperBand(y)
       // A streak brightens on a note of the wind's figure (src/stir).
-      ctx.globalAlpha = Math.min(1, (high ? 0.75 : 0.5) + 0.4 * stir.glow('blade', 7000 + i, 0.6, 2))
+      ctx.globalAlpha = fade(0) * Math.min(1, (high ? 0.75 : 0.5) + 0.4 * stir.glow('blade', 7000 + i, 0.6, 2))
       box(x, y, -Math.sign(wind) * length, 1, high ? '#ffffff' : '#ffffff99')
       if (high) box(x - Math.sign(wind) * length * 0.5, y + 2, -Math.sign(wind) * length * 0.6, 1, '#ffffffaa')
       ctx.globalAlpha = 1
@@ -715,7 +842,8 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
     const x = Math.round(((p.x + originX - W / 2) * zoom + W / 2) * scale),
       y = Math.round(((p.y + 53 + originY - H / 2) * zoom + H / 2) * scale)
     const active = i === near || i === hover || i === target?.island
-    const size = Math.round(clamp(scale * 13, 20, 32))
+    const k = calm() ? 0 : pop[i]
+    const size = Math.round(clamp(scale * 13, 20, 32) * (1 + 0.35 * k * k * (3 - 2 * k)))
     screen.font = size + 'px "Jersey 10", monospace'
     const half = Math.ceil(screen.measureText(p.name).width / 2) + 13
     const a = Math.round(size * 0.64)
@@ -764,9 +892,10 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
 
   function paint() {
     const done = events.progress(),
+      solved = events.solved?.() ?? done,
       cleared = [0, 1, 2].every((i) => done.includes(i)),
-      stormFree = cleared3()
-    const repairs = events.repairs?.() ?? {
+      stormFree = stormGone()
+    const works = events.repairs?.() ?? {
       sails: done.includes(0) ? 4 : 0,
       turns: done.includes(0) ? 3 : 0,
       tanks: done.includes(1) ? [4, 4, 4] : [7, 4, 1],
@@ -775,9 +904,14 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
     const W = ctx.canvas.width,
       H = ctx.canvas.height
     const { layer } = backdrop()
-    if (focus === null) drawBow(ctx, W, H, sunAt(), bow)
+    if (focus === null) drawBow(ctx, W, H, sunAt(), bow * fade(0.6))
     const tk = takeoffState,
-      un = unlockState
+      un = lightState
+    const bm = bloom && bloom.i === focus ? bloom : null
+    const repairs = bm ? during(bm.i, works, bm.state.flow) : works
+    if (bm) dusk(ctx, W, H, bm.state.night, 0.66)
+    // How far the storm has drawn apart: a little once there is a way in, all the way when the lamp is lit.
+    const roll = un ? un.roll : wayState ? wayState.roll : wayOpen() ? PARTED : 0
     if (tk && focus === null) takeoffScene(layer, tk)
     ctx.imageSmoothingEnabled = zoom !== 1
     ctx.save()
@@ -789,7 +923,7 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
       // A cold dark patch of storm hangs around Stormcrown until its lighthouse is lit.
       const reveal3 = tk ? tk.reveal[3] : 1
       if ((!stormFree || (un && un.clear < 1)) && reveal3 > 0.01) {
-        const dark = (stormFree ? 1 - un!.clear : 1) * reveal3
+        const dark = (un ? 1 - un.clear : 1) * (1 - 0.5 * roll) * reveal3
         const g = ctx.createRadialGradient(islands[3].x, islands[3].y - 10, 20, islands[3].x, islands[3].y - 10, 170)
         g.addColorStop(0, `rgba(36,28,84,${(0.5 * dark).toFixed(3)})`)
         g.addColorStop(1, 'rgba(36,28,84,0)')
@@ -798,12 +932,23 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
       }
       if (!tk) {
         streaks()
+        ctx.globalAlpha = fade(0)
         for (const sh of showers) drawShower(ctx, sh, t)
         for (const p of puffs) drawPuff(ctx, p, false)
-        for (const th of thermals(stormFree)) drawThermal(ctx, th, wind, t, stormFree || th.island !== 3 ? 1 : 0)
-        for (const r of ridges(wind)) drawRidge(ctx, r, Math.abs(wind), t)
-        const f = flock(t)
-        drawGeese(ctx, f, t, draft > 0)
+        ctx.globalAlpha = fade(0.3)
+        for (const th of thermals(stormFree)) if (th.island !== 3 || !un) drawThermal(ctx, th, wind, t)
+        for (const r of ridges(wind)) if (r.island !== 3 || (stormFree && !un)) drawRidge(ctx, r, Math.abs(wind), t)
+        drawGeese(ctx, geese(), t, draft > 0)
+        ctx.globalAlpha = 1
+      }
+      // The three islands' own lights run to Stormcrown and hold the way open until its lighthouse is lit.
+      if (!stormFree || un) {
+        const open = [0, 1, 2].map((i) => (wayState ? wayState.threads[i] : wayOpen() || un ? 1 : 0))
+        open.forEach((k, i) => {
+          const from = { x: islands[i].x + lights[i].x, y: islands[i].y + lights[i].y }
+          const to = { x: islands[3].x + 13, y: islands[3].y - 88 }
+          drawThread(ctx, from, to, people[i].color, k, (wayState ? 0.9 : 0.4) * (un ? 1 - un.clear : 1), t)
+        })
       }
     }
     const rand = rng(7895)
@@ -811,22 +956,47 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
       if (focus !== null && focus !== i) return
       const reveal = tk ? tk.reveal[i] : 1
       if (reveal <= 0.01) return
-      const drop = (1 - reveal) * (calm() ? 0 : 34) + (i === 3 && un ? (1 - un.rise) * 34 : 0)
+      const drop = (1 - reveal) * (calm() ? 0 : 34)
       ctx.save()
       ctx.globalAlpha = reveal
       ctx.translate(x, y + Math.round(Math.sin(t * 1.3 + i) * 2 + drop))
       const side = sideOf(i)
       const lamps = landed?.i === i ? landed.state.lamps : dockLamps[i]
-      if (focus === null) drawJetty(ctx, { x: 0, y: 0 }, side, lamps, landed?.i === i ? landed.state.cheer : 0, t)
-      const storm = i === 3 && !stormFree
+      if (focus === null) {
+        const cheer = landed?.i === i ? landed.state.cheer : 0
+        const beckon = !cine && moored !== i ? clamp(1 - ringDistance(i) / 170, 0, 1) : 0
+        drawJetty(ctx, { x: 0, y: 0 }, side, lamps, cheer, t, { beckon, stop: hotRing === i ? hot : 0 }, i !== 3 || cleared)
+      }
+      if (bm && i === 2) drawFerry(ctx, bm.state.flow, t, calm())
       if (i === 3 && un) {
         ctx.globalAlpha = reveal * (1 - un.clear)
         ctx.drawImage(art[3], -100, -92)
         ctx.globalAlpha = reveal * un.clear
         ctx.drawImage(restored, -100, -92)
         ctx.globalAlpha = reveal
-      } else ctx.drawImage(i === 3 && !storm && cleared ? restored : art[i], -100, -92)
-      animateIsland(ctx, i, t, i === 3 ? stormFree : cleared, done.includes(i), repairs, wind, windDistance, i === 3 && un ? un.roll : 0)
+      } else {
+        const whole = (i === 0 && solved.includes(0) && !bm) || (i === 3 && stormFree)
+        ctx.drawImage(whole ? (i === 0 ? lush : restored) : art[i], -100, -92)
+        if (bm && i === 0) {
+          ctx.globalAlpha = bm.state.fade
+          drawOrchard(ctx, lush, bm.state.flow)
+          ctx.globalAlpha = 1
+        }
+      }
+      if (bm) {
+        ctx.save()
+        ctx.setTransform(1, 0, 0, 1, 0, 0)
+        dusk(ctx, W, H, bm.state.night, 0.32)
+        ctx.restore()
+      }
+      // Stormcrown's row of lamps shows only once its own has been lit.
+      const mended = done.includes(i) && !(i === 3 && un && un.clear < 0.5)
+      const swing = bm && !calm() ? Math.sin(Math.PI * clamp(bm.state.flow * 1.05 - 0.1, 0, 1)) : 0
+      animateIsland(ctx, i, t, i === 3 ? stormFree && !un : cleared, mended, repairs, wind, windDistance, i === 3 ? roll : 0, swing)
+      if (i === 0 && (solved.includes(0) || bm)) drawRunnel(ctx, bm ? bm.state.flow * bm.state.fade : 1, t)
+      if (bm) drawBloom(ctx, i, bm.state, works, t, calm())
+      else if (solved.includes(i) && i < 3) drawSignal(ctx, i, 1, t)
+      if (focus === null) lookOut(i, side, solved.includes(i))
       for (let k = 0; k < 12; k++) {
         const u = rand(172) - 86,
           v = rand(92) - 61
@@ -851,14 +1021,14 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
         ctx.globalAlpha = reveal
         const lit = clamp(1 - ringDistance(i) / 170, 0, 1)
         const state = ringFlash > 0 && ringState[i] === 'bump' ? 'bump' : ringState[i] === 'ok' ? 'ok' : 'idle'
-        drawRing(ctx, r.x, r.y, lit, t, state)
+        drawRing(ctx, r.x, r.y, lit, t, state, hotRing === i ? hot : 0, calm())
         const pole = sideOf(i)
         drawWindsock(ctx, islands[i].x + pole * 74, islands[i].y - 20, localWindAt(r.y), t)
         ctx.globalAlpha = 1
       })
-      // Lighthouse beam and lamp for the unlock.
+      // The lighthouse lamp and its beam, once the child lights it.
       if (un) {
-        const lamp = { x: islands[3].x + 13, y: islands[3].y - 88 + (1 - un.rise) * 34 }
+        const lamp = { x: islands[3].x + 13, y: islands[3].y - 88 }
         if (un.beam != null) drawBeam(ctx, lamp, un.beam, 1)
         else lampGlow(ctx, lamp, un.lamp)
       }
@@ -888,7 +1058,13 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
       ctx.drawImage(skyship(t * 14), -36, -24)
       const sprite = events.crew?.() ?? null
       if (!look || look.from !== sprite) look = { from: sprite, colours: crewLook(sprite) }
-      drawCrew(ctx, look.colours, { hop, lean: cine ? 0 : clamp(Math.hypot(vx, vy) / 15, 0, 1), head, t })
+      drawCrew(ctx, look.colours, {
+        hop,
+        lean: cine ? 0 : clamp(Math.hypot(vx, vy) / 15, 0, 1),
+        head,
+        t,
+        brace: hot > 0.6 ? hot : 0,
+      })
     }
     ctx.restore()
     // The ropes thrown when docking.
@@ -913,14 +1089,21 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
       }
       ctx.restore()
     }
-    if (focus === null && !tk) for (const p of puffs) drawPuff(ctx, p, true)
+    if (focus === null && !tk) {
+      ctx.globalAlpha = fade(0)
+      for (const p of puffs) {
+        const inside = 1 - Math.hypot((ship.x - p.x) / (p.rx + 26), (ship.y - p.y) / (p.ry + 20))
+        drawPuff(ctx, p, true, clamp(inside * 3, 0, 1))
+      }
+      ctx.globalAlpha = 1
+    }
     ctx.restore()
     ctx.imageSmoothingEnabled = false
     screen.drawImage(ctx.canvas, 0, 0, ctx.canvas.width * scale, ctx.canvas.height * scale)
     if (focus === null) {
       const alpha = (i: number) => (tk ? tk.reveal[i] : 1)
       islands.forEach((_, i) => {
-        if (alpha(i) > 0.5) label(i, done.includes(i), clamp((alpha(i) - 0.5) * 2, 0, 1) * (landed || un ? 0.0 : 1))
+        if (alpha(i) > 0.5) label(i, done.includes(i), clamp((alpha(i) - 0.5) * 2, 0, 1) * (landed || un || wayState ? 0.0 : 1))
       })
     }
     const level = Math.max(mistLevel, tk?.mist ?? 0)
@@ -929,34 +1112,51 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
   }
   const localWindAt = (y: number) => windAt(wind, y)
 
-  function guidance() {
-    if (focus !== null || cine || events.paused()) {
-      if (lastGuide) events.guide?.(null, 'ok')
-      lastGuide = ''
+  /** The guardian on the grass by the jetty. It looks at the ship and shows what it wants. No words. */
+  function lookOut(i: number, side: number, solved: boolean) {
+    const p = peek[i]
+    if (p.out <= 0.02 || events.progress().includes(i)) return
+    const toward = Math.sign(ship.x - islands[i].x) || side
+    if (i === 3 && !wayOpen()) {
+      ctx.globalAlpha = p.out
+      drawEyes(ctx, side * 48, -20, t, toward)
+      ctx.globalAlpha = 1
       return
     }
+    // Two hops as it comes out, and now and then another.
+    const hop = calm() ? 0 : p.since < 0.9 ? Math.abs(Math.sin((p.since / 0.9) * Math.PI * 2)) * 8 : Math.max(0, Math.sin(p.since * 1.9)) ** 10 * 5
+    const at = { x: side * 50, y: i === 2 ? 2 : 6 }
+    ctx.globalAlpha = p.out
+    drawGuardian(ctx, i, at.x, at.y, 26, hop, toward)
+    if (!solved && i < 3 && !landed) drawWant(ctx, i, at.x - side * 4, at.y - 28 - hop, t)
+    ctx.globalAlpha = 1
+  }
+  /** Reads how fast the ship is closing on a ring it has not touched. The dock shows it (airfx.ts): no text does. */
+  function readDock(dt: number) {
+    let want = 0
     const i = nearestRing()
-    let text = '',
-      tone: 'ok' | 'warn' = 'ok'
-    if (i != null && armed[i] && ringDistance(i) < 120 && ringDistance(i) > RING_RADIUS) {
-      const lw = localWind()
-      const dx = rings[i].x - ship.x,
-        dy = rings[i].y - ship.y
-      const v = courseVelocity(dx, dy, approachAirspeed(15, ringDistance(i)), lw)
-      const ground = Math.hypot(v.x, v.y)
-      if (ground <= LANDING_LIMIT) text = 'Fly through the ring to dock'
-      else {
-        text = 'Too fast! Face the wind to slow down'
-        tone = 'warn'
+    if (i != null && armed[i] && !cine && focus === null && !events.paused() && target?.island !== i) {
+      const speed = Math.hypot(vx, vy)
+      const closing = vx * (rings[i].x - ship.x) + vy * (rings[i].y - ship.y) > 0
+      if (closing && speed > 2 && ringDistance(i) < 120) {
+        want = clamp((speed - 9) / 5, 0, 1)
+        hotRing = i
       }
-    } else if (ringFlash > 0) {
-      text = 'Bump! Slow down, face the wind'
-      tone = 'warn'
     }
-    if (text !== lastGuide) {
-      lastGuide = text
-      events.guide?.(text || null, tone)
-    }
+    hot += (want - hot) * Math.min(1, dt * 9)
+    if (hot < 0.01) hot = 0
+  }
+  /** Guardians come out as the ship comes near and go in again when it leaves. */
+  function lookOuts(dt: number) {
+    islands.forEach((p, i) => {
+      const d = Math.hypot((p.x - ship.x) / 106, (p.y - 16 - ship.y) / 76)
+      const want = approached[i] && d < 1.55 && !takeoffState && !wayState && !lightState ? 1 : 0
+      const k = peek[i]
+      if (!want && k.out < 0.05) k.since = 0
+      if (want) k.since += dt
+      k.out += (want - k.out) * Math.min(1, dt * 6)
+      pop[i] = Math.max(0, pop[i] - dt / 0.6)
+    })
   }
 
   function noticeAir(dt: number) {
@@ -971,22 +1171,6 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
     tally('cloud', depth > 0.5, 0.2)
     tally('upper', inUpperBand(ship.y) && wind !== 0, 0.8)
     tally('rainbow', bow > 0.6, 0.4)
-    const label =
-      liftFrom === 'thermal' && lift > 0.8
-        ? 'Thermal! Warm air lifts you'
-        : liftFrom === 'ridge' && lift > 0.6
-          ? 'Ridge lift! Wind is pushed up the cliff'
-          : draft > 0
-            ? 'Geese draft! Free speed'
-            : depth > 0.5
-              ? 'Inside a cloud'
-              : inUpperBand(ship.y) && wind !== 0
-                ? 'Fast wind up high'
-                : ''
-    if (label !== lastBoost) {
-      lastBoost = label
-      events.boost?.(label || null)
-    }
   }
 
   function loop(now: number) {
@@ -1019,7 +1203,10 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
     if (cine?.scene === 'landing') vx = vy = 0
     // Mist from a real cloud builds fast and clears slowly.
     const depth = focus === null && !cine ? cloudDepth(ship.x, ship.y) : 0
-    mistLevel += (depth * 0.8 - mistLevel) * Math.min(1, dt * (depth * 0.8 > mistLevel ? 4 : 1.4))
+    cloudTime = depth > 0.1 ? cloudTime + dt : Math.max(0, cloudTime - dt)
+    const wantMist = cloudMist(depth, cloudTime)
+    mistLevel += (wantMist - mistLevel) * Math.min(1, dt * (wantMist > mistLevel ? 4 : 1.4))
+    airFade = takeoffState ? 0 : Math.min(1, airFade + dt / 1.4)
     stepBeads(beads, Math.max(mistLevel, takeoffState?.mist ?? 0), w, h, dt, calm(), beadRand)
     // The weather the ship is flying into.
     bow = focus === null && !cine ? rainbow(ship.x, ship.y, facing) : 0
@@ -1041,7 +1228,8 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
         else best = Math.min(best, Math.hypot((p.x - ship.x) / 106, (p.y - 16 - ship.y) / 76))
       })
       wantZoom = 1 + 0.26 * smooth01(1 - (best - 0.55) / 1.0)
-      if (unlockState) wantZoom = 1 + 0.18 * unlockState.pan
+      const far = wayState ?? lightState
+      if (far) wantZoom = 1 + 0.18 * far.pan
       if (takeoffState) wantZoom = 1
     }
     zoom += (wantZoom - zoom) * Math.min(1, dt * 3)
@@ -1064,8 +1252,11 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
     // after it is blown, and the kin jumps when the ship is lifted. Every seed in the air goes where the air goes.
     hop = Math.max(0, hop - dt * 1.7)
     hopRest = Math.max(0, hopRest - dt)
+    teaseRest = Math.max(0, teaseRest - dt)
+    // Seeds blown while tying up against the wind go back past the ship.
+    if (cine?.scene === 'landing') stepTufts(tufts, dt, wind, stormGone())
     if (focus === null && !cine && !frozen) {
-      head = Math.min(1, head + dt / 3.5)
+      head = Math.min(1, head + dt / 2.2)
       if (!calm()) {
         if (head >= 1 && speed > 2 && (shed -= dt) <= 0) {
           shed = 1 + tuftRand() * 1.2
@@ -1076,18 +1267,15 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
           hopRest = 1.6
         }
       }
-      stepTufts(tufts, dt, wind, cleared3())
+      stepTufts(tufts, dt, wind, stormGone())
       if (!roseTold && heads > 0 && risen(tufts, 45)) {
         roseTold = true
         events.seedsRose?.()
       }
     }
-    if (focus === null && !cine && !frozen) noticeAir(dt)
-    else if (lastBoost) {
-      lastBoost = ''
-      events.boost?.(null)
-    }
-    guidance()
+    if (focus === null && !cine && !frozen && steered && moored == null) noticeAir(dt)
+    readDock(dt)
+    lookOuts(dt)
     positionCamera()
     paint()
   }
@@ -1149,13 +1337,21 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
       scene: cine?.scene ?? null,
       u: cine?.u ?? 0,
       armed: [...armed],
-      thermals: thermals(cleared3()),
+      thermals: thermals(stormGone()),
+      /** The ring being flown at too fast, what each ring shows, and the dock the ship is tied to. */
+      hot: { ring: hotRing, much: hot },
+      rings: [...ringState],
+      moored,
+      steered,
+      bloom: bloom ? { i: bloom.i, ...bloom.state } : null,
+      storm: { open: wayOpen(), gone: stormGone() },
     }
   }
   /** Dev hook: put the ship in or beside a feature of the air. */
-  function place(kind: string, i = 0) {
+  function place(kind: string, i = 0, out = 50) {
     if (cine) return
     stop()
+    moored = null
     if (kind === 'thermal') {
       const th = thermals(true)[Math.min(i, 2)]
       ship.x = th.x
@@ -1165,7 +1361,7 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
       ship.x = r.face + r.side * 12
       ship.y = r.bottom - 30
     } else if (kind === 'geese') {
-      const f = flock(t)
+      const f = geese()
       ship.x = f.x - 40
       ship.y = f.y
       facing = 1
@@ -1181,11 +1377,11 @@ export function flight(canvas: HTMLCanvasElement, events: Events, start?: number
       ship.y = -205
     } else if (kind === 'ring') {
       const a = rings[i]
-      ship.x = a.x - sideOf(i) * -50
+      ship.x = a.x + sideOf(i) * out
       ship.y = a.y
     }
     armed.forEach((_, k) => (armed[k] = ringDistance(k) > RING_RADIUS + 16))
     updateNear()
   }
-  return { flyTo, destroy, interact, blow, stop, watch, takeoff, unlock, skip, finish, state, place, busy: () => !!cine }
+  return { flyTo, destroy, interact, blow, stop, watch, takeoff, unlock, relight, strike, celebrate, skip, finish, state, place, busy: () => !!cine }
 }

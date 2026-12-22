@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { register } from 'node:module'
 import { test } from 'node:test'
-import { newGame } from '../src/game'
+import { join, newGame } from '../src/game'
 import { airTemperature, riverFactor, skyAt } from '../src/living/almanac'
 import { patterns, progress, WHEEL_DRY_FACTOR, WHEEL_WET_FACTOR } from '../src/living/patterns'
 import { investigationsFor, plan } from '../src/living/investigations'
@@ -16,7 +16,7 @@ import { frogStage } from '../src/curiosity/wonders'
 import { HEAT_TAP_WARM, moveFactor } from '../src/curiosity/conditions'
 import { PLACES } from '../src/curiosity/geography'
 import type { Place } from '../src/curiosity/types'
-import { findInstrument, finishCalibration } from '../src/main-found'
+import { findInstrument, finishCalibration, owesQuestion, pickUp } from '../src/main-found'
 
 const fakeNode = (): Record<string, unknown> => ({ outerHTML: '<svg></svg>', setAttribute() {}, appendChild() {} })
 ;(globalThis as { document?: unknown }).document = { createElementNS: fakeNode, createElement: fakeNode }
@@ -151,6 +151,22 @@ test('a found instrument stays out of the kit until the question is answered', (
   assert.ok(g.living.kit.includes('stopwatch'))
   assert.equal(findInstrument(g, 'stopwatch').kind, 'had')
   assert.equal(g.living.kit.filter((k) => k === 'stopwatch').length, 1)
+})
+
+test('a tool picked up before the first kin is carried at once, and owes its question until there is a kin and a right answer', () => {
+  const g = newGame()
+  g.living = living(500, ['stick', 'lens'])
+  assert.deepEqual(findInstrument(g, 'thermometer'), { kind: 'ask' })
+  pickUp(g, 'thermometer')
+  assert.ok(g.living.kit.includes('thermometer'))
+  assert.equal(owesQuestion(g, 'thermometer'), false, 'nothing is asked in the opening')
+  join(g, 'pip', 600)
+  assert.equal(owesQuestion(g, 'thermometer'), true)
+  assert.equal(owesQuestion(g, 'lens'), false)
+  finishCalibration(g, 'thermometer')
+  assert.equal(owesQuestion(g, 'thermometer'), false)
+  assert.equal(g.unasked, undefined, 'nothing is left in the save')
+  assert.equal(g.living.kit.filter((k) => k === 'thermometer').length, 1)
 })
 
 test('the thunder wondering is asked near structures, where thunder timing exists', () => {

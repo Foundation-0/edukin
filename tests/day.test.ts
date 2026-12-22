@@ -95,14 +95,18 @@ function meadow(o: { lead?: Id; reduced?: boolean; alone?: boolean; greets?: boo
     }
     return assert.fail(`${what}: ${JSON.stringify(day())}`)
   }
-  /** Puts a thing at the feet of the child, who picks it up and throws it to the east. */
-  const throws = (kind: 'cone' | 'stick' | 'pebble' = 'cone') => {
+  /** Puts a thing at the feet of the child, who picks it up and throws it to the east: softly, or after holding E. */
+  const throws = (kind: 'cone' | 'stick' | 'pebble' = 'cone', seconds = 0) => {
     const id = view.debug.drop(kind, env.hero.x + 8, env.hero.y + 2)
     step()
     assert.ok(view.interact(env, 'take'), 'taken up')
     step(30)
     assert.equal(view.inHand, 'loose')
-    view.prompt(env)!.act()
+    if (seconds) {
+      view.interact(env)
+      step(Math.round(seconds / H))
+      view.interactUp(env)
+    } else view.prompt(env)!.act()
     return id
   }
   const smooth = () => {
@@ -171,25 +175,32 @@ test('after dark it lies asleep near by, and trots over', () => {
   m.smooth()
 })
 
-test('a stroke first, its page second, and a stroke again when that is over', () => {
-  const m = meadow()
+test('every tap on it is a stroke: it leans and purrs, and each soon after the last makes it gladder', () => {
+  const m = meadow(),
+    glad = () => m.view.debug.state().glad
   m.step(60)
-  assert.equal(m.view.stroke(m.env), true)
+  assert.equal(m.view.pat(m.env), true)
   assert.ok(m.sounds.includes('purr'))
+  assert.equal(glad(), 1)
   m.step(20)
   const s = m.view.stance()!
   assert.ok(s.pose.rot > 0.05 && s.still, 'it leans toward the child')
-  assert.equal(m.view.partner(), undefined, 'and has not gone anywhere')
+  assert.ok(distance(m.view.partner(m.env) ?? m.env.partner, m.env.partner) < 1, 'and has not gone anywhere')
   m.step(60)
-  assert.equal(m.view.stroke(m.env), false, 'the second one within three seconds')
-  m.step(1)
-  assert.equal(m.view.stroke(m.env), true)
-  m.step(60 * 4)
-  assert.equal(m.view.stroke(m.env), true, 'four seconds later it is a stroke once more')
-  m.step(60 * 4)
+  assert.equal(m.view.pat(m.env), true, 'the second one is a stroke like the first')
+  assert.equal(glad(), 2)
+  m.step(60)
+  assert.equal(m.view.pat(m.env), true)
+  assert.equal(glad(), 3)
+  // Left alone for a while it is as it always was, and the next stroke is a first one again.
+  m.step(60 * 8)
   assert.equal(m.view.stance(), undefined, 'and it stands as it always did')
+  assert.equal(glad(), 0)
+  m.view.pat(m.env)
+  assert.equal(glad(), 1)
+  m.step(60 * 8)
   m.env.hold = true
-  assert.equal(m.view.stroke(m.env), false)
+  assert.equal(m.view.pat(m.env), false)
 })
 
 test('a cone is thrown, and comes back', () => {
@@ -207,6 +218,20 @@ test('a cone is thrown, and comes back', () => {
   m.smooth()
 })
 
+test('however hard it was thrown, it finds the cone and brings it', () => {
+  // E held for up to a second: from a toss to as far as a child can throw. One that sees a seed on the way may forget.
+  for (const lead of ['pip', 'dew', 'volt'] as Id[])
+    for (const held of [0, 0.5, 0.6, 0.7, 0.75, 0.8, 0.85, 0.9, 1]) {
+      const m = meadow({ lead })
+      m.step(60)
+      const id = m.throws('cone', held)
+      m.until(() => !m.day().fetch, 16, `${lead} is done with a throw of ${held} s`)
+      m.step(40)
+      assert.ok(distance(m.thing(id)!, m.env.hero) < 36, `${lead}, ${held} s: ${distance(m.thing(id)!, m.env.hero)} units from the child`)
+      m.smooth()
+    }
+})
+
 test('each of the six has a way of its own with it', () => {
   // How it ends, and how long that takes to begin.
   for (const lead of ['ember', 'dew', 'volt', 'stone'] as Id[]) {
@@ -217,7 +242,7 @@ test('each of the six has a way of its own with it', () => {
       m.until(() => m.day().fetch?.phase === 'guard', 8, 'it lies on it')
       m.step(60 * 6)
       assert.equal(m.day().fetch?.phase, 'guard')
-      assert.equal(m.view.stroke(m.env), true)
+      assert.equal(m.view.pat(m.env), true)
     }
     m.until(() => !m.day().fetch, 16, `${lead} is done`)
     m.step(90)
@@ -292,7 +317,7 @@ test('while it sleeps nothing else of its own begins, and a child who moves wake
   assert.ok(m.day().still >= 60)
   assert.ok(m.view.partner()!.pose!.lie)
   // A stroke does not wake it.
-  assert.equal(m.view.stroke(m.env), true)
+  assert.equal(m.view.pat(m.env), true)
   m.step(60)
   assert.equal(m.day().act, 'sleep')
   m.env.moving = true
@@ -321,7 +346,7 @@ test('the same with less motion, step for step, and two looks at one moment are 
     m.step(60 * 9)
     const id = m.throws()
     m.step(60 * 12)
-    m.view.stroke(m.env)
+    m.view.pat(m.env)
     m.step(20)
     assert.deepEqual(m.view.stance(), m.view.stance())
     m.step(60 * 40)
@@ -335,7 +360,7 @@ test('a body that changes hands up in the air comes down from there, and is not 
   for (const lead of ['volt', 'luna', 'pip', 'dew'] as Id[]) {
     const m = meadow({ lead })
     m.step(60)
-    m.throws()
+    m.throws('cone', 0.6)
     let most = 0
     m.until(
       () => {
@@ -352,7 +377,7 @@ test('a body that changes hands up in the air comes down from there, and is not 
     m.env.noticing = false
     m.step(60)
     // A flier is stroked where it hovers, and settles into the hand.
-    m.view.stroke(m.env)
+    m.view.pat(m.env)
     m.step(200)
     if (lead === 'volt') assert.ok(most > 10, `it was up at ${most}`)
     assert.ok(Math.abs(m.heights.at(-1)! - (lead === 'volt' || lead === 'luna' ? 4 : 0)) < 0.01, 'and hovers or stands as it always did')

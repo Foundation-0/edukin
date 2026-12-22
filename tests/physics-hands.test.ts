@@ -13,12 +13,15 @@ import {
   recogniser,
   SELF_R,
   SLOP_PX,
+  TAP_PX,
+  TAP_S,
   THROW_H,
   THROW_MAX,
   throwOf,
   type Gesture,
   type HandsWorld,
   type Lungs,
+  type Recogniser,
 } from '../src/physics/hands'
 import type { Vec } from '../src/physics/num'
 import { BODY, G_BODY, H } from '../src/physics/units'
@@ -79,6 +82,8 @@ const near = (a: number, b: number, tol: number, msg?: string): void =>
 
 test('the numbers are the ones in the spec', () => {
   assert.equal(SLOP_PX, 10)
+  assert.equal(TAP_PX, 24)
+  assert.equal(TAP_S, 0.25)
   assert.equal(LONG_PRESS, 0.5)
   assert.equal(SELF_R, 22)
   assert.equal(HAND_REACH, 30)
@@ -118,7 +123,8 @@ for (const scale of SCALES) {
     const r = recogniser()
     r.down(OPEN, 0, w)
     assert.equal(r.move({ x: OPEN.x + 9 / scale, y: OPEN.y }, 0.05, w), null)
-    const g = r.move({ x: OPEN.x + 11 / scale, y: OPEN.y }, 0.1, w)
+    // A quarter of a second in, that is a pull. Sooner it may still be a tap that slid (see TAP_S).
+    const g = r.move({ x: OPEN.x + 11 / scale, y: OPEN.y }, 0.26, w)
     assert.equal(g?.kind, 'lead')
   })
 
@@ -258,9 +264,35 @@ for (const scale of SCALES) {
     near(end.vel.y, -v, 0.1 * v)
   })
 
-  test(`scale ${scale}: a loose thing inside the self zone still counts as yourself`, () => {
-    const w = world(scale, { looseAt: () => ROCK_ID })
-    assert.equal(play(CHEST, { x: 1, y: 0 }, w)[0].kind, 'breath')
+  // The self zone reaches down past the hero's feet. "Pull a thing to carry it" comes first there when the hands are
+  // empty. Higher up the press is on the hero, and a cone behind him does not take his breath.
+  test(`scale ${scale}: empty hands pick up a thing at the hero's feet, and full hands are used first`, () => {
+    for (const below of [0, 5, 10, 14]) {
+      const at = { x: HERO.x + 4, y: HERO.y + below }
+      const looseAt = (p: Vec) => (Math.hypot(p.x - at.x, p.y - at.y) <= 6 ? ROCK_ID : undefined)
+      const got = play(at, { x: 1, y: 0 }, world(scale, { looseAt }))
+      assert.ok(got.every((g) => g.kind === 'carry' && g.id === ROCK_ID), `${below} below the feet`)
+      if (below > 9) continue
+      assert.equal(play(at, { x: 1, y: 0 }, world(scale, { looseAt, held: 'clock' }))[0].kind, 'breath')
+      assert.equal(play(at, { x: 1, y: 0 }, world(scale, { looseAt, held: 'loose' }))[0].kind, 'windup')
+    }
+    assert.equal(play(CHEST, { x: 1, y: 0 }, world(scale, { looseAt: () => ROCK_ID }))[0].kind, 'breath')
+    // With nothing there the ground at the feet is still the hero.
+    assert.equal(play({ x: HERO.x, y: HERO.y + 5 }, { x: 1, y: 0 }, world(scale))[0].kind, 'breath')
+  })
+
+  test(`scale ${scale}: a kin that stands against the hero can still be held, and a pull there is still a breath`, () => {
+    const kin = { x: HERO.x + 14, y: HERO.y - 2 }
+    const w = world(scale, { kin })
+    const r = recogniser()
+    r.down({ x: kin.x + 3, y: kin.y }, 0, w)
+    assert.equal(r.tick(0.4, w), null)
+    assert.deepEqual(r.tick(0.5, w), { kind: 'sight' })
+    assert.equal(play({ x: kin.x + 3, y: kin.y }, { x: 1, y: 0 }, w)[0].kind, 'breath')
+    // Nearer the hero's chest than the kin it is the hero, and holding still does nothing.
+    const s = recogniser()
+    s.down({ x: CHEST.x + 2, y: CHEST.y }, 0, w)
+    assert.equal(s.tick(2, w), null)
   })
 
   test(`scale ${scale}: a pull that starts anywhere else, or on the companion, leads`, () => {
@@ -452,16 +484,111 @@ test('throwOf: speed from flick and pull, capped at 8 m/s, flatter when faster',
   near(soft.speed, 1.5, 1e-12)
   near(soft.loft, 35, 1e-9)
 
-  const mid = throwOf({ x: 1, y: 0 }, 1, { x: 0, y: 60 / 0.9 })
+  const mid = throwOf({ x: 1, y: 0 }, 1, { x: 60 / 0.9, y: 0 })
   near(mid.speed, 6, 1e-9)
   near(mid.loft, 22.5, 1e-9)
 
-  // The flick alone: 0.9 * 200 / 60 = 3 m/s. Its direction does not steer the throw.
+  // The flick alone: 0.9 * 200 / 60 = 3 m/s, the way the hand went. The aim points another
+  // way here, and it does not turn the flick: a thing goes the way the hand goes.
   const flick = throwOf({ x: 3, y: 4 }, 0, { x: -200, y: 0 })
   near(flick.speed, 3, 1e-9)
-  near(flick.vx / Math.hypot(flick.vx, flick.vy), 0.6, 1e-9)
-  near(flick.vy / Math.hypot(flick.vx, flick.vy), 0.8, 1e-9)
+  near(flick.vx / Math.hypot(flick.vx, flick.vy), -1, 1e-9)
+  near(flick.vy, 0, 1e-9)
 })
+
+/** A press on the hero with a stone in hand, the finger going through `stops` at a steady pace, and the throw. */
+function swing(stops: { x: number; t: number }[]) {
+  const w = world(2, { held: 'loose' })
+  const r = recogniser()
+  r.down(CHEST, 0, w)
+  let at = { x: 0, t: 0 }
+  let g: Gesture | null = null
+  for (const s of stops) {
+    const n = Math.max(1, Math.round((s.t - at.t) * 60))
+    for (let i = 1; i <= n; i++) {
+      const p = { x: CHEST.x + at.x + ((s.x - at.x) * i) / n, y: CHEST.y }
+      g = r.move(p, at.t + ((s.t - at.t) * i) / n, w)
+    }
+    at = s
+  }
+  g = r.up({ x: CHEST.x + at.x, y: CHEST.y }, at.t, w)
+  assert.ok(g && g.kind === 'windup')
+  return throwOf(g.dir, g.pull, g.flick)
+}
+
+test('a throw goes the way the hand goes, and a hand brought back calls it off', () => {
+  // Pull right, wait, and let go: along the pull.
+  assert.ok(swing([{ x: 60, t: 0.3 }, { x: 60, t: 0.6 }]).vx > 200)
+  // Pull right and bring the hand back to the body: the stone is put down, not thrown.
+  const off = swing([{ x: 80, t: 0.3 }, { x: 6, t: 0.7 }, { x: 5, t: 0.85 }])
+  assert.ok(off.speed < 0.6, `it was let go at ${off.speed} m/s`)
+  // Sweep it back fast and let go just before the chest: never off to the right.
+  assert.ok(swing([{ x: 80, t: 0.3 }, { x: 8, t: 0.45 }]).vx < 0)
+  // Wind back to the left and swing right, letting go before the chest, at it, or past it: always to the right.
+  for (const end of [-15, 0, 15]) {
+    const th = swing([{ x: -60, t: 0.3 }, { x: end, t: 0.42 }])
+    assert.ok(th.vx > 200, `let go at ${end} it left at ${th.vx}`)
+    assert.ok(Math.abs(th.vy) < 1e-6)
+  }
+})
+
+// ---------------------------------------------------------------------------------------------------------
+// Taps that slide, presses whose lift was lost, and gestures switched off
+// ---------------------------------------------------------------------------------------------------------
+
+for (const scale of SCALES) {
+  test(`scale ${scale}: a quick tap that slides is a tap; a longer or a slower one is a pull`, () => {
+    const w = world(scale)
+    const slide = (px: number, s: number): string => {
+      const r = recogniser()
+      r.down(OPEN, 0, w)
+      const n = Math.round(s * 60)
+      for (let i = 1; i <= n; i++) r.move({ x: OPEN.x + (px * i) / n / scale, y: OPEN.y }, (s * i) / n, w)
+      return r.up({ x: OPEN.x + px / scale, y: OPEN.y }, s, w)!.kind
+    }
+    assert.equal(slide(20, 0.15), 'tap')
+    assert.equal(slide(30, 0.15), 'lead')
+    assert.equal(slide(20, 0.5), 'lead')
+    assert.equal(slide(8, 0.5), 'tap')
+    // A finger that slid a little and then stays is a pull too, though no pointer event comes to say so.
+    const r = recogniser()
+    r.down(OPEN, 0, w)
+    assert.equal(r.move({ x: OPEN.x + 14 / scale, y: OPEN.y }, 0.1, w), null)
+    assert.equal(r.tick(0.2, w), null)
+    const g = r.tick(TAP_S, w)
+    assert.ok(g && g.kind === 'lead' && g.phase === 'start')
+    near(g.at.x, OPEN.x + 14 / scale, 1e-9)
+  })
+
+  test(`scale ${scale}: a pull always gets its end, when gestures go off or the lift was lost`, () => {
+    const w = world(scale)
+    const off = { ...w, off: true }
+    const p = { x: CHEST.x + 35, y: CHEST.y }
+    const ways: ((r: Recogniser) => Gesture | null)[] = [
+      (r) => r.tick(0.2, off),
+      (r) => r.move(p, 0.2, off),
+      (r) => r.up(p, 0.2, off),
+      (r) => r.down(OPEN, 0.2, w),
+    ]
+    for (const [i, end] of ways.entries()) {
+      const r = recogniser()
+      r.down(CHEST, 0, w)
+      assert.equal(r.move(p, 0.1, w)?.kind, 'breath')
+      const g = end(r)
+      assert.ok(g && g.kind === 'breath' && g.phase === 'end', `way ${i}`)
+      if (i === 3) continue
+      assert.equal(r.move(OPEN, 0.3, w), null)
+      assert.equal(r.up(OPEN, 0.4, w), null, 'and no tap under the panel')
+      assert.equal(r.swallowClick(), true)
+    }
+    // A press that had not become anything gives nothing when a panel opens over it.
+    const r = recogniser()
+    r.down(OPEN, 0, w)
+    assert.equal(r.tick(0.1, off), null)
+    assert.equal(r.up(OPEN, 0.2, off), null)
+    assert.equal(r.swallowClick(), true)
+  })
+}
 
 /** Flies a throw under plain gravity (no drag) from the release height and returns where it meets the ground. */
 function land(from: Vec, th: { vx: number; vy: number; vz: number }): Vec {
@@ -705,6 +832,6 @@ test('a companion sitting on a loose thing: held still the press is kin sight, p
   assert.deepEqual(r.tick(LONG_PRESS + 0.01, w), { kind: 'sight' })
   assert.equal(r.up(KIN, 0.7, w), null)
   r.down(KIN, 2, w)
-  assert.equal(r.move({ x: KIN.x + 9, y: KIN.y }, 2.1, w)?.kind, 'carry')
+  assert.equal(r.move({ x: KIN.x + 12, y: KIN.y }, 2.1, w)?.kind, 'carry')
   assert.equal(r.tick(2 + LONG_PRESS + 0.1, w), null, 'a pull is a pull, however long it lasts')
 })

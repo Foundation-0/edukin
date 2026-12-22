@@ -22,6 +22,8 @@ export interface Reach {
   companion?: number
   /** A specimen in reach: how far its edge is, and whether it is the patch the clock stands in. */
   specimen?: { gap: number; patch: boolean }
+  /** The child tapped one of these and stands by it: it is what they mean, and a clock that is nearer waits. */
+  meant?: boolean
 }
 
 /** A thing this much nearer than the clock beats it; closer than this, the clock (a small thing) wins the tie. */
@@ -30,6 +32,7 @@ const MARGIN = 4
 export function chooseInteraction(r: Reach): 'blow' | 'pick' | 'take' | 'throw' | 'other' {
   if (r.held) return 'blow'
   if (r.carrying) return 'throw'
+  if (r.meant) return 'other'
   const rivals = [r.thing, r.target, r.companion, r.specimen && !r.specimen.patch ? r.specimen.gap : undefined]
   // A clock beside a loose thing keeps the same edge it has over everything else.
   if (r.loose !== undefined && (r.clock === undefined || r.loose + MARGIN < r.clock)) {

@@ -49,19 +49,30 @@ There is no quest list. The loop is short and the player sets its order:
    the middle of the first picture. Cindrift stands beside the hero looking at the fire, and shivers for as long as it
    is colder than the air. A soft ring pulses on the hearth until the first hug of it. Cindrift says that glow looks
    warm. A first hug on a stone that is no warmer than the air gets an honest small answer ("Barely warm. This one is
-   cold too."), so a wrong try teaches. A short walking tip shows at the top and fades once the hero has walked.
+   cold too."), so a wrong try teaches. A short walking tip shows at the top and fades once the hero has walked. On a
+   touch screen a pale ring waits at the lower left with its knob sliding up, which is the push that walks.
 1. **Wander.** Walk, look, jump. In the air, hold jump and a kite opens. The kin stand beside the hero and a little
    ahead, one on each side, never directly behind.
 2. **Act.** One button. What it does depends on who leads and what is in front of you: hug, fill, pour, spray, breathe
-   warmth into the ground. The rules decide the direction. Warmth only ever runs from the warmer to the cooler.
-3. **The world answers.** While a hug or pour is held, the camera eases round to a side three-quarter view that holds
-   the kin and what it touches together, and looks at the middle of the two. A stream of warm specks runs from the
+   warmth into the ground. The rules decide the direction. Warmth only ever runs from the warmer to the cooler. A tap
+   is a whole hug, about two seconds long, and ends early if you walk off or the two come level. Holding it goes on for
+   as long as it is held. While it works, a ring fills round the button: how level the two are, or how full Rillip is.
+   With nothing in reach the button is pale, and a press gets a hop, a look round and, now and then, a line ("Nothing
+   here to hug. Walk me up to something!").
+   Touch a kin itself and it answers. With a "?" over it, it asks. Without one it leaps and calls. Either
+   way it is the one that acts from then on. Rillip, before it can move, only shivers harder.
+3. **The world answers.** While a hug or pour is held, the camera looks at the middle of the kin and what it touches. If
+   one hides the other it turns round, from rest and back to rest, to a side three-quarter view, and stays there when
+   the button is let go, so what follows can be watched and the next hug does not swing it again. A stream of warm specks runs from the
    warmer thing to the cooler one, thicker and bigger when the rules move more warmth that moment. The prompt names
-   both halves: "Hearth stones 47° to 44°" beside Cindrift's own gauge. Water steams off hot stone. The gauges move.
-4. **A kin wonders.** The first time something surprising happens, the kin that saw it says so and a "?" hangs over
-   it. Nothing stops. The question waits as long as the player likes.
+   both halves: "Hearth stones 47° to 44°" beside Cindrift's own gauge. It stands at the foot of the stones, not in
+   a corner. Water steams off hot stone and lies as a dark patch that shrinks as it dries, and the words go on counting:
+   "Hearth stones 45° to 27° · drying". The gauges move.
+4. **A kin wonders.** The first time something surprising happens, the kin that saw it says so, in a bubble over its own
+   head, and a "?" hangs over it. Nothing stops. The question waits as long as the player likes.
 5. **Look close.** The lens shows the bits: fast ones knocking slow ones, water bits leaving and taking the fastest
-   jiggling with them.
+   jiggling with them. In a hug its two halves are the same way round as the two things on the screen, and each has its
+   name and temperature under it.
 6. **Talk.** This is the Feynman technique turned round. The kin is the one being taught. It asks why, the player
    answers in plain words, and the kin tries each answer against what the two of them saw. An answer that does not fit
    is never marked wrong: the kin takes it seriously, finds what does not fit, says so, and the other answers stay.
@@ -69,7 +80,25 @@ There is no quest list. The loop is short and the player sets its order:
    the right one: the same length and the same kind of words, each a real idea a child might hold (warmth is a
    liquid that pours in, cold goes into things, light is painted by water). They are shuffled, and a unit test checks
    that the answer that fits is the longest in no more than a third of the steps.
+   The two of them stay in sight above the words, facing each other, and the other buttons step aside. The kin acts its
+   reply out: a leap when the answer fits, a tilt of the head when it does not. In the first two talks (and parts of the
+   third) a small round picture beside each reply shows what the bits do when that answer is tried out. The replies
+   only claim what really happened: where they used to cite things the child might never have seen, they now rest on
+   what the rules make sure of, or invite the child to go and check.
 7. **A knack.** The kin can now do something it could not, and that opens the next surprise.
+
+8. **And then?** Six seconds after a talk, or after 40 seconds with nothing new, a kin gets curious about the nearest
+   thing that could open a wonder nobody has had yet (`inkling.ts`). It trots a few steps that way, looks at it, calls,
+   and says one line, while a few seeds of light drift the same way and the view swings gently round. There is no
+   arrow and no list, each place is mentioned once on a visit, and nothing is mentioned that could not happen in the
+   weather there is: no pair of rocks under cloud, no colours without the Sun.
+
+**The guess.** When the first talk is over and the hero comes near a dark and a pale rock that stand in one Sun and
+differ by 6 degrees or more, Cindrift asks which one is warmer: "Take me to it!" Both rocks wear a soft ring. The one
+hugged first is the guess. Cindrift says what it feels there, never right or wrong, and asks to feel the other. When both
+have been felt the two numbers stand side by side ("Quartz 15° · slate 22°") and the wonder opens with a line that
+remembers which one the child walked to. If a cloud has come and they feel alike, it says that. Walk away and the rings
+go, with nothing said. The rules are in `guess.ts`.
 
 The notebook (Notes, or N) keeps each telling in the kin's words, with the knack that came of it. It keeps no score
 and shows no count of what is left.
@@ -93,7 +122,9 @@ True to life:
 - Warmth is counted and never lost. When Cindrift gains, the rock loses the same amount. The unit tests add it up.
 - It flows only from warmer to cooler, faster the bigger the gap.
 - A dark rock in the Sun settles far warmer than a pale one. A shaded rock stays near the air.
-- Evaporation carries off a great deal of warmth, and goes faster from a warmer surface.
+- Evaporation carries off a great deal of warmth, and goes faster from a warmer surface. While the fire's stones are wet
+  the fire burns low and its warmth goes into drying them, so they go on cooling after the last drop until they are
+  dry, and only then warm up again. Rillip asks about it only once that has happened.
 - Air warmed from below rises. The kite sinks in still air and climbs over a rock that is clearly warmer than the
   air, over the fire, or over ground Cindrift has warmed. Wind meeting a hill is pushed up it, and lifts the kite too.
 - The rainbow is placed, not painted. It is a ring 42 degrees from the point straight opposite the Sun, and shows only
@@ -124,7 +155,14 @@ pictures, map, almanac and music.
   long when it is low.
 - **The rules** (`rules.ts`, `game.ts`) know nothing about drawing. They are plain functions with unit tests.
 - **Play** (`play.ts`) is walking, jumping, the kite, the camera, and kin that follow.
-- **The words** (`content.ts`) are the wonders, the answers that do and do not fit, the tellings and the knacks.
+- **What is alive** (`alive.ts`) is the kin's breath, hop, leap, tilt and squash, and which way they look. The pictures
+  are drawn facing left, so a kin that faces right is the one that is mirrored.
+- **Fingers** (`hands.ts`) are the walking stick and which kin a tap landed on. The stick's ring is towed along behind a
+  thumb that goes far, so turning back always answers within one ring's width.
+- **What comes next** (`guess.ts`, `inkling.ts`) is the guess about two rocks and what a kin is curious about.
+- **Pictures in a talk** (`shows.ts`) run the lens through a few seconds for a reply.
+- **The words** (`content.ts`) are the wonders, the answers that do and do not fit, the tellings and the knacks. The kin's names
+  come from `src/species.ts`, the same place the valley takes them from.
 - **Music and sound** are the classic game's own. Footsteps write notes, the kin have calls, and a talk has phases the
   music follows. Glow-flies at night and floating seeds by day light up on the music's notes.
 
@@ -134,19 +172,23 @@ The game saves in the browser every few seconds (`afield.save.v1`). Add `?fresh`
 
 | | Keys | Touch |
 | --- | --- | --- |
-| Walk | WASD or arrows | Drag on the left of the screen |
+| Walk | WASD or arrows | Slide a thumb on the left of the screen |
 | Look | Drag with the mouse | Drag anywhere else |
 | Jump, and hold for the kite | Space | The round Jump button |
-| Act (hold) | E | The big button, which names what it will do |
+| Act (tap for a whole hug, or hold) | E | The big button, which names what it will do |
 | Look close | L | Look close |
-| Talk | T | Talk, or tap the leading kin when it has a question |
-| Swap who leads | Q | Tap a kin |
+| Talk | T, or click a kin with a "?" | Talk, or tap a kin with a "?", in the valley or its chip |
+| Leave a talk for later | Esc | Later |
+| Swap who leads | Q, or click a kin | Tap a kin, in the valley or its chip |
 | Notes | N | Notes |
 | Back to the front page | | Home |
 
 On the screen: the kin chips, Notes, Sound and Home sit in a top bar (two rows on a phone), with the time as a plain
-label that cannot be tapped. All of them are at least 40 px tall with 14 px text. Sound says "Sound on" only once the
-browser has let sound start; before the first touch it says "Tap to hear the valley".
+label that cannot be tapped. All of them are at least 44 px tall with 14 px text. The round buttons each have their own
+place, so none moves when Talk appears. Talk with nobody named takes the question just asked out loud, then the leading
+kin's, then the oldest. With reduced motion a hug cuts to its side view instead of swinging round, the kin do not bob or
+stretch, and panels only fade. Sound says "Sound on" only once the browser has let sound start; before the first touch
+it says "Tap to hear the valley".
 
 ## The reward, and what was left out on purpose
 
@@ -169,7 +211,10 @@ waits for ever. The valley is the same when you come back.
   the network for anything off the site.
 - The Afield run also checks that the fire is near the middle of the first frame, that a hug shows both
   temperatures, that the walking tip goes, that the first cold-stone hug gets its honest answer, that the clock
-  and every chip are fully on a 390 px screen, and that Home returns to the front page.
+  and every chip are fully on a 390 px screen, and that Home returns to the front page. So are these: Cindrift faces
+  the fire at the start and in the hug, no button moves when Talk appears, a tap on a kin opens its question or gets a
+  leap, the two who talk stay in sight above the words, an empty press is answered, the thumb's stick is towed, and a
+  kin gets curious after the talk.
 
 ## Not built
 
@@ -179,7 +224,7 @@ Afield is an experiment with a thin slice of what it could be. As of this record
 - None of these has been made: spin and momentum (a top that keeps what you put into it), charge and lightning, light
   and shadow as something to carry, growth, sound, or a shrink-to-see-inside journey beyond the lens.
 - Kin walk through things. The camera can still sit awkwardly among trees. Rain is faint.
-- The explorer is still one fixed look, not the one made in the classic game's creator. There is no prediction
-  before the first hug, and no glimmer pointing at the next wonder nobody has asked about yet.
+- The explorer is still one fixed look, not the one made in the classic game's creator. The only prediction is the one
+  about two rocks in one Sun. The last four talks have words but no moving pictures.
 - Performance on real phones is unmeasured. The checks run on a software renderer.
 - Nobody has yet watched a child play it. Whether the talks help someone explain the ideas later is not known.

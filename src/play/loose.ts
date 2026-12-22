@@ -11,14 +11,16 @@ import type { Point } from '../land'
 import {
   LEAF_FALL,
   SKIP_ANGLE,
+  isWall,
   stepHeavy,
   stepLight,
+  type Decked,
   type Heavy,
   type HeavyState,
   type Light,
   type LooseKind,
 } from '../physics/bodies'
-import { THROW_H, type Throw } from '../physics/hands'
+import { THROW_H, lobTo, type Throw } from '../physics/hands'
 import { LITTER_CELL, litterIn, type LitterProbe } from '../physics/litter'
 import type { EventLog, Fact, FactBy } from '../physics/log'
 import type { Fields } from '../physics/types'
@@ -64,6 +66,10 @@ export interface LooseThing extends Point {
   moved: boolean
   /** What it is part of: written on every fact about it until it lies still (see `Fact.tag`). */
   tag?: string
+  /** It was lobbed at a spot: it goes over a bush or a rock, whose boxes only stop feet. */
+  over?: boolean
+  /** A pebble taken off the ground and lobbed in one go, never held. */
+  lobbed?: boolean
   /** The body that flies it. A leaf in the air is a light body, and a floating leaf floats as a stick does. */
   body?: Heavy | Light
 }
@@ -72,12 +78,30 @@ export interface LooseWorld {
   seed: number
   sim: number
   hero: Point
-  fields: Fields
+  fields: Decked
   log: EventLog
   /** What a litter place is like. Asked for a few places a step, since looking is slow. */
   probe: (x: number, y: number) => LitterProbe
 }
 
+/** The valley as a lobbed thing meets it: nothing that only stops feet is in its way. */
+const above = (f: Decked): Decked => ({
+  t: f.t,
+  wind: (x, y, z) => f.wind(x, y, z),
+  rise: (x, y, z) => f.rise(x, y, z),
+  current: (x, y) => f.current(x, y),
+  depth: (x, y) => f.depth(x, y),
+  ground: (x, y) => {
+    const g = f.ground(x, y)
+    return g.kind === 'wall' ? { ...g, kind: 'grass' } : g
+  },
+  deck: (x, y) => !!f.deck?.(x, y),
+})
+/** What a thing coming down from above meets there: the planks of a bridge, not the water that runs on under them. */
+const under = (f: Decked, x: number, y: number) => {
+  const { kind } = f.ground(x, y)
+  return kind === 'water' && f.deck?.(x, y) ? 'path' : kind
+}
 const isLight = (b: Heavy | Light | undefined): b is Light => !!b && 'vh' in b
 const far = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 
@@ -92,13 +116,13 @@ const SKIM_ROOM = 36
  * the hand) meets the water at under `SKIP_ANGLE`, with more water beyond if there is any. What happens then is up to
  * the stone. Anything slower than `SKIM_SPEED`, or with no water to meet, is thrown as it was.
  */
-export function skim(t: Throw, kind: LooseKind, from: Point, fields: Fields): Throw {
+export function skim(t: Throw, kind: LooseKind, from: Point, fields: Decked): Throw {
   if (kind !== 'pebble' || t.speed < SKIM_SPEED) return t
   const flat = Math.hypot(t.vx, t.vy)
   if (!(flat > 0)) return t
   const ux = t.vx / flat,
     uy = t.vy / flat,
-    wet = (r: number) => fields.ground(from.x + ux * r, from.y + uy * r).kind === 'water'
+    wet = (r: number) => under(fields, from.x + ux * r, from.y + uy * r) === 'water'
   let best: Throw | undefined
   for (const loft of SKIM_LOFTS) {
     const a = (loft * Math.PI) / 180,
@@ -200,6 +224,7 @@ export function createLoose() {
     t.state = 'sunk'
     t.sunk = undefined
     t.body = undefined
+    if (t.lobbed) known.delete(t.key)
     near = near.filter((q) => q !== t)
   }
 
@@ -278,7 +303,7 @@ export function createLoose() {
       fact('left')
       return lose(t)
     }
-    const ground = w.fields.ground(b.x, b.y).kind
+    const ground = under(w.fields, b.x, b.y)
     if (ground === 'water') {
       fact('splashed', { ground })
       t.state = 'float'
@@ -327,7 +352,10 @@ export function createLoose() {
     const told: Fact[] = []
     for (const t of [...near]) {
       if (t.state === 'sunk') {
-        if (t.sunk === undefined || w.sim - t.sunk > SINK_SHOW) near = near.filter((q) => q !== t)
+        if (t.sunk === undefined || w.sim - t.sunk > SINK_SHOW) {
+          near = near.filter((q) => q !== t)
+          if (t.lobbed) known.delete(t.key)
+        }
         continue
       }
       if (t === held || !moving(t) || !t.body) continue
@@ -343,7 +371,7 @@ export function createLoose() {
       if (isLight(t.body)) stepLeaf(t, t.body, h, w, log)
       else {
         const b = t.body
-        stepHeavy(b, h, w.fields, log)
+        stepHeavy(b, h, t.over ? above(w.fields) : w.fields, log)
         t.x = b.x
         t.y = b.y
         t.z = b.z
@@ -353,6 +381,12 @@ export function createLoose() {
         if (b.state === 'rest') {
           t.body = undefined
           stale = true
+          // One that stops among the leaves of a bush or behind a rock is out of reach, and gone.
+          if (t.over && isWall(w.fields, b.x, b.y)) lose(t)
+          t.over = undefined
+        } else if (b.state === 'float') {
+          // The lob is over: the water carries it, to whatever bank it meets.
+          t.over = undefined
         } else if (b.state === 'sunk') {
           t.body = undefined
           t.sunk = w.sim
@@ -375,6 +409,27 @@ export function createLoose() {
     t.z = 0.5
     launch(t, w, { vx: a.x * BODY, vy: a.y * BODY, vz: (SWEEP_UP * BODY) / AIR }, 'hero')
     return true
+  }
+
+  /** Lets a thing fly from `from`, and writes down the speed and the angle it left at. */
+  function send(t: LooseThing, w: LooseWorld, from: Point, v: Throw, by: FactBy) {
+    t.x = from.x
+    t.y = from.y
+    t.z = t.kind === 'leaf' ? LEAF_UP : HAND_UP
+    const flat = Math.hypot(v.vx, v.vy)
+    launch(t, w, v, by)
+    w.log.push({
+      kind: 'thrown',
+      t: w.sim,
+      id: t.id,
+      what: t.kind,
+      by,
+      x: t.x,
+      y: t.y,
+      speed: v.speed,
+      angle: v.loft,
+      dir: flat > 0 ? { x: v.vx / flat, y: v.vy / flat } : { x: 0, y: 0 },
+    })
   }
 
   return {
@@ -415,32 +470,33 @@ export function createLoose() {
     hold(x: number, y: number, z: number) {
       if (held) Object.assign(held, { x, y, z })
     },
-    /** Something thrown by hand is still in the air. */
+    /** Something thrown out of the hand is still in the air. */
     get flying() {
-      return near.some((t) => t.state === 'air' && t.body?.by === 'hero' && t.kind !== 'leaf')
+      return near.some((t) => t.state === 'air' && t.body?.by === 'hero' && t.kind !== 'leaf' && !t.lobbed)
     },
-    /** Lets the held thing go with a speed. It is written down with the speed and the angle it left at. */
-    toss(w: LooseWorld, from: Point, v: Throw, by: FactBy = 'hero'): LooseThing | undefined {
+    /** How many lobbed pebbles are on their way. */
+    get lobs() {
+      return near.filter((t) => t.lobbed && moving(t)).length
+    },
+    /**
+     * With empty hands: picks up a pebble from between the hero's feet and lobs it so that it comes down on `to`. The
+     * ground is never short of them, so a child can go on as fast as they can tap.
+     */
+    lob(w: LooseWorld, from: Point, to: Point): LooseThing | undefined {
+      if (!room()) return undefined
+      const t = make('lob:' + dropped++, 'pebble', from.x, from.y)
+      t.lobbed = t.over = true
+      near.unshift(t)
+      send(t, w, from, lobTo(from, to), 'hero')
+      return t
+    },
+    /** Lets the held thing go with a speed. `over`: it was aimed at a spot, and goes over the bushes on the way. */
+    toss(w: LooseWorld, from: Point, v: Throw, by: FactBy = 'hero', over = false): LooseThing | undefined {
       const t = held
       if (!t || !room()) return undefined
       held = undefined
-      t.x = from.x
-      t.y = from.y
-      t.z = t.kind === 'leaf' ? LEAF_UP : HAND_UP
-      const flat = Math.hypot(v.vx, v.vy)
-      launch(t, w, v, by)
-      w.log.push({
-        kind: 'thrown',
-        t: w.sim,
-        id: t.id,
-        what: t.kind,
-        by,
-        x: t.x,
-        y: t.y,
-        speed: v.speed,
-        angle: v.loft,
-        dir: flat > 0 ? { x: v.vx / flat, y: v.vy / flat } : { x: 0, y: 0 },
-      })
+      t.over = over || undefined
+      send(t, w, from, v, by)
       return t
     },
     /**

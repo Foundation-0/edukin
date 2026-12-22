@@ -193,6 +193,8 @@ export interface ExplainInput {
   helped: string[]
   /** The team used at least one move. Nothing the team did not do is explained. */
   teamActed: boolean
+  /** What this kin already understands: reaction ids and the lines the child picked. It asks about something new first. */
+  known?: string[]
 }
 export interface ExplainStep {
   /** The key into TEACH, or CALM_TEACH. */
@@ -243,17 +245,17 @@ function build(key: string, reaction: string, entry: TeachEntry, rnd: () => numb
  */
 export function explainStep(inp: ExplainInput, rnd: () => number): ExplainStep | null {
   if (!inp.teamActed) return null
+  const known = new Set(inp.known ?? [])
   if (inp.goal === 'calm') {
     if (!inp.need) return null
-    for (const fx of inp.helped) {
-      const key = inp.need + ':' + fx
-      if (CALM_TEACH[key]) return build(key, 'calm', CALM_TEACH[key], rnd)
-    }
-    return null
+    const keys = inp.helped.map((fx) => inp.need + ':' + fx).filter((key) => CALM_TEACH[key])
+    const key = keys.find((k) => !known.has(CALM_TEACH[k].right)) ?? keys[0]
+    return key ? build(key, 'calm', CALM_TEACH[key], rnd) : null
   }
   const happened = new Set(inp.happened)
-  for (const id of GOAL_REACTIONS[inp.goal] ?? []) if (happened.has(id) && TEACH[id]) return build(id, id, TEACH[id], rnd)
-  return null
+  const ids = (GOAL_REACTIONS[inp.goal] ?? []).filter((id) => happened.has(id) && TEACH[id])
+  const id = ids.find((x) => !known.has(x)) ?? ids[0]
+  return id ? build(id, id, TEACH[id], rnd) : null
 }
 
 // ---- After a lost event: a gentle look ahead -----------------------------------------------------------------------

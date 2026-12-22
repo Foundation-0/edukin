@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { distance, type Point } from '../src/land'
+import { FROST_GRIP, SNOW_GRIP } from '../src/physics/fields'
 import { H } from '../src/physics/units'
 import { KIN_FOLLOW } from '../src/physics/walker'
 import {
@@ -150,11 +151,14 @@ test('a skid is as long as the ground says: 13 units on dry grass, 44 on frost',
   assert.ok(Math.abs(skidOf(GALLOP, KIN_FOLLOW.a0, 1) - 13) < 0.15 * 13)
   assert.ok(Math.abs(skidOf(GALLOP, KIN_FOLLOW.a0, 0.3) - 44) < 0.15 * 44)
   // And so it goes with real legs: from where it digs its paws in to where it stands.
-  for (const [grip, want] of [
-    [1, 13],
-    [0.3, 44],
+  for (const [grip, want, white] of [
+    [1, 13, 0],
+    [FROST_GRIP, 44, 1],
+    [SNOW_GRIP, 44, 1],
+    // Half a coat, and what walking feet find on it.
+    [1 - 0.5 * (1 - FROST_GRIP), 44, 0.5],
   ]) {
-    const m = day({ grip: () => grip }, { x: -130, y: 0 })
+    const m = day({ grip: () => grip, white: () => white }, { x: -130, y: 0 })
     greet(m.k, m.w, false)
     m.until(() => m.k.step === 4, 8, 'it brakes')
     const from = { x: m.k.x, y: m.k.y }

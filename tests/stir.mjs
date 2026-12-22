@@ -154,12 +154,13 @@ try {
 
   // 1. Before a touch: no audio at all, and the valley is already answering a score nobody hears.
   await page.waitForTimeout(2500)
-  let seen = await watch(6000)
+  // The calm score rests for whole bars: a few seconds of it may hold a single note, but eighteen hold ten or more.
+  let seen = await watch(18000)
   if (process.env.SHOW) console.log('before a touch', seen.told, seen.frames.join(' '))
   let s = await music()
   assert.equal(await audioMade(), 0, 'no audio context before the player touches anything')
   assert.equal(s.running, false, 'nothing sounds before a touch')
-  assert.ok(seen.told >= 4, `the score is written before a touch: ${seen.told} notes told in six seconds`)
+  assert.ok(seen.told >= 8, `the score is written before a touch: ${seen.told} notes told in eighteen seconds`)
   assert.ok(most(seen.frames) > 0, 'the valley answers the unheard score')
 
   // 2. Stilled, nothing is drawn; as it ships, marks come and go.

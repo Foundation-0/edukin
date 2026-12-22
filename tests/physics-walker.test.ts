@@ -12,6 +12,8 @@ import {
   routeWant,
   slideMove,
   slopePace,
+  followWant,
+  HILL_FELT,
   stepWalker,
   windPace,
   type Vel,
@@ -136,19 +138,19 @@ test('stepWalker changes the velocity only', () => {
 
 test("Tobler's slope pace", () => {
   near(slopePace(0), 1, 1e-12)
-  near(slopePace(-0.05), 1.08, 1e-12, 'best grade is clamped')
-  near(slopePace(-0.03), 1.08, 1e-12, 'clamp region')
-  near(slopePace(0.05), 0.84, 0.01)
-  near(slopePace(0.1), 0.7, 0.01)
-  near(slopePace(-0.1), 1.0, 0.01)
-  near(slopePace(-0.2), 0.7, 0.01)
-  const steep = slopePace(0.3)
-  assert.ok(steep >= 0.6 && steep <= 0.65)
-  near(steep, 0.6, 0.01)
-  near(slopePace(-0.5), 0.6, 1e-12)
+  // CHANGED on purpose: the legs feel a quarter of a drawn slope and never go below 0.8. The valley's hills are drawn
+  // so steep that at full strength the northern third of the map was all one slog, down as well as up.
+  const felt = (g: number) => Math.exp(-3.5 * Math.abs(g * HILL_FELT + 0.05)) / Math.exp(-0.175)
+  for (const g of [0.05, 0.1, 0.2, -0.4, -0.5]) near(slopePace(g), felt(g), 1e-12)
+  assert.ok(slopePace(0.1) < 0.95 && slopePace(0.2) < slopePace(0.1), 'uphill is slower going')
+  near(slopePace(-0.2), 1.12, 1e-12, 'a gentle way down is clearly quicker')
+  near(slopePace(0.5), 0.8, 1e-12, 'and the steepest climb is still a walk')
+  // The middle slope of the ground north of the meadow is 0.39: down it no slower than on the flat.
+  assert.ok(slopePace(-0.39) >= 1, 'an ordinary northern way down: ' + slopePace(-0.39))
+  assert.ok(slopePace(-0.9) < 1, 'only a very steep one holds the hero back')
   for (let g = -1; g <= 1; g += 0.01) {
     const p = slopePace(g)
-    assert.ok(p >= 0.6 && p <= 1.08)
+    assert.ok(p >= 0.8 && p <= 1.12)
   }
 })
 
@@ -649,4 +651,36 @@ test('routeWant drops the points behind it, stops on the last one, and asks noth
   assert.deepEqual(routeWant({ x: 0, y: 0 }, slow, last, HERO, 1, 1), { x: 0, y: 0 })
   assert.equal(last.length, 0)
   assert.deepEqual(slow, { vx: 0, vy: 0 })
+})
+
+test('a follower keeps its distance behind a walking hero and does not trail far off it', () => {
+  // It used to ask only for the speed that closes the gap, and so ran 51 units behind a walking hero, not 32.
+  for (const grip of [1, 0.7, 0.45]) {
+    const pos = { x: 0, y: 0 },
+      vel = { vx: 0, vy: 0 },
+      lead = { x: 32, y: 0 }
+    const go = (vx: number, seconds: number) => {
+      let most = 0,
+        least = Infinity
+      for (let i = 0; i < seconds * 60; i++) {
+        lead.x += vx * H
+        stepWalker(vel, followWant(pos, lead, { vx, vy: 0 }, 32, KIN_FOLLOW, grip), KIN_FOLLOW, 1, grip, H)
+        pos.x += vel.vx * H
+        pos.y += vel.vy * H
+        most = Math.max(most, lead.x - pos.x)
+        least = Math.min(least, lead.x - pos.x)
+      }
+      return { gap: lead.x - pos.x, most, least }
+    }
+    const walk = go(HERO.top, 4)
+    near(walk.gap, 32, 3, `grip ${grip}: the gap while walking`)
+    // The hero stops: the follower stops behind it and does not run into it.
+    const stop = go(0, 2)
+    assert.ok(stop.least > 16, `grip ${grip}: it stops short of the hero (${stop.least.toFixed(1)})`)
+    assert.ok(Math.hypot(vel.vx, vel.vy) < 0.5, 'and it stands still')
+    // The hero turns and walks back through it: it is not chased off.
+    const before = pos.x
+    go(-HERO.top, 0.3)
+    assert.ok(pos.x >= before - 1, 'a hero that comes toward it is let come')
+  }
 })

@@ -17,7 +17,7 @@ import type { Point } from '../land'
 import { bridges, distance, halfH, river, riverWidth } from '../land'
 import { stepHeavy, stepLight, LEAF_FALL, type Heavy, type Light } from '../physics/bodies'
 import type { EventLog, Fact } from '../physics/log'
-import { EXPLAINS, confirmFor, lineFor, steps as stepsOf } from '../physics/say'
+import { EXPLAINS, carried, confirmFor, explainFor, lineFor, steps as stepsOf } from '../physics/say'
 import {
   GRASS_OUT,
   LANE,
@@ -27,6 +27,8 @@ import {
   SHOW_FORGET,
   SHOW_WAIT,
   dueShow,
+  earn,
+  nothingEarned,
   planShow,
   settles,
   shelterSpots,
@@ -61,7 +63,13 @@ export interface ShowGround {
   clear: (x: number, y: number, low?: boolean) => boolean
   /** A way on foot from one place to another, round what is in between. It ends as near as feet can get. */
   route: (from: Point, to: Point) => Point[]
+  /**
+   * The valley's own air, water and ground read by another clock (sim seconds), so that the kin can think a try
+   * through in the wind that is coming. Without it the kin thinks in the wind of the moment.
+   */
+  ahead?: (clock: () => number) => Air
 }
+type Air = PlayEnv['fields']
 
 /** The question the child is asked, for the page to show. `pick` takes the place of the answer in `choices`. */
 export interface AskRow {
@@ -75,6 +83,10 @@ export interface ShowHost {
   rand: () => number
   /** The hands are at something: a clock held up, a stone, a breath. The child's own game comes first. */
   handsBusy: () => boolean
+  /** How many things the child has begun with its hands so far: a clock picked, a breath, a throw, a tree shaken. */
+  deeds: () => number
+  /** The kin is ready to grow. That is what it waits for then, and a touch of the child's hand is for that. */
+  ready: (env: PlayEnv) => boolean
   /** The ripe clock nearest a place, if one within reach fits. */
   clockNear: (env: PlayEnv, at: Point, within: number, fit?: (c: Clock) => boolean) => Clock | undefined
   /** Shakes up to `n` seeds off a head on its stalk. Returns the numbers of the seeds. */
@@ -185,6 +197,8 @@ interface Live {
   row: boolean
   /** Where the child stood when it was asked. */
   asked?: Point
+  /** What the child had begun with its hands when this phase began (`ShowHost.deeds`). */
+  deeds: number
   /** The hero has walked since the kin asked for a guess; and the seconds it has stood since. */
   went: boolean
   stood: number
@@ -222,25 +236,37 @@ const GLAD_HOP = 12
 const GUESS_WAIT = 12
 const GUESS_STAND = 1.5
 const GUESS_STAY = 5
+/** Seconds the kin waits for an answer. Then it lets the question be, and may wonder again another time. */
+export const ASK_WAIT = 40
 /** Half the width of a bridge as it is drawn, with room for a leaf. */
 const DECK = 34
 /** A bridge this far up or down the river from the race counts as close by. */
 const BRIDGE_NEAR = 110
-/** The two seeds of the shelter show have to be thought to come down at least this far apart. */
-const LEE_GAP = 68
+/** The two seeds of the shelter show have to be told apart in whole steps, by two at least... */
+const LEE_STEPS = 2
+/** ...even if each comes down this far from where the kin thinks it will, drawn units. */
+const LEE_SLACK = 6
 /** And the sheltered one no farther than this share of the other: the child is asked why it fell so close. */
 const LEE_SHARE = 0.6
 /** And the seed over the rock has to be thought to climb this much. It counts as risen from 5 (see `ROSE_AT`). */
 const CLIMB = 6
-/** And over the grass the other seed has to come down soon: a warm draught may lie over a whole meadow. Seconds. */
-const GRASS_FALL = 8
+/** A seed that is meant to come down has to do so soon: a warm draught may lie over a whole meadow. Seconds. */
+const SOON = 8
+/** And it may gain no more height than this on the way, or it would look as if it went up too (see `ROSE_AT`). */
+const LEVEL = 2
+/** The kin thinks no more than this many seconds of a flight through. A seed that is still up then has gone up. */
+const THINK_FOR = 12
+/** The moments, seconds from now, at which a tree has to be a good one: the show takes a while to come to its seeds. */
+const MOMENTS = [0, 9, 18]
 /** Seconds the kin will wait for the wind to be right for what it means to try, and by a tree with its second seed. */
 const LULL = 14
 const LULL_AGAIN = 8
 /** A guess this near the measured landing was a good one. */
 const GOOD_GUESS = 40
-/** All the rocks have been looked at in this many seconds. */
-const ROCK_TURNS = 8
+/** The kin looks round for something to show this often, seconds... */
+const LOOK = 0.25
+/** ...and has thought about all the trees, rocks and bends in reach after this many looks. */
+const TURNS = 32
 /** How far from the hero each kind of place may be. */
 const REACH = { clock: 200, tree: 200, rock: 250, river: 300 }
 /** The river is looked at every this many units for its bends. */
@@ -252,33 +278,58 @@ const BANK = 12
 
 /** Which bank of the river a place is on: -1 west, 1 east. The river winds, so it is asked at the height of the place. */
 const bankOf = (p: Point): 1 | -1 => (p.x < river(p.y) ? -1 : 1)
+/** The river runs between two places: a kin would have to go all the way round by a bridge. */
+const riverBetween = (env: PlayEnv, p: Point, q: Point) =>
+  bankOf(p) !== bankOf(q) && [p, q].some(({ y }) => env.fields.current(river(y), y) !== null)
 /** Seconds a sentence stays up. */
 export const sayFor = (text: string) => Math.max(4, 0.35 * text.split(/\s+/).filter(Boolean).length)
 
-/** How far a seed let go from the hand at `at` would fly in the air of this moment. */
-const flight = (env: PlayEnv, at: Point) => drift(env, at, () => false).far
+/** The air as it will be so many seconds from now, as far as the kin can tell. */
+type Coming = (seconds: number) => Fields
+
+/** The tree makes a difference that can be seen and counted. */
+const parted = (far: number, near: number) =>
+  stepsOf(far - LEE_SLACK) - stepsOf(near + LEE_SLACK) >= LEE_STEPS && near <= far * LEE_SHARE
+/** The two seeds of the shelter show, thought through. Null when warm air would keep the one in the open up. */
+function twoSeeds(air: Coming, open: Point, lee: Point): { far: number; near: number } | null {
+  const far = drift(air, open, () => false)
+  return far.time >= THINK_FOR ? null : { far: far.far, near: drift(air, lee, () => false).far }
+}
 /** How much height it would gain, as far as it matters: up to `want`, or until it has left the warm ground behind. */
-export function climb(env: PlayEnv, at: Point, want = CLIMB): number {
+export function climb(air: Coming, at: Point, want = CLIMB): number {
   let low = HAND,
     up = 0
-  drift(env, at, (h, far) => {
+  drift(air, at, (h, far) => {
     low = Math.min(low, h)
     up = Math.max(up, h - low)
     return up >= want || far > 110
   })
   return up
 }
-/** Thinks a seed through, in small strides: how far it would go, and for how long. */
-function drift(env: PlayEnv, at: Point, enough: (h: number, far: number) => boolean): { far: number; time: number } {
+/** A seed let go here comes down soon, and does not climb on the way. */
+function comesDown(air: Coming, at: Point, from = HAND): boolean {
+  let low = from,
+    rose = false
+  const { time } = drift(air, at, (h) => (rose = h - (low = Math.min(low, h)) >= LEVEL), from)
+  return !rose && time <= SOON
+}
+/** The air some seconds from now. */
+const later =
+  (air: Coming, by: number): Coming =>
+  (s) =>
+    air(by + s)
+/** Thinks a seed through, in small strides: how far it would go from height `h`, and for how long. */
+function drift(air: Coming, at: Point, enough: (h: number, far: number) => boolean, h = HAND): { far: number; time: number } {
   const p = { x: at.x, y: at.y }
-  let h = HAND,
-    t = 0
-  for (; h > 0 && t < 12; t += 0.1) {
+  let t = 0
+  for (; h > 0 && t < THINK_FOR; t += 0.1) {
     const z = h / AIR,
-      w = env.fields.wind(p.x, p.y, z)
+      f = air(t),
+      w = f.wind(p.x, p.y, z),
+      up = f.rise(p.x, p.y, z)
     p.x += w.x * AIR * 0.1
     p.y += w.y * AIR * 0.1
-    h += (env.fields.rise(p.x, p.y, z) * AIR - FALL) * 0.1
+    h += (up * AIR - FALL) * 0.1
     if (enough(h, distance(p, at))) break
   }
   return { far: distance(p, at), time: t }
@@ -288,21 +339,21 @@ interface Reach extends Point {
   half: number
   k: number
 }
-/** Seconds a leaf let go over lane `n` of a reach would ride the race, in the air `f`. Endless if it strands. */
-function floatTime(r: Reach, n: number, f: Fields): number {
+/** Seconds a leaf let go over lane `n` of a reach would ride the race. Endless if it strands. */
+function floatTime(r: Reach, n: number, air: Coming): number {
   const fall = falling(0, r.x + n * r.half, r.y, LEAF_H)
-  while (stepLight(fall, 1 / 30, f, LEAF_FALL) === 'air');
+  while (stepLight(fall, 1 / 30, air(fall.age), LEAF_FALL) === 'air');
   const leaf = afloat(0, fall.x, fall.y, 0)
   while (leaf.state === 'float' && leaf.age < 20) {
-    stepHeavy(leaf, 1 / 30, f, SILENT)
+    stepHeavy(leaf, 1 / 30, air(fall.age + leaf.age), SILENT)
     if (leaf.y >= r.y + RACE) return leaf.age
   }
   return Infinity
 }
 /** The leaf in the outer lane comes down this bend well ahead of the one in the inner lane, and neither strands. */
-const outsideWins = (r: Reach, f: Fields) => {
-  const slow = floatTime(r, LANE * r.k, f)
-  return slow < Infinity && floatTime(r, -LANE * r.k, f) + CLEAR_WIN < slow
+const outsideWins = (r: Reach, air: Coming) => {
+  const slow = floatTime(r, LANE * r.k, air)
+  return slow < Infinity && floatTime(r, -LANE * r.k, air) + CLEAR_WIN < slow
 }
 /** A leaf in the air. */
 const falling = (id: number, x: number, y: number, h: number): Light => ({
@@ -345,45 +396,84 @@ const afloat = (id: number, x: number, y: number, t0: number): Heavy => ({
   t0,
 })
 /**
- * The bends and the straight reaches of the river, found once. A bend counts when a leaf in its outer lane really
- * does come down it ahead of one in its inner lane: where one bend runs straight into the next there is no telling.
+ * The reach of the river that begins at `y`, if it is a bend to race leaves on. It counts when a leaf in its outer lane
+ * really does come down it ahead of one in its inner lane: where one bend runs straight into the next there is no telling.
  */
-function readRiver(curve: (y: number) => number, env: PlayEnv) {
-  const bends: Reach[] = [],
-    straights: Reach[] = [],
-    wet = (y: number) => env.fields.current(river(y), y) !== null
-  for (let y = -halfH; y <= halfH - RACE; y += RIVER_STEP) {
-    if (!wet(y) || !wet(y + RACE)) continue
-    // Not under a bridge, where nobody could see who is ahead.
-    if (bridges.some((b) => b > y - DECK && b < y + RACE + DECK)) continue
-    const k = bendK(curve(y)),
-      at = { x: river(y), y, half: riverWidth(y), k }
-    if (Math.abs(k) === 1) {
-      if (outsideWins(at, { ...env.fields, wind: () => ({ x: 0, y: 0 }) })) bends.push(at)
-    } else if (k === 0 && bendK(curve(y + RACE / 2)) === 0 && bendK(curve(y + RACE)) === 0) straights.push(at)
-  }
-  return { bends, straights }
+function bendAt(y: number, curve: (y: number) => number, env: PlayEnv): Reach | undefined {
+  const wet = (y: number) => env.fields.current(river(y), y) !== null
+  if (!wet(y) || !wet(y + RACE)) return undefined
+  // Not under a bridge, where nobody could see who is ahead.
+  if (bridges.some((b) => b > y - DECK && b < y + RACE + DECK)) return undefined
+  const k = bendK(curve(y)),
+    at = { x: river(y), y, half: riverWidth(y), k },
+    still = { ...env.fields, wind: () => ({ x: 0, y: 0 }) }
+  return Math.abs(k) === 1 && outsideWins(at, () => still) ? at : undefined
 }
 
 export function createShows(host: ShowHost) {
   let live: Live | undefined,
     /** The sim second the companion first followed. */
     joinedAt: number | null = null,
-    /** A show is due and waits only for the hands or for a notice to be over. */
+    now = 0,
+    /** When the last show was over. */
+    overAt = -1e9,
+    /** A show is due and waits only for a notice or a note of the page to be over. */
     waiting = false,
+    /** The sim second a show was last seen to be due. Its place comes round only every few seconds. */
+    dueAt = -1e9,
     tick = 0,
-    rivers: ReturnType<typeof readRiver> | undefined,
-    leaves: ShowLeaf[] = []
+    listened = 0,
+    /** The bends of the river found so far, and how far down it the kin has looked for them. */
+    bends: Reach[] = [],
+    lookedTo = -halfH,
+    leaves: ShowLeaf[] = [],
+    /** The newest fact that has been looked at for what the child's play has earned. */
+    heard: Fact | undefined
+  const has = nothingEarned()
+
+  // ---------- thinking ahead ----------
+
+  /** The kin's own look at the air to come, and the sim second it is looking at. */
+  let looking: { from: NonNullable<ShowGround['ahead']>; air: Air } | undefined,
+    clock = 0
+  function coming(env: PlayEnv): Coming {
+    const from = env.ground?.ahead
+    if (!from) return () => env.fields
+    if (looking?.from !== from) looking = { from, air: from(() => clock) }
+    const { air } = looking
+    // The gusts on their way now blow in what is to come as well.
+    air.fronts?.splice(0, Infinity, ...(env.fields.fronts ?? []))
+    return (s) => {
+      clock = env.sim + s
+      return air
+    }
+  }
+
+  /** Takes in what the child's play has written down since the last look, before the log moves on. */
+  function listen(log: EventLog) {
+    const all = log.all()
+    for (const f of all.slice(heard ? all.lastIndexOf(heard) + 1 : 0)) earn(has, f)
+    heard = all[all.length - 1] ?? heard
+  }
 
   // ---------- where a show could be ----------
 
+  /** Looks at the next reach of the river. One takes a few milliseconds, all of them far longer than a frame. */
+  function lookDownRiver(env: PlayEnv): boolean {
+    if (!env.ground || lookedTo > halfH - RACE) return false
+    const bend = bendAt(lookedTo, env.ground.curve, env)
+    if (bend) bends.push(bend)
+    lookedTo += RIVER_STEP
+    return true
+  }
+
   /** The nearest of some places within reach that fits. */
-  const nearest = <T extends Point>(list: readonly T[], from: Point, within: number, fit: (p: T) => boolean) => {
+  const nearest = <T extends Point>(list: readonly T[], from: Point, within: number, fit: (p: T, i: number) => boolean) => {
     let best: T | undefined,
       near = within
-    for (const p of list) {
+    for (const [i, p] of list.entries()) {
       const d = distance(p, from)
-      if (d < near && fit(p)) {
+      if (d < near && fit(p, i)) {
         near = d
         best = p
       }
@@ -407,24 +497,28 @@ export function createShows(host: ShowHost) {
     return landingGuess(c, STALK + 2, { x: w.x * slow, y: w.y * slow })
   }
   /**
-   * The world as the planner wants it. Each place is looked for only if it is asked about. Thinking a seed through over
-   * every rock in reach takes a while, so the look round of each second (`turn`) goes over a few of them at a time.
+   * The world as the planner wants it. Each place is looked for only if it is asked about. Thinking a try through at
+   * every tree, rock and bend in reach takes a while, so each look round (`turn`) goes over a few of them.
    */
   function context(env: PlayEnv, busy: boolean, turn?: number): ShowCtx {
     const g = env.ground,
       down = downwind(env.sky.weather.windFrom),
       hero = { x: env.hero.x, y: env.hero.y },
-      found: Partial<Record<'clock' | 'tree' | 'rock' | 'bend' | 'straight', unknown>> = {}
+      found: Partial<Record<'clock' | 'tree' | 'rock' | 'bend' | 'inner', unknown>> = {}
     const once = <T>(key: keyof typeof found, find: () => T): T => {
       if (!(key in found)) found[key] = find()
       return found[key] as T
     }
+    const mine = (i: number) => turn === undefined || i % TURNS === turn % TURNS
     /** What is farther up than this lies behind the page's own things. They come down lower on a tall, narrow screen. */
     const sky = hero.y - env.h / 2 + (env.roof ?? 0) * (env.h > env.w ? 2.7 : 1.5)
-    /** The kin can stand here, and be seen whole. */
-    const stand = (p: Point) => p.y > sky && (g?.clear ?? env.clear)(p.x, p.y)
-    if (g) rivers ??= readRiver(g.curve, env)
-    const side = bankOf(hero)
+    /** The kin can stand here, on the child's side of the river, and be seen whole. */
+    const stand = (p: Point) => p.y > sky && (g?.clear ?? env.clear)(p.x, p.y) && !riverBetween(env, p, hero)
+    const side = bankOf(hero),
+      air = coming(env),
+      weather = env.sky.weather,
+      // No seed flies in the wet: the clocks are shut then, and the kin has none to let go.
+      damp = weather.rain > 0 || weather.fog || env.wet > 0.35 || env.dewy > 0.45
     /** A reach has a bank to stand on, on the hero's side, at both ends of the race. */
     const banks = (r: { x: number; y: number; half: number }) => {
       return [0, RACE].every((d) => {
@@ -434,10 +528,16 @@ export function createShows(host: ShowHost) {
     }
     const clock = () =>
       once('clock', () => {
-        // Seeds that will come down on open ground, where they can be seen lying.
+        // Seeds that will come down soon and on open ground, where they can be seen lying.
         const fit = (c: Clock) => {
           const p = guessFrom(c, env)
-          return env.open(p.x, p.y) && distance(p, c) > 20 && stand(p) && stand(beside(c, down, env))
+          return (
+            env.open(p.x, p.y) &&
+            distance(p, c) > 20 &&
+            stand(p) &&
+            stand(beside(c, down, env)) &&
+            MOMENTS.every((m) => comesDown(later(air, m), c, STALK))
+          )
         }
         const c = host.clockNear(env, hero, REACH.clock, fit)
         return c ? { x: c.x, y: c.y } : undefined
@@ -445,7 +545,9 @@ export function createShows(host: ShowHost) {
     return {
       t: env.sim,
       joinedAt: env.lead ? joinedAt : null,
-      lastShowAt: host.loudAt(),
+      // One thing at a time is for calm.ts to say. A show leaves its whole gap after it is over besides, so that a
+      // question nobody wanted is not soon there again.
+      lastShowAt: Math.max(host.loudAt(), overAt),
       busy,
       hero,
       down,
@@ -459,23 +561,26 @@ export function createShows(host: ShowHost) {
         },
         get obstacle() {
           return once('tree', () => {
-            if (!g) return undefined
+            if (!g || damp) return undefined
             let best: (Point & { r: number; side: 1 | -1 }) | undefined,
-              most = LEE_GAP
-            for (const s of g.trees) {
-              if (distance(s, hero) > REACH.tree) continue
-              let near: number | undefined
+              most = 0
+            for (const [i, s] of g.trees.entries()) {
+              if (!mine(i) || distance(s, hero) > REACH.tree) continue
               for (const side of [1, -1] as const) {
                 const { open, lee } = shelterSpots(s, down, side)
                 // Its shelter has to reach past where the kin will stand.
                 if (8 * s.h * MAP < distance(lee, s) * 1.6 || !stand(lee)) break
                 if (!stand(open)) continue
-                // Thought through as things are now: the two seeds have to come down well over a step apart, or there
-                // is nothing to see. Another tree may shelter the open spot, and a grove shelters better than one tree.
-                near ??= flight(env, lee)
-                const far = flight(env, open),
-                  gap = far - near
-                if (gap <= most || gap < far * (1 - LEE_SHARE)) continue
+                // Thought through, now and a little later: the two seeds have to come down well over a step apart every
+                // time, or it is a gust and not the tree that parts them. Another tree may shelter the open spot, and
+                // a grove shelters better than one tree.
+                let gap = Infinity
+                for (const m of MOMENTS) {
+                  const two = twoSeeds(later(air, m), open, lee)
+                  gap = two && parted(two.far, two.near) ? Math.min(gap, two.far - two.near) : 0
+                  if (gap <= most) break
+                }
+                if (gap <= most) continue
                 most = gap
                 best = { x: s.x, y: s.y, r: s.r, side }
               }
@@ -485,23 +590,26 @@ export function createShows(host: ShowHost) {
         },
         get rock() {
           return once('rock', () => {
-            if (!g) return undefined
+            if (!g || damp) return undefined
             // Of all the warm rocks in reach the one that would lift a seed the highest: the wind will have changed a
             // little by the time the seed is let go.
             let best: Point | undefined,
               most = CLIMB
             for (const [i, r] of g.rocks.entries()) {
-              if (turn !== undefined && i % ROCK_TURNS !== turn % ROCK_TURNS) continue
+              if (!mine(i)) continue
               if (distance(r, hero) >= REACH.rock || env.fields.rise(r.x, r.y, HAND / AIR) * AIR < FALL) continue
               // Let go upwind of the middle, so that the seed has the whole of the warm ground to cross. The other seed,
               // off to the child's side over grass (see `planShow`), must not find warm ground of its own.
+              if (riverBetween(env, r, hero)) continue
               for (const k of [1.4, 1, 0.5]) {
                 const at = { x: r.x - down.x * r.r * k, y: r.y - down.y * r.r * k },
-                  up = climb(env, at, most + 1)
+                  up = climb(air, at, most + 1)
                 if (up <= most) continue
                 const side = Math.sign((hero.x - at.x) * -down.y + (hero.y - at.y) * down.x) || 1,
                   grass = { x: at.x - down.y * side * GRASS_OUT, y: at.y + down.x * side * GRASS_OUT }
-                if (!stand(grass) || drift(env, grass, () => false).time > GRASS_FALL) continue
+                // And it has to be grass, or there is nothing to say about grass.
+                if (!stand(grass) || env.fields.ground(grass.x, grass.y).kind !== 'grass') continue
+                if (!MOMENTS.every((m) => comesDown(later(air, m), grass))) continue
                 best = at
                 most = up
               }
@@ -512,13 +620,14 @@ export function createShows(host: ShowHost) {
         get bend() {
           return once('bend', () => {
             // The wind of the moment has its say too: it can push a leaf ashore.
-            const r = rivers && nearest(rivers.bends, hero, REACH.river, (r) => banks(r) && outsideWins(r, env.fields))
+            const r = nearest(bends, hero, REACH.river, (r, i) => mine(i) && banks(r) && outsideWins(r, air))
             return r && { ...r, side }
           })
         },
-        get straight() {
-          return once('straight', () => {
-            const r = rivers && nearest(rivers.straights, hero, REACH.river, banks)
+        get inner() {
+          return once('inner', () => {
+            const slow = bends.filter((r) => r.k === side),
+              r = nearest(slow, hero, REACH.river, (r) => banks(r) && outsideWins(r, air))
             return r && { ...r, side }
           })
         },
@@ -543,6 +652,7 @@ export function createShows(host: ShowHost) {
           cost = by ? distance(p, by) + distance(p, b) * 0.2 : distance(p, b)
         if (cost >= least || (by && distance(p, by) < 14) || hides(p, env.hero, half)) continue
         if (p.y > env.hero.y + below || !host.seen(env, p, -30) || !clear(p.x, p.y)) continue
+        if (riverBetween(env, p, env.hero)) continue
         least = cost
         best = p
       }
@@ -586,6 +696,7 @@ export function createShows(host: ShowHost) {
       tell: '',
       left: [],
       row: false,
+      deeds: 0,
       went: false,
       stood: 0,
       rows: [],
@@ -598,6 +709,7 @@ export function createShows(host: ShowHost) {
   function end() {
     if (!live) return
     host.over()
+    overAt = now
     if (live.phase === 'wonder') host.wonder(false)
     if (live.line) host.say('')
     if (live.row) host.ask(null)
@@ -607,6 +719,7 @@ export function createShows(host: ShowHost) {
     if (l.phase === 'wonder') host.wonder(false)
     l.phase = to
     l.age = 0
+    l.deeds = host.deeds()
   }
   /** Says one sentence. It stays up until it has been read, or until the next one. */
   function speak(l: Live, text: string) {
@@ -759,29 +872,33 @@ export function createShows(host: ShowHost) {
     const drops = l.plan.flatMap((x) => (x.do === 'drop' ? [x] : [])),
       first = s === drops[0]
     if (l.stepAge >= (first ? LULL : LULL_AGAIN)) return true
+    // Thinking it through takes a moment, so it is done a few times a second.
+    if (l.stepAge % (l.id === 'show-outside' ? 0.5 : 0.1) >= dt) return false
+    const air = coming(env)
     if (l.id === 'show-rise') {
+      // The seed beside the rock is only something to compare with when no stray warm air takes it too.
+      if (!first) return comesDown(air, s.at)
       // A lull over the warm rock, so that the seed is not blown off it. At first only a good one will do, later one
       // that will just do.
-      if (!first) return true
       const lift = l.stepAge < LULL / 2 ? CLIMB + 3 : CLIMB + 1.5
-      return climb(env, s.at, lift) >= lift
+      return climb(air, s.at, lift) >= lift
     }
     if (l.id === 'show-lee') {
       // The two seeds have to fly in the same wind, or their steps say nothing about the tree. So the first is held
       // until there is wind enough to tell the two places apart, and the second until the wind out in the open is about
       // what it was for the first. The wind swings a little too, and the tree has to stand in its way both times.
-      if (l.stepAge % 0.1 >= dt) return false
-      const far = flight(env, drops[0].at),
-        near = flight(env, drops[1].at)
-      if (far - near <= LEE_GAP || near > far * LEE_SHARE) return false
-      if (!first) return !l.felt || Math.abs(far - l.felt) < l.felt * 0.25
+      const two = twoSeeds(air, drops[0].at, drops[1].at)
+      if (!two) return false
+      const { far, near } = two,
+        open = first ? far : (l.felt ?? far)
+      if (!parted(open, near)) return false
+      if (!first) return Math.abs(far - open) < open * 0.25
       l.felt = far
       return true
     }
     // The leaves: a gust would push them ashore. The second goes with the first.
     const bend = l.ctx.near.bend
-    if (!first || !bend) return true
-    return l.stepAge % 0.5 < dt && outsideWins(bend, env.fields)
+    return !first || !bend || outsideWins(bend, air)
   }
 
   function running(l: Live, dt: number, env: PlayEnv) {
@@ -905,8 +1022,8 @@ export function createShows(host: ShowHost) {
       const down = facts.filter((f) => f.kind === 'landed' && tagged(f, tag) && f.from && f.far !== undefined),
         to = meanLanding(down)
       if (!to) continue
-      const far = down.reduce((n, f) => n + f.far!, 0) / down.length
-      l.rows.push({ from: { x: down[0].from!.x, y: down[0].from!.y }, to, n: stepsOf(far) })
+      // As many as the sentence says.
+      l.rows.push({ from: { x: down[0].from!.x, y: down[0].from!.y }, to, n: stepsOf(carried(down)!) })
     }
   }
 
@@ -970,7 +1087,8 @@ export function createShows(host: ShowHost) {
   }
   function openRow(l: Live, env: PlayEnv) {
     l.asked = { x: env.hero.x, y: env.hero.y }
-    const x = EXPLAINS[l.id]
+    l.age = 0
+    const x = explainFor(l.id, l.facts) ?? EXPLAINS[l.id]
     if (!l.left.length) {
       l.left = [0, 1, 2]
       for (let i = l.left.length - 1; i > 0; i--) {
@@ -1014,8 +1132,8 @@ export function createShows(host: ShowHost) {
           get bend() {
             return now.near.bend
           },
-          get straight() {
-            return now.near.straight
+          get inner() {
+            return now.near.inner
           },
         },
       })
@@ -1029,22 +1147,36 @@ export function createShows(host: ShowHost) {
   // ---------- one step ----------
 
   function step(dt: number, env: PlayEnv) {
+    now = env.sim
     if (env.lead) joinedAt ??= env.sim
+    if ((listened += dt) >= 0.5) {
+      listened = 0
+      listen(env.log)
+    }
     if (leaves.length) floatLeaves(dt, env)
     if (live && (env.hold || env.lead !== live.kin)) end()
     if (!live) {
       picked = undefined
-      if ((tick += dt) < 1) return
+      if ((tick += dt) < LOOK) return
       tick = 0
-      waiting = false
-      if (!env.lead || env.hold || joinedAt === null) return
+      // Done well before the first show can be due.
+      while (lookDownRiver(env) && !env.fields.current(river(lookedTo), lookedTo));
+      waiting = waiting && !env.hold && !!env.lead && env.sim - dueAt <= TURNS * LOOK
+      if (!env.lead || env.hold || joinedAt === null || host.ready(env)) return
       if (env.sim - joinedAt < SHOW_FIRST_AFTER || !host.mayBegin(env)) return
+      listen(env.log)
       // Asked as if the kin were free, so that a notice does not begin just ahead of a show that is due.
-      const ctx = context(env, false, Math.floor(env.sim)),
-        id = dueShow(env.log.all(), host.shown(), ctx)
+      const ctx = context(env, false, Math.floor(env.sim / LOOK)),
+        id = dueShow(has, host.shown(), ctx)
       if (!id) return
-      if (env.noticing || env.reading || host.handsBusy()) waiting = true
-      else begin(id, ctx, env)
+      // Off after seeds, it comes back to the child first.
+      if (distance(env.partner, env.hero) > LEASH) return
+      // Hands may be full for as long as the child likes. The kin does not hold back what it notices for all that time.
+      if (host.handsBusy()) return
+      if (env.noticing || env.reading) {
+        waiting = true
+        dueAt = env.sim
+      } else begin(id, ctx, env)
       return
     }
     const l = live,
@@ -1055,7 +1187,7 @@ export function createShows(host: ShowHost) {
     if (l.thought && (l.thought.left -= dt) <= 0) l.thought = undefined
     if (l.phase === 'wonder') {
       // The child has a game of its own in hand: the kin would rather play that.
-      if (host.handsBusy() || env.noticing) return end()
+      if (host.handsBusy() || env.noticing || host.ready(env)) return end()
       if (off > AWAY || l.age > SHOW_FORGET + (off > WITH ? 0 : SHOW_WAIT)) return end()
       if (!l.chose) {
         l.chose = { x: env.hero.x, y: env.hero.y }
@@ -1097,6 +1229,8 @@ export function createShows(host: ShowHost) {
       phase(l, 'predict')
       return
     }
+    // The child has begun something of its own: it is not kept from it by a question.
+    if ((l.phase === 'predict' || l.phase === 'ask') && host.deeds() !== l.deeds) return end()
     if (l.phase === 'predict') {
       if (off > AWAY) return end()
       if (env.moving) {
@@ -1109,10 +1243,10 @@ export function createShows(host: ShowHost) {
         l.guess = { x: env.hero.x, y: env.hero.y }
         // The same thing again, with the same body, in the wind and the water of now.
         const ctx = context(env, false),
-          c = l.id === 'show-downwind' ? host.clockNear(env, l.place, 90) : undefined
+          ripe = l.id === 'show-downwind' ? host.clockNear(env, l.place, 90) : undefined
         const plan =
           l.id === 'show-downwind'
-            ? c && planShow(l.id, { ...ctx, guess: undefined, near: { ...ctx.near, clock: { x: c.x, y: c.y } } })
+            ? ripe && planShow(l.id, { ...ctx, guess: undefined, near: { clock: { x: ripe.x, y: ripe.y } } })
             : planShow(l.id, l.ctx)
         if (!plan) return offer(l)
         // The spot is the child's to be right about, so the kin stays by the clock and does not run to one of its own.
@@ -1129,6 +1263,7 @@ export function createShows(host: ShowHost) {
         picked = undefined
         return answerGiven(l, i, env)
       }
+      if (l.row && l.age > ASK_WAIT) return end()
       if (!l.row && l.tilt <= 0 && (!l.coming || l.age > 6)) openRow(l, env)
       return
     }
@@ -1193,7 +1328,7 @@ export function createShows(host: ShowHost) {
     get on() {
       return !!live
     },
-    /** A show has the kin, or is about to: no notice should begin. */
+    /** A show has the kin, or waits for a notice to be over: no other notice should begin. */
     showing: () => !!live || waiting,
     /** It is wondering, and waits for the child to come. */
     get wondering() {
@@ -1217,6 +1352,7 @@ export function createShows(host: ShowHost) {
     /** For the checks and playtest links: this show now, whatever has been earned. False when its place is not in reach. */
     force(id: ShowId, env: PlayEnv): boolean {
       if (!env.lead || env.hold) return false
+      if (id === 'show-outside') while (lookDownRiver(env));
       const ctx = context(env, false)
       if (!placeOf(id, ctx) || !planShow(id, ctx)) return false
       end()

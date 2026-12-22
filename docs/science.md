@@ -52,6 +52,8 @@ In [Skybound](../src/sky/flight.ts), east is positive. The gauge shows the eastw
 
 The pools conserve drops during transfers. The beacon uses a fixed number of drops per pulse to illustrate pumped storage. Its light output is a game effect.
 
+The bells of Bellwater hang over the pools like glasses with water in them: the fuller the pool, the lower its note. Water on the wall of a glass gives it more to move, so it swings more slowly when tapped. The notes themselves are picked from the scale the music is in, and the strip of waves shows fewer, wider waves for a lower note, not a measured frequency. Three equal pools give one note. Lantern Peak's signal is seen from the front by the pilot and from behind by the ferry, so left and right change places. The windmill, the pears that need a drop each, the ferry's answer and the storm that parts are story.
+
 ## The living valley
 
 Sunleaf Valley sits at 45 degrees north. One second of walking is one valley minute, a year has 365 days and a new game starts at 08:00 on 15 May, when the trees are in leaf and the insects are flying. A save from before keeps its own clock.
@@ -238,7 +240,7 @@ Simplified or unsourced:
 * Patterns check that the child's own readings agree with the conclusion. One Sun: a pair whose shadows come out backwards (the Sun moved between the two trees) is refused. Thirsty trees: each tree's distance to the water is logged, and the two other trees must stand at least 20 m farther out than the willow or alder.
 
   The cool ridge: both shade readings within 15 minutes, because the air itself drifts by up to about 1.6 °C an hour and the height signal is only 1.4 to 1.8 °C. Warm wings: both counts in a wind of 8 m/s or less, the wind at which the game halves visits.
-* A wrong pattern answer points back at the readings and does not give the explanation. A pattern found after a wrong try pays no XP. The record of wrong tries is kept in memory only, so a reload clears it.
+* A wrong pattern answer gets a reply to that very idea, points back at the readings and does not give the explanation. A pattern found after a wrong try pays no XP. The record of wrong tries is kept in memory only, so a reload clears it.
 * Picking wild fruit tells the player to eat wild food only with an adult who knows the plant. Picked fruit, hips and nuts go to the team as Sunberries.
 
 ### Species and rocks
@@ -445,7 +447,7 @@ What is changed for play:
 * Seeds are symbols, drawn far larger than life like everything small in the valley, and they fly much too far. A real seed let go at grass height mostly lands within a few metres. In the game a strong breeze carries one over a hundred metres on the map so that a child can watch it go.
 * Growth is far too fast. A sown seed shows two leaves within the hour, flowers the next day and carries a clock the day after. A real dandelion takes two months or more. A head that has lost its seeds is ripe again in six hours.
 * A head holds eleven seeds. A real one holds a hundred or more.
-* The clock at the airship's bow holds fourteen seeds and is ripe again in three and a half seconds. The pull toward the middle of a warm column and the turn round it are game choices, made so that the column's shape can be seen.
+* The clock at the airship's bow holds fourteen seeds and is ripe again in a little over two seconds. The pull toward the middle of a warm column and the turn round it are game choices, made so that the column's shape can be seen.
 * The first morning of a new game is picked to be dry and breezy. The weather seed is moved on until the first six hours have no rain, fog or dew and a wind between 2.6 and 7.5 m/s. After that the weather is untouched.
 
 ### What the drawings leave out
@@ -461,3 +463,4 @@ What is changed for play:
 * Light is one tint for the whole view, and fog is a veil round the player.
 * In the close-ups, shadow edges are crisp and a tree’s shadow ends in a straight line. Tapes and thermometers are read through a magnified inset.
 * The sky view looks south, with east on the left. The Moon is a flat symbol and the North Star sits exactly on the pole. The OpenStax chapter above says the pole’s height equals the latitude and that the star is close to the pole.
+* Pulling the Sun in the sky view shows the real Sun of that minute today, with the cloud taken away. The stick's shadow is worked out the same way as every other shadow in the valley. The words round it: "short" is under 0.8 of the stick's height, "about as long as the stick" is up to 1.5, and "long" is more.

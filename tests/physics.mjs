@@ -15,6 +15,7 @@
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { skipCreator } from './lib/creator.mjs'
+import { advance, stepper } from '../src/physics/step.ts'
 import { river, riverWidth, water } from '../src/land.ts'
 import { specimensOf, trailDistance } from '../src/living/specimens.ts'
 
@@ -65,14 +66,16 @@ try {
     () =>
       new Promise((done) => {
         const p = window.edumonDev.physics
-        const samples = []
+        const samples = [],
+          times = []
         const start = performance.now(),
           tick0 = p.state().tick
-        const frame = () => {
+        const frame = (ms) => {
           const s = p.state()
+          times.push(ms)
           samples.push(s.steps)
           if (samples.length < 300) requestAnimationFrame(frame)
-          else done({ samples, seconds: (performance.now() - start) / 1000, ticks: s.tick - tick0, sim: s.sim, tick: s.tick })
+          else done({ samples, times, seconds: (performance.now() - start) / 1000, ticks: s.tick - tick0, sim: s.sim, tick: s.tick })
         }
         requestAnimationFrame(frame)
       }),
@@ -81,10 +84,19 @@ try {
   assert.ok(most <= 3, `no frame runs more than 3 steps (most was ${most})`)
   assert.ok(run.samples.every((n) => Number.isInteger(n) && n >= 0), 'steps are whole numbers, never below 0')
   assert.ok(run.seconds > 1, 'the 300 frames took real time: ' + run.seconds)
-  const rate = run.ticks / run.seconds
-  assert.ok(Math.abs(rate - 60) <= 3, `the step count rises by 60 a second, give or take 3 (it rose by ${rate.toFixed(2)})`)
+  // Each picture runs the steps its own length calls for. A picture longer than 3 steps loses the rest on purpose, so on
+  // a busy machine the count rises by less than 60 a second, and how much less is known: it is worked out here from
+  // the very times the pictures were drawn at. The first picture's length is not known, so counting starts after it.
+  const own = stepper()
+  let due = 0
+  for (let i = 1; i < run.times.length; i++) due += advance(own, Math.min(0.25, (run.times[i] - run.times[i - 1]) / 1000))
+  const ran = run.samples.slice(1).reduce((a, b) => a + b, 0),
+    long = run.times.filter((t, i) => i && t - run.times[i - 1] > 50).length,
+    rate = (ran / (run.times.at(-1) - run.times[0])) * 1000
+  assert.ok(Math.abs(ran - due) <= 2, `${ran} steps ran and the pictures' own times call for ${due}`)
+  if (!long) assert.ok(Math.abs(rate - 60) <= 3, `the step count rises by 60 a second, give or take 3 (it rose by ${rate.toFixed(2)})`)
   assert.ok(Math.abs(run.sim - run.tick / 60) < 1e-9, 'the sim clock is still the step count over 60')
-  console.log(`ok 1: ${rate.toFixed(2)} steps a second over ${run.seconds.toFixed(2)} s, at most ${most} in a frame`)
+  console.log(`ok 1: ${rate.toFixed(2)} steps a second (${long} pictures over 50 ms) over ${run.seconds.toFixed(2)} s, at most ${most} in a frame`)
 
   // ---- 2. the fields ----
   // A point in the middle of the river, well south of the falls and away from the bridges.
@@ -131,27 +143,49 @@ try {
   // Let go just upwind of the middle of the river, so the wind sets it down on the water.
   const gap = riverWidth(wet.y)
   assert.ok(gap > 12, 'the river is wide enough there to aim at: ' + gap)
-  const breeze = await page.evaluate((p) => window.edumonDev.physics.field(p.x, p.y, 0.4).wind, wet)
-  const before = await page.evaluate(() => window.edumonDev.play.seeds().map((q) => q.n))
-  // A seed let go from the check's height (2 to 6 units) is in the air for a second or so; 7 units a second for
-  // each m/s of wind.
-  await page.evaluate((p) => window.edumonDev.play.dropSeed(p.x, p.y), { x: wet.x - breeze.x * 7, y: wet.y - breeze.y * 7 })
-  const mine = (await page.evaluate(() => window.edumonDev.play.seeds())).find((q) => q.by === 'hero' && !before.includes(q.n))
-  assert.ok(mine, 'the seed is in the air')
-  const inAir = await page.evaluate(() => window.edumonDev.physics.state().pools)
-  assert.ok(inAir.seeds >= 1, 'the physics state counts the seeds in the air: ' + inAir.seeds)
-  assert.equal(inAir.seeds, await page.evaluate(() => window.edumonDev.play.state().seeds), 'and it is the same count the play view gives')
+  let mine, f0
   const afloat = async () => (await page.evaluate(() => window.edumonDev.play.floating())).find((f) => f.n === mine.n)
-  let f0
-  for (let i = 0; i < 80 && !f0; i++) {
-    f0 = await afloat()
-    if (!f0) await page.waitForTimeout(100)
+  // A gust carries about one seed in seven right across, and the shy kin catches a few, so there may be another.
+  for (let go = 0; go < 5 && !f0; go++) {
+    const breeze = await page.evaluate((p) => window.edumonDev.physics.field(p.x, p.y, 0.4).wind, wet)
+    const before = await page.evaluate(() => window.edumonDev.play.seeds().map((q) => q.n))
+    // A seed let go from the check's height (2 to 6 units) is in the air for a second or so; 7 units a second for
+    // each m/s of wind.
+    await page.evaluate((p) => window.edumonDev.play.dropSeed(p.x, p.y), { x: wet.x - breeze.x * 7, y: wet.y - breeze.y * 7 })
+    mine = (await page.evaluate(() => window.edumonDev.play.seeds())).find((q) => q.by === 'hero' && !before.includes(q.n))
+    assert.ok(mine, 'the seed is in the air')
+    // Both counts in one go: a seed can come down between two questions.
+    const [inAir, inView] = await page.evaluate(() => [window.edumonDev.physics.state().pools, window.edumonDev.play.state()])
+    assert.ok(inAir.seeds >= 1, 'the physics state counts the seeds in the air: ' + inAir.seeds)
+    assert.equal(inAir.seeds, inView.seeds, 'and it is the same count the play view gives')
+    // What became of it: on the water, on the ground, or caught in the air by the shy kin.
+    let end
+    for (let i = 0; i < 80 && !f0 && !end; i++) {
+      f0 = await afloat()
+      end = await page.evaluate((n) => {
+        const { physics, play } = window.edumonDev
+        if (play.floating().some((f) => f.n === n) || play.seeds().some((q) => q.n === n)) return
+        const down = physics.log().find((f) => f.kind === 'landed' && f.id === n)
+        return down ?? { kind: 'caught', kin: play.state().shy?.state }
+      }, mine.n)
+      if (!f0 && !end) await page.waitForTimeout(100)
+    }
+    if (f0) break
+    assert.ok(end, 'the seed came to an end')
+    assert.notEqual(end.ground, 'water', 'a seed that came down on the water floats: ' + JSON.stringify(end))
+    if (end.kind === 'caught') assert.ok(['pounce', 'joy', 'chase'].includes(end.kin), 'only the shy kin takes a seed out of the air: ' + end.kin)
+    console.log(end.kind === 'caught' ? '     the shy kin caught a seed over the river' : `     a gust took a seed ${end.far.toFixed(0)} units, over the river to the ${end.ground}`)
   }
   assert.ok(f0, 'the seed came down on the river and floats')
   const onWater = await page.evaluate(() => window.edumonDev.physics.state().pools)
   assert.ok(onWater.floaters >= 1, 'the physics state counts the floaters: ' + onWater.floaters)
-  await page.waitForTimeout(1000)
-  const f1 = await afloat()
+  // A second of the game, read off the seed's own age.
+  let f1
+  for (let i = 0; i < 100 && !(f1?.age - f0.age >= 1); i++) {
+    await page.waitForTimeout(100)
+    f1 = await afloat()
+    if (!f1) break
+  }
   assert.ok(f1, 'it is still afloat a second later')
   assert.ok(f1.age - f0.age > 0.5, 'a second of floating went by: ' + (f1.age - f0.age))
   // The river runs at 0.3 m/s or more here (checked above), which is 6.6 units a second on the water.

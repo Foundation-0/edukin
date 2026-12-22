@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { shelterFactor } from '../src/physics/air'
-import type { Fact, FactBy, FactKind } from '../src/physics/log'
-import { BANNED, confirmFor, EXPLAINS, lineFor, LINES, SHOW_WORDS, steps } from '../src/physics/say'
+import { eventLog, type Fact, type FactBy, type FactKind } from '../src/physics/log'
+import { BANNED, carried, confirmFor, explainFor, EXPLAINS, lineFor, LINES, SHOW_WORDS, steps } from '../src/physics/say'
 import {
   dueShow,
+  earn,
   isShowId,
+  nothingEarned,
   planShow,
   RACE,
   settles,
@@ -53,6 +55,13 @@ const ctx = (more: Partial<ShowCtx> = {}): ShowCtx => ({
   ...more,
 })
 
+/** What is due to a child whose play has written down these facts. */
+const due = (facts: readonly Fact[], done: readonly ShowId[], c: ShowCtx) => {
+  const has = nothingEarned()
+  for (const f of facts) earn(has, f)
+  return dueShow(has, done, c)
+}
+
 /** Hero facts that earn each show. */
 const EARN: Record<ShowId, Fact[]> = {
   'show-downwind': [fact('landed', 'hero', { far: 80 }), fact('landed', 'hero', { far: 90 })],
@@ -74,24 +83,24 @@ test('show ids and pacing constants', () => {
 
 test('dueShow: each show is earned by the hero facts of its trigger', () => {
   for (const id of SHOW_IDS) {
-    assert.equal(dueShow(EARN[id], [], ctx()), id, id)
-    assert.equal(dueShow([], [], ctx()), null)
+    assert.equal(due(EARN[id], [], ctx()), id, id)
+    assert.equal(due([], [], ctx()), null)
   }
   // One landing is not two. One floating leaf is not two, but one splash is enough.
-  assert.equal(dueShow([EARN['show-downwind'][0]], [], ctx()), null)
-  assert.equal(dueShow([EARN['show-outside'][0]], [], ctx()), null)
-  assert.equal(dueShow([fact('splashed', 'hero', { what: 'pebble' })], [], ctx()), 'show-outside')
+  assert.equal(due([EARN['show-downwind'][0]], [], ctx()), null)
+  assert.equal(due([EARN['show-outside'][0]], [], ctx()), null)
+  assert.equal(due([fact('splashed', 'hero', { what: 'pebble' })], [], ctx()), 'show-outside')
   // A release in wind that is not sheltered enough does not earn the lee show.
-  assert.equal(dueShow([fact('released', 'hero', { wind: 2, open: 3 })], [], ctx()), null)
-  assert.equal(dueShow([fact('released', 'hero', { wind: 1.7, open: 3 })], [], ctx()), 'show-lee')
-  assert.equal(dueShow([fact('released', 'hero', {})], [], ctx()), null)
+  assert.equal(due([fact('released', 'hero', { wind: 2, open: 3 })], [], ctx()), null)
+  assert.equal(due([fact('released', 'hero', { wind: 1.7, open: 3 })], [], ctx()), 'show-lee')
+  assert.equal(due([fact('released', 'hero', {})], [], ctx()), null)
 })
 
 test('dueShow: facts made by the kin, the wind or a show do not count', () => {
   for (const by of ['kin', 'wind', 'show'] as const) {
     const others: Fact[] = ALL_EARNED.map((f) => ({ ...f, by }))
     others.push(fact('splashed', by, { what: 'pebble' }))
-    assert.equal(dueShow(others, [], ctx()), null, by)
+    assert.equal(due(others, [], ctx()), null, by)
   }
 })
 
@@ -105,43 +114,43 @@ test('dueShow: needs the place of the show', () => {
   for (const id of SHOW_IDS) {
     const near = { ...ctx().near }
     delete near[place[id]]
-    assert.equal(dueShow(EARN[id], [], ctx({ near })), null, id)
+    assert.equal(due(EARN[id], [], ctx({ near })), null, id)
     // With everything earned, a missing place passes the turn to the next show in order.
-    const next = dueShow(ALL_EARNED, [], ctx({ near }))
+    const next = due(ALL_EARNED, [], ctx({ near }))
     assert.notEqual(next, id)
     assert.ok(next !== null)
   }
-  assert.equal(dueShow(ALL_EARNED, [], ctx({ near: {} })), null)
+  assert.equal(due(ALL_EARNED, [], ctx({ near: {} })), null)
 })
 
 test('dueShow: needs the companion, the join delay, the gap, and a free kin', () => {
   const log = ALL_EARNED
-  assert.equal(dueShow(log, [], ctx({ joinedAt: null })), null)
+  assert.equal(due(log, [], ctx({ joinedAt: null })), null)
   assert.equal(
-    dueShow(log, [], ctx({ t: 500, joinedAt: 500 - SHOW_FIRST_AFTER + 1, lastShowAt: -1000 })),
+    due(log, [], ctx({ t: 500, joinedAt: 500 - SHOW_FIRST_AFTER + 1, lastShowAt: -1000 })),
     null,
   )
   assert.equal(
-    dueShow(log, [], ctx({ t: 500, joinedAt: 500 - SHOW_FIRST_AFTER, lastShowAt: -1000 })),
+    due(log, [], ctx({ t: 500, joinedAt: 500 - SHOW_FIRST_AFTER, lastShowAt: -1000 })),
     'show-downwind',
   )
-  assert.equal(dueShow(log, [], ctx({ t: 500, lastShowAt: 500 - SHOW_GAP + 1 })), null)
-  assert.equal(dueShow(log, [], ctx({ t: 500, lastShowAt: 500 - SHOW_GAP })), 'show-downwind')
-  assert.equal(dueShow(log, [], ctx({ busy: true })), null)
-  assert.equal(dueShow(log, [], ctx({ t: NaN })), null)
+  assert.equal(due(log, [], ctx({ t: 500, lastShowAt: 500 - SHOW_GAP + 1 })), null)
+  assert.equal(due(log, [], ctx({ t: 500, lastShowAt: 500 - SHOW_GAP })), 'show-downwind')
+  assert.equal(due(log, [], ctx({ busy: true })), null)
+  assert.equal(due(log, [], ctx({ t: NaN })), null)
 })
 
 test('dueShow: offers in SHOW_IDS order and never returns a done show', () => {
   const done: ShowId[] = []
   for (const id of SHOW_IDS) {
-    assert.equal(dueShow(ALL_EARNED, done, ctx()), id)
+    assert.equal(due(ALL_EARNED, done, ctx()), id)
     done.push(id)
-    assert.ok(!done.includes(dueShow(ALL_EARNED, done, ctx()) as ShowId))
+    assert.ok(!done.includes(due(ALL_EARNED, done, ctx()) as ShowId))
   }
-  assert.equal(dueShow(ALL_EARNED, done, ctx()), null)
+  assert.equal(due(ALL_EARNED, done, ctx()), null)
   // Order of the log does not change the order of the shows.
-  assert.equal(dueShow([...ALL_EARNED].reverse(), [], ctx()), 'show-downwind')
-  for (const id of SHOW_IDS) assert.equal(dueShow(EARN[id], [id], ctx()), null)
+  assert.equal(due([...ALL_EARNED].reverse(), [], ctx()), 'show-downwind')
+  for (const id of SHOW_IDS) assert.equal(due(EARN[id], [id], ctx()), null)
 })
 
 const drops = (plan: ShowStep[]) =>
@@ -183,8 +192,7 @@ test('planShow downwind: shake the clock, run to the guess, wait for three landi
   assert.ok(gos(blind)[1].to.y > 10)
 })
 
-// The open seed used to be let go straight upwind of the obstacle. The wind then blew it into the wake too, and in the
-// valley the two seeds came down about as far off. It is let go to one side now, where the wind passes untouched.
+// Straight upwind of the obstacle the wind would blow the open seed into the wake too, and the two would differ by little.
 test('planShow lee: one seed in the open to one side, one in the lee downwind', () => {
   const plan = planShow('show-lee', ctx())!
   const [open, lee] = drops(plan)
@@ -279,7 +287,7 @@ test('wrongPlan: only the three testable wrong ideas are acted out', () => {
   assert.match(EXPLAINS['show-lee'].choices[TESTABLE['show-lee']!], /stopped everywhere/)
   assert.match(EXPLAINS['show-outside'].choices[TESTABLE['show-outside']!], /near bank/)
   assert.equal(TESTABLE['show-rise'], null)
-  const c = ctx({ near: { ...ctx().near, straight: { x: 320, y: 500, half: 28 } } })
+  const c = ctx({ near: { ...ctx().near, inner: { x: 320, y: 500, half: 28, k: -1, side: -1 } } })
   for (const id of SHOW_IDS) {
     for (const choice of [0, 1, 2, 3, -1]) {
       const plan = wrongPlan(id, choice, c)
@@ -306,6 +314,7 @@ test('wrongPlan downwind: a seed dropped with the river straight upwind', () => 
   assert.equal(drops(wrongPlan('show-downwind', 1, ctx({ down: { x: -1, y: 0 } }))!)[0].at.x, 300 - 60)
   // Wind along the river, or no river in reach: no honest test.
   assert.equal(wrongPlan('show-downwind', 1, ctx({ down: { x: 0.1, y: 0.995 } })), null)
+  assert.equal(wrongPlan('show-downwind', 1, ctx({ down: { x: 0.45, y: 0.893 } })), null)
   assert.equal(wrongPlan('show-downwind', 1, ctx({ near: { clock: { x: 0, y: 0 } } })), null)
   // The downwind bank has to be the one the child is on: the kin does not go over the river for this.
   const bend = ctx().near.bend!
@@ -318,9 +327,9 @@ test('wrongPlan lee and outside', () => {
   assert.deepEqual(lee[0], { do: 'go', to: { x: 100 - 10, y: 14 + 40 } })
   assert.ok(lee.some((s) => s.do === 'ears'))
   assert.ok(!lee.some((s) => s.do === 'say' || s.do === 'drop'), 'the ears are the answer')
-  // The leaf test needs a straight reach.
+  // The leaf test needs a bend whose inside is the child's own bank: there the leaf nearest the kin loses.
   assert.equal(wrongPlan('show-outside', 2, ctx()), null)
-  const c = ctx({ near: { ...ctx().near, straight: { x: 320, y: 500, half: 30 } } })
+  const c = ctx({ near: { ...ctx().near, inner: { x: 320, y: 500, half: 30, k: -1, side: -1 } } })
   const leaves = wrongPlan('show-outside', 2, c)!
   assert.deepEqual(
     drops(leaves)
@@ -335,7 +344,7 @@ test('wrongPlan lee and outside', () => {
     drops(leaves)
       .map((d) => d.tag)
       .sort(),
-    ['show-outside:far', 'show-outside:near'],
+    ['show-outside:far:out', 'show-outside:near:in'],
   )
   assert.deepEqual(leaves.at(-1), { do: 'say' })
 })
@@ -392,13 +401,35 @@ test('lineFor downwind: the number is steps(mean far)', () => {
   assert.equal(lineFor('show-downwind', one), 'My seed came down 1 step that way.')
   const near = [...one, show('landed', 'show-downwind', { far: 34, aloft: 0.8 })]
   assert.equal(lineFor('show-downwind', near), 'They came down 1 step that way.')
-  assert.equal(lineFor('show-downwind', [...one, show('left', 'show-downwind')]), 'They came down 1 step that way.')
-  assert.equal(confirmFor('show-downwind', one), 'Yes. The wind blew that way and they rode it for 1 second.')
+  assert.equal(confirmFor('show-downwind', one), 'Yes. The wind blew that way and carried it for 1 second.')
+  assert.equal(explainFor('show-downwind', one)!.ask, 'Why did it land over there?')
+  // Several went, and one has come down so far.
+  assert.equal(lineFor('show-downwind', [...one, show('left', 'show-downwind')]), 'One came down 1 step that way.')
+  const foot = [6, 9].map((far) => show('landed', 'show-downwind', { far, aloft: 3 }))
+  // Seeds that fell to the foot of the clock did not go "1 step that way", and nor did seeds that scattered all round
+  // it: no wind carried them, and there is nothing to explain.
+  assert.equal(lineFor('show-downwind', foot), 'They came straight down.')
+  assert.equal(explainFor('show-downwind', foot), null)
+  assert.equal(lineFor('show-downwind', foot.slice(1)), 'My seed came straight down.')
+  assert.equal(lineFor('show-downwind', [foot[0], show('left', 'show-downwind')]), 'One came straight down.')
+  const round = [-40, 40].map((x) => show('landed', 'show-downwind', { x, far: 40, aloft: 3, from: { x: 0, y: 0 } }))
+  assert.equal(carried(round), 0)
+  assert.equal(lineFor('show-downwind', round), 'They came straight down.')
+  assert.equal(confirmFor('show-downwind', round), null)
   // Landed facts win over left facts. Left facts alone get the honest line and no confirm.
   const lost = [show('left', 'show-downwind'), show('left', 'show-downwind')]
   assert.equal(lineFor('show-downwind', [...lost, ...facts]), 'They came down 6 steps that way.')
-  assert.equal(lineFor('show-downwind', lost), 'They went up and I lost them.')
-  assert.equal(confirmFor('show-downwind', lost), null)
+  // "They went up" is said only of seeds that were measured to rise. A strong wind also takes them out of sight.
+  assert.equal(lineFor('show-downwind', lost), 'I lost sight of them.')
+  const risen = lost.map((f) => ({ ...f, up: 9 }))
+  assert.equal(lineFor('show-downwind', risen), 'They went up and I lost them.')
+  assert.equal(lineFor('show-downwind', risen.slice(1)), 'It went up and I lost it.')
+  assert.equal(lineFor('show-downwind', [lost[0], risen[1]]), 'I lost sight of them.')
+  // Warm air can hold a seed up for longer than anyone waits. The child who came along to watch is told so.
+  const up = [show('rose', 'show-downwind'), show('rose', 'show-downwind')]
+  assert.equal(lineFor('show-downwind', up), 'They went up, and they are still up there.')
+  assert.equal(lineFor('show-downwind', up.slice(1)), 'It went up, and it is still up there.')
+  for (const f of [lost, risen, up]) assert.equal(confirmFor('show-downwind', f), null)
   // A release alone is not an outcome.
   assert.equal(lineFor('show-downwind', [show('released', 'show-downwind')]), null)
   assert.equal(lineFor('show-downwind', [show('landed', 'show-downwind')]), null)
@@ -410,14 +441,14 @@ test('lineFor lee: two distances, or the honest fallback', () => {
   assert.equal(lineFor('show-lee', [open, lee]), 'Out there my seed flew 6 steps. Back here it flew 1.')
   assert.equal(
     confirmFor('show-lee', [open, lee]),
-    'Yes. The tree blocks the wind, and still air cannot carry a seed far.',
+    'Yes. The tree breaks the wind, and slower air carries a seed less far.',
   )
   // Less than two steps apart and both short: said plainly, with nothing to confirm.
   const close = [show('landed', 'show-lee:open', { far: 70 }), show('landed', 'show-lee:lee', { far: 40 })]
   assert.equal(lineFor('show-lee', close), 'Both fell close by.')
   assert.equal(confirmFor('show-lee', close), null)
   // Both far and about the same: "close by" would not be true. The two numbers are told, as they are, and there is
-  // nothing to ask: this used to end with no word at all, after the child had come along to watch.
+  // nothing to ask.
   const far = [show('landed', 'show-lee:open', { far: 400 }), show('landed', 'show-lee:lee', { far: 390 })]
   assert.equal(lineFor('show-lee', far), 'Out there my seed flew 11 steps. Back here it flew 11.')
   assert.equal(confirmFor('show-lee', far), null)
@@ -425,10 +456,14 @@ test('lineFor lee: two distances, or the honest fallback', () => {
   const nearly = [show('landed', 'show-lee:open', { far: 36 * 11 }), show('landed', 'show-lee:lee', { far: 36 * 9 })]
   assert.equal(lineFor('show-lee', nearly), 'Out there my seed flew 11 steps. Back here it flew 9.')
   assert.equal(confirmFor('show-lee', nearly), null)
-  // A missing seed, or one that left, says nothing.
+  // A missing seed says nothing. One that was lost to sight is told as lost, and compared with nothing.
   assert.equal(lineFor('show-lee', [open]), null)
   assert.equal(lineFor('show-lee', [lee]), null)
-  assert.equal(lineFor('show-lee', [show('left', 'show-lee:open'), lee]), null)
+  assert.equal(lineFor('show-lee', [show('left', 'show-lee:open'), lee]), 'I lost sight of it.')
+  // Warm air took the open one up: that is told, and it says nothing about the tree.
+  const rose = [show('rose', 'show-lee:open'), lee]
+  assert.equal(lineFor('show-lee', rose), 'Out there my seed went up and up. Back here it flew 1 step.')
+  assert.equal(confirmFor('show-lee', rose), null)
   // The newest fact of a part is the one used.
   const again = show('landed', 'show-lee:open', { far: 36 * 9, t: 200 })
   assert.equal(
@@ -458,21 +493,42 @@ test('lineFor rise: up over the rock, down over the grass', () => {
     lineFor('show-rise', [up, show('landed', 'show-rise:rock', { aloft: 20 }), grass]),
     'Over the rock my seed went up. Over the grass it fell in 5 seconds.',
   )
+  // "Over the grass" only when grass is what it came down on, and a seed that came down on a rock is no comparison.
+  const on = (ground: Fact['ground']) => ({ ...grass, ground })
+  assert.equal(
+    lineFor('show-rise', [up, on('path')]),
+    'Over the rock my seed went up. Away from the rock it fell in 5 seconds.',
+  )
+  assert.equal(lineFor('show-rise', [up, on('rock')]), 'Over the rock my seed went up.')
+  assert.equal(confirmFor('show-rise', [up, on('rock')]), null)
+  // Warm air may hold a seed up far longer without lifting it. That is the same sun, and it can be counted.
+  const held = show('landed', 'show-rise:rock', { aloft: 11 })
+  assert.equal(
+    lineFor('show-rise', [held, grass]),
+    'Over the rock my seed stayed up 11 seconds. Over the grass, only 5.',
+  )
+  assert.equal(
+    lineFor('show-rise', [held, on('path')]),
+    'Over the rock my seed stayed up 11 seconds. Away from it, only 5.',
+  )
+  assert.equal(confirmFor('show-rise', [held, grass]), confirmFor('show-rise', [up, grass]))
+  assert.equal(explainFor('show-rise', [held, grass])!.ask, 'Why did it stay up longer over the rock?')
+  assert.equal(explainFor('show-rise', [up, grass])!.ask, 'Why did it go up over the rock?')
   const flat = [show('landed', 'show-rise:rock', { aloft: 5 }), grass]
   assert.equal(lineFor('show-rise', flat), 'Both came down. Nothing went up this time.')
   assert.equal(confirmFor('show-rise', flat), null)
-  // The grass seed went up as well: it is told as it was, and there is nothing to ask. This used to end the show with
-  // no word at all, after the child had come along to watch.
+  // The grass seed went up as well: it is told as it was, and there is nothing to ask.
   const both = [up, show('rose', 'show-rise:grass'), grass]
   assert.equal(lineFor('show-rise', both), 'Both went up this time, over the rock and over the grass.')
   assert.equal(confirmFor('show-rise', both), null)
   const other = [show('landed', 'show-rise:rock', { aloft: 5 }), show('rose', 'show-rise:grass')]
   assert.equal(lineFor('show-rise', other), 'Over the grass my seed went up. Over the rock it came down.')
   assert.equal(confirmFor('show-rise', other), null)
-  // Nothing to compare: a seed is missing.
-  assert.equal(lineFor('show-rise', [up]), null)
+  // Nothing to compare: a seed is missing. Only what was seen is told.
+  assert.equal(lineFor('show-rise', [up]), 'Over the rock my seed went up.')
+  assert.equal(confirmFor('show-rise', [up]), null)
   assert.equal(lineFor('show-rise', [grass]), null)
-  assert.equal(lineFor('show-rise', [show('rose', 'show-rise:grass')]), null)
+  assert.equal(lineFor('show-rise', [show('rose', 'show-rise:grass')]), 'It went up, and it is still up there.')
 })
 
 test('lineFor outside: the winner and both times, or the honest fallback', () => {
@@ -497,7 +553,7 @@ test('lineFor outside: the winner and both times, or the honest fallback', () =>
   ]
   assert.equal(lineFor('show-outside', inWon), 'My leaf won. It took 5 seconds. The far leaf took 12.')
   assert.equal(confirmFor('show-outside', inWon), null)
-  // A straight reach (the acted-out wrong idea) has no outside: a line, never the reason.
+  // Leaves with no word of their lane have no outside: a line, never the reason.
   const straight = [
     show('floated', 'show-outside:far', { what: 'leaf', aloft: 6 }),
     show('floated', 'show-outside:near', { what: 'leaf', aloft: 9 }),
@@ -508,6 +564,13 @@ test('lineFor outside: the winner and both times, or the honest fallback', () =>
   const tie = [far, show('floated', 'show-outside:near', { what: 'leaf', aloft: 6.4 })]
   assert.equal(lineFor('show-outside', tie), 'Both leaves took 6 seconds.')
   assert.equal(confirmFor('show-outside', tie), null)
+  // Nearly together: the seconds differ by rounding only, and a child saw no winner.
+  const close = [
+    show('floated', 'show-outside:far:out', { aloft: 5.4 }),
+    show('floated', 'show-outside:near:in', { aloft: 5.6 }),
+  ]
+  assert.equal(lineFor('show-outside', close), 'They came in almost together.')
+  assert.equal(confirmFor('show-outside', close), null)
   // Beached.
   const stuck = [far, show('beached', 'show-outside:near', { what: 'leaf' })]
   assert.equal(lineFor('show-outside', stuck), 'Mine got stuck on the bank.')
@@ -517,7 +580,8 @@ test('lineFor outside: the winner and both times, or the honest fallback', () =>
   assert.equal(confirmFor('show-outside', farStuck), null)
   // Neither finished.
   const both = [show('beached', 'show-outside:far'), show('beached', 'show-outside:near')]
-  assert.equal(lineFor('show-outside', both), null)
+  assert.equal(lineFor('show-outside', both), 'Both leaves got stuck on the bank.')
+  assert.equal(confirmFor('show-outside', both), null)
   assert.equal(lineFor('show-outside', [far]), null)
 })
 
@@ -576,6 +640,9 @@ test('confirmFor is null whenever lineFor is null', () => {
 // Wording
 // ---------------------------------------------------------------------------------------------------------
 
+/** The questions `explainFor` asks instead when a show came out in its other way. */
+const ASKS = ['Why did it land over there?', 'Why did it stay up longer over the rock?']
+
 /** Every string the kin or the choice row can ever show, with sample numbers through every template. */
 function everyString(): string[] {
   const out: string[] = []
@@ -589,6 +656,7 @@ function everyString(): string[] {
     const e = EXPLAINS[id]
     out.push(e.ask, ...e.choices)
     if (e.predict) out.push(e.predict)
+    out.push(...ASKS)
     out.push(`${SHOW_WORDS[id].title}.`, SHOW_WORDS[id].saw)
   }
   return out
@@ -607,6 +675,28 @@ test('LINES is the only source of kin sentences', () => {
     ['show-downwind', [show('landed', 'show-downwind', { far: 36 * 7, aloft: 14 })]],
     ['show-downwind', [show('landed', 'show-downwind', { far: 36 * 7 }), show('landed', 'show-downwind', { far: 36 * 7 })]],
     ['show-downwind', [show('left', 'show-downwind')]],
+    ['show-downwind', [show('left', 'show-downwind', { up: 9 })]],
+    ['show-downwind', [show('rose', 'show-downwind')]],
+    ['show-downwind', [show('landed', 'show-downwind', { far: 70, aloft: 7 }), show('left', 'show-downwind')]],
+    ['show-downwind', [show('landed', 'show-downwind', { far: 7 }), show('left', 'show-downwind')]],
+    ['show-downwind', [show('landed', 'show-downwind', { far: 7 })]],
+    ['show-downwind', [show('landed', 'show-downwind', { far: 7 }), show('landed', 'show-downwind', { far: 7 })]],
+    ['show-downwind', [1, 2].map(() => show('landed', 'show-downwind', { far: 70, aloft: 14 }))],
+    ['show-lee', [show('rose', 'show-lee:open'), show('landed', 'show-lee:lee', { far: 36 * 2 })]],
+    ['show-rise', [show('rose', 'show-rise:rock')]],
+    ['show-rise', [show('rose', 'show-rise:rock'), show('landed', 'show-rise:grass', { aloft: 7, ground: 'path' })]],
+    ...(['grass', 'path'] as const).map((ground): [ShowId, Fact[]] => [
+      'show-rise',
+      [show('landed', 'show-rise:rock', { aloft: 14 }), show('landed', 'show-rise:grass', { aloft: 7, ground })],
+    ]),
+    ['show-outside', [show('beached', 'show-outside:far'), show('beached', 'show-outside:near')]],
+    [
+      'show-outside',
+      [
+        show('floated', 'show-outside:far:out', { aloft: 5.4 }),
+        show('floated', 'show-outside:near:in', { aloft: 5.6 }),
+      ],
+    ],
     [
       'show-lee',
       [show('landed', 'show-lee:open', { far: 36 * 7 }), show('landed', 'show-lee:lee', { far: 36 * 2 })],
@@ -633,6 +723,9 @@ test('LINES is the only source of kin sentences', () => {
     const line = lineFor(id, facts)
     assert.ok(line !== null && all.has(line), `${id}: ${line}`)
     seen.add(line)
+    const ask = explainFor(id, facts)
+    assert.equal(ask === null, confirmFor(id, facts) === null, 'a question exactly when there is a reason to give back')
+    if (ask) assert.ok(all.has(ask.ask), ask.ask)
     const yes = confirmFor(id, facts)
     if (yes !== null) {
       assert.ok(all.has(yes), yes)
@@ -640,7 +733,12 @@ test('LINES is the only source of kin sentences', () => {
     }
   }
   // Each template was reached through the public functions.
-  assert.equal(seen.size, Object.keys(LINES).length)
+  const samples = [1, 2, 3, 5, 6, 7, 14]
+  for (const [name, make] of Object.entries(LINES) as [string, (...n: number[]) => string][])
+    assert.ok(
+      samples.some((a) => samples.some((b) => seen.has(make(a, b)))),
+      `no case leads to ${name}`,
+    )
 })
 
 test('wording gate over every string a child can be shown', () => {
@@ -667,7 +765,7 @@ test('wording gate over every string a child can be shown', () => {
 test('the first line never gives a reason; only the confirm line does', () => {
   for (const [name, make] of Object.entries(LINES) as [string, (...n: number[]) => string][]) {
     const s = make(3, 5)
-    if (name.endsWith('Yes')) {
+    if (/Yes(One)?$/.test(name)) {
       assert.match(s, /^Yes\. /, name)
       continue
     }
@@ -800,7 +898,7 @@ test('the lee seed is let go inside the wake of the obstacle, the open seed outs
 })
 
 test('plans and lines are pure: same input, same output, and the input is left alone', () => {
-  const c = ctx({ near: { ...ctx().near, straight: { x: 320, y: 500, half: 30 } } })
+  const c = ctx({ near: { ...ctx().near, inner: { x: 320, y: 500, half: 30, k: -1, side: -1 } } })
   const frozen = JSON.stringify(c)
   for (const id of SHOW_IDS) {
     assert.deepEqual(planShow(id, c), planShow(id, c))
@@ -813,31 +911,31 @@ test('plans and lines are pure: same input, same output, and the input is left a
   assert.equal(JSON.stringify(c), frozen)
   const log = Object.values(EARN).flat()
   const before = JSON.stringify(log)
-  assert.equal(dueShow(log, [], c), dueShow(log, [], c))
+  assert.equal(due(log, [], c), due(log, [], c))
   assert.equal(JSON.stringify(log), before)
 })
 
 test('dueShow edges: exact gaps, a left seed is not a landing, a lee reading needs both winds', () => {
   const log = EARN['show-downwind']
-  assert.equal(dueShow(log, [], ctx({ t: 200, joinedAt: 140, lastShowAt: 110 })), 'show-downwind')
-  assert.equal(dueShow(log, [], ctx({ t: 199.99, joinedAt: 140, lastShowAt: 0 })), null)
-  assert.equal(dueShow(log, [], ctx({ t: 199.99, joinedAt: 0, lastShowAt: 110 })), null)
-  assert.equal(dueShow(log, [], ctx({ lastShowAt: -Infinity })), 'show-downwind')
+  assert.equal(due(log, [], ctx({ t: 200, joinedAt: 140, lastShowAt: 110 })), 'show-downwind')
+  assert.equal(due(log, [], ctx({ t: 199.99, joinedAt: 140, lastShowAt: 0 })), null)
+  assert.equal(due(log, [], ctx({ t: 199.99, joinedAt: 0, lastShowAt: 110 })), null)
+  assert.equal(due(log, [], ctx({ lastShowAt: -Infinity })), 'show-downwind')
   // Seeds that left the meadow never count as landings, and a landed leaf is not a seed.
-  assert.equal(dueShow([fact('left', 'hero'), fact('left', 'hero')], [], ctx()), null)
+  assert.equal(due([fact('left', 'hero'), fact('left', 'hero')], [], ctx()), null)
   assert.equal(
-    dueShow([fact('landed', 'hero', { what: 'leaf' }), fact('landed', 'hero', { what: 'leaf' })], [], ctx()),
+    due([fact('landed', 'hero', { what: 'leaf' }), fact('landed', 'hero', { what: 'leaf' })], [], ctx()),
     null,
   )
   // Shelter: strictly less than 0.6 of the open wind, and both readings present.
-  assert.equal(dueShow([fact('released', 'hero', { wind: 1.8, open: 3 })], [], ctx()), null)
-  assert.equal(dueShow([fact('released', 'hero', { wind: 1.79, open: 3 })], [], ctx()), 'show-lee')
-  assert.equal(dueShow([fact('released', 'hero', { wind: 1 })], [], ctx()), null)
-  assert.equal(dueShow([fact('released', 'hero', { wind: 0, open: 0 })], [], ctx()), null)
+  assert.equal(due([fact('released', 'hero', { wind: 1.8, open: 3 })], [], ctx()), null)
+  assert.equal(due([fact('released', 'hero', { wind: 1.79, open: 3 })], [], ctx()), 'show-lee')
+  assert.equal(due([fact('released', 'hero', { wind: 1 })], [], ctx()), null)
+  assert.equal(due([fact('released', 'hero', { wind: 0, open: 0 })], [], ctx()), null)
   // A show already explained is skipped, and the next earned one is offered.
   const all = Object.values(EARN).flat()
-  assert.equal(dueShow(all, SHOW_IDS, ctx()), null)
-  assert.equal(dueShow(all, ['show-downwind', 'show-lee', 'show-rise'], ctx()), 'show-outside')
+  assert.equal(due(all, SHOW_IDS, ctx()), null)
+  assert.equal(due(all, ['show-downwind', 'show-lee', 'show-rise'], ctx()), 'show-outside')
 })
 
 test('lines hold up against broken readings', () => {
@@ -846,7 +944,9 @@ test('lines hold up against broken readings', () => {
     const lee = [show('landed', 'show-lee:open', { far: bad }), show('landed', 'show-lee:lee', { far: 10 })]
     assert.equal(lineFor('show-lee', lee), null)
     const rise = [show('rose', 'show-rise:rock'), show('landed', 'show-rise:grass', { aloft: bad })]
-    assert.equal(lineFor('show-rise', rise), null)
+    // What was seen is still told. The broken time is not.
+    assert.equal(lineFor('show-rise', rise), 'Over the rock my seed went up.')
+    assert.equal(confirmFor('show-rise', rise), null)
     const out = [
       show('floated', 'show-outside:far:out', { aloft: bad }),
       show('floated', 'show-outside:near:in', { aloft: 4 }),
@@ -856,11 +956,11 @@ test('lines hold up against broken readings', () => {
   // Tiny and zero readings still give whole numbers of at least 1.
   assert.equal(
     lineFor('show-downwind', [show('landed', 'show-downwind', { far: 0, aloft: 0 })]),
-    'My seed came down 1 step that way.',
+    'My seed came straight down.',
   )
   assert.equal(
-    confirmFor('show-downwind', [show('landed', 'show-downwind', { far: 0, aloft: 0 })]),
-    'Yes. The wind blew that way and they rode it for 1 second.',
+    confirmFor('show-downwind', [show('landed', 'show-downwind', { far: 20, aloft: 0 })]),
+    'Yes. The wind blew that way and carried it for 1 second.',
   )
   // Facts of another run of the hero, with no tag, are never read.
   assert.equal(lineFor('show-downwind', [fact('landed', 'hero', { far: 400, aloft: 9 })]), null)
@@ -872,4 +972,27 @@ test('lines hold up against broken readings', () => {
     ]),
     null,
   )
+})
+
+test('what was earned outlasts the event log', () => {
+  // The log keeps the newest facts only, and on a windy day the wind lets seeds go all the time.
+  const has = nothingEarned()
+  const log = eventLog()
+  for (const f of ALL_EARNED) {
+    log.push(f)
+    earn(has, f)
+  }
+  for (let i = 0; i < 5000; i++) {
+    const f = fact('landed', 'wind', { far: 50 })
+    log.push(f)
+    earn(has, f)
+  }
+  assert.equal(log.all().filter((f) => f.by === 'hero').length, 0)
+  for (const [i, id] of SHOW_IDS.entries()) assert.equal(dueShow(has, SHOW_IDS.slice(0, i), ctx()), id)
+})
+
+test('a lull in the open meadow does not earn the shelter show', () => {
+  // `open` is what the wind would be at the same place and moment with nothing in its way, so in a lull both are slow.
+  assert.equal(due([fact('released', 'hero', { wind: 0.5, open: 0.55 })], [], ctx()), null)
+  assert.equal(due([fact('released', 'hero', { wind: 0.5, open: 4 })], [], ctx()), 'show-lee')
 })

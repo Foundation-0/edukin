@@ -215,7 +215,7 @@ export function createLife(host: LifeHost) {
       const rise = env.fields.rise(r.x, r.y, HAND / AIR)
       if (rise * AIR < 3.5) continue
       // Let go a little upwind of the middle, so that the seed has the whole of the warm rock to cross.
-      const at = [1, 0.5, 0].map((k) => ({ x: r.x - down.x * r.r * k, y: r.y - down.y * r.r * k })).find((p) => climb(env, p) >= 6)
+      const at = [1, 0.5, 0].map((k) => ({ x: r.x - down.x * r.r * k, y: r.y - down.y * r.r * k })).find((p) => climb(() => env.fields, p) >= 6)
       if (!at) continue
       least = d
       best = { ...at, rise, warmer }
@@ -447,7 +447,7 @@ export function createLife(host: LifeHost) {
       case 'drop': {
         // It holds the seed until the air over the rock goes up as it should, or for as long as it can wait.
         if (l.stepAge < 0.4 || (l.stepAge < LULL && l.stepAge % 0.2 >= dt)) return
-        if (l.stepAge < LULL && climb(env, s.at, 7) < 7) return
+        if (l.stepAge < LULL && climb(() => env.fields, s.at, 7) < 7) return
         if (distance(b, s.at) > TOUCH) return stop(env)
         l.mouth = undefined
         l.mine.add(host.seed(env, s.at, s.h, s.tag))
