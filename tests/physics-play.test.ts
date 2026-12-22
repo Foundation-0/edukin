@@ -38,13 +38,14 @@ function meadow(over: { trust?: number; wind?: number; still?: boolean } = {}) {
     log = eventLog()
   let sim = 0,
     lee = 1
+  const hero = { x: home.x + 60, y: home.y }
   const at = (x: number, y: number, z: number, k: number) => {
     const w = airAt({ breeze: sky.weather, t: sim, fronts }, x, y, z)
     return { x: w.x * k, y: w.y * k }
   }
   const env = (): PlayEnv =>
     ({
-      hero: { x: home.x + 60, y: home.y },
+      hero,
       moving: false,
       facing: 'down',
       sky,
@@ -85,6 +86,8 @@ function meadow(over: { trust?: number; wind?: number; still?: boolean } = {}) {
     view,
     log,
     sky,
+    hero,
+    env,
     shelter: (k: number) => (lee = k),
     run(seconds: number) {
       for (let i = 0; i < seconds * 60; i++) {
@@ -140,12 +143,16 @@ test('streaks ride the wind the seeds ride: slow in a lee', () => {
   const pace = (k: number) => {
     const m = meadow({ trust: 0.6, wind: 5 })
     m.shelter(k)
-    m.run(3)
-    const a = m.view.debug.streaksNow()
-    m.run(0.25)
-    const b = new Map(m.view.debug.streaksNow().map((q) => [q.id, q]))
-    const v = a.filter((q) => b.has(q.id)).map((q) => Math.hypot(b.get(q.id)!.x - q.x, b.get(q.id)!.y - q.y))
-    assert.ok(v.length > 2, 'there are streaks to measure')
+    m.run(2)
+    const v: number[] = []
+    // Looked at over a few seconds, since at any one moment there may be only a couple of them.
+    for (let i = 0; i < 8; i++) {
+      const a = m.view.debug.streaksNow()
+      m.run(0.25)
+      const b = new Map(m.view.debug.streaksNow().map((q) => [q.id, q]))
+      for (const q of a) if (b.has(q.id)) v.push(Math.hypot(b.get(q.id)!.x - q.x, b.get(q.id)!.y - q.y))
+    }
+    assert.ok(v.length > 16, 'there are streaks to measure')
     return v.sort((p, q) => p - q)[v.length >> 1]
   }
   assert.ok(pace(0.3) < 0.55 * pace(1), 'a streak behind a tree goes by as slowly as a seed there')
@@ -169,4 +176,79 @@ test('the live wind eases to the almanac and its gusts never jump', () => {
   stepBreeze(b, { windFrom: 200, windSpeed: 9 }, H, true)
   assert.ok(Math.abs(b.windFrom - 200) < 1e-9 && Math.abs(b.windSpeed - 9) < 1e-9, 'a clock moved by hand takes the new wind at once')
   assert.ok(downwind(200).y < 0)
+})
+
+// ---------- the hands ----------
+
+/** A hero with a clock in the hand, picked from the ground beside them. */
+const holding = () => {
+  const m = meadow({ trust: 0.6, wind: 2 })
+  m.run(1)
+  const c = m.view.debug.clocks().find((q) => q.head === 'clock' && !m.view.debug.thinned()[q.key])!
+  Object.assign(m.hero, { x: c.x - 12, y: c.y })
+  m.run(0.1)
+  assert.equal(m.view.reach(m.env())?.key, c.key, 'what E would pick is the clock at hand')
+  assert.ok(m.view.interact(m.env(), 'pick'))
+  m.run(0.6)
+  assert.equal(m.view.inHand, 'clock')
+  return m
+}
+const mine = (m: ReturnType<typeof meadow>) => m.view.debug.seeds().filter((s) => s.by === 'hero').length
+
+test('one press of E is one whole breath: the chest fills, and then the clock in the hand is blown bare', () => {
+  const m = holding()
+  m.view.interact(m.env())
+  m.view.interactUp(m.env())
+  m.run(0.05)
+  assert.ok(m.view.debug.state().blowing && m.view.holding, 'first the hero breathes in')
+  m.run(0.5)
+  assert.equal(m.view.holding, false)
+  assert.ok(mine(m) >= 8, 'and the seeds go: ' + mine(m))
+})
+
+test('the softest pull takes only a few seeds off the clock in the hand, and a hard one takes the rest', () => {
+  const m = holding(),
+    blow = (pull: number) => {
+      m.view.hand({ kind: 'breath', phase: 'start', dir: { x: 1, y: 0 }, pull }, m.env())
+      m.run(0.6)
+      m.view.hand({ kind: 'breath', phase: 'end', dir: { x: 1, y: 0 }, pull }, m.env())
+      m.run(0.2)
+    }
+  blow(0.05)
+  assert.equal(m.view.holding, true, 'most of them hold on')
+  const few = mine(m)
+  assert.ok(few >= 1 && few <= 6, 'a few let go: ' + few)
+  m.run(1.5)
+  blow(1)
+  assert.equal(m.view.holding, false)
+})
+
+test('a pebble at hand is offered, taken up, thrown on letting go of E, and let fall', () => {
+  const m = meadow({ trust: 0.6, wind: 2 })
+  m.run(0.1)
+  const put = () => m.view.debug.drop('pebble', m.hero.x + 4, m.hero.y + 2)
+  const id = put()
+  assert.deepEqual([m.view.looseReach(m.env())?.kind, m.view.looseReach(m.env())?.key], ['pebble', 'loose:' + id])
+  assert.ok(m.view.interact(m.env(), 'take'))
+  assert.deepEqual([m.view.inHand, m.view.looseHeld, m.view.holding], ['loose', 'pebble', false])
+  assert.equal(m.view.reach(m.env()), undefined, 'a full hand picks nothing')
+  // The arm goes back while E is down.
+  m.view.interact(m.env())
+  m.run(0.5)
+  assert.equal(m.view.inHand, 'loose')
+  m.view.interactUp(m.env())
+  m.run(0.1)
+  assert.equal(m.view.inHand, 'none')
+  assert.equal(m.log.last('thrown')?.id, id)
+  m.run(8)
+  put()
+  m.view.interact(m.env(), 'take')
+  // A card that opens over a drawn back arm: nothing is thrown, and the hand keeps it.
+  m.view.interact(m.env())
+  m.view.letGo()
+  m.run(0.3)
+  assert.equal(m.view.inHand, 'loose')
+  assert.ok(m.view.drop(m.env()))
+  assert.equal(m.view.drop(m.env()), false)
+  assert.equal(m.view.inHand, 'none')
 })

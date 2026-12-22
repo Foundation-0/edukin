@@ -12,7 +12,7 @@ For offline play, download [the game in one file](https://foundation-0.github.io
 
 1. **Notice.** The wind blows across the meadow. White dandelion clocks are ripe. Something with leaf ears hides in the long grass.
 2. **Wonder.** A question appears in the world and goes in your sketchbook.
-3. **Try it with your hands.** Walk through a clock and its seeds fly off downwind. Pick one and blow it. The shy kin cannot resist a seed on the wind, so work out where to stand so that your seeds drift its way. After a few gifts it trusts you and joins you.
+3. **Try it with your hands.** Walk through a clock and its seeds fly off downwind. Pick one and blow it. The shy kin cannot resist a seed on the wind, so work out where to stand so that your seeds drift its way. After a few gifts it trusts you and joins you. Pick up a stone and skip it over the river, or send a stick down it. Your kin tries things too: it races two leaves round a bend, tells you what it measured, and asks you why.
 4. **See the real result.** Wind, water, heat and seeds do what they would really do, and the game never claims something you did not see.
 5. **Explain it to your kin.** After a moment in the valley is over, your kin asks why it worked. You pick from a few explanations built from what was on screen. A kin that "gets it" learns the idea, and the explanation goes in your sketchbook in plain words.
 6. **Patterns.** The same idea shows up in different places: heat flows from hot to cold, heavy fluids run downhill, wind carries light things. The patterns book fills as you find them, and the game says "Seen this before" when a new place shows a pattern you already know.
@@ -122,6 +122,10 @@ npm run arc
 MOBILE=1 npm run arc
 npm run hand
 MOBILE=1 npm run hand
+npm run hands
+MOBILE=1 npm run hands
+npm run shows
+MOBILE=1 npm run shows
 npm run physics
 MOBILE=1 npm run physics
 npm run walk
@@ -133,7 +137,7 @@ npm run curiosity
 npm run evolution
 ```
 
-`frame`, `moments`, `first-moment`, `patterns`, `trail`, `arc`, `hand`, `physics`, `walk`, `motion`, `living`, `curiosity` and `evolution` need a dev server: set `BASE_URL` to the game's address (`http://127.0.0.1:5173/valley/`).
+`frame`, `moments`, `first-moment`, `patterns`, `trail`, `arc`, `hand`, `hands`, `shows`, `physics`, `walk`, `motion`, `living`, `curiosity` and `evolution` need a dev server: set `BASE_URL` to the game's address (`http://127.0.0.1:5173/valley/`).
 
 ## Playtest links
 

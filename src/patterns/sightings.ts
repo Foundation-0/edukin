@@ -4,6 +4,8 @@
  */
 import type { Game } from '../game'
 import { REACTIONS } from '../field/surfaces'
+import { SHOW_WORDS } from '../physics/say'
+import { isShowId } from '../physics/shows'
 import { FIRSTS, isFirst } from '../play/firsts'
 import { WONDERS } from '../curiosity/wonders'
 import { patterns as living } from '../living/patterns'
@@ -165,6 +167,7 @@ export function sightingTitle(s: Pick<Sighting, 'source'>): string {
   const id = kind === 'told' ? b : a
   if (kind === 'reaction' || kind === 'told') {
     if (Object.hasOwn(REACTIONS, id)) return REACTIONS[id].name
+    if (isShowId(id)) return SHOW_WORDS[id].title
     return NEED_WORDS[id] ?? EVENT_WORDS[id] ?? id
   }
   if (kind === 'first') return isFirst(id) ? FIRSTS[id].title : id
@@ -177,6 +180,7 @@ export function sightingLine(s: Pick<Sighting, 'source'>): string {
   const [kind, a, b] = s.source.split(':')
   const id = kind === 'told' ? b : a
   if ((kind === 'reaction' || kind === 'told') && Object.hasOwn(REACTIONS, id)) return REACTIONS[id].why
+  if (kind === 'told' && isShowId(id)) return SHOW_WORDS[id].saw
   if (kind === 'first' && isFirst(id)) return FIRSTS[id].saw
   // A wonder's page says only what the child saw: the facts behind it wait in the Guide.
   if (kind === 'wonder' && Object.hasOwn(WONDERS, id)) return 'I saw it here.'

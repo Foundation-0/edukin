@@ -1,50 +1,31 @@
 /**
- * What a finger (or a held mouse button) on the valley means. Two rules a child finds without being told:
+ * What a finger (or a held mouse button) on the valley means, for the taps and the holds. The pulls (sliding to lead,
+ * blowing, throwing, carrying) are told apart in src/physics/hands.ts. Two rules a child finds without being told:
  *
  * - A tap goes to a thing and touches it.
- * - Hold the ground, or slide from anywhere, and the hero follows the finger until it lifts.
+ * - Hold the ground, or slide along it, and the hero follows the finger until it lifts.
  *
- * Rules only, so the node tests can check them. The world hands in screen points in CSS pixels, and seconds.
+ * Rules only, so the node tests can check them. The world hands in seconds.
  */
 import type { Point } from '../land'
 
 /** A press on open ground held this long becomes a lead, in seconds. */
 export const HOLD = 0.22
-/** A finger that travels this far, in CSS pixels, is sliding and not tapping. */
-export const SLIDE_PX = 12
 /** A still press on the ground let go sooner than this was a slow tap after all: the hero goes to where it was. */
 export const SLOW_TAP = 0.45
 /** The smallest thing a finger can be asked to hit, in CSS pixels each way. */
 export const FINGER_PX = 44
 
 export interface Press {
-  id: number
-  /** Where it began and where it is now, on the screen. */
-  from: Point
-  at: Point
   /** When it began. */
   t: number
   /** It began on open ground or water. On a thing, holding still is only a slow tap on that thing. */
   bare: boolean
+  /** The hero follows this finger. */
   leading: boolean
-  slid: boolean
 }
 
-export const press = (id: number, at: Point, t: number, bare: boolean): Press => ({
-  id,
-  from: { ...at },
-  at: { ...at },
-  t,
-  bare,
-  leading: false,
-  slid: false,
-})
-
-/** The finger moved. */
-export function slide(p: Press, at: Point) {
-  p.at = { ...at }
-  if (!p.slid && Math.hypot(at.x - p.from.x, at.y - p.from.y) >= SLIDE_PX) p.slid = p.leading = true
-}
+export const press = (t: number, bare: boolean): Press => ({ t, bare, leading: false })
 
 /** Asked once a frame: whether the hero follows this finger now. */
 export function leads(p: Press, t: number) {
@@ -52,8 +33,8 @@ export function leads(p: Press, t: number) {
   return p.leading
 }
 
-/** The finger lifted: whether that was a tap, for the world to act on. A lead has already done its work. */
-export const wasTap = (p: Press, t: number) => !p.slid && (!p.leading || t - p.t < SLOW_TAP)
+/** A finger that never slid has lifted: whether that was a tap, for the world to act on. A lead has already done its work. */
+export const wasTap = (p: Press, t: number) => !p.leading || t - p.t < SLOW_TAP
 
 /** Whether a tap lands on a box drawn round `box` (its middle), grown for a finger to at least `least` each way. */
 export const hits = (p: Point, box: Point & { w: number; h: number }, least = 0) =>

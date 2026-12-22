@@ -60,6 +60,7 @@ import { distance, halfH, halfW, region } from './land'
 import { openPair, patternsTick } from './patterns/seen'
 import { PATTERNS, WONDER_TAGS } from './patterns/tags'
 import { sightingPicture } from './patterns/pictures'
+import { createTelling } from './play/telling'
 import { movementKeys, targetName, targets, world, type Target } from './world'
 import { renderBattle } from './battle'
 import { createBattleView } from './clash/view'
@@ -252,7 +253,11 @@ document.addEventListener(
   true,
 )
 /** The line at the bottom of the screen, one at a time, each for as long as it takes to read (says.ts). */
-const says = createSays(notice, { quiet: () => quiet, asked: () => g.audio && playSound('pick') })
+const says = createSays(notice, {
+  quiet: () => quiet,
+  asked: () => g.audio && playSound('pick'),
+  held: () => document.body.classList.contains('kin-talking'),
+})
 function toast(message: string, ms = 2700, kind: SayKind = 'news') {
   // The battle panel owns the bottom of the screen: no toasts over it while a ring is up.
   if (inField() || moments.active) return
@@ -351,6 +356,8 @@ function showCard(key: string, show: () => void) {
   if (!busy() && !cards.size) show()
   else cards.push(key, show)
 }
+// What the companion says and asks as it tries things out: beside the canvas, never on the overlay.
+const telling = createTelling(find('main'), () => says.release())
 // Play in the valley itself: the wind, the dandelion clocks, the seeds, and the shy kin that chases them.
 const playView = createPlayView({
   game: g,
@@ -370,6 +377,23 @@ const playView = createPlayView({
     // Bold enough, it leaves the grass and comes to the hero: the trail then asks about the kin where it stands.
     const kin = now.shy && now.shy.trust >= BOLD ? playView.debug.state().shy : undefined
     noteShy(kin && kin.state !== 'hide' ? { x: kin.x, y: kin.y } : undefined)
+  },
+  say: telling.say,
+  wondering: telling.wonder,
+  choices: (row) => {
+    // The companion asks: the music asks with it.
+    if (row) music.event('question')
+    telling.choices(row)
+  },
+  explained: (entry) => {
+    // Kept with everything else the child has explained. The sightings and the kin's growing up follow from the save
+    // on the next `pump`, just as they do after the explain step of a moment.
+    const list = (g.explained ??= [])
+    if (!list.some((x) => x.kin === entry.kin && x.id === entry.id && x.line === entry.line)) list.push(entry)
+    if (list.length > 200) list.splice(0, list.length - 200)
+    effects('learn')
+    persist()
+    render()
   },
 })
 const steps = footsteps()
@@ -910,7 +934,7 @@ function airshipChip() {
 const PUMP_MS = 400
 /** What waits for a free screen: queued cards first, then the next wonder chip. */
 function pump() {
-  patternsTick(g, { busy: busy(), here: region(g.position), persist, openBook: fieldbook })
+  patternsTick(g, { busy: busy() || telling.asking, here: region(g.position), persist, openBook: fieldbook })
   // A companion can become ready between cards (a pattern worked out in the world), so the rule is checked here.
   if (!g.battle && !ceremonyOn && evolveReady(g).length) persist()
   evolveChip()
@@ -1123,6 +1147,7 @@ function board() {
     return
   }
   field.stop()
+  playView.hush()
   inFlight = true
   overlay.hidden = true
   overlay.replaceChildren()
@@ -1883,6 +1908,7 @@ function settings() {
     ${action('look', 'Change your look', 'secondary')}
     <h2>How to play</h2>
     <p>${isTouch() ? 'Tap the ground to walk. Tap a creature, plant, rock or sign to look closer.' : 'Click the ground to walk, or use WASD or the arrow keys. Press E or Space, or click, to look closer.'}</p>
+    <p>${isTouch() ? 'Touch yourself and pull to blow that way. Pick up a stone, pull and let go to throw it. Keep a finger on your kin to see what it feels.' : 'Press on yourself and pull to blow that way, or hold E. Pick up a stone, pull and let go to throw it. Press V to see what your kin feels.'}</p>
     <p>Look at things closely and wonder about them. Try your idea: blow on a dandelion and watch where the seeds go. Then see what really happens.</p>
     <p>Kin are shy. They come to you when you are patient and you learn about their part of the valley. When you work out why something happened, you can explain it to your kin, and they learn it too.</p>
     <p>Everything you find goes into your field book. Time passes while you walk: the Sun, the Moon and the weather move with the clock. Open the sky view to see them.</p>
@@ -1954,7 +1980,9 @@ function dispatch(cmd: string, source?: HTMLElement) {
       closePanel()
       break
     case 'interact':
+      // A press on the button is a whole press of E: down and up.
       field.interact()
+      field.interactUp()
       break
     case 'companion':
       if (hasCompanion(g)) details(active(g))
@@ -2191,6 +2219,11 @@ document.addEventListener('keydown', (e) => {
     }
   }
   if (g.battle) return
+  // The answers to what the companion asked are on the screen.
+  if (telling.key(e)) {
+    e.preventDefault()
+    return
+  }
   if (movementKeys.includes(k)) {
     e.preventDefault()
     field.keyboard(k, true)
@@ -2200,7 +2233,14 @@ document.addEventListener('keydown', (e) => {
   if (k === ' ' && document.activeElement?.tagName === 'BUTTON') return
   if ([' ', 'e'].includes(k)) {
     e.preventDefault()
+    // Shift and E lets fall what is in the hand. With nothing to drop it is an E like any other.
+    if (k === 'e' && e.shiftKey && field.drop()) return
     field.interact()
+    return
+  }
+  if (k === 'v') {
+    e.preventDefault()
+    field.sight()
     return
   }
   const cmd = (
@@ -2223,7 +2263,11 @@ document.addEventListener('keydown', (e) => {
   if (ALPHA && k !== 'escape' && !onScreen(cmd)) return
   dispatch(cmd)
 })
-document.addEventListener('keyup', (e) => field.keyboard(e.key.toLowerCase(), false))
+document.addEventListener('keyup', (e) => {
+  const k = e.key.toLowerCase()
+  if (k === 'e' || k === ' ') field.interactUp()
+  field.keyboard(k, false)
+})
 window.addEventListener('pagehide', persist)
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {

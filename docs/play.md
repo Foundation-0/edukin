@@ -51,7 +51,8 @@ streaks off. The wind eases from one minute's weather to the next and never jump
 Dandelion patches and the open meadow carry seed heads. They are the first toy.
 
 - Walk through a clock and its seeds fly.
-- Tap a clock, or press E beside one, to pick it. Tap again or press E to blow. The nearest thing wins: a sign, an
+- Tap a clock, or press E beside one, to pick it. Tap again, press E, or pull from the hero to blow (see "Hands"). The
+  nearest thing wins: a sign, an
   instrument, a landmark or a wondering kin that is nearer than the clock gets the key or the tap. What was tapped wins
   over what is nearest, for as long as the hero stands by it. While a clock is held E always blows it, walking or not.
   For ten seconds after a breath E means "again": another ripe clock if one is near, and never a card. The "Blow" label floats at the clock's head, and nothing else is offered for a closer look
@@ -62,6 +63,9 @@ Dandelion patches and the open meadow carry seed heads. They are the first toy.
   downwind to do it unless the child has turned them another way. The seeds leave one after another, thick at first and
   the last few one by one, and a bare stalk is left. The breath itself only carries a step or two. Reduced motion leaves
   out the lean and the lines of breath.
+- The softest pull leaves some seeds on the head, and the wind's own share is gone from a picked head as it was from the
+  standing one. Blowing with nothing in the hand works too: a breath toward a standing clock empties it, and one toward
+  a fallen leaf sends it scudding.
 - No two seeds fly alike. Real pappus drags differ from seed to seed by about 15 percent (Cummins and others, 2018, measured
   ten of them), so each has its own fall speed. They string out over 50 to 100 units in three seconds and come down one
   by one, so the eye can follow a single seed.
@@ -109,8 +113,12 @@ from the first minute, hidden in a tuft of long grass with its ears showing.
 - Where it is and how far it trusts the hero are kept as they change, so a gift of seeds is still a gift after a
   reload. Its home tuft is on open grass, away from the garden frames.
 - It cannot resist a seed. A seed over the river, or hanging above it, it watches for two and a half seconds and then
-  lets go, and it never runs after the wind's seeds for more than eight without catching one. Send seeds its way and it chases them, and each head of seeds it catches from you is a gift. To send seeds its way you have to stand upwind of it, so the player works out which way the wind blows
-  because they want something.
+  lets go, and it never runs after the wind's seeds for more than eight without catching one. After four of the wind's
+  seeds it has had enough of the game, and rests in its tuft for half a minute. Yours always start it off again. Send seeds
+  its way and it chases them, and each head of seeds it catches from you is a gift. To send seeds its way you have to
+  stand upwind of it, so the player works out which way the wind blows because they want something.
+- It runs on real legs. They push against the ground, so it takes a moment to get going and to stop, more on frost, and
+  it leaps at where a drifting seed will be.
 - After three or four gifts (fewer if you were patient first) it runs to you, bounces, and joins. There is no card
   and no cut: it becomes the companion where it stands. The loudest moment of the first minutes follows: a burst of
   motes at the kin, a rising chime, a heart, its name in big letters, and then the sketch "It trusts me" lifts off to
@@ -147,13 +155,72 @@ downwind, water rings. What everything answers is in `src/play/answers.ts`:
 A second tap on the same thing, or a tap on its name
 label, opens the lens as before. Nothing in the lens has been removed.
 
-A tap on open water throws a pebble there. If the water is too far to reach, the hero walks to the bank first. The
+A tap on open water throws a pebble there, picked up from between the hero's feet. If the water is too far to reach, the
+hero walks to the bank first. The
 splash and the flight are the physics core's own, and the rings are part of the water's surface: on the river they
 slide downstream at the pace a floating seed does, and on the pond they stay where they are. A seed boat close to the
 splash is pushed off by it. Nobody says any of this. A tap on the planks of a bridge crosses it.
 
 The airship asleep is a sleeper, not a locked door. Pushed, it rocks and creaks, one lamp blinks, and it dreams on. Only
 a second push gets words, and they are a question.
+
+### Hands
+
+The child has hands, and one rule for them: *tap to go and to touch, pull from yourself to use what is in your hand, pull a
+thing to carry it, and pull anywhere else and I follow your finger.*
+
+| The child does | What happens | Keys |
+| --- | --- | --- |
+| Taps a pebble, a fir cone, a stick or a leaf | The hero goes to it and picks it up, one at a time | E beside it |
+| Pulls from the hero with empty hands or a clock | A breath, that way, as strong as the pull and as long as the lungs last | Hold E |
+| Pulls from the hero with a thing in the hand | The arm goes back. Letting go throws it. Letting the arm back in keeps it | Hold E and let go: longer throws farther |
+| Taps a spot with a thing in the hand | A lob that comes down there | |
+| Pulls a loose thing near the hero | It follows the hand on a spring. Let go slowly it falls, quickly it flies, on the hero it stays in the hand | |
+| Taps the hero with a thing in the hand | It drops at the hero's feet | Shift and E |
+| Holds a finger on the companion for half a second | For four seconds the wind and the water the kin feels are drawn as arrows | V |
+
+- A flat pebble flicked hard at the water skips, and each skip is a note higher. A gentle throw or a stick does not. How
+  things fly, bounce, roll, skip, sink and float is the physics core's ([physics.md](physics.md)).
+- A tap on the picture of a plant, a flag or a sign means that. A small thing in front of it is meant only when the tap is
+  right on it, and nothing is strewn at the foot of a flag, a sign or an instrument.
+- What comes down on a bridge lies on the planks. What floats goes through under them, out of sight and out of reach.
+- While something is in the hand, E, the big button and the light are about that and nothing else: "Blow", or
+  "Throw · Pebble".
+- In a kin moment a pull always leads the hero, since a moment has its own work for the hands. A card, a moment or a lost
+  window stops the hands with nothing blown and nothing thrown.
+- Where loose things lie comes from the world's seed. What the child has moved stays moved until the game is closed, and
+  is not saved.
+
+### The kin tries things out
+
+The companion is curious too. Now and then, once the child's own play has met the thing (two landed seeds, a seed that
+rose, something afloat, a seed let go behind a tree), it goes up to a clock, a tree, a warm rock or a bend in the river and
+thinks a picture over its head. Nothing is said. A tap on it or on the picture, E ("Ask Spriglet"), or standing beside it for
+six seconds starts it off. Nobody who walks on is called back.
+
+There are four of these shows (`src/physics/shows.ts`):
+
+| Show | What the kin does with its own body |
+| --- | --- |
+| Where the seeds come down | Shakes a clock, runs to where the seeds land and paces out how far that is |
+| Behind the tree | Lets one seed go in the open and one behind a tree |
+| Up over the rock | Lets one seed go over sunny rock and one over the grass beside it |
+| The leaf race | Races two leaves round a bend of the river, one on each side |
+
+- The seeds and leaves are real ones in the real air and water. The kin thinks the try through first in the wind that is
+  coming, and does not begin one that would show nothing.
+- It says one sentence made only from what was measured ("Out there my seed flew 9 steps. Back here it flew 3."). When
+  the try did not show it, it says what did happen and asks nothing.
+- Before the clock and the leaves it says "Where will the next ones land? Stand there." or "Which leaf will win? Stand by
+  it.", and does it once more. The child guesses with their feet, or just waits.
+- Then it asks why. The three answers are buttons beside the canvas (keys 1 to 3), and the valley goes on behind them. A
+  wrong idea a body can test is tried out in front of the child, then the other two answers stay. The right one is
+  said back, saved in the sketchbook ("I worked it out"), and linked to its pattern's page.
+- One voice at a time: the page's own chips wait while the kin thinks or talks. Its line still answers what the child
+  touches while the kin only thinks. While the kin talks and asks, the line waits, and has its whole time afterwards
+  (`src/says.ts`). A card the child opens comes before the kin's question.
+- At most one show in a minute and a half, none in the first minute after a kin joins, and none while the child's hands
+  are at something.
 
 ### The hand is trusted
 
@@ -162,7 +229,8 @@ What the child taps is what the game lights, names, walks to and acts on, all th
 - **One answer.** `decide()` in the world works out what E would do now. The big button's words, the name over the
   thing, its lit outline and the key itself all come from that one answer, so they cannot disagree. The button names
   the act and the thing: "Shake · Silver birch", "Dip a hand in · River", "Examine · Rock", "Blow". While the hero is on
-  the way it already says what will happen there.
+  the way it already says what will happen there. When the companion is wondering about something it says "Ask" and the
+  kin's name.
 - **One light.** The thing the hand means has a steady gold outline (a sign or a tool stands in a pool of light), and the
   glints that say "look here" elsewhere are quiet meanwhile. There is one name on the valley at a time, and a name that
   had to move aside keeps hold of its owner by a thread.
@@ -170,14 +238,15 @@ What the child taps is what the game lights, names, walks to and acts on, all th
   nearer, until they move on.
 - **A finger is blunt.** A tap that misses a flower, a seed head or a chip by less than a fingertip is a hit. A mouse is
   taken exactly.
-- **Holding leads.** Hold the ground for a fifth of a second and the hero follows the finger until it lifts. A slide
-  leads at once, from anywhere. A slow tap is still a tap. (`src/play/finger.ts`)
+- **Holding leads.** Hold the ground for a fifth of a second, or slide along it, and the hero follows the finger until it
+  lifts. A slide that begins on the hero or on a loose thing is for the hands instead. A quick tap that slips by less than
+  24 pixels, and a slow one, are still taps. (`src/play/finger.ts` for the holds, `src/physics/hands.ts` for the pulls)
 - **Straight ways.** The way to a tap is as straight as the land allows and ends on the tap itself. Walking straight at a
   trunk or a rock with the keys slips round the nearer side of it. There is no slip where water is ahead.
 - **A key never eats a walk.** E in mid step does what it says and the walk goes on. A movement key takes over from a
   walk to a tap.
 - **E always answers.** With nothing in reach the companion hops and the nearest thing worth a visit lights up for a
-  moment. If there is nothing at all, the grass rustles.
+  moment. The hero also breathes out for as long as E is held, so there is always a puff to see.
 
 ### First times
 
@@ -298,9 +367,15 @@ Two things were taken away so the sky can be looked at:
 | `src/play/view.ts` | Draws all of it in the valley and takes taps. |
 | `src/play/floats.ts` | A seed floating on water. Pure. |
 | `src/play/priority.ts` | What E does when several things are in reach: what was tapped, or else the nearest. Pure. |
-| `src/play/finger.ts` | What a press means (tap, hold, slide), how blunt a finger is, the way round a trunk. Pure. |
+| `src/play/finger.ts` | What a still press means (tap, hold), how blunt a finger is, the way round a trunk. Pure. |
+| `src/physics/hands.ts` | What a pull means (breath, throw, carry, lead), the lungs, and how a throw leaves the hand. Pure. |
 | `src/play/doing.ts` | What the hand would do now, and the words for it. Pure. |
-| `src/play/pebble.ts` | Pebbles thrown into water, and rings that ride it. |
+| `src/play/loose.ts` | Pebbles, cones, sticks and leaves: picked up, carried, thrown, skipped, lobbed, afloat. Pure. |
+| `src/play/rings.ts` | The rings on water, that ride it. |
+| `src/play/show.ts` | The companion trying something out: wondering, going through the steps, saying, asking. |
+| `src/play/telling.ts` | What the kin says for a screen reader, and the row of answers to its question. |
+| `src/physics/shows.ts`, `say.ts` | Which show is due and its steps, and every word of it, made from what was measured. Pure. |
+| `src/art/loose.ts`, `src/art/shows.ts` | The pictures for both. |
 | `src/art/sleeper.ts` | The airship stirring in its sleep. |
 | `src/play/celebrate.ts`, `celebrate.css` | Bursts, the first question floating up, the join celebration, a paper flying to the book. |
 | `src/play/cheer.ts`, `src/play/tail.ts` | How the lead kin runs about when it is glad, and the line of friends behind it. |
@@ -319,8 +394,10 @@ Two things were taken away so the sky can be looked at:
 | `src/sky/greet.ts` | Draws a guardian looking out for the ship, and what it wants. |
 
 The world calls the view through one optional `play` entry, the same way it calls battles and moments. Rules have unit
-tests in `tests/play.test.ts`, `tests/meadow.test.ts`, `tests/toy.test.ts` and `tests/hand.test.ts`. `tests/hand.mjs`
-checks the hand in a browser, with a mouse and keys and (MOBILE=1) with a finger. `tests/frame.mjs` checks the lines, chips, buttons and
+tests in `tests/play.test.ts`, `tests/meadow.test.ts`, `tests/toy.test.ts`, `tests/hand.test.ts` and
+`tests/show-runner.test.ts`. `tests/hand.mjs` checks taps, holds, the button and the keys in a browser, with a mouse and
+(MOBILE=1) with a finger. `tests/hands.mjs` blows, picks up, throws, skips and carries, and `tests/shows.mjs` plays one
+show from the wondering to the sketchbook. `tests/frame.mjs` checks the lines, chips, buttons and
 panels. `tests/play.mjs` plays the opening in a browser, then a second game for
 the kin that asks, hops, and fetches a clock, and for seeds that float. The airship's seeds are drawn by
 `src/sky/airfx.ts` and stepped by `src/sky/flight.ts`. Their rules are tested in `tests/sky-tufts.test.ts`, and

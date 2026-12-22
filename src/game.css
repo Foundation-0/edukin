@@ -998,16 +998,165 @@ kbd {
 .quiet .wonder-chip {
   animation: none;
 }
+/* From above, so that a chip on its way in never lies over the button under it. */
 @keyframes chip-in {
   from {
     opacity: 0;
-    translate: 0 14px;
+    translate: 0 -14px;
   }
 }
 @media (max-width: 640px), (max-height: 600px) {
   .wonder-chip {
     font-size: 20px;
     padding: 9px 16px;
+  }
+}
+
+/* ---------- what the companion says and asks ---------- */
+/* Heard by a screen reader. The same words are in the bubble over the kin (src/art/shows.ts). */
+#kin-says {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* In the field book, under a first time: what the child has worked out about it since. */
+.sk-card .sk-know {
+  color: #2f6a58;
+}
+/* The kin asks why: its question and three answers along the foot of the screen. The valley goes on above. */
+#kin-choices {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--bottom) + 116px);
+  transform: translateX(-50%);
+  z-index: 10;
+  width: min(94%, 940px);
+  box-sizing: border-box;
+  animation: chip-in 0.35s ease-out;
+}
+/* A card is read first. The world waits behind it, and so does the question. */
+#kin-choices[hidden],
+main:has(#overlay:not([hidden])) #kin-choices {
+  display: none;
+}
+#kin-asks {
+  width: max-content;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin: 0 auto 8px;
+  padding: 6px 18px 7px;
+  border: 3px solid var(--ink);
+  border-radius: 18px;
+  background: #fff7e0;
+  color: #2a3554;
+  font: 400 24px/1.1 var(--display);
+  text-align: center;
+  text-wrap: balance;
+}
+.kin-answers {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 420px);
+  justify-content: center;
+  gap: 10px;
+}
+.kin-answers button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 8px 14px;
+  border: 3px solid #f7db9e;
+  border-radius: 18px;
+  background: #2f6a58;
+  color: #fff8e4;
+  font: 400 21px/1.1 var(--display);
+  text-align: left;
+  box-shadow: 0 4px 0 #1c263a70;
+  cursor: pointer;
+}
+.kin-answers button:hover,
+.kin-answers button:focus-visible {
+  background: #3a8069;
+}
+.kin-answers button:focus-visible {
+  outline: 4px solid #fff;
+}
+.kin-answers button:active {
+  transform: translateY(2px);
+}
+.kin-answers kbd {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #f7db9e;
+  color: #2a3554;
+  font: 400 20px/28px var(--display);
+  text-align: center;
+}
+.quiet #kin-choices {
+  animation: none;
+}
+/* One thing at a time: the small chips and notes wait until the kin has done talking. */
+body.kin-talking #says,
+body.kin-talking .evolve-chip,
+body.kin-showing .goal,
+body.kin-showing .chips,
+body.kin-showing .valley-arrow {
+  visibility: hidden;
+}
+@media (max-width: 760px) {
+  /* On a narrow screen the sky dial hangs low enough to lie over the bubble. */
+  body.kin-showing #hud .dial {
+    visibility: hidden;
+  }
+  .kin-answers {
+    grid-auto-flow: row;
+    grid-auto-columns: minmax(0, 1fr);
+    justify-content: stretch;
+    gap: 7px;
+  }
+  .kin-answers button {
+    min-height: 48px;
+    padding: 5px 12px;
+    border-radius: 16px;
+    font-size: 20px;
+  }
+  #kin-asks {
+    font-size: 22px;
+    margin-bottom: 7px;
+  }
+}
+/* On a phone the question has the foot of the screen to itself, so that the kin and the explorer stay in sight. */
+@media (max-width: 760px), (max-height: 600px) {
+  #kin-choices {
+    bottom: 10px;
+  }
+  main:has(#kin-choices:not([hidden])) :is(.lead, .dock, #keys) {
+    visibility: hidden;
+  }
+}
+/* Held sideways, the answers stand side by side. */
+@media (max-height: 600px) and (min-width: 611px) {
+  .kin-answers {
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 300px);
+    justify-content: center;
+  }
+  .kin-answers button {
+    min-height: 60px;
+    padding: 5px 11px;
+    font-size: 18px;
+  }
+}
+@media (pointer: coarse) {
+  .kin-answers kbd {
+    display: none;
   }
 }
 

@@ -77,6 +77,7 @@ try {
         x: d.g.position.x,
         y: d.g.position.y,
         held: d.play.state().held,
+        blowing: d.play.state().blowing,
         rings: d.play.state().pebbles.rings,
         button: document.querySelector('#keys .prompt')?.textContent.replace(/\s+/g, ' ').trim() ?? '',
         card: !overlay.hidden,
@@ -306,9 +307,10 @@ try {
       const b = await state()
       await page.keyboard.press('e')
       await pass(1)
-      const blown = await state()
-      assert.equal(blown.held, false, 'E blows in mid step')
+      assert.equal((await state()).blowing, true, 'E blows in mid step')
+      // The chest fills first, and then the seeds go.
       await pass(20)
+      assert.equal((await state()).held, false, 'and the clock is blown')
       const d = await state()
       assert.ok(d.x - b.x > (b.x - a.x) * 0.9, `and the walk goes on: ${a.x} ${b.x} ${d.x}`)
       await page.keyboard.up('d')
@@ -404,11 +406,12 @@ try {
     const rest = await noCard('leading')
     await pass(60)
     assert.ok(far(await state(), rest) < 0.5, 'a lifted finger stops the hero')
-    // A slide that starts on a thing is a lead as well, and never a tap on it.
+    // A slide that starts on a thing is a lead as well, and never a tap on it. (Less than 24 px in a quarter of a
+    // second is still a tap: a small finger rolls that far.)
     const c = await clear(rest, 20)
     const q = await screen({ x: c.x, y: c.y - 6 })
     await down(q)
-    await move({ x: q.x + (q.x > 200 ? -20 : 20), y: q.y })
+    await move({ x: q.x + (q.x > 200 ? -28 : 28), y: q.y })
     await settle()
     await pass(20)
     assert.ok(far(await state(), rest) > 8, 'a slide leads at once')

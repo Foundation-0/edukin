@@ -4,16 +4,20 @@
  *
  * Words only, so the node tests can check them. The world decides which it is (src/play/priority.ts and world.ts).
  */
+import type { LooseKind } from '../physics/bodies'
+
 export type Act =
   /** A clock is in the hand. */
   | 'blow'
+  /** A pebble, a cone, a stick or a leaf is in the hand. */
+  | 'throw'
   /** A ripe clock is within reach. */
   | 'pick'
   /** One was just blown: there is another ripe one a few steps off. */
   | 'another'
-  /** The companion is wondering about something. */
+  /** The companion is wondering about something: it points at it, or has a picture of it over its head. */
   | 'ask'
-  /** A sign, a tool in the grass, a landmark. */
+  /** A sign, a tool in the grass or some other loose thing, a landmark. */
   | 'look'
   | 'take'
   | 'visit'
@@ -31,12 +35,22 @@ export interface Doing {
   going?: boolean
 }
 
+/** What the child knows the loose things of the valley by. */
+export const LOOSE_NAMES: Record<LooseKind, string> = {
+  pebble: 'Pebble',
+  cone: 'Fir cone',
+  stick: 'Stick',
+  leaf: 'Leaf',
+}
+
 /** The words on the button. */
 export function doingWords(d: Doing): string {
   const on = (verb: string) => (d.name ? `${verb} · ${d.name}` : verb)
   switch (d.act) {
     case 'blow':
       return 'Blow'
+    case 'throw':
+      return on('Throw')
     case 'pick':
       return 'Pick · Seed head'
     case 'another':

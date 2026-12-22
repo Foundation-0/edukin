@@ -1,8 +1,8 @@
 # Physics in the valley
 
 The valley moves by a few real laws, and everything in it asks the same air, water and ground. This page says what they
-are, what reads them, and what is built but not in the game yet. The code is in `src/physics/`. None of it draws and
-none of it uses the page, so all of it can be run and checked by itself.
+are and what reads them. The code is in `src/physics/`. None of it draws and none of it uses the page, so all of it can be
+run and checked by itself.
 
 One rule stands above the rest: **what the child sees and what things feel are the same**. If the grass is slippery it is
 white. If a seed slows down behind a tree, so do the streaks in the air.
@@ -74,8 +74,15 @@ the paths, so on a frosty morning the path is the sure way to walk. These grips 
 - **Seeds** (`src/play/seeds.ts`): fall, drift, shelter, rising air.
 - **Dandelion heads** (`heads.ts`): each seed has its own hold and lets go when the wind beats it.
 - **Seeds on the river** (`src/play/floats.ts`): they take up the speed of the current, with a small push from the wind.
-- **Pebbles** (`src/play/pebble.ts`): a tap on open water lobs one there. `lobTo` in `hands.ts` aims the throw, and
-  `stepHeavy` in `bodies.ts` flies it.
+- **Loose things** (`src/play/loose.ts`): pebbles, cones, sticks and leaves, strewn by `litter.ts`, thrown by `hands.ts`
+  and flown, bounced, rolled, skipped, sunk and floated by `bodies.ts`. A tap on open water lobs a pebble there (`lobTo`).
+  The game gives the fields a `deck`, so what comes down on a bridge lies on its planks while the river runs on under it.
+- **Breath** (`hands.ts`): two litres of air leaving through the lips, for as long as it lasts. The breath is a jet in the
+  fields (`jets`), so seeds, standing heads and fallen leaves all feel it.
+- **Plants** (`sway.ts`): springs that bend with the wind, swing past and ring, and part round whoever walks through.
+- **Kin shows** (`shows.ts`, `say.ts`, run by `src/play/show.ts`): small experiments the companion does with its own body in
+  these same fields, and sentences made from what the log measured. See [play.md](play.md).
+- **Kin sight** (V, or a long press on the companion): arrows that ride the wind or the water for four seconds.
 - **Streaks, shaken leaves, leaning plants, smoke and insects** read the same wind. Rain leans with the open wind, because
   it has fallen through all of it on the way down.
 - **The log** (`log.ts`) writes down what happened with the numbers measured then: let go, landed, rose, floated. It is
@@ -83,24 +90,15 @@ the paths, so on a frosty morning the path is the sure way to walk. These grips 
 
 `edumonDev.physics` in the dev build shows the state, any field at a spot, and the log.
 
-## Built, but not in the game yet
+## Good to know
 
-These have their own checks, but nothing in the game uses them:
-
-- Most of `bodies.ts`: cones, sticks and leaves, and all that rolls, floats or is laid on the water. The game uses the
-  pebble's flight (see above) and two limits (how high and how long a seed is followed).
-- `litter.ts`: where such things would lie on the ground.
-- The rest of `hands.ts`: carrying, throwing by a swipe and a long breath, all from one finger. The breath as a jet of
-  air (`jets` in the fields) belongs to it, and no jet is ever made yet.
-- `sway.ts`: plants as springs that bend, swing past and ring. Plants still lean by a simpler rule.
-- `shows.ts` and `say.ts`: small experiments a kin runs with its own body, and what it says about them.
-
-Before the shows go in: the fields need to say where a bridge deck is (`Decked` in `bodies.ts` already reads it), and
-`fields.ts` gives a whole 8-unit cell the kind of its centre, so a thing rolling close to a wall or a bank meets it a
-little early. A race between two leaves is read from the `floated` fact, which a racing leaf writes as it crosses the line.
+- Some of `bodies.ts` (`pawful`, `flyLight`, `layLeaf`, `stepLeaf`) is used only by the checks.
+- `fields.ts` gives a whole 8-unit cell the kind of its centre, except at the water's edge, which is exact. So a thing
+  rolling close to a wall meets it a little early.
+- A race between two leaves is read from the `floated` fact, which a racing leaf writes as it crosses the line.
 
 ## Checks
 
 - `npx tsx --test tests/physics-*.test.ts`: the laws, the fields, and how often the wonders can be seen.
-- `npm run physics`, `npm run walk`, `npm run motion` against the dev server, each also with `MOBILE=1`: the clock and
-  fields in the page, the legs, and how evenly it all is drawn.
+- `npm run physics`, `npm run walk`, `npm run motion`, `npm run hands`, `npm run shows` against the dev server, each also
+  with `MOBILE=1`: the clock and fields in the page, the legs, how evenly it all is drawn, the hands, and one whole show.

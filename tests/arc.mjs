@@ -231,6 +231,8 @@ try {
       document.dispatchEvent(new Event('visibilitychange'))
     }
     window.edumonDev.g.living.t += 14 * 60
+    // Away from the fire's own place: on a dry day the next real one would start there as soon as this one is over.
+    Object.assign(window.edumonDev.g.position, { x: 0, y: 0 })
     hidden(true)
     const real = Date.now
     Date.now = () => real() + 9 * 3600 * 1000

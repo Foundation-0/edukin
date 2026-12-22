@@ -1,10 +1,18 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { H } from '../src/physics/units'
+import { newGame } from '../src/game'
+import { skyAt } from '../src/living/almanac'
+import { specimensOf } from '../src/living/specimens'
+import { freshLiving } from '../src/living/state'
+import { restorePlay } from '../src/play/save'
+import { createPlayView, type PlayEnv, type PlayHooks } from '../src/play/view'
+import { STALK, numbers } from '../src/play/seeds'
+import { eventLog } from '../src/physics/log'
+import { AIR, H } from '../src/physics/units'
+import { bridges, onBridge, river, water } from '../src/land'
 import { springStep } from '../src/physics/num'
 import { SWAY_CAP, SWAY_GAIN, SWAY_ZETA, staticLean, swayHz, swayPool } from '../src/physics/sway'
 import { profile } from '../src/physics/air'
-import { AIR } from '../src/physics/units'
 import { windAt } from '../src/play/wind'
 import { CAM_OMEGA, camOf, camSnap, camStep } from '../src/physics/camera'
 
@@ -336,4 +344,356 @@ test('the camera does not depend on how the time is cut up and stays put on its 
   const p = camStep(still, { x: 5, y: 6 }, H)
   p.x = 99
   assert.equal(still.x.x, 5)
+})
+
+// ---------------------------------------------------------------------------------------------------------
+// The springs, the romp and the drawn wind as play runs them (src/play/view.ts), with no screen
+// ---------------------------------------------------------------------------------------------------------
+
+/** The play view in a flat open field with a wind of our choosing, stepped by hand. */
+function meadow(o: { wind?: (x: number, y: number, z: number) => { x: number; y: number }; open?: (x: number, y: number) => boolean; grip?: number; reduced?: boolean; pip?: boolean } = {}) {
+  const g = Object.assign(newGame({ x: 0, y: 0 }), { living: freshLiving(42), play: restorePlay(undefined) }) as PlayHooks['game']
+  g.living.t = 199280
+  const firsts: string[] = []
+  const view = createPlayView({
+    game: g,
+    persist: () => {},
+    sound: () => {},
+    befriended: () => {},
+    first: (id) => firsts.push(id),
+  })
+  if (o.pip) g.team.push({ ...(g.team[0] ?? {}), id: 'pip' } as (typeof g.team)[number])
+  const sky = structuredClone(skyAt(199280, 42))
+  Object.assign(sky.weather, { windFrom: 270, windSpeed: 5, rain: 0, fog: false, state: 'fair' })
+  sky.daylight = true
+  const open = o.open ?? (() => true)
+  const env: PlayEnv = {
+    hero: { x: 0, y: 0 },
+    moving: false,
+    facing: 'down',
+    sky,
+    wall: 0,
+    sim: 0,
+    fields: {
+      t: 0,
+      wind: o.wind ?? (() => ({ x: 4, y: 0 })),
+      rise: () => 0,
+      current: () => null,
+      depth: () => 0,
+      ground: () => ({ kind: 'grass', slope: { x: 0, y: 0 }, grip: o.grip ?? 1, wet: 0 }),
+    },
+    log: eventLog(),
+    cam: { x: -200, y: -140 },
+    w: 400,
+    h: 280,
+    wet: 0,
+    dewy: 0,
+    reduced: o.reduced ?? false,
+    open,
+    clear: open,
+    lead: o.pip ? ('pip' as PlayEnv['lead']) : undefined,
+    partner: { x: -32, y: 0 },
+    hold: false,
+  }
+  const step = () => {
+    env.sim += H
+    env.wall += H
+    env.cam = { x: env.hero.x - 200, y: env.hero.y - 140 }
+    view.step(H, env)
+    const at = view.partner()
+    if (at) env.partner = { x: at.x, y: at.y }
+  }
+  return { view, env, step, firsts, game: g }
+}
+
+test('drawing a plant only reads its spring: the spring moves in the step', () => {
+  let blow = 3
+  const { view, env, step } = meadow({ wind: () => ({ x: blow, y: 0 }) })
+  const rest = staticLean(3, 3, 1)
+  assert.equal(view.lean(env, 40, 40, 'fern', 1), rest)
+  // The wind changes, but no step has run: twenty drawings are one picture.
+  blow = 5
+  for (let i = 0; i < 20; i++) assert.equal(view.lean(env, 40, 40, 'fern', 1), rest)
+  assert.equal(view.debug.state().springs, 1)
+  let peak = 0
+  for (let i = 0; i < 40; i++) {
+    step()
+    peak = Math.max(peak, view.lean(env, 40, 40, 'fern', 1))
+  }
+  // It swings past the lean the new wind holds it at, and settles there.
+  const held = staticLean(5, 5, 1)
+  assert.ok(peak > held * 1.15, `swung to ${peak}, held at ${held}`)
+  for (let i = 0; i < 300; i++) {
+    step()
+    view.lean(env, 40, 40, 'fern', 1)
+  }
+  assert.ok(Math.abs(view.lean(env, 40, 40, 'fern', 1) - held) < 0.02)
+  // Nobody draws it any more: after two seconds its spring is let go.
+  for (let i = 0; i < 130; i++) step()
+  assert.equal(view.debug.state().springs, 0)
+})
+
+test('a plant is not in its own lee', () => {
+  // The air is still at and behind the foot of the plant, and blows in front of it.
+  const { view, env } = meadow({ wind: (x) => ({ x: x < 40 ? 4 : 0, y: 0 }) })
+  assert.equal(view.lean(env, 40, 0, 'oak', 1), staticLean(4, 4, 1))
+})
+
+test('with less motion asked for no plant leans and no spring is made', () => {
+  const { view, env, step } = meadow({ reduced: true })
+  for (let i = 0; i < 60; i++) {
+    step()
+    assert.equal(view.lean(env, 40, 40, 'fern', 1), 0)
+  }
+  assert.equal(view.debug.state().springs, 0)
+  assert.equal(view.debug.state().streaks, 0)
+})
+
+test('a hand on a plant, and a walk through flowers, push it away and it rings', () => {
+  const bush = specimensOf('valley').find((s) => s.kind === 'shrub')!
+  const swing = (push: (m: ReturnType<typeof meadow>) => void) => {
+    const m = meadow({ wind: () => ({ x: 0, y: 0 }) })
+    m.env.hero = { x: bush.x - 10, y: bush.y }
+    m.view.lean(m.env, bush.x, bush.y, bush.id, 1)
+    push(m)
+    const out: number[] = []
+    for (let i = 0; i < 120; i++) {
+      m.step()
+      out.push(m.view.lean(m.env, bush.x, bush.y, bush.id, 1))
+    }
+    return out
+  }
+  assert.ok(swing(() => {}).every((x) => x === 0))
+  for (const out of [
+    swing((m) => assert.equal(m.view.touch(bush, m.env), true)),
+    // A second push at the same instant is the same push.
+    swing((m) => (m.view.touch(bush, m.env), m.view.touch(bush, m.env))),
+    swing((m) => (m.env.moving = true)),
+  ]) {
+    // Away from the hero, who stands to the west of it, then back.
+    assert.ok(Math.max(...out) > 1.5 && Math.max(...out) < 3, `pushed to ${Math.max(...out)}`)
+    assert.ok(Math.min(...out) < -0.6, `swung back to ${Math.min(...out)}`)
+    assert.ok(Math.abs(out[119]) < 0.1)
+  }
+})
+
+test('a shaken tree in leaf is still a first time', () => {
+  const m = meadow()
+  const oak = specimensOf('valley').find((s) => s.kind === 'tree' && s.taxon !== 'pine' && s.taxon !== 'spruce')!
+  m.env.sky.dayOfYear = 200
+  assert.equal(m.view.touch(oak, m.env), true)
+  assert.deepEqual(m.firsts, ['first-shake'])
+})
+
+/** Runs the lead kin ahead of a hero who has just picked a clock, and gives its path. */
+function sendScout(o: Parameters<typeof meadow>[0] = {}) {
+  const m = meadow({ ...o, pip: true })
+  // The hero stands by a ripe clock and picks it.
+  const clock = (m.step(), m.view.debug.clocks().find((c) => c.head === 'clock' && !c.patch))
+  assert.ok(clock, 'a ripe clock stands in the valley')
+  m.env.hero = { x: clock.x + 10, y: clock.y }
+  m.env.partner = { x: clock.x - 22, y: clock.y }
+  m.step()
+  assert.equal(m.view.interact(m.env), true)
+  assert.equal(m.view.holding, true)
+  const path = [{ ...m.env.partner, hop: 0, face: 1 }]
+  for (let i = 0; i < 240; i++) {
+    m.step()
+    const at = m.view.partner()
+    assert.ok(at, 'the kin is off at play')
+    path.push(at)
+  }
+  return { m, path }
+}
+
+test('the lead kin trots ahead on real legs: no jumps, a push the ground can give, and a stop', () => {
+  for (const grip of [1, 0.3]) {
+    const { m, path } = sendScout({ grip })
+    let vx = 0,
+      vy = 0,
+      top = 0,
+      high = 0
+    for (let i = 1; i < path.length; i++) {
+      const ux = (path[i].x - path[i - 1].x) / H,
+        uy = (path[i].y - path[i - 1].y) / H
+      assert.ok(Math.hypot(ux - vx, uy - vy) <= 1100 * grip * H + 1e-6, `pushed ${Math.hypot(ux - vx, uy - vy) / H} at step ${i}`)
+      vx = ux
+      vy = uy
+      top = Math.max(top, Math.hypot(ux, uy))
+      high = Math.max(high, path[i].hop)
+    }
+    assert.ok(top > 60 && top <= 142 * 1.02, `top speed ${top}`)
+    assert.ok(high > 3.5 && high <= 4 + 1e-6, `bounced to ${high}`)
+    const end = path[path.length - 1]
+    // Downwind of the hero (the wind blows east) and at rest there.
+    assert.ok(end.x > m.env.hero.x + 30, `stopped at ${end.x - m.env.hero.x} east of the hero`)
+    assert.ok(Math.hypot(vx, vy) < 1)
+    assert.equal(end.face, -1)
+  }
+})
+
+test('a wall in its way stops the lead kin without letting it through', () => {
+  const { m, path } = sendScout()
+  const wall = m.env.hero.x + 5
+  assert.ok(path[path.length - 1].x > wall, 'with nothing in its way it goes past that line')
+  // The same trot again, with everything from just east of the hero closed.
+  const again = meadow({ pip: true, open: (x) => x < wall })
+  again.step()
+  again.env.hero = { ...m.env.hero }
+  again.env.partner = { x: path[0].x, y: path[0].y }
+  again.step()
+  assert.equal(again.view.interact(again.env), true)
+  for (let i = 0; i < 200; i++) {
+    again.step()
+    assert.ok(again.view.partner()!.x < wall)
+  }
+})
+
+/** The hero walks off to the east from a kin hidden in the grass. */
+function leaveBehind(walkOff: (m: ReturnType<typeof meadow>, i: number) => void, open?: (x: number, y: number) => boolean) {
+  const m = meadow({ wind: () => ({ x: 0, y: 0 }), open })
+  m.env.sky.weather.windSpeed = 0
+  m.step()
+  const path = [m.view.debug.state().shy!]
+  const seen: boolean[] = [true]
+  for (let i = 0; i < 60 * 40; i++) {
+    walkOff(m, i)
+    m.step()
+    const k = m.view.debug.state().shy!
+    path.push(k)
+    seen.push(k.x > m.env.cam.x && k.x < m.env.cam.x + m.env.w && k.y > m.env.cam.y && k.y < m.env.cam.y + m.env.h)
+  }
+  return { m, path, seen }
+}
+
+test('a shy kin left far behind runs after the hero on its own legs, round what stands in the way', () => {
+  // The hero goes round a long wall by its south end. The kin must go the same way: it cannot cross.
+  const open = (x: number, y: number) => !(Math.abs(x - 260) < 6 && y < 150)
+  const goal = [{ x: 180, y: 200 }, { x: 340, y: 200 }, { x: 340, y: 0 }, { x: 760, y: 0 }]
+  const { m, path } = leaveBehind((m) => {
+    const to = goal[0]
+    m.env.moving = !!to
+    if (!to) return
+    const d = Math.hypot(to.x - m.env.hero.x, to.y - m.env.hero.y),
+      s = Math.min(d, 104 * H)
+    if (d < 1) goal.shift()
+    else m.env.hero = { x: m.env.hero.x + ((to.x - m.env.hero.x) / d) * s, y: m.env.hero.y + ((to.y - m.env.hero.y) / d) * s }
+
+  }, open)
+  let most = 0
+  for (let i = 1; i < path.length; i++) {
+    most = Math.max(most, Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y) / H)
+    assert.ok(open(path[i].x, path[i].y), 'never inside the wall')
+  }
+  // Every unit of the way was run: 172 is its fastest gait.
+  assert.ok(most > 100 && most <= 172 * 1.02, `fastest ${most}`)
+  const end = path[path.length - 1]
+  assert.ok(Math.hypot(end.x - m.env.hero.x, end.y - m.env.hero.y) < 240, `ended ${Math.hypot(end.x - m.env.hero.x, end.y - m.env.hero.y)} from the hero`)
+})
+
+test('a shy kin with no way to follow turns up out of sight and never pops into view', () => {
+  // The hero is set down on the far side of a wall that has no end.
+  const open = (x: number) => Math.abs(x - 400) > 6
+  const { m, path, seen } = leaveBehind((m, i) => {
+    if (i === 60) m.env.hero = { x: 900, y: 0 }
+  }, open)
+  const jumps = path.flatMap((p, i) => (i && Math.hypot(p.x - path[i - 1].x, p.y - path[i - 1].y) > 172 * 1.02 * H + 1e-6 ? [i] : []))
+  assert.equal(jumps.length, 1, `moved unseen once: ${jumps}`)
+  assert.equal(seen[jumps[0]], false, 'and nobody saw it')
+  const end = path[path.length - 1]
+  assert.ok(Math.hypot(end.x - m.env.hero.x, end.y - m.env.hero.y) < 240)
+})
+
+test('a shy kin that comes into view on a bridge runs on to the bank before it hides', () => {
+  const b = bridges[0],
+    mid = river(b),
+    dry = (x: number, y: number) => !water(x, y)
+  const m = meadow({ wind: () => ({ x: 0, y: 0 }), open: dry })
+  m.env.sky.weather.windSpeed = 0
+  m.env.hero = { x: mid - 260, y: b }
+  m.step()
+  // The hero crosses, and stops where the edge of the view lies on the middle of the bridge.
+  let decked = 0
+  for (let i = 0; i < 60 * 30; i++) {
+    m.env.moving = m.env.hero.x < mid + 240
+    if (m.env.moving) m.env.hero = { x: m.env.hero.x + 104 * H, y: b }
+    m.step()
+    const k = m.view.debug.state().shy!
+    if (!dry(k.x, k.y)) {
+      decked++
+      assert.ok(onBridge(k.x, k.y), 'it crosses by the bridge')
+    }
+  }
+  assert.ok(decked > 5, 'it did cross the water: ' + decked)
+  const end = m.view.debug.state().shy!
+  assert.ok(end.x > mid && dry(end.x, end.y), `it hid on the far bank: ${end.x - mid} from the middle of the river`)
+  assert.ok(Math.hypot(end.x - m.env.hero.x, end.y - m.env.hero.y) > 30, 'and left the hero some room')
+})
+
+test('less motion changes what is drawn and nothing that happens', () => {
+  const run = (reduced: boolean) => {
+    // How a seed weaves goes by its number, so both runs count from the same one.
+    numbers.next = 0
+    const m = meadow({ reduced })
+    const out: unknown[] = []
+    for (let i = 0; i < 60 * 45; i++) {
+      // The hero strolls out and back, so that clocks are brushed, gusts pass and the kin comes and goes.
+      m.env.moving = i % 600 < 200
+      if (m.env.moving) m.env.hero = { x: m.env.hero.x + (i % 1200 < 600 ? 104 : -104) * H, y: m.env.hero.y }
+      if (i % 300 === 0) m.view.debug.dropSeed(m.env.hero.x + 30, m.env.hero.y)
+      m.step()
+      if (!reduced) m.view.lean(m.env, 40, 40, 'fern', 1)
+      if (i % 30 === 0) out.push([m.view.debug.state().shy, m.view.debug.seeds()])
+    }
+    return JSON.stringify([out, m.env.log.all()])
+  }
+  const quiet = run(true)
+  assert.match(quiet, /"kind":"landed"/)
+  assert.match(quiet, /"state":"chase"/)
+  assert.equal(quiet, run(false))
+})
+
+test('streaks ride the field: slow in a lee, quick in a gust, at the height the seeds fly at', () => {
+  const heights = new Set<number>()
+  // Half the wind to the north of the hero, twice as much to the south.
+  const m = meadow({
+    wind: (x, y, z) => {
+      heights.add(z)
+      return { x: y < 0 ? 2 : 8, y: 0 }
+    },
+  })
+  const slow: number[] = [],
+    fast: number[] = []
+  let last = new Map<number, { x: number; y: number }>()
+  for (let i = 0; i < 600; i++) {
+    m.step()
+    const now = m.view.debug.streaksNow()
+    for (const s of now) {
+      const was = last.get(s.id)
+      if (was && Math.abs(s.y) > 2) (s.y < 0 ? slow : fast).push((s.x - was.x) / H)
+    }
+    last = new Map(now.map((s) => [s.id, s]))
+  }
+  assert.ok(slow.length > 50 && fast.length > 50)
+  assert.ok(slow.every((v) => Math.abs(v - 2 * AIR) < 1e-6))
+  assert.ok(fast.every((v) => Math.abs(v - 8 * AIR) < 1e-6))
+  assert.ok(heights.has(STALK / AIR))
+})
+
+test('most streaks set off where the air moves freely, not in a lee', () => {
+  // The western half of the view lies in a lee.
+  const m = meadow({ wind: (x) => ({ x: x < 0 ? 1 : 5, y: 0 }) })
+  const seen = new Set<number>()
+  let lee = 0
+  for (let i = 0; i < 1200; i++) {
+    m.step()
+    for (const s of m.view.debug.streaksNow())
+      if (!seen.has(s.id)) {
+        seen.add(s.id)
+        if (s.x < 0) lee++
+      }
+  }
+  assert.ok(seen.size > 40)
+  // One in eight by chance: all three places drawn by lot lie in the lee.
+  assert.ok(lee > 0 && lee / seen.size < 0.3, `${lee} of ${seen.size} set off in the lee`)
 })

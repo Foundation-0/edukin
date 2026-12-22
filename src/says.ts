@@ -30,6 +30,8 @@ export interface QueueHooks {
   now(): number
   /** Runs `fn` after `ms`, and returns what calls it off. */
   after(ms: number, fn: () => void): () => void
+  /** True while the line cannot be seen, because the kin is talking. Its time does not run out until `release`. */
+  held?(): boolean
 }
 
 export function createQueue(h: QueueHooks) {
@@ -39,11 +41,11 @@ export function createQueue(h: QueueHooks) {
   const plan = () => {
     off?.()
     off = undefined
-    if (!up) return
+    if (!up || h.held?.()) return
     const read = readMs(up.text),
       // With something waiting a line goes once it has been read, otherwise it may stay as long as it was given.
       stay = waiting.length ? read : Math.max(read, up.ms)
-    off = h.after(Math.max(0, up.at + stay - h.now()), next)
+    off = h.after(Math.max(0, up.at + stay - h.now()), () => !h.held?.() && next())
   }
   const show = (line: Line) => {
     up = { ...line, at: h.now() }
@@ -66,7 +68,8 @@ export function createQueue(h: QueueHooks) {
         up = { text, ms, kind, at: h.now() }
         return plan()
       }
-      const read = !up || h.now() - up.at >= readMs(up.text)
+      // What cannot be seen has not been read.
+      const read = !up || (!h.held?.() && h.now() - up.at >= readMs(up.text))
       if (!read && kind === 'place') return
       // What waits its turn: this line, or the news on screen that an answer takes the place of too soon.
       const wait = read ? undefined : kind === 'news' ? { text, ms, kind } : up?.kind === 'news' ? up : undefined
@@ -76,6 +79,12 @@ export function createQueue(h: QueueHooks) {
       plan()
     },
     next,
+    /** The kin has done talking: the line that is up can be seen again, and has its whole time from now. */
+    release() {
+      if (!up) return
+      up.at = h.now()
+      plan()
+    },
     /** Everything said or waiting to be said is forgotten: a card or a battle has the screen now. */
     clear() {
       waiting = []
@@ -93,7 +102,7 @@ const IN = [
 ]
 
 /** The queue on the page: a line rises into place, and sinks away when it is done. */
-export function createSays(el: HTMLElement, o: { quiet(): boolean; asked(): void }) {
+export function createSays(el: HTMLElement, o: { quiet(): boolean; asked(): void; held?(): boolean }) {
   let leaving: Animation | undefined,
     cut = false
   const empty = () => {
@@ -103,6 +112,7 @@ export function createSays(el: HTMLElement, o: { quiet(): boolean; asked(): void
   }
   const queue = createQueue({
     now: () => performance.now(),
+    held: o.held,
     after: (ms, fn) => {
       const id = window.setTimeout(fn, ms)
       return () => clearTimeout(id)
@@ -124,6 +134,7 @@ export function createSays(el: HTMLElement, o: { quiet(): boolean; asked(): void
   el.addEventListener('click', () => queue.next())
   return {
     say: queue.say,
+    release: queue.release,
     /** Gone in the same moment, with nothing left waiting. */
     clear() {
       cut = true

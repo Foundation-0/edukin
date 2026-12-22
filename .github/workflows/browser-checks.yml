@@ -89,6 +89,8 @@ jobs:
       - run: npm run walk
       - run: npm run motion
       - run: npm run hand
+      - run: npm run hands
+      - run: npm run shows
       - run: npm run frame
       - run: npm run arc
       - if: failure()

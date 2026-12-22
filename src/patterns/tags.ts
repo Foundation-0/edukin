@@ -11,6 +11,7 @@ import type { EventKind } from '../field/places'
 import type { WonderId } from '../curiosity/types'
 import type { PatternId as LivingPatternId } from '../living/types'
 import type { FirstId } from '../play/firsts'
+import type { ShowId } from '../physics/shows'
 import { invariant } from '../backend/natsci/builders'
 import type { InvariantNode, LensProjection } from '../backend/types'
 
@@ -329,7 +330,18 @@ export const EVENT_TAGS: Record<EventKind, Tag> = {
   frost: t('heavy-settles', 'air'),
 }
 
-export type SourceKind = 'reaction' | 'first' | 'wonder' | 'living' | 'need' | 'event'
+/**
+ * The small experiments a kin runs with its own body, once the child has said why they came out as they did
+ * (src/physics/shows.ts). The leaves race because the water is quicker where the bed is deeper: a difference.
+ */
+export const SHOW_TAGS: Record<ShowId, Tag> = {
+  'show-downwind': t('wind-carries', 'air'),
+  'show-lee': t('wind-carries', 'plants'),
+  'show-rise': t('heat-hot-to-cold', 'air'),
+  'show-outside': t('difference-moves', 'water'),
+}
+
+export type SourceKind = 'reaction' | 'first' | 'wonder' | 'living' | 'need' | 'event' | 'show'
 const TABLES: Record<SourceKind, Record<string, Tag>> = {
   reaction: REACTION_TAGS,
   first: FIRST_TAGS,
@@ -337,6 +349,7 @@ const TABLES: Record<SourceKind, Record<string, Tag>> = {
   living: LIVING_TAGS,
   need: NEED_TAGS,
   event: EVENT_TAGS,
+  show: SHOW_TAGS,
 }
 /**
  * Sources kept out of "Seen this before". An earth bank works by a different mechanism wherever it lands (fuel taken
@@ -365,8 +378,8 @@ export const UNPAIRED: ReadonlySet<string> = new Set([
 ])
 /**
  * Sources that are the same thing seen twice, however different the pictures look. Every first time with the child's
- * own seeds is one dandelion in one wind, so two of them are never "seen before": the surprise is a second, different
- * thing that does the same. A frightened kin that calms down is one thing in the same way.
+ * own seeds, and every seed a kin lets go to show where the wind takes it, is one dandelion in one wind, so two of them
+ * are never "seen before": the surprise is a second, different thing that does the same. A frightened kin that calms down is one thing in the same way.
  */
 const THING: Record<string, string> = {
   'first:first-puff': 'dandelion-seed',
@@ -375,6 +388,8 @@ const THING: Record<string, string> = {
   'first:first-landing': 'dandelion-seed',
   'first:first-lift': 'dandelion-seed',
   'first:first-sky': 'dandelion-seed',
+  'show:show-downwind': 'dandelion-seed',
+  'show:show-lee': 'dandelion-seed',
   'first:first-friend': 'kin-calms',
   'first:first-still': 'kin-calms',
   'reaction:calm': 'kin-calms',
@@ -383,7 +398,8 @@ const THING: Record<string, string> = {
 /** What was really looked at. Explaining a thing to a kin (`told:kin:id`) is about that same thing again. */
 export function thingOf(source: string): string {
   const [kind, a, b] = source.split(':')
-  const of = kind !== 'told' ? source : Object.hasOwn(REACTION_TAGS, b) ? `reaction:${b}` : Object.hasOwn(NEED_TAGS, b) ? `need:${b}` : `event:${b}`
+  const kinds: SourceKind[] = ['reaction', 'need', 'show'],
+    of = kind !== 'told' ? source : `${kinds.find((k) => Object.hasOwn(TABLES[k], b)) ?? 'event'}:${b}`
   return Object.hasOwn(THING, of) ? THING[of] : of
 }
 /** The tag of one source, or null for an id the table does not know (including inherited keys like 'constructor'). */

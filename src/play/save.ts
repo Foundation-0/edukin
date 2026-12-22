@@ -1,5 +1,6 @@
 /** Play's part of the save: made fresh, and restored strictly so that a damaged record never costs the game. */
 import { halfH, halfW } from '../land'
+import { isShowId, type ShowId } from '../physics/shows'
 import { SOWN_MAX } from './clocks'
 import { FIRST_ORDER } from './firsts'
 import type { Play, Sown } from './types'
@@ -46,6 +47,10 @@ export function restorePlay(raw: unknown): Play {
   if (typeof r.held === 'string' && KEY.test(r.held)) play.held = r.held
   if (minute(r.left)) play.left = r.left
   if (r.nudged === true) play.nudged = true
+  if (Array.isArray(r.shown)) {
+    const shown = [...new Set((r.shown as unknown[]).filter((id): id is ShowId => isShowId(id)))]
+    if (shown.length) play.shown = shown
+  }
   const den = r.den as { x?: unknown; y?: unknown } | undefined
   if (den && onMap(den.x, den.y)) play.den = { x: den.x as number, y: den.y as number }
   return play

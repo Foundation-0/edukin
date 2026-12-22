@@ -19,7 +19,8 @@ import { foundText, placeText } from '../living/readingwords'
 import { wonderChances } from '../living/skyview'
 import { sightingPicture } from '../patterns/pictures'
 import { FIRST_TAGS, PATTERNS, WONDER_TAGS } from '../patterns/tags'
-import { FIRSTS, isFirst } from './firsts'
+import type { ShowId } from '../physics/shows'
+import { FIRSTS, isFirst, type FirstId } from './firsts'
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
@@ -122,14 +123,33 @@ export function postcardBack(g: Game, id: keyof typeof WONDERS): string {
 }
 
 /**
- * A question a sketch left open that the child has since answered for themselves, by working out the pattern behind it.
- * Only the sketches whose question the pattern really answers.
+ * The show of a kin that answers the question a first time left open (src/physics/shows.ts). Seeds shaken from a
+ * clock, and leaves from a tree, both go where the wind goes unless something stands in its way.
  */
-const SETTLED = new Set(['first-puff', 'first-shake', 'first-lift'])
-function workedOut(g: Game, id: keyof typeof FIRST_TAGS): string {
-  const p = FIRST_TAGS[id].pattern
-  if (!SETTLED.has(id) || !(g.linked ?? []).includes(p)) return ''
-  return `<button type="button" class="sk-link" data-act="page" data-id="fb-pg-${p}">You worked it out: ${esc(PATTERNS[p].name)}</button>`
+const ANSWERS: Partial<Record<FirstId, ShowId>> = {
+  'first-far': 'show-downwind',
+  'first-shake': 'show-lee',
+  'first-puff': 'show-lee',
+  'first-lift': 'show-rise',
+  'first-water': 'show-outside',
+}
+/** The sketches whose question a pattern really answers. */
+const SETTLED = new Set<FirstId>(['first-puff', 'first-shake', 'first-lift'])
+/**
+ * A question a sketch left open that the child has since answered for themselves. It stands there in the sentence they
+ * picked for their kin, and with a way to the page of the pattern behind it once they have worked that out too.
+ */
+function workedOut(g: Game, id: FirstId): string {
+  // The shelter of a tree belongs with the shaken tree. A child who never shook one finds it by their first clock.
+  const elsewhere = id === 'first-puff' && g.play?.firsts['first-shake'] !== undefined,
+    line = elsewhere ? undefined : toldOf(g).find((e) => e.id === ANSWERS[id])?.line,
+    p = FIRST_TAGS[id].pattern,
+    page = SETTLED.has(id) && (g.linked ?? []).includes(p)
+  return `${line ? `<p class="sk-know">I worked it out: ${esc(line)}</p>` : ''}${
+    page
+      ? `<button type="button" class="sk-link" data-act="page" data-id="fb-pg-${p}">${line ? 'See it in other places' : 'You worked it out'}: ${esc(PATTERNS[p].name)}</button>`
+      : ''
+  }`
 }
 
 export function sketchesPage(g: Game, view: SketchView = { turned: new Set(), older: false }): string {

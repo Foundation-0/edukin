@@ -3,7 +3,7 @@ import test from 'node:test'
 import { createQueue, readMs } from '../src/says'
 
 /** A queue with a clock the test turns by hand. */
-function stage() {
+function stage(held?: () => boolean) {
   let t = 0,
     due: { at: number; fn: () => void } | undefined
   const seen: string[] = []
@@ -11,6 +11,7 @@ function stage() {
     show: (text) => void seen.push(`${t} ${text}`),
     hide: () => void seen.push(`${t} -`),
     now: () => t,
+    held,
     after(ms, fn) {
       const mine = (due = { at: t + ms, fn })
       return () => {
@@ -138,4 +139,43 @@ test('repeats are not queued, two may wait at most, and clearing forgets them al
   assert.equal(s.q.text, '')
   s.to(60000)
   assert.equal(s.q.text, '')
+})
+
+test('a line said while the kin talks waits unseen, and has its whole time once the kin is done', () => {
+  let talking = true
+  const { q, seen, to } = stage(() => talking),
+    line = 'The flag hangs straight down.'
+  q.say(line, 5000, 'answer')
+  to(20000)
+  assert.equal(q.text, line, 'its time does not run out while nobody can see it')
+  talking = false
+  q.release()
+  to(20000 + Math.max(5000, readMs(line)) - 1)
+  assert.equal(q.text, line)
+  to(20000 + Math.max(5000, readMs(line)))
+  assert.equal(q.text, '')
+  assert.equal(seen.length, 2)
+  // Unseen is unread: a place walked into does not push it out, and news waits its turn.
+  talking = true
+  q.say(line, 5000, 'answer')
+  to(25500)
+  q.say('Willow Banks', 2000, 'place')
+  q.say('Frost is forming.', 2000, 'news')
+  assert.equal(q.text, line)
+  talking = false
+  q.release()
+  to(25500 + readMs(line))
+  assert.equal(q.text, 'Frost is forming.')
+  to(35000)
+  assert.equal(q.text, '')
+  // One that was up when the kin began to talk is kept as well.
+  q.say(line, 5000, 'answer')
+  to(36000)
+  talking = true
+  to(50000)
+  assert.equal(q.text, line)
+  talking = false
+  q.release()
+  to(70000)
+  assert.equal(q.text, '')
 })

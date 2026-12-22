@@ -7,9 +7,11 @@
 //      depth, open meadow is grass with no current, and the hero's own ground has a grip;
 //   3. a seed let go over the river comes down on the water, floats, and the current carries it downstream; the
 //      seeds in the air and on the water are counted in the physics state, and what happened is in the log;
-//   4. nothing that only lasts a moment (a velocity) is written into the game that gets saved.
+//   4. nothing that only lasts a moment (a velocity) is written into the game that gets saved;
+//   5. on a breezy hour the plants near the hero are springs, more than 20 of them, and are drawn leaning; with less
+//      motion asked for not one plant leans in 60 frames, no streak is drawn, and a seed let go still lands.
 //
-// Nothing is forced through a dev hook: the page's dev handle is only read.
+// Nothing is forced through a dev hook: the page's dev handle is only read, but for the hour in part 5.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { skipCreator } from './lib/creator.mjs'
@@ -204,6 +206,85 @@ try {
   for (const word of ['"vx"', '"vy"', '"vz"', '"vh"'])
     for (const [name, text] of Object.entries(kept)) assert.equal(text.includes(word), false, `no ${word} in the ${name === 'g' ? 'game' : 'save'}`)
   console.log('ok 4: no velocity is written into the game or its save')
+
+  // ---- 5. plants that bend, and less motion ----
+  await context.close()
+  /**
+   * Stands at home on a breezy sunny morning (the hour tests/engine.mjs uses) for 60 drawn frames. A plant that
+   * leans is stamped from the table of leaning pictures (src/engine/table.ts), so what gets painted into an empty
+   * table is what leaned.
+   */
+  const breezy = async (reducedMotion) => {
+    const quiet = await browser.newContext({
+      viewport: mobile ? { width: 390, height: 844 } : { width: 1280, height: 800 },
+      isMobile: mobile,
+      hasTouch: mobile,
+      reducedMotion,
+    })
+    const pg = await quiet.newPage()
+    pg.on('pageerror', (e) => errors.push('pageerror: ' + e.message))
+    await pg.addInitScript((r) => {
+      Math.random = () => r
+    }, RANDOM)
+    await pg.goto(base)
+    await skipCreator(pg)
+    await pg.locator('#hud .dial').waitFor()
+    await pg.evaluate(() => (window.edumonDev.g.living.t = 199280))
+    await pg.waitForTimeout(1500)
+    const seen = await pg.evaluate(
+      () =>
+        new Promise((done) => {
+          const d = window.edumonDev
+          // Trees are kept at the size they are drawn as well, whether or not they lean: those are not counted.
+          const table = d.engine.kept(),
+            get = table.get
+          let leaned = 0,
+            frames = 0
+          table.get = function (art, key, ...rest) {
+            if (!String(key).startsWith('size|')) leaned++
+            return get.call(this, art, key, ...rest)
+          }
+          const frame = () => {
+            if (++frames < 60) return requestAnimationFrame(frame)
+            table.get = get
+            done({ leaned, springs: d.play.state().springs, pool: d.physics.state().pools.springs, streaks: d.play.state().streaks })
+          }
+          requestAnimationFrame(frame)
+        }),
+    )
+    // A seed let go over the meadow comes down all the same. It is let go well out of the shy kin's sight, on the
+    // far side of the hero, or the kin would run and catch it before it lands.
+    const before = await pg.evaluate(() => {
+      const d = window.edumonDev,
+        had = d.play.seeds().map((q) => q.n)
+      const at = d.g.position,
+        k = d.play.state().shy
+      const dx = at.x - k.x,
+        dy = at.y - k.y,
+        far = Math.hypot(dx, dy) || 1
+      d.play.dropSeed(k.x + (dx / far) * 320, k.y + (dy / far) * 320)
+      return had
+    })
+    const seed = (await pg.evaluate(() => window.edumonDev.play.seeds())).find((q) => q.by === 'hero' && !before.includes(q.n))
+    assert.ok(seed, 'the seed is in the air')
+    let landed
+    for (let i = 0; i < 100 && !landed; i++) {
+      landed = (await pg.evaluate(() => window.edumonDev.physics.log())).find((f) => f.kind === 'landed' && f.id === seed.n)
+      if (!landed) await pg.waitForTimeout(100)
+    }
+    assert.ok(landed, `the seed lands (reduced motion: ${reducedMotion})`)
+    await quiet.close()
+    return seen
+  }
+  const windy = await breezy('no-preference')
+  assert.ok(windy.springs > 20, 'more than 20 plants near the hero are springs: ' + windy.springs)
+  assert.equal(typeof windy.pool, 'number', 'and the physics state counts them')
+  assert.ok(windy.leaned > 60, 'and they are drawn leaning: ' + windy.leaned)
+  const still = await breezy('reduce')
+  assert.equal(still.leaned, 0, 'with less motion no plant leans in 60 frames')
+  assert.equal(still.springs, 0, 'and none is kept as a spring')
+  assert.equal(still.streaks, 0, 'and no streak is drawn')
+  console.log(`ok 5: ${windy.springs} plants are springs in the breeze; with less motion none leans, and a seed still lands`)
 
   assert.deepEqual(errors, [], 'no errors on the page')
   console.log(`Passed: the physics clock and fields (${mobile ? 'touch' : 'mouse and keys'}).`)

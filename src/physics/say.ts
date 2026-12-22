@@ -6,11 +6,11 @@
  * which one. It never gives a reason. The reason is the child's to find; `confirmFor` gives it back only
  * after the child has picked it.
  *
- * Numbers are whole steps, whole hops and whole seconds, and the unit word matches the number ("1 step",
- * "2 steps"). One seed is "it" and more are "they". Where the facts name the thing (a tree or a rock), so does the
- * kin.
+ * Numbers are whole steps and whole seconds, and the unit word matches the number ("1 step", "2 steps"). One seed is
+ * "my seed", and "they" are as many as were really counted.
  *
- * Hand `lineFor` the facts of one run of a show. Where several seeds were let go at one spot, their mean counts.
+ * Hand `lineFor` the facts of one run of a show. When a part of a show has more than one fact, the newest
+ * is used.
  */
 import type { Fact } from './log'
 import type { ShowId } from './shows'
@@ -35,14 +35,10 @@ export const BANNED: readonly string[] = [
   'pressure',
 ]
 
-/** Drawn units as whole child steps, at least 1. Under half a step is not a step: see `HERE`. */
+/** Drawn units as whole child steps, at least 1. */
 export function steps(units: number): number {
   return Math.max(1, Math.round(units / STEP_UNITS))
 }
-
-/** One small hop of a kin, drawn units. The kin counts short flights in these, and can hop them out. */
-export const HOP_UNITS = 12
-const hops = (units: number): number => Math.max(1, Math.round(units / HOP_UNITS))
 
 /** Seeds that came down nearer than this to where they were let go did not travel, drawn units. */
 const HERE = STEP_UNITS / 2
@@ -51,61 +47,65 @@ const HERE = STEP_UNITS / 2
 const secs = (aloft: number): number => Math.max(1, Math.round(aloft))
 
 const stepWord = (n: number): string => (n === 1 ? '1 step' : `${n} steps`)
-const hopWord = (n: number): string => (n === 1 ? '1 hop' : `${n} hops`)
 const secWord = (n: number): string => (n === 1 ? '1 second' : `${n} seconds`)
-/** `n` is how many seeds there were. */
-const they = (n: number): string => (n === 1 ? 'it' : 'they')
-const They = (n: number): string => (n === 1 ? 'It' : 'They')
-const seeds = (n: number): string => (n === 1 ? 'seed' : 'seeds')
 
 /**
  * Every sentence a kin can say about a show, in one place. The functions take whole numbers. The wording
- * test walks this whole table, so a new line belongs here and nowhere else. `many` is how many seeds there were.
+ * test walks this whole table, so a new line belongs here and nowhere else.
  */
 export const LINES = {
-  downwind: (n: number, many: number): string => `${They(many)} came down ${stepWord(n)} that way.`,
-  downwindHere: (many: number): string => `${They(many)} came straight down.`,
-  wentUp: (many: number): string => `${They(many)} went up and I lost ${many === 1 ? 'it' : 'them'}.`,
+  downwind: (n: number): string => `They came down ${stepWord(n)} that way.`,
+  downwindOne: (n: number): string => `My seed came down ${stepWord(n)} that way.`,
+  /** Only one of them has come down. The others are up there yet, or out of sight. */
+  downwindFirst: (n: number): string => `One came down ${stepWord(n)} that way.`,
+  downwindHere: (): string => 'They came straight down.',
+  downwindHereOne: (): string => 'My seed came straight down.',
+  downwindHereFirst: (): string => 'One came straight down.',
+  downwindYes: (s: number): string => `Yes. The wind blew that way and they rode it for ${secWord(s)}.`,
+  downwindYesOne: (s: number): string => `Yes. The wind blew that way and carried it for ${secWord(s)}.`,
+  wentUp: (many: number): string => (many === 1 ? 'It went up and I lost it.' : 'They went up and I lost them.'),
   lost: (many: number): string => `I lost sight of ${many === 1 ? 'it' : 'them'}.`,
   stillUp: (many: number): string =>
     many === 1 ? 'It went up, and it is still up there.' : 'They went up, and they are still up there.',
-  downwindYes: (s: number, many: number): string =>
-    `Yes. The wind blew that way and ${they(many)} rode it for ${secWord(s)}.`,
-  lee: (a: number, b: number, many: number): string =>
-    `Out there my ${seeds(many)} flew ${hopWord(a)}. Back here ${they(many)} flew ${b}.`,
-  leeSame: (many: number): string => `${They(many)} flew about as far back here.`,
-  leeLittle: (many: number): string => `${They(many)} flew only a little less far back here.`,
-  leeMore: (many: number): string => `This time ${they(many)} flew farther back here.`,
-  leeYesTree: (): string => 'Yes. The tree breaks the wind, and slower air carries seeds less far.',
-  leeYesRock: (): string => 'Yes. The rock breaks the wind, and slower air carries seeds less far.',
-  riseUp: (up: number, many: number): string =>
-    `Over the rock ${up < many ? `${up} of my seeds` : `my ${seeds(many)}`} went up.`,
-  rise: (up: number, many: number, s: number): string =>
-    `${LINES.riseUp(up, many)} Over the grass ${they(many)} fell in ${secWord(s)}.`,
-  riseAway: (up: number, many: number, s: number): string =>
-    `${LINES.riseUp(up, many)} Away from the rock ${they(many)} fell in ${secWord(s)}.`,
-  riseLong: (a: number, b: number, many: number): string =>
-    `Over the rock my ${seeds(many)} stayed up ${secWord(a)}. Over the grass, only ${b}.`,
-  riseLongAway: (a: number, b: number, many: number): string =>
-    `Over the rock my ${seeds(many)} stayed up ${secWord(a)}. Away from it, only ${b}.`,
-  riseNone: (many: number): string =>
-    `${many === 1 ? 'Both' : 'They all'} came down. Nothing went up this time.`,
+  lee: (a: number, b: number): string => `Out there my seed flew ${stepWord(a)}. Back here it flew ${b}.`,
+  leeClose: (): string => 'Both fell close by.',
+  leeUp: (b: number): string => `Out there my seed went up and up. Back here it flew ${stepWord(b)}.`,
+  leeYes: (): string => 'Yes. The tree breaks the wind, and slower air carries a seed less far.',
+  riseUp: (): string => 'Over the rock my seed went up.',
+  rise: (s: number): string => `Over the rock my seed went up. Over the grass it fell in ${secWord(s)}.`,
+  riseAway: (s: number): string => `Over the rock my seed went up. Away from the rock it fell in ${secWord(s)}.`,
+  riseLong: (a: number, b: number): string =>
+    `Over the rock my seed stayed up ${secWord(a)}. Over the grass, only ${b}.`,
+  riseLongAway: (a: number, b: number): string =>
+    `Over the rock my seed stayed up ${secWord(a)}. Away from it, only ${b}.`,
+  riseNone: (): string => 'Both came down. Nothing went up this time.',
+  riseBoth: (): string => 'Both went up this time, over the rock and over the grass.',
+  riseGrass: (): string => 'Over the grass my seed went up. Over the rock it came down.',
   riseYes: (): string => 'Yes. The sun warms the rock. The rock warms the air, and warm air climbs.',
   outsideFar: (a: number, b: number): string => `The far leaf won. It took ${secWord(a)}. Mine took ${b}.`,
   outsideMine: (a: number, b: number): string =>
     `My leaf won. It took ${secWord(b)}. The far leaf took ${a}.`,
   outsideTie: (s: number): string => `Both leaves took ${secWord(s)}.`,
   outsideClose: (): string => 'They came in almost together.',
+  outsideBothStuck: (): string => 'Both leaves got stuck on the bank.',
   outsideStuck: (): string => 'Mine got stuck on the bank.',
   outsideFarStuck: (): string => 'The far leaf got stuck on the bank.',
   outsideYes: (): string => 'Yes. Round the outside of the bend the water is deeper and quicker.',
 } as const
 
-/** Seeds behind the tree must fly at most this share of the way the open ones flew, for shelter to be seen. */
-const LEE_SHARE = 0.72
-/** And fall short by at least this much, drawn units, so the two patches of seeds lie clearly apart. */
-const LEE_GAP = 13
-/** Seeds over the rock must stay up this many times as long as over the grass, if they do not rise. */
+/** What each show is called on a page of the field book, and what was seen in it. No reasons here either. */
+export const SHOW_WORDS: Readonly<Record<ShowId, { title: string; saw: string }>> = {
+  'show-downwind': { title: 'Where the seeds come down', saw: 'My kin shook a clock, and we watched where the seeds came down.' },
+  'show-lee': { title: 'Behind the tree', saw: 'My kin let one seed go in the open and one behind a tree.' },
+  'show-rise': { title: 'Up over the rock', saw: 'My kin let one seed go over a sunny rock and one beside it.' },
+  'show-outside': { title: 'The leaf race', saw: 'My kin raced two leaves round the bend of the river, and we watched.' },
+}
+
+/** "Close by" for the lee fallback: both seeds came down within this many steps. */
+const CLOSE_STEPS = 4
+/** "So close" beside the other seed: no more than this share of the way it flew. */
+const CLOSE_SHARE = 2 / 3
+/** A seed over the rock must stay up this many times as long as the other, if it does not rise. */
 const LONG_SHARE = 1.35
 /** Leaves that come in nearer together than this, seconds, have no winner. */
 const LEAF_GAP = 0.5
@@ -135,125 +135,103 @@ function mean(vals: readonly number[]): number | null {
   return sum / vals.length
 }
 
-/** How far, on the whole, the seeds were carried from where they were let go. */
-function carried(landed: readonly Fact[]): number | null {
+/** How far, on the whole, seeds were carried from where they were let go. */
+export function carried(landed: readonly Fact[]): number | null {
+  if (!landed.length) return null
   // Seeds that scatter all round went nowhere, however far each one flew: so the places are averaged first.
   if (landed.every((f) => f.from))
-    return Math.hypot(
-      mean(landed.map((f) => f.x - f.from!.x)) ?? NaN,
-      mean(landed.map((f) => f.y - f.from!.y)) ?? NaN,
-    )
+    return Math.hypot(mean(landed.map((f) => f.x - f.from!.x))!, mean(landed.map((f) => f.y - f.from!.y))!)
   return mean(landed.map((f) => f.far).filter(num))
-}
-
-/** The line for seeds that never came down. They "went up" only when they were measured to rise. */
-function gone(left: readonly Fact[]): string {
-  return left.every((f) => num(f.up) && f.up >= ROSE_AT) ? LINES.wentUp(left.length) : LINES.lost(left.length)
-}
-
-/**
- * What there is to tell when too few seeds came down to compare: some left, or warm air took some up and they are
- * flying yet. Null when nothing of the kind was measured.
- */
-function aloftYet(facts: readonly Fact[]): Reading | null {
-  const left = facts.filter((f) => f.kind === 'left')
-  if (left.length) return { line: gone(left), yes: null }
-  const down = new Set(facts.filter((f) => f.kind === 'landed').map((f) => f.id))
-  const up = new Set(facts.filter((f) => f.kind === 'rose' && !down.has(f.id)).map((f) => f.id))
-  return up.size ? { line: LINES.stillUp(up.size), yes: null } : null
 }
 
 interface Reading {
   line: string
   /** The line that gives the reason back, when the main outcome was measured. */
   yes: string | null
-  /** The question and the choices, when they differ from `EXPLAINS`. */
-  explain?: Partial<Explain>
+  /** The question, when it differs from the one in `EXPLAINS`. */
+  ask?: string
 }
 
 /**
- * What the facts of one show amount to: the line, and the confirm line when the main outcome was measured.
- * `margin` (1 or less) asks for that much more than the bare minimum before the main outcome counts.
+ * What there is to tell when too few seeds came down to compare: some left, or warm air took some up and they are
+ * flying yet. Null when nothing of the kind was measured. Seeds "went up" only when they were measured to rise.
  */
-function read(id: ShowId, all: readonly Fact[], margin = 1): Reading | null {
+function aloftYet(facts: readonly Fact[]): Reading | null {
+  const left = facts.filter((f) => f.kind === 'left')
+  if (left.length) {
+    const rose = left.every((f) => num(f.up) && f.up >= ROSE_AT)
+    return { line: (rose ? LINES.wentUp : LINES.lost)(left.length), yes: null }
+  }
+  const down = new Set(facts.filter((f) => f.kind === 'landed').map((f) => f.id))
+  const up = new Set(facts.filter((f) => f.kind === 'rose' && !down.has(f.id)).map((f) => f.id))
+  return up.size ? { line: LINES.stillUp(up.size), yes: null } : null
+}
+
+/** What the facts of one show amount to: the line, and the confirm line when the main outcome was measured. */
+function read(id: ShowId, all: readonly Fact[]): Reading | null {
   const facts = of(id, all)
   if (!facts.length) return null
-  const left = facts.filter((f) => f.kind === 'left')
   switch (id) {
     case 'show-downwind': {
       const landed = facts.filter((f) => f.kind === 'landed')
       const far = carried(landed)
       if (far === null || !Number.isFinite(far)) return aloftYet(facts)
-      const many = landed.length
-      if (far * margin < HERE) return { line: LINES.downwindHere(many), yes: null }
+      const seeds = new Set(facts.filter((f) => f.kind !== 'released').map((f) => f.id)).size
+      const one = landed.length === 1
+      if (far < HERE)
+        return {
+          line: (!one ? LINES.downwindHere : seeds === 1 ? LINES.downwindHereOne : LINES.downwindHereFirst)(),
+          yes: null,
+        }
       const aloft = mean(landed.map((f) => f.aloft).filter(num))
+      // A wrong idea is tried out with a single seed, and of several only one may have come down so far: "they" would
+      // be one too many.
+      const say = !one ? LINES.downwind : seeds === 1 ? LINES.downwindOne : LINES.downwindFirst
       return {
-        line: LINES.downwind(steps(far), many),
-        yes: aloft === null ? null : LINES.downwindYes(secs(aloft), many),
-        explain: many === 1 ? { ask: 'Why did it land over there?' } : undefined,
+        line: say(steps(far)),
+        yes: aloft === null ? null : (one ? LINES.downwindYesOne : LINES.downwindYes)(secs(aloft)),
+        ...(one ? { ask: 'Why did it land over there?' } : {}),
       }
     }
     case 'show-lee': {
-      const part = (tag: string) => facts.filter((f) => has(f, tag) && f.kind === 'landed' && num(f.far))
-      const open = part('show-lee:open')
-      const lee = part('show-lee:lee')
-      const a = mean(open.map((f) => f.far!))
-      const b = mean(lee.map((f) => f.far!))
-      if (a === null || b === null) return aloftYet(facts)
-      const many = Math.max(open.length, lee.length)
-      const what = lee.every((f) => has(f, 'show-lee:lee:rock')) ? 'rock' : 'tree'
-      if (b <= LEE_SHARE * margin * a && a - b >= LEE_GAP / margin && hops(a) > hops(b))
-        return {
-          line: LINES.lee(hops(a), hops(b), many),
-          yes: what === 'rock' ? LINES.leeYesRock() : LINES.leeYesTree(),
-          explain: {
-            ask:
-              many === 1
-                ? 'Why did my seed fall so close back here?'
-                : 'Why did my seeds fall so close back here?',
-            ...(what === 'rock' ? { choices: LEE_ROCK } : {}),
-          },
-        }
-      // Told as it was, with no reason to give: this time the shelter did not show.
-      if (a - b < HOP_UNITS / 2 && b - a < HOP_UNITS / 2) return { line: LINES.leeSame(many), yes: null }
-      return { line: a > b ? LINES.leeLittle(many) : LINES.leeMore(many), yes: null }
+      const open = newest(facts, 'show-lee:open', 'landed')
+      const lee = newest(facts, 'show-lee:lee', 'landed')
+      if (!open && lee && num(lee.far) && newest(facts, 'show-lee:open', 'rose'))
+        return { line: LINES.leeUp(steps(lee.far)), yes: null }
+      if (!open || !lee || !num(open.far) || !num(lee.far)) return aloftYet(facts)
+      const a = steps(open.far)
+      const b = steps(lee.far)
+      // "Close by" is only said when it is true. Two seeds that both flew far are told as they were measured.
+      if (a - b < 2 && a <= CLOSE_STEPS && b <= CLOSE_STEPS) return { line: LINES.leeClose(), yes: null }
+      // The child is asked why the seed "fell so close back here", so it has to have done so: 9 steps beside 11 is
+      // a true thing to say and nothing to ask about.
+      return { line: LINES.lee(a, b), yes: a - b >= 2 && b <= a * CLOSE_SHARE ? LINES.leeYes() : null }
     }
     case 'show-rise': {
-      const part = (tag: string, kind: Fact['kind']) => facts.filter((f) => has(f, tag) && f.kind === kind)
-      const up = part('show-rise:rock', 'rose').length
-      const rockDown = part('show-rise:rock', 'landed')
-      const grassDown = part('show-rise:grass', 'landed')
-      const down = mean(grassDown.map((f) => f.aloft).filter(num))
-      // Seeds beside the rock that went up too, or came down on a rock, or never came down, leave nothing honest
-      // to compare.
-      const fair =
-        down !== null &&
-        !part('show-rise:grass', 'rose').length &&
-        grassDown.every((f) => f.ground !== 'rock')
-      // It was "over the grass" only if grass is what they came down on. A path may run close by.
-      const grass = grassDown.every((f) => f.ground === 'grass')
-      const many = new Set(facts.filter((f) => has(f, 'show-rise:rock')).map((f) => f.id)).size
-      if (up > 0) {
-        if (!fair) return { line: LINES.riseUp(up, many), yes: null }
-        // One stray seed out of a pawful is not "the rock lifts seeds".
-        const most = up * 2 * margin >= many
-        return {
-          line: (grass ? LINES.rise : LINES.riseAway)(up, many, secs(down)),
-          yes: most ? LINES.riseYes() : null,
-          explain: riseAsk(many, up),
-        }
+      const rockUp = newest(facts, 'show-rise:rock', 'rose')
+      const rockDown = newest(facts, 'show-rise:rock', 'landed')
+      const grassUp = newest(facts, 'show-rise:grass', 'rose')
+      const grassDown = newest(facts, 'show-rise:grass', 'landed')
+      // A grass seed that went up too leaves nothing to ask about, but it is told as it was. The child came to see.
+      if (grassUp && (rockUp || rockDown))
+        return { line: rockUp ? LINES.riseBoth() : LINES.riseGrass(), yes: null }
+      // A seed that came down on another rock, or has not come down, is nothing to compare with.
+      const short = grassDown && grassDown.ground !== 'rock' && num(grassDown.aloft) ? grassDown.aloft : null
+      // It was "over the grass" only if grass is what it came down on. A path may run close by.
+      const grass = grassDown?.ground === undefined || grassDown.ground === 'grass'
+      if (rockUp) {
+        if (short === null) return { line: LINES.riseUp(), yes: null }
+        return { line: (grass ? LINES.rise : LINES.riseAway)(secs(short)), yes: LINES.riseYes() }
       }
-      const long = mean(rockDown.map((f) => f.aloft).filter(num))
-      if (long === null) return left.length ? { line: gone(left), yes: null } : null
-      if (fair && long * margin >= LONG_SHARE * down && secs(long) > secs(down))
+      if (!rockDown || !grassDown) return aloftYet(facts)
+      const long = num(rockDown.aloft) ? rockDown.aloft : null
+      if (short !== null && long !== null && long >= LONG_SHARE * short && secs(long) > secs(short))
         return {
-          line: (grass ? LINES.riseLong : LINES.riseLongAway)(secs(long), secs(down), many),
+          line: (grass ? LINES.riseLong : LINES.riseLongAway)(secs(long), secs(short)),
           yes: LINES.riseYes(),
-          explain: riseAsk(many, 0),
+          ask: 'Why did it stay up longer over the rock?',
         }
-      return grassDown.length && !part('show-rise:grass', 'rose').length
-        ? { line: LINES.riseNone(many), yes: null }
-        : null
+      return { line: LINES.riseNone(), yes: null }
     }
     case 'show-outside': {
       const far = newest(facts, 'show-outside:far', 'floated')
@@ -264,25 +242,21 @@ function read(id: ShowId, all: readonly Fact[], margin = 1): Reading | null {
         const sa = secs(a)
         const sb = secs(b)
         if (sa === sb) return { line: LINES.outsideTie(sa), yes: null }
-        if (Math.abs(a - b) * margin < LEAF_GAP) return { line: LINES.outsideClose(), yes: null }
+        if (Math.abs(a - b) < LEAF_GAP) return { line: LINES.outsideClose(), yes: null }
         // The reason is only given back when the winner was the leaf in the outer lane of a bend. A win by the
         // inside leaf is told as measured and nothing more.
         return a < b
           ? { line: LINES.outsideFar(sa, sb), yes: outer(far) ? LINES.outsideYes() : null }
           : { line: LINES.outsideMine(sa, sb), yes: outer(mine) ? LINES.outsideYes() : null }
       }
-      if (a !== null && newest(facts, 'show-outside:near', 'beached'))
-        return { line: LINES.outsideStuck(), yes: null }
-      if (b !== null && newest(facts, 'show-outside:far', 'beached'))
-        return { line: LINES.outsideFarStuck(), yes: null }
-      return null
+      const near = b === null && newest(facts, 'show-outside:near', 'beached')
+      const away = a === null && newest(facts, 'show-outside:far', 'beached')
+      if (near && away) return { line: LINES.outsideBothStuck(), yes: null }
+      if (near) return { line: LINES.outsideStuck(), yes: null }
+      return away ? { line: LINES.outsideFarStuck(), yes: null } : null
     }
   }
 }
-
-const riseAsk = (many: number, up: number): Partial<Explain> => ({
-  ask: `Why did ${many === 1 || up === 1 ? 'it' : 'they'} ${up ? 'go up' : 'stay up longer'} over the rock?`,
-})
 
 /**
  * The one outcome line for a show, built from its facts, or null when the facts do not hold enough to say
@@ -301,12 +275,6 @@ export function confirmFor(id: ShowId, facts: readonly Fact[]): string | null {
   return read(id, facts)?.yes ?? null
 }
 
-/** True when the facts show what the show is meant to teach, with room to spare. For trying a plan out. */
-export function clearly(id: ShowId, facts: readonly Fact[]): boolean {
-  return !!read(id, facts, CLEAR_MARGIN)?.yes
-}
-const CLEAR_MARGIN = 0.9
-
 export interface Explain {
   id: ShowId
   ask: string
@@ -317,23 +285,16 @@ export interface Explain {
   predict?: string
 }
 
-/** The choices of the shelter show when it was a rock that stood in the wind. */
-const LEE_ROCK: Explain['choices'] = [
-  'The rock is in the way of the wind.',
-  'Rocks pull the air in and hold on to it.',
-  'The wind stopped everywhere for a little while.',
-]
-
 /**
- * What to ask after a show, worded for what really happened in it: one seed or several, a tree or a rock. Null
- * when the show did not show it, for then there is nothing to explain.
+ * What to ask after a show, worded for what really happened in it: one seed or several, risen or only held up longer.
+ * Null when the show did not show it, for then there is nothing to explain.
  */
 export function explainFor(id: ShowId, facts: readonly Fact[]): Explain | null {
   const got = read(id, facts)
-  return got?.yes ? { ...EXPLAINS[id], ...got.explain } : null
+  return got?.yes ? { ...EXPLAINS[id], ...(got.ask ? { ask: got.ask } : {}) } : null
 }
 
-/** The questions as they stand for a pawful of seeds and a tree. `explainFor` fits them to what happened. */
+/** The questions as they stand when all went as it mostly does. `explainFor` fits them to what happened. */
 export const EXPLAINS: Record<ShowId, Explain> = {
   'show-downwind': {
     id: 'show-downwind',
@@ -348,7 +309,7 @@ export const EXPLAINS: Record<ShowId, Explain> = {
   },
   'show-lee': {
     id: 'show-lee',
-    ask: 'Why did my seeds fall so close back here?',
+    ask: 'Why did my seed fall so close back here?',
     choices: [
       'The tree is in the way of the wind.',
       'Trees pull the air in and hold on to it.',
@@ -358,7 +319,7 @@ export const EXPLAINS: Record<ShowId, Explain> = {
   },
   'show-rise': {
     id: 'show-rise',
-    ask: 'Why did they go up over the rock?',
+    ask: 'Why did it go up over the rock?',
     choices: [
       'The sun warms the rock, and warm air goes up.',
       'Rocks push seeds away from them, like the wrong end of a magnet.',

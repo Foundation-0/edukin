@@ -2,9 +2,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { airAt } from '../src/physics/air'
+import { BREATH_U0, breathe } from '../src/physics/hands'
 import { AIR } from '../src/physics/units'
 import { answerOf, heardBoth, touchVerb } from '../src/play/answers'
-import { BREATH_ALL, BREATH_IN, BREATH_OUT, breathAt, breathPose, lettingTimes, mouthWay, puffOf, type Breath } from '../src/play/breath'
+import { BREATH_ALL, BREATH_IN, BREATH_OUT, breathAt, breathPose, lettingTimes, mouthWay, type Breath } from '../src/play/breath'
 import { BRUSH } from '../src/play/clocks'
 import { FALL, HAND, release, stepSeeds, type SeedAir } from '../src/play/seeds'
 import { brushes, pickSpot } from '../src/play/stand'
@@ -24,11 +25,13 @@ function blown(windSpeed: number, way: 1 | -1, seed = 7) {
   const rand = dice(seed),
     breeze = { windFrom: 270, windSpeed },
     seeds = release({ x: 0, y: 0 }, HAND, 13, 'hero', rand),
-    breath: Breath = { at: { x: -15 * way, y: 0 }, dir: { x: way, y: 0 }, t: 0 }
+    breath: Breath = { at: { x: -15 * way, y: 0 }, dir: { x: way, y: 0 }, k: 0 },
+    lungs = { air: 1 }
+  let t = 0
   lettingTimes(13, rand).forEach((t, i) => (seeds[i].age = -t))
   const air: SeedAir = {
     wind: (x, y, z = 1) => {
-      const w = airAt({ breeze, t: breath.t }, x, y, z),
+      const w = airAt({ breeze, t }, x, y, z),
         b = breathAt(breath, x, y, z * AIR - 19)
       return { x: w.x + b.x, y: w.y + b.y }
     },
@@ -41,8 +44,10 @@ function blown(windSpeed: number, way: 1 | -1, seed = 7) {
     down,
     run(seconds: number) {
       for (let i = 0; i < Math.round(seconds * 60); i++) {
-        breath.t += 1 / 60
-        for (const d of stepSeeds(seeds, 1 / 60, air)) down.push({ x: d.x, t: breath.t })
+        t += 1 / 60
+        // One whole breath from full lungs, as the child's own is.
+        breath.k = breathe(lungs, t >= BREATH_IN && t < BREATH_IN + BREATH_OUT, 1, 1 / 60) / BREATH_U0
+        for (const d of stepSeeds(seeds, 1 / 60, air)) down.push({ x: d.x, t })
       }
       return this
     },
@@ -107,15 +112,24 @@ test('each seed falls at its own speed, close to the usual one, and no swirl of 
 })
 
 test('a breath reaches out the way the hero faces, fades with distance, and is over when the lungs are empty', () => {
-  const b: Breath = { at: { x: 0, y: 0 }, dir: mouthWay('left'), t: BREATH_IN + 0.3 }
+  const b: Breath = { at: { x: 0, y: 0 }, dir: mouthWay('left'), k: 0.8 }
   const near = breathAt(b, -10, 0),
     far = breathAt(b, -50, 0)
   assert.ok(near.x < -3 && near.y === 0, 'strong at the clock: ' + near.x)
   assert.ok(far.x < 0 && Math.abs(far.x) < Math.abs(near.x) / 3, 'weak a few steps off')
   assert.ok(Math.abs(breathAt(b, 20, 0).x) === 0, 'nothing behind')
   assert.ok(Math.abs(breathAt(b, -10, 30).x) < 0.1, 'nothing to the side')
-  assert.equal(puffOf(0), 0)
-  assert.equal(puffOf(BREATH_IN + BREATH_OUT), 0)
+  assert.equal(breathAt({ ...b, k: 0 }, -10, 0).x, 0, 'no air, no breath')
+  // The lungs give it: hard at first, softer as they empty, and next to nothing is left after one whole breath.
+  const lungs = { air: 1 },
+    first = breathe(lungs, true, 1, 1 / 60)
+  let last = first
+  for (let t = 0; t < BREATH_OUT; t += 1 / 60) {
+    const u = breathe(lungs, true, 1, 1 / 60)
+    assert.ok(u <= last, 'it only gets softer')
+    last = u
+  }
+  assert.ok(last < first / 2 && lungs.air < 0.15, `spent: ${last} m/s, ${lungs.air} left`)
   assert.ok(breathPose(0) && breathPose(BREATH_IN + 0.1)!.lean > 0, 'the hero draws breath, then leans in')
   assert.equal(breathPose(BREATH_ALL), undefined)
 })

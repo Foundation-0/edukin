@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { companion } from '../src/game'
 import { loadGame, saveGame } from '../src/game'
+import { EXPLAINS } from '../src/physics/say'
+import { SHOW_IDS } from '../src/physics/shows'
 import { CALM_TEACH, GOAL_REACTIONS, MAX_EXPLAINED, TEACH, explainStep, NEXT_IDEAS, reflectStep, restoreExplained, rngFrom, type ExplainInput } from '../src/field/teach'
 import { understoodBy } from '../src/curiosity/emergence'
 import { REACTIONS } from '../src/field/surfaces'
@@ -114,6 +116,18 @@ test('restoreExplained drops junk and caps its length', () => {
   const out = restoreExplained(many)
   assert.equal(out.length, MAX_EXPLAINED)
   assert.equal(out[out.length - 1].t, MAX_EXPLAINED + 49, 'the newest are kept')
+})
+
+test('what the child told a kin about its own show is kept, by the id of the show', () => {
+  const x = EXPLAINS['show-downwind']
+  const said = { kin: 'pip', id: 'show-downwind', line: x.choices[x.right], t: 700, at: { x: 3, y: 4 } }
+  assert.deepEqual(restoreExplained([said]), [said])
+  // Every show's right sentence fits, and an id that is no show and no reaction is still dropped.
+  for (const id of SHOW_IDS) {
+    const e = { kin: 'dew', id, line: EXPLAINS[id].choices[EXPLAINS[id].right], t: 1 }
+    assert.deepEqual(restoreExplained([e]), [e])
+  }
+  assert.deepEqual(restoreExplained([{ ...said, id: 'show-nothing' }, { ...said, id: 'show-' }, { ...said, id: ['show-lee'] }]), [])
 })
 
 test('what the child explained survives a save', () => {

@@ -30,10 +30,12 @@ import { eventLog, type EventLog, type Fact } from '../src/physics/log'
 import type { Vec } from '../src/physics/num'
 import type { Fields, GroundInfo, GroundKind } from '../src/physics/types'
 import { AIR, BODY, G, G_BODY, H, WATER } from '../src/physics/units'
-import { bendsNear, RACE } from '../src/physics/shows'
+import { RACE } from '../src/physics/shows'
+import { bendK } from '../src/physics/water'
 import { halfH, halfW, onBridge, water } from '../src/land'
 import { mulberry32 } from '../src/physics/num'
-import { overWater, throwOf } from '../src/physics/hands'
+import { throwOf } from '../src/physics/hands'
+import { HAND_UP, LOOSE_MAX, LOOSE_REACH, MOVING_MAX, SKIM_SPEED, createLoose, skim, type LooseWorld } from '../src/play/loose'
 import { LANDMARKS } from '../src/curiosity/geography'
 import { RIVER, valley, walkable } from './valley-fields'
 
@@ -1009,7 +1011,7 @@ function stands(n: number, seed: number, fits: (x: number, y: number) => boolean
 }
 const toss = (p: Vec, speed: number, way: number, kind: Heavy['kind'] = 'pebble'): Heavy => {
   const th = throwOf({ x: Math.cos(way), y: Math.sin(way) }, speed / 5, { x: 0, y: 0 })
-  return heavy({ kind, x: p.x, y: p.y, z: th.h * BODY, vx: th.vx, vy: th.vy, vz: th.vz })
+  return heavy({ kind, x: p.x, y: p.y, z: HAND_UP, vx: th.vx, vy: th.vy, vz: th.vz })
 }
 
 test('real map: a thing let go beside a tree or a rock flies off, though the ground reads as wall there', () => {
@@ -1081,15 +1083,15 @@ test('real map: a stone skips across the real river and on the pond, when it is 
     if (walkable(p.x, p.y)) spots.push({ p, way: a + Math.PI })
   }
   assert.ok(spots.length > 100)
-  for (const speed of [5, 6.5, 8]) {
+  // A pull alone reaches 5 m/s and is a lob. It takes a flick on top of it to skip a stone.
+  for (const speed of [SKIM_SPEED + 0.05, 6.5, 8]) {
     let skipped = 0
     for (const { p, way } of spots) {
       const dir = { x: Math.cos(way), y: Math.sin(way) }
-      assert.ok(overWater(p, dir, water))
       const hand = ((speed - 5) * BODY) / 0.9
-      const th = throwOf(dir, 1, { x: dir.x * hand, y: dir.y * hand }, true)
+      const th = skim(throwOf(dir, 1, { x: dir.x * hand, y: dir.y * hand }), 'pebble', p, real)
       assert.ok(Math.abs(th.speed - speed) < 1e-9)
-      const b = send(heavy({ x: p.x, y: p.y, z: th.h * BODY, vx: th.vx, vy: th.vy, vz: th.vz }))
+      const b = send(heavy({ x: p.x, y: p.y, z: HAND_UP, vx: th.vx, vy: th.vy, vz: th.vz }))
       if (b.skips > 0) skipped++
     }
     assert.ok(skipped >= 0.97 * spots.length, `at ${speed} m/s ${skipped} of ${spots.length} skipped`)
@@ -1097,7 +1099,7 @@ test('real map: a stone skips across the real river and on the pond, when it is 
 })
 
 test('real map: things reach the water over the bank, and float until they meet a bank', () => {
-  // The strip of bank that reads as wall beside the water used to throw things back.
+  // The strip of bank that reads as wall beside the water must not throw things back.
   let wet = 0
   let all = 0
   for (let y = -700; y < 860; y += 13) {
@@ -1206,12 +1208,29 @@ test('a leaf on the water is timed over the finish line, once, at any step', () 
   assert.equal(b.state, 'sunk')
 })
 
+/** Every full bend of the river, with the race inside it. */
+function fullBends(): { x: number; y: number; half: number; k: number }[] {
+  const out: { x: number; y: number; half: number; k: number }[] = []
+  let k = 0
+  let from = 0
+  for (let y = -960; y <= 1000; y += 2) {
+    const b = RIVER.runs(y) ? bendK(RIVER.curvature(y)) : 0
+    const full = Math.abs(b) === 1 ? b : 0
+    if (full !== k) {
+      k = full
+      from = y
+    }
+    if (full !== 0 && y - from === RACE) out.push({ x: RIVER.centre(from), y: from, half: RIVER.half(from), k })
+  }
+  return out
+}
+
 test('real map: on every full bend the leaf on the outside comes in first', () => {
-  const bends = bendsNear(RIVER, 60, 900)
+  const bends = fullBends()
   assert.ok(bends.length >= 18, `${bends.length} bends`)
   let races = 0
   let won = 0
-  // A hard wind can blow a leaf ashore. The scout finds that out beforehand (see the shows test), so the days here
+  // A hard wind can blow a leaf ashore. The kin thinks that through beforehand (see the runner test), so the days here
   // are ones of light wind.
   for (const [seed, minute] of [
     [7, NOON],
@@ -1246,4 +1265,105 @@ test('ROLL_FREE: an ordinary roll is over before the ground starts to take hold'
   const log = eventLog()
   run(thrown(5, 20, 12), world(), log, 10)
   assert.ok(log.last('rested')!.aloft! < ROLL_FREE)
+})
+
+// ---------------------------------------------------------------------------------------------------------
+// The loose things about the hero (src/play/loose.ts)
+// ---------------------------------------------------------------------------------------------------------
+
+const OPEN_GROUND: LitterProbe = { ground: 'path', underTree: false, underConifer: false, nearWater: false }
+const about = (hero: Vec, fields: Fields & { t: number }, log: EventLog = eventLog()): LooseWorld => ({
+  seed: 42,
+  sim: fields.t,
+  hero,
+  fields,
+  log,
+  probe: () => OPEN_GROUND,
+})
+
+test('loose things keep near the hero, no more than 24, each with the same id and place when the hero comes back', () => {
+  const pool = createLoose()
+  const hero = { x: 0, y: 0 }
+  const f = world()
+  for (let i = 0; i < 90; i++) pool.step(H, about(hero, f))
+  const here = pool.list().map((t) => ({ id: t.id, key: t.key, x: t.x, y: t.y }))
+  assert.ok(here.length > 8 && here.length <= LOOSE_MAX, 'things: ' + here.length)
+  for (const t of here) assert.ok(Math.hypot(t.x, t.y) <= LOOSE_REACH)
+  // One is moved, the hero goes away and comes back.
+  const near = pool.nearest(hero, LOOSE_REACH)!
+  assert.ok(pool.take(near.id))
+  assert.equal(pool.take(here.find((t) => t.id !== near.id)!.id), false, 'one thing at a time')
+  pool.drop(about(hero, f), { x: 15, y: 5 })
+  for (let i = 0; i < 90; i++) pool.step(H, about(hero, f))
+  hero.x = 3000
+  for (let i = 0; i < 90; i++) pool.step(H, about(hero, f))
+  assert.ok(pool.list().every((t) => !here.some((q) => q.id === t.id)), 'the far ones are put away')
+  hero.x = 0
+  for (let i = 0; i < 90; i++) pool.step(H, about(hero, f))
+  for (const q of here) {
+    const t = pool.list().find((r) => r.key === q.key)!
+    assert.ok(t, q.key + ' is back')
+    assert.equal(t.id, q.id)
+    if (q.id !== near.id) assert.deepEqual({ x: t.x, y: t.y }, { x: q.x, y: q.y })
+    else assert.ok(Math.hypot(t.x - 15, t.y - 5) < 6, 'the moved one lies where it was left')
+  }
+  // A new pool for the same seed lays them out the same.
+  const again = createLoose()
+  for (let i = 0; i < 90; i++) again.step(H, about({ x: 0, y: 0 }, f))
+  assert.deepEqual(again.list().map((t) => t.key + t.x).sort(), here.map((t) => t.key + t.x).sort())
+})
+
+test('no more than eight things move at once: the one longest afloat goes out of sight', () => {
+  const pool = createLoose()
+  const f = world({ kind: () => 'water' })
+  const w = about({ x: 0, y: 0 }, f)
+  const ids = Array.from({ length: MOVING_MAX }, (_, i) => pool.put('stick', i * 9, 0, w, { vx: 0, vy: 0, vz: 0 }))
+  for (let i = 0; i < 60; i++) pool.step(H, w)
+  assert.equal(pool.list().filter((t) => t.state === 'float').length, MOVING_MAX)
+  const id = pool.put('pebble', 5, 40, w)
+  assert.ok(pool.take(id))
+  assert.ok(pool.toss(w, { x: 0, y: 0 }, throwOf({ x: 1, y: 0 }, 0.5, { x: 0, y: 0 })))
+  const moving = pool.list().filter((t) => ['air', 'roll', 'float'].includes(t.state))
+  assert.equal(moving.length, MOVING_MAX)
+  assert.ok(ids.filter((n) => pool.get(n)).length === MOVING_MAX - 1)
+})
+
+test('a thrown leaf goes where the wind goes, floats without soaking, and is written down as a leaf', () => {
+  const pool = createLoose()
+  const log = eventLog()
+  const f = world({ wind: () => ({ x: 0, y: 4 }), kind: (_x, y) => (y > 10 ? 'water' : 'grass'), current: { x: 0, y: 0.5 } })
+  const w = about({ x: 0, y: 0 }, f, log)
+  const id = pool.put('leaf', 0, 0, w)
+  pool.take(id)
+  pool.toss(w, { x: 0, y: 0 }, throwOf({ x: 1, y: 0 }, 1, { x: 200, y: 0 }))
+  for (let i = 0; i < 60 * 8; i++) {
+    f.t += H
+    pool.step(H, { ...w, sim: f.t })
+  }
+  const t = pool.get(id)!
+  assert.ok(t.y > 40 && Math.abs(t.x) < 12, `it did not go the way it was thrown: ${t.x}, ${t.y}`)
+  assert.equal(t.state, 'float', 'eight seconds on, still afloat')
+  assert.deepEqual([...new Set(log.all().map((q) => q.what))], ['leaf'])
+  assert.deepEqual(log.all().map((q) => q.kind), ['thrown', 'splashed'])
+})
+
+test('a hard pebble throw toward water leaves the hand low enough to skip, and no other throw is changed', () => {
+  const river = world({ kind: (x) => (x > 12 && x < 80 ? 'water' : 'grass') })
+  const from = { x: 0, y: 0 }
+  for (const speed of [5.7, 6.5, 8]) {
+    const t = throwOf({ x: 1, y: 0 }, 1, { x: ((speed - 5) * BODY) / 0.9, y: 0 })
+    const s = skim(t, 'pebble', from, river)
+    assert.ok(Math.abs(s.speed - t.speed) < 1e-9 && s.loft <= 0, 'the same speed, let go low')
+    assert.ok(Math.abs(Math.hypot(s.vx, s.vy, s.vz) - Math.hypot(t.vx, t.vy, t.vz)) < 1e-6)
+    const log = eventLog()
+    const b: Heavy = { id: 1, kind: 'pebble', state: 'air', x: 0, y: 0, z: HAND_UP, vx: s.vx, vy: s.vy, vz: s.vz, skips: 0, age: 0, by: 'hero', ox: 0, oy: 0, t0: 0 }
+    for (let i = 0; i < 200; i++) stepHeavy(b, H, river, log)
+    assert.ok(log.last('skipped'), 'it skips at ' + speed)
+  }
+  const hard = throwOf({ x: 1, y: 0 }, 1, { x: 300, y: 0 })
+  assert.equal(skim(hard, 'stick', from, river), hard)
+  assert.equal(skim(hard, 'pebble', from, world()), hard, 'no water ahead')
+  assert.equal(skim(hard, 'pebble', { x: 200, y: 0 }, river), hard, 'water behind')
+  const soft = throwOf({ x: 1, y: 0 }, 0.6, { x: 0, y: 0 })
+  assert.equal(skim(soft, 'pebble', from, river), soft)
 })

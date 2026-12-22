@@ -15,13 +15,13 @@ import type { Point } from '../land'
 
 /** Seconds of drawing breath in, with the clock coming to the lips, before the first seed goes. */
 export const BREATH_IN = 0.12
-/** Seconds the breath lasts after that. */
-export const BREATH_OUT = 1.4
+/** Seconds a whole breath lasts after that: full lungs are as good as empty then (src/physics/hands.ts). */
+export const BREATH_OUT = 1.28
 /** Seconds the bare stalk is held out afterwards, looked at, and dropped. */
 export const STALK_KEPT = 0.75
 export const BREATH_ALL = BREATH_IN + BREATH_OUT + STALK_KEPT
 
-/** Speed of the breath where the clock is held, metres a second: enough to pull every seed off a picked head. */
+/** Speed of a full breath where the clock is held, metres a second. */
 const LIPS = 4.8
 /** Drawn units from the lips over which the breath keeps that speed. */
 const CORE = 13
@@ -34,32 +34,28 @@ export interface Breath {
   at: Point
   /** The way it is blown, as a unit vector. */
   dir: Point
-  /** Seconds since the button was pressed. */
-  t: number
+  /** How hard it is blown now, 0 to 1: the speed at the lips as a share of the fastest (`breathe` in physics/hands.ts). */
+  k: number
 }
 
 /** The way a hero facing `facing` blows. */
 export const mouthWay = (facing: 'down' | 'up' | 'left' | 'right'): Point =>
   facing === 'left' ? { x: -1, y: 0 } : facing === 'right' ? { x: 1, y: 0 } : { x: 0, y: facing === 'up' ? -1 : 1 }
 
-/** How strong the breath is now, 0 to 1: quickly up, and fading as the lungs empty. */
-export function puffOf(t: number): number {
-  const u = (t - BREATH_IN) / BREATH_OUT
-  if (!(u >= 0 && u < 1)) return 0
-  return Math.min(1, u * 9) * (1 - 0.55 * u) * Math.min(1, (1 - u) * 6)
-}
-
 /**
  * The air a breath adds at a spot, in metres a second, with `z` its part upward. `up` is how far the spot is above the
  * lips, in drawn units. Nothing behind the lips or to the side. It flows straight away from the mouth, so what is above
  * the middle of it is carried a little up, and what is below it a little down.
+ *
+ * GAME RULE, not physics: this is the breath as wide as the clock and its seeds are drawn, and only seeds from a hand
+ * and spores feel it so. Everything else feels the narrow jet it stands for (`jetAt` in physics/air.ts).
  */
 export function breathAt(b: Breath, x: number, y: number, up = 0): Point & { z: number } {
-  const k = puffOf(b.t),
+  const k = b.k,
     dx = x - b.at.x,
     dy = y - b.at.y,
     along = dx * b.dir.x + dy * b.dir.y
-  if (k <= 0 || !(along >= -2)) return { x: 0, y: 0, z: 0 }
+  if (!(k > 0) || !(along >= -2)) return { x: 0, y: 0, z: 0 }
   const side = -dx * b.dir.y + dy * b.dir.x,
     across = Math.hypot(side, up),
     half = NARROW + SPREAD * Math.max(0, along),

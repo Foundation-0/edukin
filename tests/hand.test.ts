@@ -4,19 +4,19 @@ import test from 'node:test'
 import {
   FINGER_PX,
   HOLD,
-  SLIDE_PX,
   SLOW_TAP,
   around,
   hits,
   leads,
   press,
-  slide,
   wasTap,
   wayRound,
 } from '../src/play/finger'
-import { doingWords, sameDoing } from '../src/play/doing'
+import { LOOSE_NAMES, doingWords, sameDoing } from '../src/play/doing'
 import { chooseInteraction } from '../src/play/priority'
-import { createPebbles } from '../src/play/pebble'
+import { createLoose, skim } from '../src/play/loose'
+import { createRings } from '../src/play/rings'
+import { TAP_PX, lobTo, recogniser } from '../src/physics/hands'
 import { Trails, river, water } from '../src/land'
 import { eventLog } from '../src/physics/log'
 import type { Fields } from '../src/physics/types'
@@ -26,14 +26,13 @@ const at = (x: number, y: number) => ({ x, y })
 
 test('a quick press is a tap, wherever it lands', () => {
   for (const bare of [true, false]) {
-    const p = press(1, at(10, 10), 5, bare)
-    slide(p, at(12, 13))
+    const p = press(5, bare)
     assert.equal(leads(p, 5.1), false)
     assert.equal(wasTap(p, 5.1), true)
   }
 })
 test('holding the ground leads, and a slow tap on it is still a tap', () => {
-  const p = press(1, at(10, 10), 5, true)
+  const p = press(5, true)
   assert.equal(leads(p, 5 + HOLD - 0.01), false)
   assert.equal(leads(p, 5 + HOLD + 0.001), true)
   assert.equal(
@@ -44,19 +43,20 @@ test('holding the ground leads, and a slow tap on it is still a tap', () => {
   assert.equal(wasTap(p, 5 + SLOW_TAP + 0.05), false, 'a real lead ends where the finger lifts')
 })
 test('holding a thing waits for the finger to lift, however long that is', () => {
-  const p = press(1, at(10, 10), 5, false)
+  const p = press(5, false)
   assert.equal(leads(p, 9), false)
   assert.equal(wasTap(p, 9), true)
 })
-test('sliding leads from anywhere, at once, and is never a tap', () => {
-  for (const bare of [true, false]) {
-    const p = press(1, at(10, 10), 5, bare)
-    slide(p, at(10 + SLIDE_PX, 10))
-    assert.equal(leads(p, 5.02), true)
-    // Coming back to where it began does not turn it into a tap again.
-    slide(p, at(10, 10))
-    assert.equal(wasTap(p, 5.05), false)
-  }
+test('sliding away from the hero leads, at once, and is never a tap', () => {
+  const hands = recogniser(),
+    w = { hero: at(0, 0), held: 'none' as const, looseAt: () => undefined, scale: 1, off: false }
+  hands.down(at(80, 40), 5, w)
+  assert.equal(hands.move(at(82, 43), 5.05, w), null, 'a finger that rolls a little is still tapping')
+  assert.equal(hands.move(at(80 + TAP_PX, 40), 5.1, w)?.kind, 'lead')
+  // Coming back to where it began does not turn it into a tap again.
+  hands.move(at(80, 40), 5.15, w)
+  assert.equal(hands.up(at(80, 40), 5.2, w)?.kind, 'lead')
+  assert.equal(hands.swallowClick(), true)
 })
 test('a small box is as big as a finger for a finger, and no bigger than it is for a mouse', () => {
   const box = { x: 100, y: 100, w: 40, h: 17 }
@@ -124,6 +124,7 @@ test('the button names what it does and what it does it to', () => {
   assert.equal(doingWords({ act: 'examine', name: 'Oak' }), 'Examine · Oak')
   assert.equal(doingWords({ act: 'ask', name: 'Spriglet' }), 'Ask Spriglet')
   assert.equal(doingWords({ act: 'take', name: 'Tally counter' }), 'Pick up · Tally counter')
+  assert.equal(doingWords({ act: 'throw', name: LOOSE_NAMES.pebble }), 'Throw · Pebble')
   assert.equal(doingWords({ act: 'visit', name: 'Read sign' }), 'Read sign')
   assert.match(doingWords({ act: 'pick' }), /^Pick/)
   assert.match(doingWords({ act: 'another' }), /another/)
@@ -176,21 +177,36 @@ const pond = (speed: number | null): Fields => ({
   depth: (x) => (x > 0 ? 1 : 0),
   ground: (x) => ({ kind: x > 0 ? 'water' : x > -20 ? 'grass' : 'wall', slope: at(0, 0), grip: 1, wet: 0 }),
 })
+/** A pebble lobbed at a spot by a hero with empty hands, and the rings it makes. */
 const throwOne = (to: { x: number; y: number }, speed: number | null, from = at(-10, 0)) => {
-  const pebbles = createPebbles(),
+  const loose = createLoose(),
+    rings = createRings(),
     log = eventLog(),
-    f = pond(speed),
-    wet: { x: number; y: number }[] = [],
+    f = pond(speed)
+  let t = 0
+  const wet: { x: number; y: number }[] = [],
     dry: { x: number; y: number }[] = []
-  pebbles.toss(from, to, 0, log)
+  const world = () => ({
+    seed: 1,
+    sim: t,
+    hero: from,
+    fields: f,
+    log,
+    probe: () => ({ ground: 'wall' as const, underTree: false, underConifer: false, nearWater: false }),
+  })
+  loose.lob(world(), from, to)
   const run = (n: number) => {
     for (let i = 0; i < n; i++) {
-      const got = pebbles.step(1 / 60, f, log)
-      wet.push(...got.wet)
-      dry.push(...got.dry)
+      t += 1 / 60
+      for (const q of loose.step(1 / 60, world()))
+        if (q.kind === 'splashed') {
+          rings.splash(q)
+          wet.push(q)
+        } else if (q.kind === 'bounced') dry.push(q)
+      rings.step(1 / 60, f)
     }
   }
-  return { pebbles, log, run, wet, dry }
+  return { loose, rings, log, run, wet, dry }
 }
 test('a pebble comes down where the finger pointed, and its rings ride the river', () => {
   const t = throwOne(at(50, 0), 0.6)
@@ -198,22 +214,22 @@ test('a pebble comes down where the finger pointed, and its rings ride the river
   assert.equal(t.wet.length, 1)
   assert.ok(Math.hypot(t.wet[0].x - 50, t.wet[0].y) < 6, JSON.stringify(t.wet[0]))
   assert.ok(t.log.last('sank'), 'the splash is a measured fact')
-  const a = t.pebbles.state.rings[0]
+  const a = t.rings.list[0]
   t.run(30)
-  const b = t.pebbles.state.rings[0]
+  const b = t.rings.list[0]
   assert.ok(
     Math.abs(b.y - a.y - 0.6 * WATER * 0.5) < 0.2,
     'half a second downstream at the pace of the water: ' + (b.y - a.y),
   )
   t.run(200)
-  assert.deepEqual(t.pebbles.state, { flying: 0, rings: [] }, 'and then the water is still')
+  assert.deepEqual([t.loose.lobs, t.loose.list().length, t.rings.list], [0, 0, []], 'and then the water is still')
 })
 test('on still water the rings stay where they are', () => {
   const t = throwOne(at(50, 0), null)
   t.run(60)
-  const a = t.pebbles.state.rings[0]
+  const a = t.rings.list[0]
   t.run(30)
-  const b = t.pebbles.state.rings[0]
+  const b = t.rings.list[0]
   assert.deepEqual([b.x, b.y], [a.x, a.y])
 })
 test('a pebble flies over a bush, and one that falls short knocks on the ground', () => {
@@ -224,6 +240,56 @@ test('a pebble flies over a bush, and one that falls short knocks on the ground'
   short.run(400)
   assert.equal(short.wet.length, 0)
   assert.ok(short.dry.length >= 1)
-  assert.equal(short.pebbles.state.flying, 0, 'and it is not left lying in the air')
+  assert.equal(short.loose.lobs, 0, 'and it is not left lying in the air')
+  // It lies on the grass, to be picked up like any other.
+  assert.equal(short.loose.list()[0].state, 'rest')
+  assert.ok(short.loose.take(short.loose.list()[0].id))
+  // One that ends among the leaves of a bush cannot be reached, so it does not stay.
+  const lost = throwOne(at(-60, 0), 0.6, at(-15, 0))
+  lost.run(400)
+  assert.equal(lost.loose.list().length, 0)
+})
+test('a thing in the hand, tapped at a spot, goes over the bushes too, and a thrown one meets them', () => {
+  const fly = (over: boolean) => {
+    const t = throwOne(at(-5, 0), 0.6, at(-15, 0))
+    t.run(400)
+    const id = t.loose.list()[0].id
+    t.loose.take(id)
+    const w = { seed: 1, sim: 20, hero: at(-60, 0), fields: pond(0.6), log: t.log, probe: () => ({ ground: 'wall' as const, underTree: false, underConifer: false, nearWater: false }) }
+    t.loose.toss(w, at(-60, 0), lobTo(at(-60, 0), at(30, 0)), 'hero', over)
+    t.wet.length = 0
+    t.run(90)
+    return t.wet.length
+  }
+  assert.equal(fly(true), 1)
+  assert.equal(fly(false), 0)
+})
+test('what comes down on a bridge lands on its planks, and what floats goes on underneath', () => {
+  // A deck over the water from x = 0 to x = 40. The river runs on under it.
+  const f = { ...pond(0.6), deck: (x: number) => x > 0 && x < 40 }
+  const drop = (kind: 'pebble' | 'stick' | 'leaf', x: number, v?: { vx: number; vy: number; vz: number }) => {
+    const loose = createLoose(),
+      log = eventLog(),
+      probe = () => ({ ground: 'wall' as const, underTree: false, underConifer: false, nearWater: false })
+    let sim = 0
+    const w = () => ({ seed: 1, sim, hero: at(20, 0), fields: f, log, probe })
+    const id = loose.put(kind, x, 0, w(), v ?? { vx: 0, vy: 0, vz: 0 })
+    for (let i = 0; i < 240; i++) {
+      sim += 1 / 60
+      loose.step(1 / 60, w())
+    }
+    return { t: loose.get(id), log, take: () => loose.take(id) }
+  }
+  for (const kind of ['pebble', 'stick', 'leaf'] as const) {
+    const on = drop(kind, 20)
+    assert.equal(on.t?.state, 'rest', kind + ' lies on the bridge')
+    assert.equal(on.log.last('splashed'), undefined)
+    assert.ok(on.take(), 'and can be picked up again')
+    assert.ok(drop(kind, 60).log.last('splashed'), kind + ' let go beyond it goes in')
+  }
+  // Thrown flat from the bridge, a stone skips on the water and not on the planks.
+  const flat = { vx: 480, vy: 0, vz: 0, speed: 8, loft: 10 }
+  assert.notEqual(skim(flat, 'pebble', at(30, 0), f).loft, 10)
+  assert.equal(skim(flat, 'pebble', at(-200, 0), f).loft, 10)
 })
 test('the river really is where the rings slide', () => assert.ok(water(river(60), 60)))
