@@ -1235,7 +1235,8 @@ function interact(t: Target) {
 }
 /**
  * A wild kin meets the player. If the real weather has it in trouble the kin moment starts where they stand; otherwise
- * it just looks at the player and wanders off. (The ring battle is kept in the tree for the dev hook only.)
+ * it just looks at the player, says something in its own voice and goes its own way, with no words from the game
+ * (src/play/leave.ts). (The ring battle is kept in the tree for the dev hook only.)
  */
 function calmWild(id: Id, at: Point) {
   if (moments.active || g.moment) return
@@ -1248,8 +1249,9 @@ function calmWild(id: Id, at: Point) {
   // The first moment in a save is a guided calm, one step at a time (see field/guide.ts).
   if (m && !isTaught(g, 'first')) m = startGuidedCalm(g, companion(id), mid) ?? m
   if (!m) {
-    toast(species[id].name + ' looks at you, then wanders off.', 4000, 'answer')
-    field.hideWild(id, 40)
+    if (music.playing()) music.event('call', id)
+    else if (g.audio) playMotif(LORE[id].sound)
+    field.leaveWild(id, at)
     return
   }
   effects('tap')

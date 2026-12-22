@@ -8,6 +8,8 @@ import { STALK, headShed } from '../src/play/seeds'
 import { airAt, type Front } from '../src/physics/air'
 import { HEAD_SEEDS } from '../src/physics/heads'
 import { AIR, H } from '../src/physics/units'
+import { specimensOf } from '../src/living/specimens'
+import { answerOf } from '../src/play/answers'
 import { REGROW, chooseGust, gustStamp, headOf, type Air } from '../src/play/clocks'
 import { FIRSTS, FIRST_ORDER, isFirst } from '../src/play/firsts'
 import { FLOAT_LIFE, FLOAT_SEEN, RIVER_PACE, stepFloaters, type Floater } from '../src/play/floats'
@@ -238,6 +240,13 @@ test('the friendship sketch says only what every way of joining shares', () => {
   const f = FIRSTS['first-friend']
   assert.equal(f.title, 'It trusts me')
   assert.ok(!/seed/i.test(f.saw) && !/kept still/i.test(f.saw), f.saw)
+})
+
+test('the spores sketch names no shape that one of the fungi does not have', () => {
+  const kinds = new Set(specimensOf('valley').filter((s) => answerOf(s) === 'spores').map((s) => s.taxon))
+  assert.ok(kinds.has('bracket') && kinds.size > 1, 'brackets and stalked ones: ' + [...kinds])
+  // A bracket is a shelf on a dead limb: no stalk, no cap, no toadstool.
+  assert.doesNotMatch(FIRSTS['first-spores'].saw, /toadstool|mushroom|stalk|cap\b|bracket|shelf/i)
 })
 
 // ---------- a gift of seeds is not lost on a reload ----------
