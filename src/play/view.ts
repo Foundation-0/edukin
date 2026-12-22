@@ -21,6 +21,7 @@ import { FIRSTS, type FirstId } from './firsts'
 import { FLOAT_LIFE, stepFloaters, type Floater } from './floats'
 import { HAND, STALK, headShed, landingGuess, release, stepSeeds, type SeedAir } from './seeds'
 import { BOLD, FETCH_AFTER, FOLLOW, freshShy, pet, stepShy, type Emote, type Shy } from './shy'
+import { createPebbles } from './pebble'
 import type { Clock, Ground, Head, Play, Seed } from './types'
 import { DRIFT, downwind, gustAt, windAt } from './wind'
 import { scatter, stir } from '../stir'
@@ -75,6 +76,18 @@ export interface PlayEnv {
   partner: Point
   /** A moment, a battle or a ceremony has the valley: play waits. */
   hold: boolean
+  /** How near a tap must come, in world units, when a finger made it. A mouse is exact: 0. */
+  finger?: number
+}
+
+/** Somewhere for the hero to walk to, and what to do there. */
+export interface PlayWalk {
+  walk: Point
+  reach: number
+  then: () => void
+  /** What it is about: where it stands, and the clock's key. */
+  at?: Point
+  key?: string
 }
 
 /** Something play stands in the world, sorted in with everything else by how far down the screen its foot is. */
@@ -111,6 +124,8 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 /** How near the hero must stand to pick a clock by hand, and how near a tap must land on one. */
 const PICK = 26
 const TAP = 11
+/** A seed boat beside a splash is sent off at this speed, in units a second. The water soon has it back. */
+const SHOVE = 22
 /** How far from the hero standing heads are watched for seeds the wind pulls off, and how many are looked at a step. */
 const SHED_REACH = 420
 const SHED_EACH = 8
@@ -153,6 +168,7 @@ export function createPlayView(hooks: PlayHooks) {
   const floaters: Floater[] = []
   const motes: Mote[] = []
   const streaks: Streak[] = []
+  const pebbles = createPebbles()
   /** Specimens shaken or brushed, by id, and the second it happened: they wobble for a moment. */
   const shaken = new Map<string, number>()
   /** Sown seeds already seen to have come up. */
@@ -185,6 +201,8 @@ export function createPlayView(hooks: PlayHooks) {
     near: Clock | undefined,
     nearWait = 0,
     pointed: Clock | undefined,
+    /** The clock the hand would pick, or is on its way to: lit steadily. */
+    lit: string | undefined,
     gustWait = 4.2,
     /** The clock the opening gust is on its way to, and the sim second its front gets there. */
     helped: { clock: Clock; at: number } | undefined,
@@ -995,6 +1013,20 @@ export function createPlayView(hooks: PlayHooks) {
       }
     }
 
+    // Pebbles and the rings they leave. A seed boat close to a splash is pushed off by it.
+    const thrown = pebbles.step(dt, env.fields, env.log)
+    for (const p of thrown.wet) {
+      if (inView(env, p)) hooks.sound('plop')
+      if (!env.reduced)
+        for (let i = 0; i < 6; i++) mote('drip', p.x + (i - 2.5) * 1.4, p.y, { h: 2, vx: (i - 2.5) * 9, vh: 52 - Math.abs(i - 2.5) * 9, life: 0.7, c: '#e9fbff' })
+      for (const f of floaters) {
+        const d = distance(f, p)
+        if (d > 20 || d < 0.01) continue
+        f.vx = (f.vx ?? 0) + ((f.x - p.x) / d) * SHOVE
+        f.vy = (f.vy ?? 0) + ((f.y - p.y) / d) * SHOVE
+      }
+    }
+    for (const p of thrown.dry) if (inView(env, p)) hooks.sound('tok')
     // Small things that fall, puff and fade.
     for (let i = motes.length - 1; i >= 0; i--) {
       const m = motes[i]
@@ -1011,6 +1043,7 @@ export function createPlayView(hooks: PlayHooks) {
       }
       m.x += m.vx * dt
       m.y += m.vy * dt
+      if (m.kind === 'drip') m.vh -= 150 * dt
       m.h = Math.max(0, m.h + m.vh * dt)
       if (m.kind === 'dust' || m.kind === 'fluff') {
         m.vx *= 1 - Math.min(1, dt * 3)
@@ -1159,10 +1192,24 @@ export function createPlayView(hooks: PlayHooks) {
 
   // ---------- what the hands do ----------
 
+  /** Whether there is anything for a hand to do with a specimen: shake, knock, brush or dip. If not, it is looked at. */
+  const touches = (s: Specimen) => s.kind !== 'structure' && s.kind !== 'fungus'
+  /** The water nearest the hero's hand, if any is close by. */
+  function waterBy(env: PlayEnv): Point | undefined {
+    for (let r = 6; r <= 34; r += 2)
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2,
+          p = { x: env.hero.x + Math.cos(a) * r, y: env.hero.y + Math.sin(a) * r }
+        // A little way out from the edge, so the rings have water to open on.
+        if (groundAt(env, p.x, p.y) === 'water')
+          return { x: p.x + Math.cos(a) * 5, y: p.y + Math.sin(a) * 5 }
+      }
+    return undefined
+  }
   /** The hero reached a specimen and touched it: it answers, before any closer look. */
   /** The hero puts a hand to a specimen. False when it is not a thing to shake, knock, brush or dip into. */
   function touch(s: Specimen, env: PlayEnv): boolean {
-    if (s.kind === 'structure' || s.kind === 'fungus' || env.hold) return false
+    if (!touches(s) || env.hold) return false
     shaken.set(s.id, env.wall)
     const leaves = (n: number, colours: string[], top: number, spread: number) => {
       for (let i = 0; i < n; i++)
@@ -1226,13 +1273,8 @@ export function createPlayView(hooks: PlayHooks) {
           c: '#3a2a2c',
         })
     } else if (s.kind === 'water') {
-      for (let i = 0; i < 3; i++)
-        mote(
-          'ring',
-          env.hero.x + (rand() - 0.5) * 14,
-          env.hero.y + (s.y > env.hero.y ? 10 : -10) + rand() * 4,
-          { life: 0.6 + i * 0.15, c: '#e9fbff' },
-        )
+      const at = waterBy(env)
+      if (at) pebbles.dip(at)
       hooks.sound('plop')
     } else hooks.sound('tok')
     return true
@@ -1252,6 +1294,45 @@ export function createPlayView(hooks: PlayHooks) {
     }
     return false
   }
+  const onHeld = (p: Point, env: PlayEnv) => held && distance(p, { x: env.hero.x, y: env.hero.y - 18 }) < 26
+  const onShy = (p: Point) => !!shy && distance(p, { x: shy.x, y: shy.y - 10 }) < 18
+  /**
+   * The ripe clock a tap means. A finger may miss by more than a mouse, but a tap on the picture of something else
+   * means that, unless it is as near to the clock as a mouse would have to be.
+   */
+  function clockUnder(p: Point, env: PlayEnv, on?: string) {
+    const c = ripeNear(env, { x: p.x, y: p.y + 6 }, Math.max(TAP, env.finger ?? 0))
+    return c && on && on !== c.patch && distance(c, { x: p.x, y: p.y + 6 }) > TAP ? undefined : c
+  }
+  /** The way to a clock, to pick it. It stops a step short, so the hero picks it and does not walk through it. */
+  function walkToPick(c: Clock, env: PlayEnv): PlayWalk {
+    const d = distance(c, env.hero),
+      k = Math.max(0, d - 13) / Math.max(1, d)
+    return {
+      walk: { x: env.hero.x + (c.x - env.hero.x) * k, y: env.hero.y + (c.y - env.hero.y) * k },
+      reach: 6,
+      then: () => env0 && pick(c, env0),
+      at: { x: c.x, y: c.y },
+      key: c.key,
+    }
+  }
+  /** E with nothing in reach. `at` is what the hero or the companion points out: it stirs, or only the grass does. */
+  let beckons = 0
+  function beckon(env: PlayEnv, at?: Point) {
+    beckons++
+    if (!at) {
+      dust(env.hero.x, env.hero.y + 1, 5)
+      hooks.sound('rustle')
+      return
+    }
+    const c = ripeNear(env, at, 1)
+    if (c) {
+      // It nods, so the eye goes to it.
+      shaken.set(c.patch ?? c.key, env.wall)
+      if (!env.reduced) mote('glint', c.x, c.y, { h: STALK + 2, life: 0.7, c: '#fffbe0' })
+    }
+    hooks.sound(env.lead ? 'chirp' : 'tok')
+  }
   /**
    * A tap at a world point. True when play used it; a place to walk to and what to do there when the hero must
    * go somewhere first; false to let the world do what a tap always does.
@@ -1261,35 +1342,30 @@ export function createPlayView(hooks: PlayHooks) {
     env: PlayEnv,
     /** How far the tap is from the nearest sign, instrument, landmark or companion it also lands near. */
     beat = Infinity,
-  ): boolean | { walk: Point; reach: number; then: () => void } {
+    /** The specimen whose picture the tap is on, if any. */
+    on?: string,
+  ): boolean | PlayWalk {
     if (env.hold) return false
-    if (held && distance(p, { x: env.hero.x, y: env.hero.y - 18 }) < 26) {
+    if (onHeld(p, env)) {
       blow(env)
       return true
     }
-    if (shy && distance(p, { x: shy.x, y: shy.y - 10 }) < 18) {
-      if (pet(shy) === 'purr') {
+    if (onShy(p)) {
+      if (pet(shy!) === 'purr') {
         hooks.sound('purr')
         return true
       }
       return false
     }
     if (!held) {
-      const c = ripeNear(env, { x: p.x, y: p.y + 6 }, TAP)
+      const c = clockUnder(p, env, on)
       // Whatever else the tap lands nearer to is what it means.
       if (c && distance(c, { x: p.x, y: p.y + 6 }) < beat) {
         if (distance(c, env.hero) < PICK) {
           pick(c, env)
           return true
         }
-        // Stop a step short, so the hero picks it and does not walk through it.
-        const d = distance(c, env.hero),
-          k = (d - 13) / d
-        return {
-          walk: { x: env.hero.x + (c.x - env.hero.x) * k, y: env.hero.y + (c.y - env.hero.y) * k },
-          reach: 6,
-          then: () => env0 && pick(c, env0),
-        }
+        return walkToPick(c, env)
       }
     }
     return false
@@ -1301,7 +1377,7 @@ export function createPlayView(hooks: PlayHooks) {
    * How far the top of a plant or a crown leans now, in pixels, for the world to shear its picture by. It follows
    * the gust passing over that spot, with a quick wobble on top if something has just shaken it.
    */
-  function lean(env: PlayEnv, x: number, y: number, id: string | undefined, limber: number): number {
+  function lean(env: PlayEnv, x: number, y: number, id: string | undefined, limber: number, key?: string): number {
     if (env.reduced) return 0
     const w = env.sky.weather,
       g1 = gustAt(w, x, y, env.sim),
@@ -1310,6 +1386,7 @@ export function createPlayView(hooks: PlayHooks) {
     let bend =
       (d.x * (g1 - 0.55) * w.windSpeed * 0.42 + Math.sin(env.sim * 2.1 + x * 0.05) * (g1 - 0.6) * 0.7 * clamp(w.windSpeed / 4, 0, 1)) *
       limber
+    id = id && shaken.has(id) ? id : key
     const at = id ? shaken.get(id) : undefined
     if (at !== undefined) {
       const age = env.wall - at
@@ -1390,15 +1467,16 @@ export function createPlayView(hooks: PlayHooks) {
       if (head === 'none' && c.patch) return
       const tall = 6 + Math.floor(hash(c.x, c.y, 5) * 3),
         bend =
-          head === 'seed' || head === 'seedling' || head === 'none' ? 0 : lean(env, c.x, c.y, c.patch, 1.3)
+          head === 'seed' || head === 'seedling' || head === 'none' ? 0 : lean(env, c.x, c.y, c.patch, 1.3, c.key)
       const art = plantArt(head, bend, tall, winter)
-      if (pointed && c.key === pointed.key && head === 'clock') {
+      if (((pointed && c.key === pointed.key) || c.key === lit) && head === 'clock') {
+        const steady = c.key === lit
         const glow = glowOutline(art, `${head}:${Math.max(-2, Math.min(2, Math.round(bend)))}:${tall}:${winter}`)
         out.push({
           x: c.x,
           y: c.y + 0.4,
           paint: (ctx) => {
-            ctx.globalAlpha = env.reduced ? 0.8 : 0.55 + 0.4 * Math.sin(env.wall * 3.2)
+            ctx.globalAlpha = steady ? 0.95 : env.reduced ? 0.8 : 0.55 + 0.4 * Math.sin(env.wall * 3.2)
             ctx.drawImage(glow, Math.round(c.x) - Math.floor(PLANT_W / 2) - 4, Math.round(c.y) - PLANT_H + 1 - 4)
             ctx.globalAlpha = 1
           },
@@ -1417,6 +1495,7 @@ export function createPlayView(hooks: PlayHooks) {
 
   /** In the air, lit by the hour like everything else: wind streaks, falling leaves, seeds. */
   function airLayer(ctx: Ctx, env: PlayEnv) {
+    pebbles.draw(ctx)
     for (const s of streaks) {
       const k = Math.sin((s.age / s.life) * Math.PI)
       for (let i = 0; i < s.trail.length; i++) {
@@ -1537,6 +1616,8 @@ export function createPlayView(hooks: PlayHooks) {
     step,
     things,
     air: airLayer,
+    /** On the ground and the water, under everything that stands there. */
+    ground: (ctx: Ctx) => pebbles.rings(ctx, (x, y) => water(x, y) && !onBridge(x, y)),
     top,
     tap,
     interact,
@@ -1546,7 +1627,27 @@ export function createPlayView(hooks: PlayHooks) {
     /** The ripe clock the hands could pick now: how far it is, and the patch it grows in. For the world's priority. */
     reach: (env: PlayEnv) => {
       const c = env.hold || held ? undefined : ripeNear(env, env.hero, PICK)
-      return c ? { dist: distance(c, env.hero), patch: c.patch } : undefined
+      return c ? { dist: distance(c, env.hero), patch: c.patch, key: c.key } : undefined
+    },
+    touches,
+    beckon,
+    /** A sound of play's, for something the world itself does. */
+    say: (s: PlaySound) => hooks.sound(s),
+    /** The ripe clock nearest the hero, out to `within`. */
+    ripe: (env: PlayEnv, within: number) => (env.hold || held ? undefined : ripeNear(env, env.hero, within)),
+    /** Another ripe clock a few steps off, and the way to it. */
+    another(env: PlayEnv, within: number): (PlayWalk & { key: string }) | undefined {
+      const c = env.hold || held ? undefined : ripeNear(env, env.hero, within)
+      return c && { ...walkToPick(c, env), key: c.key }
+    },
+    /** Whether a press here is on one of play's own things: the clock in the hand, one in the grass, the shy kin. */
+    over: (p: Point, env: PlayEnv) =>
+      !env.hold && (onHeld(p, env) || onShy(p) || (!held && !!clockUnder(p, env))),
+    /** Throws a pebble into water. */
+    toss: (to: Point, env: PlayEnv) => pebbles.toss(hand(env), to, env.sim, env.log),
+    /** Lights the clock the hand is for. */
+    light(key: string | undefined) {
+      lit = key
     },
     /** Where the lead kin is while it plays, for the world to draw it there. */
     partner: () => {
@@ -1580,6 +1681,8 @@ export function createPlayView(hooks: PlayHooks) {
         glow: pointed ? pointed.key : undefined,
         carried,
         floaters: floaters.length,
+        pebbles: pebbles.state,
+        beckons,
         streaks: streaks.length,
         nearStreaks: streaks.filter((q) => q.near).length,
         pal: pal ? { state: pal.state } : undefined,
