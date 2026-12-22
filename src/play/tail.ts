@@ -20,6 +20,9 @@ export interface Follower<Id extends string = string> extends Point {
   /** Its picture, which looks to the left, is mirrored: it faces right. */
   flip: boolean
   trotting: boolean
+  /** How fast it goes over the ground, in world units a second. */
+  vx: number
+  vy: number
 }
 
 export function createTail<Id extends string>() {
@@ -61,7 +64,7 @@ export function createTail<Id extends string>() {
     },
     /** A friend starts here (it has just come out), and comes over by itself. */
     start(id: Id, at: Point) {
-      line = [...line.filter((f) => f.id !== id), { id, x: at.x, y: at.y, flip: false, trotting: false }]
+      line = [...line.filter((f) => f.id !== id), { id, x: at.x, y: at.y, flip: false, trotting: false, vx: 0, vy: 0 }]
     },
     /** One step: `ids` are the friends in the line now, in the order they joined. */
     step(dt: number, hero: Point, ids: readonly Id[], open: (x: number, y: number) => boolean) {
@@ -76,17 +79,21 @@ export function createTail<Id extends string>() {
       }
       line = ids.map((id, i) => {
         const to = along(FIRST_BACK + EACH_BACK * i)
-        const f = line.find((q) => q.id === id) ?? { id, x: to.x, y: to.y, flip: false, trotting: false }
+        const f = line.find((q) => q.id === id) ?? { id, x: to.x, y: to.y, flip: false, trotting: false, vx: 0, vy: 0 }
         const d = Math.hypot(to.x - f.x, to.y - f.y)
-        if (d > LOST) return { ...f, x: to.x, y: to.y, trotting: false }
+        if (d > LOST) return { ...f, x: to.x, y: to.y, trotting: false, vx: 0, vy: 0 }
         // It sets off when its place is a little way off, and does not fuss over the last step.
         const trotting = d > (f.trotting ? 1.5 : 7)
-        if (!trotting) return { ...f, trotting, flip: hero.x > f.x }
-        const stride = Math.min(d, Math.min(TOP, 46 + d * 3.2) * dt)
+        if (!trotting) return { ...f, trotting, flip: hero.x > f.x, vx: 0, vy: 0 }
+        const stride = Math.min(d, Math.min(TOP, 46 + d * 3.2) * dt),
+          dx = ((to.x - f.x) / d) * stride,
+          dy = ((to.y - f.y) / d) * stride
         return {
           id,
-          x: f.x + ((to.x - f.x) / d) * stride,
-          y: f.y + ((to.y - f.y) / d) * stride,
+          x: f.x + dx,
+          y: f.y + dy,
+          vx: dt > 0 ? dx / dt : 0,
+          vy: dt > 0 ? dy / dt : 0,
           flip: Math.abs(to.x - f.x) > 1 ? to.x > f.x : f.flip,
           trotting,
         }

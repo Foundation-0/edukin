@@ -51,6 +51,21 @@ test('a new friend starts where it came out and comes over by itself; one left f
   assert.equal(tail.at({ x: hero.x, y: hero.y + 200 }), undefined)
 })
 
+test('a friend on its way knows how fast it goes and which way, and one that stands has no speed', () => {
+  const tail = createTail<string>(),
+    hero = { x: 0, y: 0 }
+  tail.step(1 / 60, hero, ['a'], free)
+  tail.start('a', { x: 150, y: 40 })
+  const from = { ...tail.line[0] }
+  tail.step(1 / 60, hero, ['a'], free)
+  const on = tail.line[0]
+  assert.ok(Math.hypot(on.vx, on.vy) > 40, 'it runs')
+  assert.ok(Math.abs(from.x + on.vx / 60 - on.x) < 1e-9 && Math.abs(from.y + on.vy / 60 - on.y) < 1e-9, 'by just as much as its speed says')
+  for (let i = 0; i < 300; i++) tail.step(1 / 60, hero, ['a'], free)
+  assert.equal(tail.line[0].trotting, false)
+  assert.deepEqual([tail.line[0].vx, tail.line[0].vy], [0, 0])
+})
+
 test('the join: a bounce on each of three notes, then once round the hero, and back where it began', () => {
   const hero = { x: 0, y: 0 },
     c = startCheer('join', { x: -30, y: 4 })
