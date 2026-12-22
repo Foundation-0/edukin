@@ -1574,6 +1574,11 @@ export function world(
     const look = !play?.touches(s) || (touchedNow(s) && (going || !blewLately()))
     return { act: look ? 'examine' : 'touch', verb: touchVerb(s), name: specimenName(living, s), going, s, run: going ? onTheWay : () => use(s) }
   }
+  /** Tells the button what E would do. While a new friend is welcomed it says nothing: the eyes belong to the friend. */
+  function tellDoing() {
+    const told = staying ? undefined : now
+    if (!sameDoing(doing, told)) events.doing((doing = told))
+  }
   const nameOf = (t: Target) => (t.id === 'airship' && !airshipOpen(g) ? 'Sleeping airship' : targetName(t))
   function interact() {
     if (shot) return
@@ -2517,9 +2522,7 @@ export function world(
     nearSpec = now?.s
     nearThing = now?.th
     if (attended && attended.id !== nearSpec?.id && wall - attended.at > 1.5) attended = undefined
-    // While a new friend is welcomed the button says nothing: the eyes belong to the friend.
-    const told = staying ? undefined : now
-    if (!sameDoing(doing, told)) events.doing((doing = told))
+    tellDoing()
     if (walking) {
       hover = hoverSpec = hoverThing = mouse = undefined
       canvas.style.cursor = 'crosshair'
@@ -4363,6 +4366,11 @@ export function world(
         camera: { ...cam },
         size: { w: canvas.width, h: canvas.height },
       }
+    },
+    /** A card has closed. What was learned on it may have given a thing its name, so the button is told anew at once. */
+    lookAgain() {
+      now = decide()
+      tellDoing()
     },
     /** For tests: the wild ones that can be met now. */
     wildHere: () => wild.filter((w) => present(w)).map((w) => ({ id: w.id, x: w.x, y: w.y })),

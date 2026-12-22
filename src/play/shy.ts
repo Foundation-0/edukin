@@ -150,6 +150,10 @@ const NEAR = 46
 const WATCH = 2.5
 /** How long it runs after the wind's seeds without catching one. */
 const RUNS = 8
+/** How many of the wind's seeds it catches in one go before it has had enough of the game. */
+export const FILL = 4
+/** Seconds it then rests in its tuft: longer than the gust that fed it takes to blow over. */
+export const FULL = 30
 /** And how long the wind's seeds leave it cold after that. One the player sends always starts it off. */
 const TIRED = 10
 /** The longest it runs from a fright before it goes to ground wherever it has got to. */
@@ -471,6 +475,7 @@ export function stepShy(s: Shy, dt: number, w: ShyWorld): ShyEvent[] {
       }
       if (k >= 1) {
         s.hop = 0
+        if (s.got >= FILL && !s.gift) s.tired = FULL
         if (wanted(s, w)) enter(s, 'chase')
         else if (s.got) enter(s, 'joy')
         else {

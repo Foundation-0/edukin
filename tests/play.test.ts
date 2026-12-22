@@ -19,6 +19,7 @@ import {
 import { FALL, HAND, STALK, landingGuess, release, stepSeeds, type SeedAir } from '../src/play/seeds'
 import {
   BOLD,
+  FILL,
   STILL_CAP,
   TRUST_SEED,
   freshShy,
@@ -472,6 +473,34 @@ test('seeds the wind brought by itself delight it but do not make it yours', () 
   }
   assert.ok(s.caught > 0, 'it played')
   assert.ok(s.trust < TRUST_SEED * 2, 'but the wind is not a friend: ' + s.trust)
+})
+
+test('a morning full of the wind\'s seeds does not keep it running: it has had enough, rests, and still runs for yours', () => {
+  const s = freshShy({ x: 0, y: 0 }),
+    seeds: Seed[] = [],
+    rand = dice(5),
+    hero = { x: 0, y: 400 }
+  let next = 1,
+    longest = 0,
+    out = 0
+  const went = new Set<string>()
+  // A seed drifts low past its tuft every half second for a minute.
+  live(s, 60, { hero, seeds, rand }, (t) => {
+    if (t > next * 0.5)
+      seeds.push({ ...release({ x: -60, y: 0 }, HAND, 1, 'gust', rand)[0], n: 1000 + next++, x: -60, y: 0, h: 10, vx: 0, vy: 0, age: 1 })
+    for (const q of seeds) q.x += 21 / 60
+    while (seeds.length && seeds[0].x > 160) seeds.shift()
+    out = s.state === 'hide' || s.state === 'peek' ? 0 : out + 1 / 60
+    longest = Math.max(longest, out)
+    went.add(s.state)
+  })
+  assert.ok(s.caught >= FILL && went.has('hide'), `it played and it rested: ${s.caught} caught, ${[...went].join(' ')}`)
+  assert.ok(longest < 18, 'never long away from its tuft: ' + longest)
+  live(s, 12, { hero, seeds: [], rand })
+  s.tired = 5
+  const before = s.caught
+  live(s, 0.5, { hero, seeds: [{ ...release({ x: 30, y: 0 }, HAND, 1, 'hero', rand)[0], x: 30, y: 0, h: 10, vx: 0, vy: 0, age: 1 }], rand })
+  assert.ok(['chase', 'pounce'].includes(s.state) || s.caught > before, 'after it, or has it already: ' + s.state)
 })
 
 test('it lets itself be stroked only once it has come to you', () => {

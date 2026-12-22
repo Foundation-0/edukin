@@ -998,10 +998,11 @@ kbd {
 .quiet .wonder-chip {
   animation: none;
 }
+/* From above, never up through the button under it. */
 @keyframes chip-in {
   from {
     opacity: 0;
-    translate: 0 14px;
+    translate: 0 -14px;
   }
 }
 @media (max-width: 640px), (max-height: 600px) {

@@ -148,7 +148,8 @@ try {
   assert.ok(!s.firsts.includes('first-catch'), 'the free catch is not a logged discovery')
   assert.ok(s.shy.trust < 0.2, 'seeds the wind brought are only a game: ' + s.shy.trust)
   assert.equal(await overlayHidden(), true, 'nothing opened')
-  s = await until('it goes back to its tuft', (s) => s.shy?.state === 'hide' && s.seeds === 0)
+  // In its tuft: hiding, or peeking out of it. It has had its fill, so the seeds still to come by leave it there.
+  s = await until('it goes back to its tuft', (s) => ['hide', 'peek'].includes(s.shy?.state) && s.seeds === 0, 40000)
   // The wind is drawn near the hero, at the seeds' own pace.
   const wild = await page.evaluate(() => window.edumonDev.play.state())
   assert.ok(wild.nearStreaks >= 1, 'a few ribbons of wind drift near the hero: ' + wild.nearStreaks)
@@ -170,7 +171,14 @@ try {
   console.log('ok 2: walking at it makes it bolt')
 
   // ---- 4. keep still ----
-  s = await state()
+  // The distance is taken once the kin has settled in the grass. The wind brings it seeds of its own, and a leap can
+  // pass within 30 units of the hero before it goes back to its tuft. Measured from the middle of such a leap, "closer
+  // than it was" would ask a wild kin to come nearer than it dares.
+  s = await until(
+    'it settles in the grass, or by the hero',
+    (s) => ['hide', 'peek', 'sit'].includes(s.shy?.state),
+    40000,
+  )
   const gap = far(s.shy, s.hero)
   // Closer than it was, or already at the hero's side if seeds brushed loose on the way won it over sooner.
   s = await until(
@@ -179,7 +187,9 @@ try {
       s.shy &&
       s.shy.state !== 'chase' &&
       (far(s.shy, s.hero) < gap - 15 || s.shy.state === 'sit' || s.firsts.includes('first-still')),
-    40000,
+    // A tuft inside the ring it keeps to is near enough for a wild kin: then it comes once it is bold, and a
+    // hundredth of trust for each second of rest takes most of a minute, with chases in between.
+    90000,
   )
   console.log('ok 3: keeping still brings it closer')
 
@@ -234,6 +244,26 @@ try {
     }
     return s
   }
+  /**
+   * The hero has come to a stop and no card lies over the valley. A ground tap can fall on the picture of a rock, and
+   * the rock's card opens only when the hero gets there, which may be after the walk was given up. The valley waits
+   * under a card, so it has to be closed before anything else can happen.
+   */
+  const settled = async () => {
+    let was = await state()
+    for (let i = 0; i < 40; i++) {
+      await page.waitForTimeout(200)
+      const open = !(await overlayHidden())
+      if (open) {
+        await page.keyboard.press('Escape')
+        await page.waitForTimeout(300)
+      }
+      const now = await state()
+      if (!open && far(now.hero, was.hero) < 0.5) return now
+      was = now
+    }
+    return was
+  }
   const ripeClocks = () =>
     page.evaluate(() =>
       window.edumonDev.play
@@ -253,7 +283,7 @@ try {
     streamed = false,
     trustBefore
   for (let round = 0; round < 16; round++) {
-    s = await state()
+    s = await settled()
     if (joined(s)) break
     if (s.shy.trust >= 1) {
       // Won over, with the river between them: it waits on its bank. Go round to it.
@@ -263,25 +293,23 @@ try {
     }
     if (!s.held) {
       const clocks = (await ripeClocks()).sort((a, b) => far(a, s.hero) - far(b, s.hero))
-      const clock = clocks[0]
+      // One in plain view on the screen if there is one. Else the nearest, and the hero walks up to it first.
+      const clock = clocks.find((c) => onScreen(c, s)) ?? clocks[0]
       if (!clock) {
         // Every head nearby has been blown. They grow back.
         await page.waitForTimeout(3000)
         continue
       }
       if (!onScreen(clock, s)) {
-        await walkTo(clock, 70, 9000)
+        await walkTo(clock, 30, 9000)
         continue
       }
       await tapWorld({ x: clock.x, y: clock.y - 7 })
       const got = await maybe((s) => s.held || joined(s), 14000)
       if (!got?.held) continue
-      // CHANGED for a physical reason. This line used to say that something had been found by now
-      // (`got.firsts.length >= 1`). It held only because the hero, walking at the kin a moment ago, brushed
-      // through a ripe clock on the way. The opening gust is now a front of faster air that travels on over the
-      // den, and each seed in its way lets go when the air beats its own hold, so the heads on that walk can be
-      // empty before the hero reaches them (about one run in five). What is true at this point is that a clock
-      // is in the hand. That its seeds are a discovery is checked where they fly, below ('first-puff').
+      // A clock is in the hand. That its seeds are a discovery is checked where they fly, below ('first-puff'):
+      // nothing may have been found yet, since the opening gust can empty the heads on the walk to the kin before
+      // the hero brushes them.
       assert.equal(got.held, true, 'the clock is in the hand')
       // 10. The child sees who picked it: beside the clock or in front of it, with little drawn over them. (Deep in
       // the woods every spot is under a crown, and the hero is shown through the leaves as they always are there.)
@@ -330,15 +358,14 @@ try {
     s = await state()
     if (joined(s)) break
     if (!s.held) continue
-    await page.waitForTimeout(400)
-    // A landmark walked into on the way may have opened its card just now. Close it before blowing.
-    if (!(await overlayHidden())) {
-      await page.keyboard.press('Escape')
-      await page.waitForTimeout(300)
-    }
+    s = await settled()
+    if (joined(s)) break
+    if (!s.held) continue
     trustBefore = (await state()).shy?.trust ?? trustBefore
     // Blow: E, or on a phone a tap on the hero.
-    if (mobile) await tapWorld({ x: s.hero.x, y: s.hero.y - 12 })
+    // (The hero may have taken a few more steps since the last look.)
+    const { hero } = await state()
+    if (mobile) await tapWorld({ x: hero.x, y: hero.y - 12 })
     else await page.keyboard.press('e')
     const flying = await until('the seeds fly', (s) => (s.seeds >= 8 && !s.held) || joined(s), 6000)
     gifts++
@@ -491,8 +518,17 @@ try {
     }
     assert.ok(met, `a ${taxa ?? kind} beside the hero answers a touch, and the hint said "${word}"`)
     assert.equal(await overlayHidden(), true, `a first touch of the ${met.taxon} is answered in the valley`)
+    // The kin may have begun to wonder about something meanwhile. Then the button says so, and E asks it first.
+    const says = async () => (await page.locator('#keys').innerText()).replace(/\s+/g, ' ')
+    for (let i = 0; i < 3 && /Ask /.test(await says()); i++) {
+      await page.keyboard.press('e')
+      await page.waitForTimeout(700)
+    }
+    const offered = await says()
     await page.keyboard.press('e')
-    await page.waitForFunction(() => !document.querySelector('#overlay').hidden, null, { timeout: 5000 })
+    await page
+      .waitForFunction(() => !document.querySelector('#overlay').hidden, null, { timeout: 5000 })
+      .catch(() => assert.fail(`the ${met.taxon} opens the lens at the next E. The button said "${offered}"`))
     await page.keyboard.press('Escape')
     await page.waitForFunction(() => document.querySelector('#overlay').hidden, null, { timeout: 5000 })
   }

@@ -124,6 +124,23 @@ try {
     await page.waitForTimeout(200)
     const now = await layout()
     assert.deepEqual(now.over, [], `${width}x${height}, a long name on the button`)
+    // Nor while a line goes and a chip comes: a finger on its way to the button would land on them.
+    await page.evaluate((t) => window.edumonDev.say(t, 9000, 'answer'), LONG)
+    await page.waitForTimeout(400)
+    const passing = await page.evaluate(async () => {
+      const box = (s) => document.querySelector(s)?.getBoundingClientRect(),
+        over = new Set()
+      document.querySelector('#notice').click()
+      for (const end = performance.now() + 1000; performance.now() < end; await new Promise(requestAnimationFrame)) {
+        const b = box('#keys .prompt')
+        for (const s of ['#notice', '#says button:not([hidden])']) {
+          const r = box(s)
+          if (b && r?.height && Math.min(r.right, b.right) - Math.max(r.x, b.x) > 1 && Math.min(r.bottom, b.bottom) - Math.max(r.y, b.y) > 1) over.add(s)
+        }
+      }
+      return [...over]
+    })
+    assert.deepEqual(passing, [], `${width}x${height}: what comes and goes stays off the button`)
     assert.deepEqual(now.off, [], `${width}x${height}, a long name on the button: off the screen`)
   }
   await page.setViewportSize({ width: SIZES[0][0], height: SIZES[0][1] })
