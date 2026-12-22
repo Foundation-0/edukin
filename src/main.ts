@@ -54,6 +54,7 @@ import { chime, evolveTick, horn, playMotif, playSound, setSoundOn } from './aud
 import { airshipOpen, announceRegion, back, check, closeIcon, dial, forward, goal, health, hud, proximity, roadmapUrl } from './hud'
 import { distance, halfH, halfW, region } from './land'
 import { patternsTick } from './patterns/seen'
+import { createTelling } from './play/telling'
 import { PATTERNS } from './patterns/tags'
 import { movementKeys, targetName, targets, world, type Target } from './world'
 import { renderBattle } from './battle'
@@ -306,6 +307,8 @@ function showCard(key: string, show: () => void) {
   if (!busy() && !cards.size) show()
   else cards.push(key, show)
 }
+// What the companion says and asks as it tries things out: beside the canvas, never on the overlay.
+const telling = createTelling(find('main'))
 // Play in the valley itself: the wind, the dandelion clocks, the seeds, and the shy kin that chases them.
 const playView = createPlayView({
   game: g,
@@ -322,6 +325,22 @@ const playView = createPlayView({
   heard: (now) => {
     music.gust(now.gust)
     music.shyKin(now.shy ? 'pip' : undefined, now.shy?.trust, now.shy?.close)
+  },
+  say: telling.say,
+  choices: (row) => {
+    // The companion asks: the music asks with it.
+    if (row) music.event('question')
+    telling.choices(row)
+  },
+  explained: (entry) => {
+    // Kept with everything else the child has explained. The sightings and the kin's growing up follow from the save
+    // on the next `pump`, just as they do after the explain step of a moment.
+    const list = (g.explained ??= [])
+    if (!list.some((x) => x.kin === entry.kin && x.id === entry.id && x.line === entry.line)) list.push(entry)
+    if (list.length > 200) list.splice(0, list.length - 200)
+    effects('learn')
+    persist()
+    render()
   },
 })
 const field = world(canvas, g, {
@@ -787,7 +806,7 @@ function airshipChip() {
 }
 /** What waits for a free screen: queued cards first, then the next wonder chip. */
 function pump() {
-  patternsTick(g, { busy: busy(), here: region(g.position), persist, openBook: fieldbook })
+  patternsTick(g, { busy: busy() || telling.asking, here: region(g.position), persist, openBook: fieldbook })
   // A companion can become ready between cards (a pattern worked out in the world), so the rule is checked here.
   if (!g.battle && !ceremonyOn && evolveReady(g).length) persist()
   evolveChip()
@@ -1780,6 +1799,11 @@ document.addEventListener('keydown', (e) => {
     }
   }
   if (g.battle) return
+  // The answers to what the companion asked are on the screen.
+  if (telling.key(e)) {
+    e.preventDefault()
+    return
+  }
   if (movementKeys.includes(k)) {
     e.preventDefault()
     field.keyboard(k, true)

@@ -20,8 +20,10 @@ export function tagOfSource(source: string) {
   if (!SOURCE.test(source)) return null
   const parts = source.split(':')
   if (parts[0] === 'told') {
-    // Something the child explained to a kin: it is a reaction, a need or an event.
-    return tagOf('reaction', parts[2]) ?? tagOf('need', parts[2]) ?? tagOf('event', parts[2])
+    // Something the child explained to a kin: it is a reaction, a need, an event or one of the kin's own shows.
+    return (
+      tagOf('reaction', parts[2]) ?? tagOf('need', parts[2]) ?? tagOf('event', parts[2]) ?? tagOf('show', parts[2])
+    )
   }
   return (sourceKinds as string[]).includes(parts[0]) ? tagOf(parts[0] as SourceKind, parts[1]) : null
 }

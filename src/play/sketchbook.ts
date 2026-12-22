@@ -11,7 +11,28 @@ import { clockText, dateText } from '../living/almanac'
 import { WONDERS } from '../curiosity/wonders'
 import { sightingPicture } from '../patterns/pictures'
 import { WONDER_TAGS } from '../patterns/tags'
-import { FIRSTS, isFirst } from './firsts'
+import type { ShowId } from '../physics/shows'
+import { FIRSTS, isFirst, type FirstId } from './firsts'
+
+/**
+ * The show that answers the question a first time left open (src/physics/shows.ts). Seeds shaken from a clock, and
+ * leaves from a tree, both go where the wind goes unless something stands in its way.
+ */
+const ANSWERS: Partial<Record<FirstId, ShowId[]>> = {
+  'first-far': ['show-downwind'],
+  'first-shake': ['show-lee'],
+  'first-puff': ['show-lee'],
+  'first-lift': ['show-rise'],
+  'first-water': ['show-outside'],
+}
+/** What the child worked out about a first time, in the sentence they picked. */
+function workedOut(g: Game, id: FirstId): string {
+  const told = toldOf(g)
+  // The shelter of a tree belongs with the shaken tree. A child who never shook one finds it by their first clock.
+  if (id === 'first-puff' && g.play?.firsts['first-shake'] !== undefined) return ''
+  const line = ANSWERS[id]?.map((show) => told.find((e) => e.id === show)?.line).find(Boolean)
+  return line ? `<p class="sk-know">I worked it out: ${esc(line)}</p>` : ''
+}
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
@@ -64,6 +85,7 @@ export function sketchesPage(g: Game): string {
         <div><h2>${esc(f.title)}</h2>
           <p>${esc(f.saw)}</p>
           <p class="sk-wonder">${esc(f.wonder)}</p>
+          ${workedOut(g, id)}
           <small>${esc(dateText(t))}, ${esc(clockText(t))}</small></div>
       </article>`,
     })

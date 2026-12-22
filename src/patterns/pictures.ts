@@ -1,6 +1,8 @@
 /** Small page-corner pictures for the places a pattern was seen: one per field, in the sketchbook's pencil style. */
 import { painter, sheet } from '../art/pixel'
 import { sketchArt } from '../art/play'
+import { showSketch } from '../art/shows'
+import { isShowId } from '../physics/shows'
 import { isFirst, FIRSTS } from '../play/firsts'
 import type { Field } from './tags'
 
@@ -82,7 +84,10 @@ function fieldArt(field: Field): string {
 
 /** The picture for one sighting: the player's own sketch for a first time, else the field's small drawing. */
 export function sightingPicture(source: string, field: Field): string {
-  const [kind, id] = source.split(':')
+  const [kind, id, what] = source.split(':')
   if (kind === 'first' && isFirst(id)) return sketchArt(FIRSTS[id].icon).toDataURL()
+  // Something explained to a kin after a show of its own: the sketch of that show.
+  const show = kind === 'told' ? what : kind === 'show' ? id : undefined
+  if (isShowId(show)) return showSketch(show)
   return fieldArt(field)
 }

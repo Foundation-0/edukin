@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Fact, FactBy, FactKind } from '../src/physics/log'
-import { BANNED, confirmFor, EXPLAINS, lineFor, LINES, steps } from '../src/physics/say'
+import { BANNED, confirmFor, EXPLAINS, lineFor, LINES, SHOW_WORDS, steps } from '../src/physics/say'
 import {
   dueShow,
   isShowId,
   planShow,
+  RACE,
   settles,
   SHOW_FIRST_AFTER,
   SHOW_FORGET,
@@ -219,7 +220,10 @@ test('planShow outside: a leaf in each side lane, tagged by the bank the kin sta
   // k = +1 curls east, so the west lane is the outside. The hero is west of the river: the outer leaf is "mine".
   const west = planShow('show-outside', ctx())!
   assert.deepEqual(gos(west)[0].to, { x: 300 - 30 - 12, y: 200 })
-  assert.deepEqual(gos(west)[1].to, { x: 300 - 30 - 12, y: 280 })
+  // 40 units down the river, not the 80 of the first plan: the river's bends are about 50 units long, and a race that
+  // runs on into the next bend is won by the outside leaf only one time in five.
+  assert.equal(RACE, 40)
+  assert.deepEqual(gos(west)[1].to, { x: 300 - 30 - 12, y: 240 })
   assert.deepEqual(
     drops(west).map((d) => [d.what, d.at.x, d.tag]),
     [
@@ -553,6 +557,7 @@ function everyString(): string[] {
     const e = EXPLAINS[id]
     out.push(e.ask, ...e.choices)
     if (e.predict) out.push(e.predict)
+    out.push(`${SHOW_WORDS[id].title}.`, SHOW_WORDS[id].saw)
   }
   return out
 }

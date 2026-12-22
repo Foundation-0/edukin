@@ -459,6 +459,16 @@ test('a damaged play record is cleaned, never thrown', () => {
   assert.equal(many.sown.length, SOWN_MAX)
 })
 
+test('the shows a child has explained are kept in the save, and nothing else is', () => {
+  assert.deepEqual(restorePlay({ shown: ['show-rise', 'show-downwind'] }).shown, ['show-rise', 'show-downwind'])
+  const junk = ['show-lee', 'show-lee', 'show-nothing', 'constructor', 7, null, { id: 'show-rise' }, 'show-outside']
+  assert.deepEqual(restorePlay({ shown: junk }).shown, ['show-lee', 'show-outside'], 'known ones, once each')
+  // A save from before there were shows has none, and neither has a new game.
+  assert.ok(!('shown' in restorePlay({ firsts: { 'first-puff': 12 } })))
+  assert.ok(!('shown' in freshPlay()))
+  for (const bad of ['show-lee', 3, null, { 0: 'show-lee' }, [], ['nope']]) assert.ok(!('shown' in restorePlay({ shown: bad })))
+})
+
 test('a new game looks for a first morning that is dry, bright and breezy', () => {
   const t = NEW_GAME_START
   let moved = 0

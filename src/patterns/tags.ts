@@ -11,6 +11,7 @@ import type { EventKind } from '../field/places'
 import type { WonderId } from '../curiosity/types'
 import type { PatternId as LivingPatternId } from '../living/types'
 import type { FirstId } from '../play/firsts'
+import type { ShowId } from '../physics/shows'
 import { invariant } from '../backend/natsci/builders'
 import type { InvariantNode, LensProjection } from '../backend/types'
 
@@ -236,7 +237,18 @@ export const EVENT_TAGS: Record<EventKind, Tag> = {
   frost: t('heavy-settles', 'air'),
 }
 
-export type SourceKind = 'reaction' | 'first' | 'wonder' | 'living' | 'need' | 'event'
+/**
+ * The small experiments a kin runs with its own body, once the child has said why they came out as they did
+ * (src/physics/shows.ts). The leaves race because the water is quicker where the bed is deeper: a difference.
+ */
+export const SHOW_TAGS: Record<ShowId, Tag> = {
+  'show-downwind': t('wind-carries', 'air'),
+  'show-lee': t('wind-carries', 'plants'),
+  'show-rise': t('heat-hot-to-cold', 'air'),
+  'show-outside': t('difference-moves', 'water'),
+}
+
+export type SourceKind = 'reaction' | 'first' | 'wonder' | 'living' | 'need' | 'event' | 'show'
 const TABLES: Record<SourceKind, Record<string, Tag>> = {
   reaction: REACTION_TAGS,
   first: FIRST_TAGS,
@@ -244,6 +256,7 @@ const TABLES: Record<SourceKind, Record<string, Tag>> = {
   living: LIVING_TAGS,
   need: NEED_TAGS,
   event: EVENT_TAGS,
+  show: SHOW_TAGS,
 }
 /**
  * Sources kept out of "Seen this before". An earth bank works by a different mechanism wherever it lands (fuel taken

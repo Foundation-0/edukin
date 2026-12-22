@@ -71,14 +71,18 @@ export const SHOW_FORGET = 20
 
 /** Hand height a seed is dropped from, in air units. */
 const HAND = 16
-/** Height a leaf is let go over the water. */
-const LEAF_H = 4
+/** Height a leaf is let go over the water: low, so that the wind does not take it before the river does. */
+export const LEAF_H = 2
 /** The side lanes the leaves ride, as a share of the half width (the reference lane of the water model). */
-const LANE = 0.6
+export const LANE = 0.6
 /** How far outside the channel the kin stands on the bank. */
 const BANK_OUT = 12
-/** How far the kin trots downstream beside its leaves. */
-const TROT = 80
+/**
+ * How far down the river the leaves race, with the kin trotting beside them. The bends of this river are about
+ * 50 units long. Over 80 units a leaf rides out of one bend into the next, where the quick side is the other
+ * one, and the outside leaf wins only one race in five. Over 40 units it wins by a second or two on most bends.
+ */
+export const RACE = 40
 /** Open air starts this far upwind of an obstacle's edge. */
 const OPEN_OUT = 25
 /** The lee spot is at least this far downwind of an obstacle's centre. */
@@ -86,7 +90,7 @@ const LEE_MIN = 20
 /** And never closer than this to its edge, so the kin stands just behind it, not inside it. */
 const LEE_EDGE = 6
 /** The grass seed is dropped this far across the wind from the rock. */
-const GRASS_OUT = 60
+export const GRASS_OUT = 60
 /** Where the kin runs when it has no landing guess: this far downwind of the clock. */
 const GUESS_OUT = 60
 
@@ -153,8 +157,8 @@ export function dueShow(log: readonly Fact[], done: readonly ShowId[], ctx: Show
   if (!(ctx.t - ctx.lastShowAt >= SHOW_GAP)) return null
   for (const id of SHOW_IDS) {
     if (done.includes(id)) continue
-    if (!placed(id, ctx)) continue
-    if (earned(id, log)) return id
+    // What the child has done is quick to look up. Finding a place may take some looking, so it comes second.
+    if (earned(id, log) && placed(id, ctx)) return id
   }
   return null
 }
@@ -204,7 +208,7 @@ function leafRace(reach: { x: number; y: number; half: number }, k: number, ctx:
     { do: 'go', to: { x: bank, y: reach.y } },
     { do: 'drop', what: 'leaf', at: lane(outer), h: LEAF_H, tag: part(outer) },
     { do: 'drop', what: 'leaf', at: lane(-outer), h: LEAF_H, tag: part(-outer) },
-    { do: 'go', to: { x: bank, y: reach.y + TROT } },
+    { do: 'go', to: { x: bank, y: reach.y + RACE } },
     { do: 'until', fact: 'floated', tag: 'show-outside', count: 2, timeout: 30 },
     { do: 'say' },
   ]

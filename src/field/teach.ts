@@ -6,6 +6,7 @@
  * `TEACH` has one entry per reaction in `REACTIONS`. `CALM_TEACH` has one per fix that calms a wild kin (need and effect).
  * `Game.explained` keeps what the child picked, in the child's words (see `Explained`).
  */
+import { isShowId } from '../physics/shows'
 import { REACTIONS } from './surfaces'
 import type { Need, Point } from './types'
 
@@ -148,7 +149,7 @@ export const rankFor = (goal: string, reaction: string | null): number => {
 /** One thing a kin understood because the child explained it. Other packages read this shape structurally. */
 export interface Explained {
   kin: string
-  /** A key of REACTIONS. */
+  /** A key of REACTIONS, or the id of a show the kin ran itself (src/physics/shows.ts). */
   id: string
   /** The plain sentence the child picked. */
   line: string
@@ -167,7 +168,8 @@ export function restoreExplained(raw: unknown): Explained[] {
     if (!x || typeof x !== 'object') continue
     const o = x as Record<string, unknown>
     if (typeof o.kin !== 'string' || !o.kin || o.kin.length > 40) continue
-    if (typeof o.id !== 'string' || !Object.prototype.hasOwnProperty.call(REACTIONS, o.id)) continue
+    if (typeof o.id !== 'string') continue
+    if (!Object.prototype.hasOwnProperty.call(REACTIONS, o.id) && !isShowId(o.id)) continue
     if (typeof o.line !== 'string' || !o.line.trim() || o.line.length > 160) continue
     if (typeof o.t !== 'number' || !Number.isFinite(o.t)) continue
     const key = o.kin + '|' + o.id + '|' + o.line

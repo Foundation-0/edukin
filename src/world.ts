@@ -4,6 +4,8 @@ import { skyship, skyshipDusk } from './art/sky-world'
 import { active, awaitingEvolution, canEncounter, evolved, shownEvolved, species, type Game, type Id } from './game'
 import { dress, lookOf, stamp, stampSway, scenery, STAKE_GAP, type Motion, type Placed, type Sprite } from './scenery'
 import type { PlayEnv, PlayView } from './play/view'
+import type { ShowGround } from './play/show'
+import type { ShowId } from './physics/shows'
 import { chooseInteraction } from './play/priority'
 import { recogniser, type Gesture, type HandsWorld } from './physics/hands'
 import type { LooseKind } from './physics/bodies'
@@ -1286,6 +1288,8 @@ export function world(
     const { t, s, th } = pick(p)
     if (th) return walkTo(th, th)
     if (!t && companionHere() && distance(p, { x: partner.x, y: partner.y - 13 }) < 18) {
+      // It is wondering about something, and the child has come to it: that is a yes.
+      if (events.play?.answer(playEnv())) return stop()
       stop()
       // While the companion is wondering about something, a tap on it asks what.
       if (listening()) ask()
@@ -1328,6 +1332,7 @@ export function world(
     }
     // While the companion sits wondering by something, E asks it what, when the hero is beside it or nothing
     // else is in reach. Otherwise E does what it always does.
+    if (companionHere() && events.play?.showing() && distance(hero, partner) < 56 && events.play.answer(playEnv())) return stop()
     if (listening() && companionHere() && (distance(hero, partner) < 56 || (!t && !s && !th))) return ask()
     if (th) {
       stop()
@@ -1747,7 +1752,8 @@ export function world(
       }
     }
     // The lead companion notices something now and then.
-    if (companionHere() && !reveal && !notice && (noticeWait -= 1) <= 0) {
+    // Not in the middle of a small experiment of its own, nor just ahead of one (src/play/show.ts).
+    if (companionHere() && !reveal && !notice && !events.play?.showing() && (noticeWait -= 1) <= 0) {
       const candidates = inReach
         .filter((s) => distance(s, partner) <= NOTICE_RANGE && !seen.has(s.id) && standable(s))
         .filter((s) => s.taxon !== 'cottage' && s.taxon !== 'signpost' && questionFor(s.taxon, [], 0, 0))
@@ -2693,6 +2699,7 @@ export function world(
         flying = id === 'volt' || id === 'luna',
         sitting = isPet && !!notice && distance({ x, y }, notice.at) < 2
       const romp = isPet ? events.play?.partner() : undefined
+      const bent = romp?.bent ?? 0
       const hop = romp
         ? romp.hop
         : flying
@@ -2718,7 +2725,7 @@ export function world(
       }
       // The companion is the tune (docs/music.md): it lifts a little on each note it sings (src/stir).
       const sung = isPet ? Math.round(2.4 * stir.voice(id)) : 0
-      mobs.push({ x, y: y - hop - sung, art, scale: s, flip, priority: y, cast: 'round', ground: y })
+      mobs.push({ x, y: y - hop - sung, art, scale: s, flip, priority: y, cast: 'round', ground: y, ...(bent ? { sway: bent, rooted: 0.45 } : {}) })
       if (isPet && !ceremony && ready?.id === id) {
         // Ready to grow: a soft pulsing light behind it, sparkles, and a "!" over its head.
         const top = y - hop - s * art.height,
@@ -3310,7 +3317,10 @@ export function world(
     // The join's celebration is the child's moment too: no name labels on top of it.
     const labelsOff = !!scene || !!ceremony || covered || !!events.moment?.active || document.body.classList.contains('celebrating')
     // A name would cover the breath or the way a throw is about to go.
-    const busy = !!events.play?.busy
+    const busy = !!events.play?.busy || !!events.play?.talking
+    // Nor may one lie over the picture the kin is thinking.
+    const thinking = companionHere() && !!events.play?.showing(),
+      onThought = (p: Point) => thinking && Math.abs(p.x - partner.x) < 80 && p.y < partner.y && p.y > partner.y - 90
     if (labelsOff || busy) {
       // No name labels while a fight is on, a moment is on, a companion changes, a card is open or the hands are at work.
     } else if (hover && wall < hoverQuiet) {
@@ -3325,7 +3335,7 @@ export function world(
       )
     } else if (hoverSpec && hoverSpec !== nearSpec && wall >= hoverQuiet) {
       const p = above(hoverSpec)
-      label(p.x, p.y, specimenName(living, hoverSpec))
+      if (!onThought(p)) label(p.x, p.y, specimenName(living, hoverSpec))
     }
     if (!labelsOff) for (const mark of marks) mark()
     events.beacons?.top(ctx, momentEnv(), wild.filter((p) => shownWild.has(p) && (gone.get(p) ?? 0) <= playSeconds && !events.moment?.hides(p.id)))
@@ -3335,7 +3345,7 @@ export function world(
       drawOverlay(ctx, scene, still)
       events.battle!.fx.draw(ctx, fxEnv())
     }
-    events.play?.top(ctx, penv)
+    events.play?.top(ctx, penv, companionHere() ? head : undefined)
     prompt = undefined
     const thing = labelsOff || busy ? undefined : (nearThing ?? hoverThing)
     // What the hands could do now. The chip for a clock or a loose thing yields to anything nearer that E would act on.
@@ -3370,7 +3380,7 @@ export function world(
         w = label(thing.x, thing.y - lift, thingName(thing)),
         th = thing
       if (th === nearThing) prompt = { x: labelAt.x, y: labelAt.y - 3.5, w, h: 17, act: () => examine(th) }
-    } else if (nearSpec && !hover) {
+    } else if (nearSpec && !hover && !onThought(above(nearSpec))) {
       const p = above(nearSpec),
         w = label(p.x, p.y, specimenName(living, nearSpec)),
         s = nearSpec
@@ -3419,6 +3429,10 @@ export function world(
       lead: companionHere() && !fighting() ? g.lead : undefined,
       partner,
       hold: fighting() || !!events.moment?.active || !!ceremony || !!shot || !!reveal,
+      noticing: !!notice || document.body.classList.contains('celebrating'),
+      reading: !!document.getElementById('notice')?.textContent,
+      roof: roof(),
+      ground: showGround,
       turn: (d) => {
         if (!walking) facing = Math.abs(d.x) > Math.abs(d.y) ? (d.x > 0 ? 'right' : 'left') : d.y > 0 ? 'down' : 'up'
       },
@@ -3466,6 +3480,8 @@ export function world(
   const rockSpecs = specimensOf('valley').filter((s) => s.kind === 'rock'),
     treeSpecs = specimensOf('valley').filter((s) => s.kind === 'tree')
   // Sunlit rock warms the air over it. A rock's patch is a little wider than the rock itself.
+  /** The trees as things that break the wind, for the day of the year it is. */
+  let treeShelter: Shelter[] = []
   const rockPatches: Patch[] = rockSpecs.map((s) => ({ x: s.x, y: s.y, r: (s.block?.rx ?? 10) + 6, surface: 'rock' }))
   // What breaks the wind: trees and rocks. A tree's crown is as wide as the ground it blocks and as tall as the
   // tree was measured. A rock has no measured height, so it counts as half as tall as it is wide. A tree in leaf
@@ -3487,12 +3503,32 @@ export function world(
         porosity: leafState(s.taxon, sky.dayOfYear, s.seed).leaf >= 0.5 ? 0.35 : 0.7,
       })
     }
+    treeShelter = list.slice()
     for (const s of rockSpecs) {
       const r = s.block?.rx ?? 10
       list.push({ x: s.x, y: s.y, r, h: r / MAP, porosity: 0 })
     }
     return (shelterNow = shelterIndex(list))
   }
+  /** What the companion can try things out at, and how it gets there on foot. */
+  const showGround: ShowGround = {
+    get trees() {
+      shelters()
+      return treeShelter
+    },
+    rocks: rockPatches,
+    curve: bend,
+    // The cottage and the moored airship are no specimens, so `seenHere` does not know of them.
+    clear: (x, y) =>
+      seenHere(x, y) &&
+      ![
+        { x: home.x, y: home.y, wide: 66, tall: 120 },
+        { ...mooring, wide: 42, tall: 66 },
+      ].some((b) => Math.abs(x - b.x) < b.wide && y < b.y && y > b.y - b.tall),
+    route: (from, to) => paths.route(from, to),
+  }
+  /** How far down the view the page's own things at the top of the screen reach, in drawn units. */
+  const roof = () => 64 / (canvas.clientHeight / canvas.height || 1)
   const fields = fieldsOf({
     seed: living.seed,
     sim: () => simTime(physStep),
@@ -3783,6 +3819,8 @@ export function world(
           },
         }
       },
+      /** Starts one of the companion's own small experiments, whatever has been earned. False when its place is not in reach. */
+      show: (id: ShowId) => !!events.play?.show(id, playEnv()),
       field(x: number, y: number, z = 1.3) {
         return {
           wind: fields.wind(x, y, z),

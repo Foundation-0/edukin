@@ -2,6 +2,8 @@ import { level } from './skills'
 import { ALPHA, ORIGINS_ON, airshipOpen } from './flags'
 import { chime } from './audio'
 import { REACTIONS } from './field/surfaces'
+import { SHOW_WORDS } from './physics/say'
+import { isShowId } from './physics/shows'
 import { PIECES, earnedPieces, isTouch, learnedIcons, mood, newPieces, type Explained, type Piece } from './screen'
 import { explorer } from './art/village'
 import { skyship } from './art/sky-world'
@@ -150,7 +152,7 @@ function leadCard(g: Game) {
   const explained = (g as { explained?: Explained[] }).explained ?? []
   const learned = learnedIcons(explained, lead.id)
     .map((id) => {
-      const name = REACTIONS[id]?.name ?? 'Something it learned'
+      const name = isShowId(id) ? SHOW_WORDS[id].title : (REACTIONS[id]?.name ?? 'Something it learned')
       return `<i class="learned" title="${name}" aria-label="Learned: ${name}">${svg(Sparkles, 14)}</i>`
     })
     .join('')

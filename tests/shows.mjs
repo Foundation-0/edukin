@@ -1,0 +1,213 @@
+// Run against the Vite dev server (the default) or set BASE_URL to it. MOBILE=1 plays on a phone sized touch screen.
+// SHOTS=<dir> saves pictures of the thought, the words and the answers.
+//
+// The companion shows the child what it has seen the wind do, from a thought to a right answer that is kept:
+//   1. a kin that has just joined does nothing of the kind, and says nothing;
+//   2. it wonders, in pictures, and a tap on the thought says yes;
+//   3. it shakes a clock, and says how many steps the seeds came down away: the number the log measured;
+//   4. it asks why. The answers are easy to hit, off the overlay, and clear of the kin;
+//   5. a wrong pick writes nothing down. The right one is written down once, in what the child explained and in the
+//      shows that are done;
+//   6. all through it the world runs on: the overlay never opens;
+//   7. a reload keeps both;
+//   8. the field book has the answer under the first time that asked the question.
+//
+// Forced through the dev handle: the companion, where the hero stands, the start of the wonder, and the first time that
+// part 8 looks up. Everything the child does is done with the pointer and the keys.
+import assert from 'node:assert/strict'
+import { chromium } from 'playwright'
+import { skipCreator } from './lib/creator.mjs'
+import { EXPLAINS, steps } from '../src/physics/say.ts'
+
+const base = (process.env.BASE_URL || 'http://127.0.0.1:5173/valley/').replace(/#.*$/, '')
+const mobile = process.env.MOBILE === '1'
+const shots = process.env.SHOTS
+const ID = 'show-downwind'
+const RIGHT = EXPLAINS[ID].choices[EXPLAINS[ID].right]
+
+const browser = await chromium.launch()
+try {
+  const context = await browser.newContext({
+    viewport: mobile ? { width: 390, height: 844 } : { width: 1280, height: 800 },
+    isMobile: mobile,
+    hasTouch: mobile,
+  })
+  const errors = []
+  const page = await context.newPage()
+  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message))
+  page.on('console', (m) => m.type() === 'error' && !/403|favicon/.test(m.text()) && errors.push('console: ' + m.text()))
+  await page.addInitScript(() => {
+    Math.random = () => 0.42
+  })
+  const ready = async () => {
+    await page.locator('#hud .dial').waitFor()
+    await page.waitForFunction(() => window.edumonDev?.physics && window.edumonDev.physics.state().tick > 30, null, {
+      timeout: 10000,
+    })
+  }
+  await page.goto(base)
+  await skipCreator(page)
+  await ready()
+
+  const wait = (ms) => page.waitForTimeout(ms)
+  const look = () =>
+    page.evaluate(() => {
+      const box = (el) => {
+        const r = el.getBoundingClientRect()
+        return { x: r.x, y: r.y, w: r.width, h: r.height }
+      }
+      const d = window.edumonDev
+      return {
+        show: d.play.state().show ?? null,
+        said: document.querySelector('#kin-says').textContent,
+        row: [...document.querySelectorAll('#kin-choices button')].map((b) => ({ text: b.textContent, ...box(b) })),
+        overlay: !document.querySelector('#overlay').hidden || Boolean(document.querySelector('#overlay #kin-choices')),
+        tick: d.physics.state().tick,
+        explained: d.g.explained ?? [],
+        shown: d.g.play.shown ?? [],
+      }
+    })
+  const shot = async (name) => shots && (await page.screenshot({ path: `${shots}/shows-${name}-${mobile ? 'phone' : 'desktop'}.png` }))
+  let tick = -1
+  /** Waits until `test(look())` holds. All the while no screen may open, and the world has to go on. */
+  const until = async (test, ms, what) => {
+    const end = Date.now() + ms
+    for (;;) {
+      const v = await look()
+      assert.equal(v.overlay, false, `${what}: a screen opened over the world`)
+      if (test(v)) {
+        assert.ok(v.tick > tick, `${what}: the world has not moved on`)
+        tick = v.tick
+        return v
+      }
+      if (Date.now() > end) assert.fail(what + ': ' + JSON.stringify(v).slice(0, 700))
+      await wait(50)
+    }
+  }
+  const press = (x, y) => (mobile ? page.touchscreen.tap(x, y) : page.mouse.click(x, y))
+
+  // 1. A companion, met long ago as far as the rest of the game goes. It keeps its thoughts to itself at first.
+  await page.evaluate(() => {
+    const d = window.edumonDev
+    d.g.team = [{ id: 'pip', level: 5, mastery: 0, xp: 0, hp: 33, battles: 0 }]
+    d.g.lead = 'pip'
+    d.g.curiosity.emerged.pip = 0
+    delete d.g.play.trust
+    delete d.g.play.den
+    d.render()
+  })
+  await wait(2500)
+  const quiet = await look()
+  assert.equal(quiet.show, null)
+  assert.equal(quiet.said, '')
+  assert.deepEqual(quiet.row, [])
+
+  // The note that greets a new companion goes first: a kin does not begin to wonder under one.
+  await page.waitForFunction(() => !document.querySelector('#notice').textContent, null, { timeout: 15000 })
+
+  // 2. Somewhere with a ripe clock in reach, which the kin can stand beside in plain sight.
+  const spot = await page.evaluate((id) => {
+    const d = window.edumonDev,
+      h = d.g.position,
+      home = { x: h.x, y: h.y }
+    for (let r = 0; r < 900; r += 80)
+      for (let a = 0; a < 12; a++) {
+        const o = d.openSpot({ x: home.x + Math.cos((a / 6) * Math.PI) * r, y: home.y + Math.sin((a / 6) * Math.PI) * r })
+        if (!o || Math.abs(o.x) > 1150 || Math.abs(o.y) > 850) continue
+        Object.assign(h, o)
+        if (d.physics.show(id)) return o
+      }
+    return null
+  }, ID)
+  assert.ok(spot, 'there is a clock the kin can show something with')
+  // The hero was put there from afar: the kin comes over first, and may have to have its thought again.
+  await until((v) => v.show?.phase === 'wonder' && v.show.id === ID, 3000, 'the kin wonders').catch(async () => {
+    await page.evaluate((id) => window.edumonDev.physics.show(id), ID)
+    await until((v) => v.show?.phase === 'wonder', 3000, 'the kin wonders')
+  })
+  await wait(1500)
+  const wonder = await until((v) => v.show?.phase === 'wonder', 1000, 'the kin is still wondering')
+  assert.equal(wonder.said, '', 'a thought is a picture, not words')
+  await shot('wonder')
+  const head = await page.evaluate((p) => window.edumonWorld.toScreen({ x: p.x, y: p.y - 13 }), wonder.show)
+  await press(head.x, head.y)
+  await until((v) => v.show?.phase === 'run', 3000, 'a tap says yes')
+
+  // 3. What it says is what it measured.
+  const said = await until((v) => v.show?.phase === 'said' && v.said, 45000, 'the kin says what it saw')
+  await wait(300)
+  await shot('said')
+  const far = await page.evaluate((id) => {
+    const log = window.edumonDev.physics.log(),
+      last = log.map((f) => f.kind === 'released' && f.tag === id).lastIndexOf(true)
+    return log.slice(last).filter((f) => f.kind === 'landed' && f.tag === id).map((f) => f.far)
+  }, ID)
+  assert.ok(far.length > 0, 'the seeds came down')
+  const mean = far.reduce((a, b) => a + b, 0) / far.length
+  assert.deepEqual(said.said.match(/\d+/g), [String(steps(mean))], `"${said.said}" after ${far.map(Math.round)}`)
+
+  // 4. Then it asks: first for a guess, which the child here only watches, and then why.
+  const kinBox = async (show) => {
+    const a = await page.evaluate((p) => window.edumonWorld.toScreen({ x: p.x - 10, y: p.y - 24 }), show),
+      b = await page.evaluate((p) => window.edumonWorld.toScreen({ x: p.x + 10, y: p.y + 2 }), show)
+    return { x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y }
+  }
+  const apart = (a, b) => a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y
+  const asked = await until((v) => v.row.length === 3, 60000, 'three answers')
+  await wait(400)
+  await shot('ask')
+  const view = page.viewportSize()
+  for (const b of asked.row) {
+    assert.ok(b.h >= 44, `an answer is ${b.h} px tall`)
+    assert.ok(b.x >= 0 && b.y >= 0 && b.x + b.w <= view.width && b.y + b.h <= view.height, 'an answer is off the screen')
+    assert.ok(apart(b, await kinBox(asked.show)), 'an answer covers the kin')
+  }
+  assert.ok(asked.row.some((b) => b.text.includes(RIGHT)))
+
+  // 5. Wrong first. On a computer by its number, on a phone by a finger.
+  const pick = async (row, i) => {
+    if (mobile) return press(row[i].x + row[i].w / 2, row[i].y + row[i].h / 2)
+    return page.keyboard.press(String(i + 1))
+  }
+  await pick(asked.row, asked.row.findIndex((b) => !b.text.includes(RIGHT)))
+  await until((v) => v.row.length === 0, 3000, 'the answers go')
+  const again = await until((v) => v.row.length === 2, 60000, 'the two that are left')
+  assert.deepEqual(again.explained, [], 'a wrong pick writes nothing down')
+  assert.deepEqual(again.shown, [])
+  await shot('again')
+
+  await pick(again.row, again.row.findIndex((b) => b.text.includes(RIGHT)))
+  const done = await until((v) => v.explained.length > 0 && v.said, 3000, 'the right one is written down')
+  assert.deepEqual(done.explained.map((e) => [e.kin, e.id, e.line]), [['pip', ID, RIGHT]])
+  assert.deepEqual(done.shown, [ID])
+  await wait(300)
+  await shot('yes')
+  const after = await until((v) => v.show === null, 12000, 'and it is over')
+  assert.equal(after.said, '', 'nothing is left hanging in the air')
+  assert.equal(after.row.length, 0)
+
+  // 7. Both are in the save.
+  await page.reload()
+  await ready()
+  const back = await look()
+  assert.deepEqual(back.explained.map((e) => [e.kin, e.id, e.line]), [['pip', ID, RIGHT]])
+  assert.deepEqual(back.shown, [ID])
+
+  // 8. In the field book the answer stands under the question a seed from far away once left open.
+  await page.evaluate(() => {
+    window.edumonDev.g.play.firsts['first-far'] = window.edumonDev.g.living.t
+  })
+  await page.keyboard.press('n')
+  const tab = page.locator('#fb-tab-sketches')
+  await tab.waitFor({ timeout: 5000 })
+  await tab.click()
+  const known = page.locator('.fb-page .sk-know')
+  await known.waitFor({ timeout: 5000 })
+  assert.equal(await known.count(), 1)
+  assert.equal(await known.innerText(), `I worked it out: ${RIGHT}`)
+  await shot('book')
+  assert.deepEqual(errors, [])
+  console.log(`shows (${mobile ? 'phone' : 'desktop'}): "${said.said}" ok`)
+} finally {
+  await browser.close()
+}

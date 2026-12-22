@@ -26,8 +26,9 @@ import {
   tagOf,
 } from '../src/patterns/tags'
 import { EDUMON_INVARIANT_IDS, getFeynmanTeachBackTriggerForEvent, listEdumonFeynmanTeachBackTriggers } from '../src/backend/edumon-bridge'
-import { restoreLinked, restoreSightings } from '../src/patterns/save'
-import { APART, byField, choicesFor, link, readyPair, recordSightings, sightingsOf } from '../src/patterns/sightings'
+import { SHOW_IDS } from '../src/physics/shows'
+import { restoreLinked, restoreSightings, tagOfSource } from '../src/patterns/save'
+import { APART, byField, choicesFor, link, readyPair, recordSightings, sightingLine, sightingTitle, sightingsOf } from '../src/patterns/sightings'
 import { ids as companionIds } from '../src/game'
 import { lessons } from '../src/lessons'
 import { origins } from '../src/origin-rules'
@@ -119,6 +120,27 @@ test('a kin explained a reaction: it counts as a sighting, read structurally', (
   recordSightings(g, 'Reed Pond')
   assert.deepEqual(g.sightings!.map((s) => s.source), ['told:pip:steam'])
   assert.equal(g.sightings![0].pattern, 'states-change')
+})
+
+test('a show explained to a kin is a sighting of its pattern, with a title, a sentence and a sketch of its own', () => {
+  const g = fixture()
+  ;(g as { explained?: unknown }).explained = SHOW_IDS.map((id, i) => ({ kin: 'pip', id, line: 'It went that way.', t: 50 + i }))
+  recordSightings(g, 'Sunleaf Meadow')
+  assert.deepEqual(
+    g.sightings!.map((s) => [s.source, s.pattern, s.field]),
+    [
+      ['told:pip:show-downwind', 'wind-carries', 'air'],
+      ['told:pip:show-lee', 'wind-carries', 'plants'],
+      ['told:pip:show-rise', 'heat-hot-to-cold', 'air'],
+      ['told:pip:show-outside', 'difference-moves', 'water'],
+    ],
+  )
+  assert.deepEqual(restoreSightings(g.sightings), g.sightings, 'and it survives a save')
+  for (const s of g.sightings!) {
+    assert.ok(!sightingTitle(s).includes('show-'), sightingTitle(s))
+    assert.ok(sightingLine(s).length > 10)
+  }
+  assert.equal(tagOfSource('told:pip:show-nothing'), null)
 })
 
 test('a pattern seen in a second field is ready; the same field twice is not', () => {

@@ -67,6 +67,14 @@ export const LINES = {
   outsideYes: (): string => 'Yes. Round the outside of the bend the water is deeper and quicker.',
 } as const
 
+/** What each show is called on a page of the field book, and what was seen in it. No reasons here either. */
+export const SHOW_WORDS: Readonly<Record<ShowId, { title: string; saw: string }>> = {
+  'show-downwind': { title: 'Where the seeds come down', saw: 'My kin shook a clock, and we watched where the seeds came down.' },
+  'show-lee': { title: 'Behind the tree', saw: 'My kin let one seed go in the open and one behind a tree.' },
+  'show-rise': { title: 'Up over the rock', saw: 'My kin let one seed go over a sunny rock, one over grass.' },
+  'show-outside': { title: 'The leaf race', saw: 'My kin raced two leaves round the bend of the river, and we watched.' },
+}
+
 /** "Close by" for the lee fallback: both seeds came down within this many steps. */
 const CLOSE_STEPS = 4
 

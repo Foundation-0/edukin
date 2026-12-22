@@ -16,16 +16,20 @@ import { creatureScale } from '../art/curiosity'
 import { glowOutline, drawGlint, drawSeed, emoteArt, heldArt, plantArt, PLANT_H, PLANT_W, tuftArt } from '../art/play'
 import type { Ctx } from '../art/pixel'
 import type { PlaySound } from '../audio'
+import { drawSpeech, drawStep, thoughtArt, THOUGHT_H, THOUGHT_W } from '../art/shows'
 import { looseArt, drawLoose, dropShadow } from '../art/loose'
 import { BRUSH, GROWS, chooseGust, gustStamp, hash, headOf, sownClock, takesRoot, tidyBlown, wildClocks, type Air } from './clocks'
 import { FIRSTS, type FirstId } from './firsts'
 import { FLOAT_LIFE, stepFloaters, type Floater } from './floats'
-import { HAND, STALK, headShed, landingGuess, release, stepSeeds, type SeedAir } from './seeds'
+import { HAND, STALK, headShed, landingGuess, numbers, release, stepSeeds, type SeedAir } from './seeds'
 import { BOLD, BOUND, FETCH_AFTER, FOLLOW, RUN, freshShy, pet, stepShy, type Emote, type Shy } from './shy'
 import type { Clock, Ground, Head, Play, Seed } from './types'
 import { DRIFT, downwind, gustAt, windAt } from './wind'
+import { createShows, type AskRow, type ShowGround } from './show'
 import { HAND_UP, SINK_SHOW, SWEEP_AT, createLoose, skim, type LooseThing, type LooseWorld } from './loose'
 import { scatter, stir } from '../stir'
+import type { ShowId } from '../physics/shows'
+import type { Explained } from '../field/teach'
 import type { Fields } from '../physics/types'
 import type { EventLog, Fact, FactBy } from '../physics/log'
 import { FRONT_MAX, JET_MAX, jetAt, meanProfile, type Front, type Jet } from '../physics/air'
@@ -61,6 +65,12 @@ export interface PlayHooks {
    * (its trust, and whether the player is near it and keeping still).
    */
   heard?: (now: { gust: number; shy?: { trust: number; close: boolean } }) => void
+  /** The companion says this, for those who listen to the page. Empty when it has stopped. */
+  say?: (text: string) => void
+  /** The companion asks why, with the answers to pick from. Null when the question is gone. */
+  choices?: (row: AskRow | null) => void
+  /** The child told the companion why something came out as it did. */
+  explained?: (entry: Explained) => void
 }
 
 /** What the world tells play each frame. */
@@ -95,6 +105,14 @@ export interface PlayEnv {
   hold: boolean
   /** Turns the hero to face the way the hands are working, when it is standing. */
   turn?: (dir: Point) => void
+  /** Something else has the companion or the child's eye: a thing it has noticed, a celebration. */
+  noticing?: boolean
+  /** A note of the page is up. A show already begun goes on under it, but none begins. */
+  reading?: boolean
+  /** How much of the top of the view the page's own pictures and buttons cover, in drawn units. */
+  roof?: number
+  /** What the companion can try things out at (src/play/show.ts). */
+  ground?: ShowGround
 }
 
 /** Something play stands in the world, sorted in with everything else by how far down the screen its foot is. */
@@ -368,6 +386,77 @@ export function createPlayView(hooks: PlayHooks) {
     /** The sim second kin sight began. */
     sightAt = -99
   const amidHand = new Set<string>()
+
+  // ---------- the companion's own small experiments ----------
+
+  /** Which of a run of seeds belong to a show. */
+  const marked = (fresh: Seed[], tag: string) => {
+    for (const s of fresh) s.tag = tag
+    return fresh
+  }
+  const shows = createShows({
+    shown: () => play.shown ?? [],
+    rand,
+    handsBusy: () => held || !!loose.held || !!breath || !!windup || !!carry,
+    clockNear: (env, at, within, fit) => ripeNear(env, at, within, 0, fit),
+    shake(env, c, n, tag) {
+      // Its shoulder against the stalk: the loosest few let go, and the rest stay for the child to blow.
+      let mask = shed.get(c.key) ?? 0,
+        off = 0
+      for (let i = 0; i < HEAD_SEEDS && off < n; i++)
+        if (!(mask & (1 << i))) {
+          mask |= 1 << i
+          off++
+        }
+      if (bitsOf(mask) >= HEAD_BARE_AT) {
+        // Picture rule: with so few left the head is drawn bare. It grows back as one that a gust thinned does.
+        shed.delete(c.key)
+        play.blown[c.key] = gustStamp(minute())
+        dirty = true
+      } else shed.set(c.key, mask)
+      const fresh = marked(release({ x: c.x, y: c.y }, STALK, off, 'show', rand), tag)
+      fly(env, fresh)
+      logRelease(env, c, STALK_Z, 'show', off, tag)
+      shoveClock(c, shows.body ?? c, env)
+      hooks.sound('puff')
+      return fresh.map((s) => s.n)
+    },
+    seed(env, at, h, tag) {
+      // One seed, let go with an open hand: no puff behind it.
+      const [s] = marked(release(at, h, 1, 'show', rand), tag)
+      Object.assign(s, { vx: 0, vy: 0, x: at.x, y: at.y, h, age: 0 })
+      fly(env, [s])
+      logRelease(env, at, h / AIR, 'show', 1, tag)
+      return s.n
+    },
+    nextId: () => numbers.next++,
+    sound: (s) => hooks.sound(s),
+    glad(at) {
+      for (let i = 0; i < 9; i++)
+        mote('glint', at.x + (airRand() - 0.5) * 36, at.y - airRand() * 28, {
+          life: 0.5 + airRand() * 0.6,
+          vh: 8,
+          h: 4,
+          c: i % 3 ? '#fffbe0' : '#ffc2d6',
+        })
+    },
+    seen: (env, p, pad) => inView(env, p, pad),
+    say: (text) => hooks.say?.(text),
+    ask: (row) => hooks.choices?.(row),
+    told(id, line, env) {
+      if (!env.lead) return
+      play.shown = [...new Set([...(play.shown ?? []), id])]
+      hooks.explained?.({
+        kin: env.lead,
+        id,
+        line,
+        t: g.living.t,
+        at: { x: Math.round(env.hero.x), y: Math.round(env.hero.y) },
+      })
+      dirty = false
+      hooks.persist()
+    },
+  })
   /** What kin sight draws: one for each place of a grid round the hero. */
   const tracers: (Point & { n: number; age: number; v: Point; wet: boolean; rise: number })[] = []
 
@@ -415,7 +504,7 @@ export function createPlayView(hooks: PlayHooks) {
     return kind === 'water' ? 'path' : kind
   }
   /** Writes down that seeds were let go: the wind felt there, and the open wind of the hour to compare it with. */
-  const logRelease = (env: PlayEnv, at: Point, z: number, by: Seed['by'], count: number) => {
+  const logRelease = (env: PlayEnv, at: Point, z: number, by: Seed['by'], count: number, tag?: string) => {
     const w = env.fields.wind(at.x, at.y, z)
     env.log.push({
       kind: 'released',
@@ -428,6 +517,7 @@ export function createPlayView(hooks: PlayHooks) {
       wind: Math.hypot(w.x, w.y),
       open: env.sky.weather.windSpeed,
       count,
+      ...(tag ? { tag } : {}),
     })
   }
   /** A head as it is now: a clock in the hero's hand, or in the kin's mouth, is off its stalk. */
@@ -480,6 +570,7 @@ export function createPlayView(hooks: PlayHooks) {
       far: Math.hypot(s.x - (s.ox ?? s.x), s.y - (s.oy ?? s.y)),
       wind: s.age > 0 ? (s.sum ?? 0) / s.age : 0,
       up: s.up ?? 0,
+      ...(s.tag ? { tag: s.tag } : {}),
     })
   /**
    * Seeds join those in the air. There is room for `SEED_MAX`. Past that the oldest is lost to sight and written
@@ -1455,7 +1546,8 @@ export function createPlayView(hooks: PlayHooks) {
   }
   /** Once it has joined, the Spriglet still cannot let a seed go by. */
   function tendPal(dt: number, env: PlayEnv) {
-    if (env.lead !== 'pip' || env.hold) {
+    // In the middle of a show of its own it lets seeds go by: it is watching those of the show.
+    if (env.lead !== 'pip' || env.hold || shows.on) {
       pal = scout = undefined
       return
     }
@@ -1627,6 +1719,8 @@ export function createPlayView(hooks: PlayHooks) {
       carried = undefined
     }
 
+    shows.step(dt, env)
+    if (shows.body && (shows.body.vel.vx || shows.body.vel.vy)) brushPast(shows.body, amidKin, env)
     // Seeds fly on, and come down.
     // A seed that climbed out of the meadow, or stayed up too long to follow, did not land: it left.
     const down = stepSeeds(seeds, dt, seedAir(env), (s) => leftFact(env, s))
@@ -1645,6 +1739,7 @@ export function createPlayView(hooks: PlayHooks) {
           from: { x: s.ox ?? s.x, y: s.oy ?? s.y },
           aloft: s.age,
           up: s.up,
+          ...(s.tag ? { tag: s.tag } : {}),
         })
       }
       if (s.rose && s.by === 'hero' && play.firsts['first-lift'] === undefined && inView(env, s)) first('first-lift', s)
@@ -1665,6 +1760,7 @@ export function createPlayView(hooks: PlayHooks) {
         wind: d.seed.age > 0 ? (d.seed.sum ?? 0) / d.seed.age : 0,
         up: d.seed.up ?? 0,
         ground: groundKind(env, d.x, d.y, d.on),
+        ...(d.seed.tag ? { tag: d.seed.tag } : {}),
       })
       if (d.on === 'water') {
         // It does not sink: it floats, and the water carries it on for a few seconds before it is gone.
@@ -1673,7 +1769,7 @@ export function createPlayView(hooks: PlayHooks) {
           plopAge = 0
           hooks.sound('plop')
         }
-        if (floaters.length < 60) floaters.push({ x: d.x, y: d.y, age: 0, by: d.seed.by, n: d.seed.n })
+        if (floaters.length < 60) floaters.push({ x: d.x, y: d.y, age: 0, by: d.seed.by, n: d.seed.n, tag: d.seed.tag })
         continue
       }
       // A seed that comes down beside the hero, standing still, is caught in the hand.
@@ -1694,6 +1790,7 @@ export function createPlayView(hooks: PlayHooks) {
       if (
         d.on === 'grass' &&
         d.seed.by !== 'gust' &&
+        d.seed.by !== 'show' &&
         sproutsLeft > 0 &&
         rand() < 0.5 &&
         takesRoot(d, play, wild ?? [])
@@ -1724,6 +1821,7 @@ export function createPlayView(hooks: PlayHooks) {
         y: f.y,
         aloft: f.age,
         speed: Math.hypot(f.vx ?? 0, f.vy ?? 0) / WATER,
+        ...(f.tag ? { tag: f.tag } : {}),
       })
     for (const f of afloat.seen) {
       floatFact(f, 'floated')
@@ -2054,6 +2152,10 @@ export function createPlayView(hooks: PlayHooks) {
     busy = false,
   ): boolean | { walk: Point; reach: number; then: () => void } {
     if (env.hold) return false
+    // The picture over a wondering kin is as good as the kin to tap.
+    const cloud = shows.view()
+    if (cloud?.phase === 'wonder' && Math.abs(p.x - cloud.body.x) < 22 && p.y < cloudAt && p.y > cloudAt - THOUGHT_H)
+      return shows.answer(env)
     if (held && distance(p, { x: env.hero.x, y: env.hero.y - 18 }) < 26) {
       blow(env)
       return true
@@ -2274,6 +2376,42 @@ export function createPlayView(hooks: PlayHooks) {
       })
     })
     if (shy && inView(env, shy, 40)) out.push(kinThing(shy, env))
+    const show = shows.view()
+    if (show) {
+      // Paced out on the grass: as many steps as the kin says, one after another from where the seed was let go.
+      for (const row of show.rows) {
+        const dx = row.to.x - row.from.x,
+          dy = row.to.y - row.from.y
+        for (let i = 1; i <= row.n; i++) {
+          const x = row.from.x + (dx * i) / row.n,
+            y = row.from.y + (dy * i) / row.n
+          out.push({ x, y: y - 3, paint: (ctx) => drawStep(ctx, x, y, dx) })
+        }
+      }
+      // Its seeds lie where they came down until it has done talking about them.
+      for (const p of show.fallen) out.push({ x: p.x, y: p.y, paint: (ctx) => drawSeed(ctx, p.x, p.y, 1, 0.4) })
+    }
+    for (const q of shows.leaves()) {
+      if (!inView(env, q)) continue
+      out.push({
+        x: q.x,
+        y: q.y,
+        paint: (ctx) => {
+          ctx.globalAlpha = q.over ? clamp(1 - (q.over - 1.5), 0, 1) : 1
+          if (!q.wet) dropShadow(ctx, q.x, q.y, q.h * 4, 5)
+          else {
+            ctx.fillStyle = '#e9fbff'
+            ctx.fillRect(Math.round(q.x) - 11, Math.round(q.y) + 1, 5, 1)
+            ctx.fillRect(Math.round(q.x) + 6, Math.round(q.y) + 1, 5, 1)
+            ctx.fillRect(Math.round(q.x) - 7, Math.round(q.y) + 4, 14, 1)
+          }
+          ctx.globalAlpha = q.over ? clamp(1 - (q.over - 1.5), 0, 1) : 1
+          const bob = q.wet && !env.reduced ? Math.sin(env.wall * 3 + q.id) : 0
+          drawLoose(ctx, 'leaf', q.look, q.x, q.y - q.h - 1 + bob, env.reduced ? 0 : q.turn)
+          ctx.globalAlpha = 1
+        },
+      })
+    }
     const offer = !env.moving && !held && !loose.held && !env.hold ? looseNear(env) : undefined
     for (const q of loose.list()) if (q !== loose.held && inView(env, q)) out.push(looseThing(q, env, q === offer))
     return out
@@ -2497,8 +2635,35 @@ export function createPlayView(hooks: PlayHooks) {
     }
   }
 
-  /** Over the scene: what the hero holds, and the kin's moods. */
-  function top(ctx: Ctx, env: PlayEnv) {
+  /** What the kin in the middle of a show thinks and says, over its head (`crown`). */
+  let cloudAt = -1e9
+  function drawShow(ctx: Ctx, env: PlayEnv, crown: number) {
+    const show = shows.view()
+    if (!show) return
+    const { body } = show,
+      top = Math.min(crown, body.y - 18)
+    cloudAt = top
+    if (show.line) {
+      if (inView(env, body, 0))
+        drawSpeech(
+          ctx,
+          show.line,
+          { x: body.x, y: top, foot: body.y },
+          { x: env.cam.x, y: env.cam.y, w: env.w, h: env.h },
+          env.roof ?? 0,
+          env.hero,
+        )
+      return
+    }
+    if (!show.thought) return
+    const art = thoughtArt(show.thought, show.down.x < 0),
+      bob = env.reduced ? 0 : Math.round(Math.sin(env.wall * 2.2)),
+      x = clamp(Math.round(body.x) - 23, env.cam.x + 2, env.cam.x + env.w - THOUGHT_W - 2)
+    ctx.drawImage(art, x, Math.round(top) - THOUGHT_H + 1 + bob)
+  }
+
+  /** Over the scene: what the hero holds, and the kin's moods. `crown` is the top of the companion's head. */
+  function top(ctx: Ctx, env: PlayEnv, crown = env.partner.y - 30) {
     drawSight(ctx, env)
     drawBreath(ctx, env)
     drawInHand(ctx, env)
@@ -2524,6 +2689,7 @@ export function createPlayView(hooks: PlayHooks) {
       bubble(shy.emote.kind, shy.x, shy.y - shy.hop - (shy.state === 'hide' ? 14 : high + 2))
     if (shy && shy.state === 'carry' && inView(env, shy))
       ctx.drawImage(heldArt(0), Math.round(shy.x) - 6, Math.round(shy.y - shy.hop - high - 10))
+    drawShow(ctx, env, crown)
     const led = pal ?? scout
     if (led?.emote) bubble(led.emote.kind, led.x, led.y - led.hop - high - 2)
   }
@@ -2598,9 +2764,32 @@ export function createPlayView(hooks: PlayHooks) {
     },
     /** Where the lead kin is while it plays, for the world to draw it there. */
     partner: () => {
+      const show = shows.view()
+      if (show) {
+        const b = show.body
+        // Its ears stream with the air it stands in, or its head is on one side.
+        let bent = 0
+        if (show.ears > 0 && env0) {
+          const w = env0.fields.wind(b.x, b.y, SIGHT_Z)
+          bent = clamp(w.x * 1.1, -7, 7) * Math.min(1, show.ears * 4)
+          if (!env0.reduced) bent += Math.sin(env0.sim * 17) * Math.min(1.6, Math.abs(bent) * 0.4)
+        } else if (show.tilt > 0) bent = b.face * 3
+        return { x: b.x, y: b.y, hop: b.leap.z, face: b.face, bent: Math.round(bent) }
+      }
       const k = pal ?? scout
-      return k ? { x: k.x, y: k.y, hop: k.hop, face: k.face } : undefined
+      return k ? { x: k.x, y: k.y, hop: k.hop, face: k.face, bent: 0 } : undefined
     },
+    /** The child came to the companion (a tap, or E beside it). True when a show took that as its answer. */
+    answer: (env: PlayEnv) => shows.answer(env),
+    /** The companion is at a show of its own, or about to begin one. */
+    showing: () => shows.showing(),
+    /** The companion says something, or waits to be told: names in the world keep out of its way. */
+    get talking() {
+      const show = shows.view()
+      return !!show && (!!show.line || show.phase === 'ask')
+    },
+    /** For the checks and playtest links: this show now. False when its place is not in reach. */
+    show: (id: ShowId, env: PlayEnv) => shows.force(id, env),
     /** A clock is in the hand. */
     get holding() {
       return held
@@ -2645,6 +2834,7 @@ export function createPlayView(hooks: PlayHooks) {
         holding: held ? 'clock' : (loose.held?.kind ?? 'none'),
         lungs: lungs.air,
         tracers: tracers.length,
+        show: shows.state(),
       }),
       /** The loose things about the hero: what each is, where it lies and what it is doing. */
       looseNow: () => loose.list().map((q) => ({ id: q.id, kind: q.kind, state: q.state, x: q.x, y: q.y, z: q.z })),
