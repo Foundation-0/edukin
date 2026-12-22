@@ -228,8 +228,9 @@ There are four of these shows (`src/physics/shows.ts`):
   walks off, and by itself after 40 seconds. Nothing is written down, and the kin may wonder about it another time.
 - One voice at a time: the page's own chips wait while the kin thinks or talks. Its line still answers what the child
   touches while the kin only thinks. While the kin says a sentence, the line and new sketches wait, and have their whole
-  time afterwards (`src/says.ts`). While it waits for an answer they come as ever, above the three answers. A card the
-  child opens comes before the kin's question.
+  time afterwards (`src/says.ts`). While its question is open the line still answers the child, above the three answers.
+  News waits until the question is gone, and the big chip of a kin that is ready to grow stays away. A card the child
+  opens comes before the kin's question.
 - A kin that is ready to grow begins no show, and a tap on it starts its moment even in the middle of one.
 - At most one show in a minute and a half, none in the first minute after a kin joins, and none while the child's hands
   are at something.
@@ -249,6 +250,8 @@ What the child taps is what the game lights, names, walks to and acts on, all th
   had to move aside keeps hold of its owner by a thread.
 - **What was tapped is what was meant.** After a tap on a tree the hero acts on that tree, even when a rock stands
   nearer, until they move on.
+- **A name never lies over what a hand comes for.** The chip with the name of the nearest thing moves up when it would
+  lie over the hero, the companion, the shy kin or a ripe seed head.
 - **A finger is blunt.** A tap that misses a flower, a seed head or a chip by less than a fingertip is a hit. A mouse is
   taken exactly.
 - **Holding leads.** Hold the ground for a fifth of a second, or slide along it, and the hero follows the finger until it
