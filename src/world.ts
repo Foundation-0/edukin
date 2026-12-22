@@ -34,6 +34,7 @@ import type { BeaconView } from './field/beacon'
 import type { FxEnv } from './clash/fx'
 import { drawOverlay, drawRing, drawUnit } from './clash/stage'
 import { explorer } from './art/village'
+import { drawPosed } from './art/play'
 import { painter, rng, sheet } from './art/pixel'
 import { silhouette, specimenSprite } from './art/specimens'
 import {
@@ -1277,7 +1278,8 @@ export function world(
       stop()
       // While the companion is wondering about something, a tap on it asks what.
       if (listening()) ask()
-      else events.pet()
+      // One that is ready to grow starts its moment. Any other time it is glad of the hand, and no page opens.
+      else if (awaitingEvolution(g)?.id === g.lead || !events.play?.pat(playEnv())) events.pet()
       return
     }
     // A friend in the line behind. Like the lead it wins over the plant it stands in front of, for a tap on its body.
@@ -1331,6 +1333,8 @@ export function world(
     } else if (s) {
       stop()
       reachFor(s)
+    } else if (companionHere() && distance(hero, partner) < 70 && events.play?.pat(playEnv())) {
+      // Nothing else in reach: the hand goes to the kin.
     } else if (!toldGetCloser) {
       toldGetCloser = true
       events.message('Get closer to something')
@@ -1535,20 +1539,30 @@ export function world(
     return true
   }
   /** Open ground where a small animal can be seen whole: nothing drawn in front hides its body or its ears. */
-  function seenHere(x: number, y: number) {
-    if (!openHere(x, y)) return false
+  const BODY_POINTS = [
+    [0, -6],
+    [0, -14],
+    [-8, -9],
+    [8, -9],
+    [0, -23],
+  ]
+  /** How much of a body standing at a spot is hidden: 0 to 5, counted up to `enough`. Infinity where nobody can stand. */
+  function coverHere(x: number, y: number, enough = 5) {
+    if (!paths.walkable(x, y) || !reachable.open[paths.index(x, y)] || water(x, y)) return Infinity
+    // The hull and the balloon of the moored airship hide whoever stands behind them too.
+    let n = shipOver(x, y)
     for (const p of placed) {
       if (p.y <= y + 2 || p.y - y > 260 || Math.abs(p.x - x) > 120 || p.cast === 'flat') continue
-      for (const [dx, dy] of [
-        [0, -14],
-        [-8, -9],
-        [8, -9],
-        [0, -23],
-      ])
-        if (drawnAt(p.art, p.x, p.y, p.scale, { x: x + dx, y: y + dy })) return false
+      if (n >= enough) return n
+      for (const [dx, dy] of BODY_POINTS) if (drawnAt(p.art, p.x, p.y, p.scale, { x: x + dx, y: y + dy })) n++
     }
-    return true
+    return Math.min(n, 5)
   }
+  const shipOver = (x: number, y: number) =>
+    y < mooring.y
+      ? BODY_POINTS.filter(([dx, dy]) => drawnAt(skyship(0), mooring.x, mooring.y - 7, 1, { x: x + dx, y: y + dy })).length
+      : 0
+  const seenHere = (x: number, y: number) => coverHere(x, y, 1) === 0
   function openNear(a: Point) {
     const key = dressed + paths.isOpen('stepping-stones') + paths.isOpen('echo-cave')
     if (key !== openKey) {
@@ -2625,7 +2639,8 @@ export function world(
     const tagged = new Set<string>()
     /** What stands over the hero now: a crown (leaves can be seen through) or something solid, which hides the hero. */
     let heroUnder: 'crown' | 'solid' | null = null
-    const helped = new Set(lensPlants)
+    const helped = new Set(lensPlants),
+      watching = !!events.play?.busy(wall)
     const tellReach = tellRange(g)
     for (const p of placed) {
       if (!visible(p)) continue
@@ -2652,6 +2667,9 @@ export function world(
             ? { ...s, alpha: faded }
             : s
       // Flowers bend from the ground in the wind, bushes a little, trees only in their crowns.
+      // A hard thing that has just been knocked on is jolted for a moment.
+      const jolt = events.play?.jolt(it.id, penv)
+      if (jolt) m = { ...m, x: m.x + jolt }
       const limber =
         it.kind === 'flower' ? (it.taxon === 'waterlily' ? 0 : 1) : it.kind === 'tree' ? 0.62 : it.kind === 'shrub' ? 0.45 : 0
       if (limber && events.play) {
@@ -2671,7 +2689,8 @@ export function world(
       if (it.taxon === 'signpost' || it.taxon === 'cottage' || !standable(it)) continue
       tagged.add(it.id)
       // Close by: a small tell, of its own kind, on anything not examined yet or with something new to try.
-      if (tells(it, seen, fresh) || helped.has(it)) {
+      // (Not while a clock is in the hand or its seeds are leaving: those are what there is to watch.)
+      if (!watching && (tells(it, seen, fresh) || helped.has(it))) {
         const phase = helped.has(it) ? (wall * 0.7) % 1 : tellPhase(wall, it.seed)
         if (phase !== null) {
           const kind = tellKindFor(it.kind),
@@ -2723,9 +2742,9 @@ export function world(
       const art = creature(id, isPet && shownEvolved(active(g), g))
       // The companion turns to look at what it has noticed, and sits still once it is there.
       const flip = romp
-        ? romp.face < 0
+        ? romp.face > 0
         : isPet && notice
-          ? notice.s.x < x
+          ? notice.s.x > x
           : isPet && wall < lookUntil
             ? lookFlip
             : x < hero.x
@@ -2825,6 +2844,7 @@ export function world(
         cast: 'round',
         ground: y,
       })
+      if (behind && shipOver(hero.x, hero.y) > 1) heroUnder = 'solid'
     }
     for (const site of sites) {
       if (!visible(site)) continue
@@ -2847,7 +2867,7 @@ export function world(
       if (fighting() && events.battle!.scene.foe === p.id) continue
       if (events.moment?.hides(p.id)) continue
       const { x, y, id } = p,
-        flip = x > hero.x
+        flip = x < hero.x
       mobs.push({
         x,
         y,
@@ -2998,14 +3018,18 @@ export function world(
     }
     // One glad hop, when the explorer first lands in the valley. The shadow stays on the ground.
     const up = wall < hopEnds ? Math.round(9 * Math.sin((Math.PI * (hopEnds - wall)) / HOP)) : 0
+    const heroArt = explorer(facing, walking ? [1, 0, 2, 0][Math.floor(step) % 4] : 0),
+      // Blowing a clock: the hero draws breath, leans in and blows (src/play/breath.ts).
+      stance = events.play?.pose(penv)
     mobs.push({
       ...hero,
       y: hero.y - up,
       priority: hero.y,
       ground: hero.y,
-      art: explorer(facing, walking ? [1, 0, 2, 0][Math.floor(step) % 4] : 0),
+      art: heroArt,
       scale: 1,
       cast: 'round',
+      paint: stance && (() => drawPosed(ctx, heroArt, hero.x, hero.y - up, stance, facing === 'left' ? -1 : facing === 'right' ? 1 : 0)),
     })
     if (lit) {
       for (const m of mobs) if (m.cast && !('specimen' in m)) cast(shade, shadePen, cam.x, cam.y, m)
@@ -3073,7 +3097,7 @@ export function world(
     // A companion showing itself for the first time, over everything so it cannot be missed.
     if (reveal) drawReveal(ctx, reveal.id, reveal.spot.x, reveal.spot.y, Math.max(0, reveal.age) / REVEAL_SECONDS)
     // Before the first companion, the hand lens glints toward the nearest plants so nobody is lost.
-    if (lensPlants.length) lensGlint()
+    if (lensPlants.length && !events.play?.busy(wall)) lensGlint()
     airWonders(W, H)
 
     // Smoke rises with the warm air in the flue and leans the way the wind blows.
@@ -3361,7 +3385,7 @@ export function world(
     // Names that hover under a mouse left where it was stay quiet for a few seconds after a card or the creator closes.
     if (covered) hoverQuiet = wall + 3
     // The join's celebration is the child's moment too: no name labels on top of it.
-    const labelsOff = !!scene || !!ceremony || covered || !!events.moment?.active || document.body.classList.contains('celebrating') || document.body.classList.contains('asking')
+    const labelsOff = !!scene || !!ceremony || covered || !!events.moment?.active || document.body.classList.contains('celebrating') || document.body.classList.contains('asking') || !!events.play?.glad()
     if (labelsOff) {
       // No name labels while a fight is on, a moment is on, a companion changes or a card is open.
     } else if (hover && wall < hoverQuiet) {
@@ -3460,8 +3484,15 @@ export function world(
       wet,
       dewy,
       reduced: events.reduced(),
+      turn: (to) => {
+        const dx = to.x - hero.x,
+          dy = to.y - hero.y
+        if (Math.hypot(dx, dy) > 1)
+          facing = Math.abs(dx) > Math.abs(dy) * 0.7 ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up'
+      },
       open: (x, y) => paths.walkable(x, y) && !water(x, y),
       clear: seenHere,
+      cover: coverHere,
       lead: companionHere() && !fighting() ? g.lead : undefined,
       partner,
       hold: fighting() || !!events.moment?.active || !!ceremony || !!shot || !!reveal,

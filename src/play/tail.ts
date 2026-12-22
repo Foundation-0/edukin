@@ -17,7 +17,7 @@ export const LOST = 420
 
 export interface Follower<Id extends string = string> extends Point {
   id: Id
-  /** It faces left. */
+  /** Its picture, which looks to the left, is mirrored: it faces right. */
   flip: boolean
   trotting: boolean
 }
@@ -81,13 +81,13 @@ export function createTail<Id extends string>() {
         if (d > LOST) return { ...f, x: to.x, y: to.y, trotting: false }
         // It sets off when its place is a little way off, and does not fuss over the last step.
         const trotting = d > (f.trotting ? 1.5 : 7)
-        if (!trotting) return { ...f, trotting, flip: hero.x < f.x }
+        if (!trotting) return { ...f, trotting, flip: hero.x > f.x }
         const stride = Math.min(d, Math.min(TOP, 46 + d * 3.2) * dt)
         return {
           id,
           x: f.x + ((to.x - f.x) / d) * stride,
           y: f.y + ((to.y - f.y) / d) * stride,
-          flip: Math.abs(to.x - f.x) > 1 ? to.x < f.x : f.flip,
+          flip: Math.abs(to.x - f.x) > 1 ? to.x > f.x : f.flip,
           trotting,
         }
       })

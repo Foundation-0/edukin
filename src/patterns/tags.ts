@@ -268,6 +268,10 @@ export const FIRST_TAGS: Record<FirstId, Tag> = {
   'first-landing': t('wind-carries', 'air'),
   'first-water': t('difference-moves', 'water'),
   'first-sky': t('wind-carries', 'sky'),
+  // Kept out of the pairs below: why one stone rings is none of the patterns.
+  'first-knock': t('states-change', 'rock'),
+  'first-spores': t('wind-carries', 'air'),
+  'first-log': t('needs-met', 'animals'),
 }
 
 /** Every valley wonder in curiosity/wonders. */
@@ -347,12 +351,14 @@ const TABLES: Record<SourceKind, Record<string, Tag>> = {
  * The book shows them by themselves, as something measured.
  *
  * And `first-damp`: a dandelion clock that shuts in the wet is waiting for a dry day, not living where its needs are met.
+ * Nor `first-knock`: how tightly a stone is packed, which is what makes it ring, is none of the patterns.
  */
 export const UNPAIRED: ReadonlySet<string> = new Set([
   'reaction:bank',
   'reaction:mud',
   'need:mud',
   'first:first-damp',
+  'first:first-knock',
   'living:cooler-ridge',
   'living:fizzing-stone',
   'living:thunder-distance',

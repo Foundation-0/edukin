@@ -191,12 +191,14 @@ try {
     await wait(200)
     s = await state()
     assert.ok(s.units.filter((u) => u.side === 'ally').some((u) => u.plan === 'come' || u.plan === 'idle'), id + ': Q sends them')
+    // (A move can end in the quarter second before the state is read again, so who was busy is read before the key too.)
+    const midMove = (await state()).units.filter((u) => u.busy).map((u) => u.key)
     await page.keyboard.press('f')
     await wait(250)
     s = await state()
     // A kin in the middle of a move, or on its way to a place it was sent to, finishes that first.
     const gathered = s.units.filter((u) => u.side === 'ally')
-    assert.ok(gathered.every((u) => u.plan === 'focus' || u.busy || u.who === 'sent') && gathered.some((u) => u.plan === 'focus'), id + ': F gathers everyone who is free ' + JSON.stringify(gathered))
+    assert.ok(gathered.every((u) => u.plan === 'focus' || u.busy || midMove.includes(u.key) || u.who === 'sent') && gathered.some((u) => u.plan === 'focus'), id + ': F gathers everyone who is free ' + JSON.stringify({ midMove, gathered }))
     // The strip's buttons work by tap or click too, and Space pauses.
     await page.keyboard.press(' ')
     await wait(200)

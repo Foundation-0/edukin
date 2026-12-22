@@ -16,6 +16,11 @@
  *   seed dispersal: the horizontal wind speed does not matter for long-distance dispersal - it is updraft!",
  *   Plant Biology 5, 451-454 (2003).
  *
+ * - No two seeds are quite alike, and no two ride the same swirl of air. Drop tests give 0.39 m/s with a spread between
+ *   seeds of about 15 percent either way (worked out from the interval Cummins et al. give for ten seeds). The wind at
+ *   grass height swirls by a fifth or more of its speed, up and down as well as along. So one head becomes a string of
+ *   single seeds, and some come down near while others sail on.
+ *
  * Drawn large (see `DRIFT` in wind.ts): a real seed released at grass height mostly lands within a few metres.
  */
 import type { Point } from '../land'
@@ -34,8 +39,17 @@ export const STALK = 9
 export const HAND = 16
 /** Seconds a seed takes to pick up the speed of the air round it: its fall speed over gravity. */
 const TAU = FALL / (G * AIR)
-/** Drawn units a second of the slow side to side weave. Decoration: it stands for eddies too small for the gusts. */
-const WEAVE = 5
+/**
+ * Drawn units a second of each seed's own slow wander: across the wind, along it, and up and down. Decoration: it stands
+ * for eddies too small for the gusts. It swings both ways and carries a seed nowhere in the end, and up and down it is always less than the
+ * fall of the slowest seed, so that a seed in it never climbs by itself.
+ */
+const WEAVE = 7
+const SURGE = 5
+const BOB = 1.6
+/** A seed's own fall speed as a share of `FALL`: evenly between these, which is 15 percent either way as a deviation. */
+const SLOWEST = 0.74
+const QUICKEST = 1.26
 
 export interface SeedAir {
   /** The wind at a spot now, in metres a second, `z` metres above the ground when a height is given. */
@@ -64,6 +78,7 @@ export function release(
     vy: push.y + (rand() - 0.5) * 10,
     age: -rand() * 0.25,
     n: counter++,
+    fall: SLOWEST + (QUICKEST - SLOWEST) * rand(),
     by,
     ox: at.x,
     oy: at.y,
@@ -99,10 +114,13 @@ export function stepSeeds(seeds: Seed[], dt: number, air: SeedAir, gone?: (s: Se
       len = speed || 1,
       // It never flies quite straight: each has its own slow weave across the wind.
       weave = Math.sin(s.age * 1.9 + s.n * 2.4) * WEAVE,
-      tx = wx * DRIFT + (-wy / len) * weave,
-      ty = wy * DRIFT + (wx / len) * weave,
-      // Still air lets it sink at its steady fall speed. Rising air takes that much off, or carries it up.
-      th = num(air.lift(s.x, s.y, z)) - FALL,
+      // Its own swirl of air along the wind and up and down (a bare test seed with no fall speed of its own has none).
+      own = s.fall === undefined ? 0 : 1,
+      surge = own * Math.sin(s.age * 1.3 + s.n * 1.7) * SURGE,
+      tx = wx * DRIFT + (wx * surge - wy * weave) / len,
+      ty = wy * DRIFT + (wy * surge + wx * weave) / len,
+      // Still air lets it sink at its own steady fall speed. Rising air takes that much off, or carries it up.
+      th = num(air.lift(s.x, s.y, z)) + own * Math.sin(s.age * 2.3 + s.n * 3.1) * BOB - FALL * (s.fall ?? 1),
       x0 = s.x,
       y0 = s.y,
       h0 = s.h,

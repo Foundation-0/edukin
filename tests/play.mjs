@@ -14,7 +14,10 @@
 //   8. a kin that has come to sit by the hero looks from the hero to a clock and back, the clock glows, it hops at
 //      the clock after about 20 s, and after long patience brings a clock and puts it in the hero's hand;
 //   9. seeds that come down on the river float and drift before they go; the wind is drawn near the hero at the
-//      seeds' own speed.
+//      seeds' own speed;
+//  10. a clock picked by a tap is picked from where the hero can be seen, and its seeds leave one after another;
+//  11. the player's own kin is glad of a stroke and no page opens; a rock, a fence, a log answer a first touch in the
+//      valley, and the second touch opens the lens.
 //
 // Nothing is forced through a dev hook. The page's dev handle is only read: where the kin is, what it is doing,
 // where the ripe clocks stand. Math.random is pinned so the weather seed, and with it the wind, is the same each run.
@@ -23,6 +26,7 @@ import { chromium } from 'playwright'
 import { skipCreator } from './lib/creator.mjs'
 import { skyAt } from '../src/living/almanac.ts'
 import { river, water } from '../src/land.ts'
+import { specimensOf } from '../src/living/specimens.ts'
 
 const base = (process.env.BASE_URL || 'http://127.0.0.1:5173/valley/').replace(/#.*$/, '')
 const mobile = process.env.MOBILE === '1'
@@ -245,6 +249,8 @@ try {
   const joined = (s) => s.team.includes('pip')
   let gifts = 0,
     sawDownwind = false,
+    inSight = false,
+    streamed = false,
     trustBefore
   for (let round = 0; round < 16; round++) {
     s = await state()
@@ -277,6 +283,16 @@ try {
       // empty before the hero reaches them (about one run in five). What is true at this point is that a clock
       // is in the hand. That its seeds are a discovery is checked where they fly, below ('first-puff').
       assert.equal(got.held, true, 'the clock is in the hand')
+      // 10. The child sees who picked it: beside the clock or in front of it, with little drawn over them. (Deep in
+      // the woods every spot is under a crown, and the hero is shown through the leaves as they always are there.)
+      if (far(got.hero, clock) < 26) {
+        if (far(clock, { x: 0, y: 0 }) < 160)
+          assert.ok(
+            got.hidden <= 2,
+            `the hero is in plain sight with the clock at ${clock.x},${clock.y}: ${got.hidden} of 5 parts covered at ${got.hero.x.toFixed(0)},${got.hero.y.toFixed(0)}`,
+          )
+        inSight = true
+      }
     }
     // Carry it upwind of the kin: far enough off not to frighten it, near enough for the seeds to reach.
     for (let aim = 0; aim < 3; aim++) {
@@ -328,6 +344,16 @@ try {
     gifts++
     if (joined(flying)) break
     assert.ok(flying.firsts.includes('first-puff'))
+    // 10. The head empties over a breath. While the hero blows, some seeds fly and some still sit on the ball.
+    for (let look = 0; look < 40 && !streamed; look++) {
+      const [q, blowing] = await page.evaluate(() => {
+        const p = window.edumonDev.play
+        return [p.seeds().filter((q) => q.by === 'hero'), p.state().blowing]
+      })
+      streamed = q.some((q) => q.age > 0) && q.some((q) => q.age < 0)
+      if (!blowing) break
+      await page.waitForTimeout(40)
+    }
     if (!sawDownwind) {
       // Every seed travels the way the wind blows. The same seeds are looked at again and again until they
       // have gone some way (a busy machine runs the game slowly, so this waits on distance, not on time).
@@ -362,6 +388,8 @@ try {
   }
   s = await until('a few gifts of seeds and the Spriglet joins', (s) => s.team.includes('pip'), 30000)
   assert.ok(sawDownwind, 'the seeds were seen to go downwind')
+  assert.ok(inSight, 'the hero stood beside a clock to pick it')
+  assert.ok(streamed, 'the seeds left one after another, not all at once')
   // One puff never wins it from nothing (tests/play.test.ts holds that rule to its numbers). A single puff can
   // finish what patience began. How much patience had been given by the time the seeds were eaten cannot be read
   // off here: the hero stands still while they fall, and that counts too. So this only says it was not from nothing.
@@ -424,6 +452,51 @@ try {
   assert.equal(s.shy, undefined, 'no second Spriglet hides in the meadow')
   assert.ok(s.firsts.length >= 3, 'the sketches are still there after a reload')
   console.log('ok 5: the sketches are in the field book, and the save keeps them')
+
+  // ---- 11. your own kin loves a stroke, and things answer a touch before the lens ----
+  // It moves as the hero does, so ask where it is right before each tap.
+  let glad = 0
+  for (let n = 0; n < 6 && glad < 2; n++) {
+    const at = await page.evaluate(() => window.edumonWorld.partnerAt())
+    if (at) await tapWorld({ x: at.x, y: at.y - 10 })
+    await page.waitForTimeout(500)
+    glad = Math.max(glad, (await state()).glad)
+    assert.equal(await overlayHidden(), true, 'a stroke opens no page')
+  }
+  assert.ok(glad >= 2, 'it was glad of a stroke, and gladder of the next: ' + glad)
+  await page.waitForTimeout(4500)
+  for (const [kind, taxa, word] of [
+    ['rock', undefined, 'Knock on'],
+    ['structure', ['fence'], 'Knock on'],
+    ['structure', ['deadlog'], 'Roll'],
+  ]) {
+    // Stand beside one and touch it. Where something else is nearer, the key goes to that, so try the next one.
+    let met
+    const wanted = specimensOf('valley').filter((s) => s.kind === kind && (!taxa || taxa.includes(s.taxon)))
+    for (const s of wanted) {
+      const by = await page.evaluate((p) => window.edumonDev.openSpot(p), { x: s.x + (s.block?.rx ?? 6) + 12, y: s.y + 6 })
+      if (!by || far(by, s) > 44) continue
+      await page.evaluate((p) => Object.assign(window.edumonDev.g.position, p), by)
+      await page.waitForTimeout(300)
+      const hint = mobile ? word : await page.locator('#keys').innerText()
+      if (!hint.includes(word)) continue
+      await page.keyboard.press('e')
+      await page.waitForTimeout(700)
+      const touched = await page.evaluate(() => window.edumonWorld.attending)
+      // Its neighbour may be the nearer one. It is as good, and touching it again would be its second touch.
+      met = wanted.find((w) => w.id === touched)
+      if (met) break
+      if (!(await overlayHidden())) await page.keyboard.press('Escape')
+      await page.waitForTimeout(300)
+    }
+    assert.ok(met, `a ${taxa ?? kind} beside the hero answers a touch, and the hint said "${word}"`)
+    assert.equal(await overlayHidden(), true, `a first touch of the ${met.taxon} is answered in the valley`)
+    await page.keyboard.press('e')
+    await page.waitForFunction(() => !document.querySelector('#overlay').hidden, null, { timeout: 5000 })
+    await page.keyboard.press('Escape')
+    await page.waitForFunction(() => document.querySelector('#overlay').hidden, null, { timeout: 5000 })
+  }
+  console.log('ok 5b: your own kin is glad of a stroke, and a rock, a fence and a log answer before the lens opens')
 
   // ---- 8 and 9. a second game, in its own browser: the kin asks without words; seeds float; the wind is drawn ----
   // Each of these games has a browser of its own, so none of them finds another's save.

@@ -682,7 +682,8 @@ function playStep(ground: keyof typeof STEPS, left: boolean) {
 /**
  * The sounds of play. All quiet and short, so many can overlap: a puff of seeds, leaves shaken, a knock on stone,
  * a drop in water, the kin's chirp and squeak, a seed caught, a seedling popping up, and a friend made. `step`
- * raises the pitch of a catch, so a run of them climbs.
+ * raises the pitch of a catch, so a run of them climbs. For a puff, 1 is a whole breath. For a knock, 0 is a
+ * small soft one, 1 hard stone that rings, 2 wood, and 3 the dull thud of a grainy stone.
  */
 export function playSound(sound: PlaySound, step = 0) {
   if (!on) return
@@ -694,13 +695,24 @@ export function playSound(sound: PlaySound, step = 0) {
       case 'puff':
         burst(c, t, 0.28, 0.05, 'bandpass', 2600, 0.6)
         burst(c, t + 0.03, 0.22, 0.025, 'highpass', 5200, 0.5)
+        // A whole breath of the child's own: soft air for as long as the seeds keep leaving.
+        if (step) burst(c, t + 0.1, 1, 0.035, 'bandpass', 1500, 0.5)
         break
       case 'rustle':
         for (let i = 0; i < 3; i++) burst(c, t + i * 0.07, 0.16, 0.035, 'bandpass', 3200 + i * 500, 0.8)
         break
       case 'tok':
-        blip(c, t, 420, 180, 0.07, 0.07, 'triangle', false)
-        burst(c, t, 0.04, 0.03, 'lowpass', 900, 0.7)
+        if (step === 1) {
+          // Tight, hard stone: a tick and a small clear ring.
+          burst(c, t, 0.02, 0.03, 'highpass', 3000, 0.7)
+          blip(c, t, 1480, 1460, 0.26, 0.045, 'sine', false)
+          blip(c, t, 2390, 2370, 0.13, 0.018, 'sine', false)
+        } else if (step === 2) {
+          // Wood: two quick hollow knocks.
+          for (const at of [0, 0.11]) blip(c, t + at, 300, 210, 0.06, 0.06, 'triangle', false)
+        } else if (step === 3) blip(c, t, 210, 95, 0.1, 0.09, 'triangle', false)
+        else blip(c, t, 420, 180, 0.07, 0.07, 'triangle', false)
+        if (step !== 1) burst(c, t, 0.05, 0.03, 'lowpass', step === 3 ? 600 : 900, 0.7)
         break
       case 'plop':
         blip(c, t, 300, 760, 0.09, 0.07)

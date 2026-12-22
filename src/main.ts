@@ -351,7 +351,7 @@ const playView = createPlayView({
     else if (s === 'squeak') music.event('bolt', 'pip')
   },
   befriended: (id, at) => befriend(id, at),
-  first: (id, at) => sketched(id, at),
+  first: (id, at, very) => sketched(id, at, very),
   heard: (now) => {
     music.gust(now.gust)
     music.shyKin(now.shy ? 'pip' : undefined, now.shy?.trust, now.shy?.close)
@@ -673,7 +673,7 @@ function reveal(id: Id, line?: string) {
     <p>${line ?? lore.emergeLine}</p>
     <blockquote>“${lore.firstWords}”</blockquote>
     <p class="card-why"><b>${species[id].name} helps with</b> ${lore.helps}</p>
-    ${first ? '<p>It will travel with you now. Tap it' + (isTouch() ? '' : ', or press T,') + ' to study together.</p>' : ''}
+    ${first ? '<p>It will travel with you now. It loves a stroke: tap it and see.</p>' : ''}
     ${action('partner:' + id, 'Meet ' + species[id].name)}${action('close', 'Keep exploring', 'secondary')}`,
       'result',
     )
@@ -741,9 +741,8 @@ function befriend(id: Id, at: Point) {
  * A first time. Its sketch lifts off the spot where it happened and drifts into the field book, which is where
  * the child will find it later. Nothing opens and nothing needs answering.
  */
-function sketched(id: FirstId, at: Point) {
+function sketched(id: FirstId, at: Point, very = Object.keys(g.play.firsts).length <= 1) {
   // The very first sketch of a game brings its question with it, big, before the paper goes to the book.
-  const very = Object.keys(g.play.firsts).length <= 1
   const fly = () => {
     // The first sketch brings the field book with it: the button arrives when the page does.
     const fresh = !document.querySelector('#hud .book-link')
