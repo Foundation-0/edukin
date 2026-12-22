@@ -325,8 +325,10 @@ try {
     window.edumonSky.relight()
   })
   await page.locator('.vy-go').waitFor()
-  const waits = await air()
+  // The button comes a moment before the scene has drawn to its stop, at 1.3 seconds.
+  const waits = await until((s) => s.scene === 'relight' && s.u >= 1.3, 'the scene stops and waits')
   await sleep(1200)
+  assert.equal(waits.u, 1.3, 'it stops where it should')
   assert.equal((await air()).u, waits.u, 'nothing happens until the lamp is lit')
   await shot('8e-lighthouse-dark')
   await press('.vy-go')
