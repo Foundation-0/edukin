@@ -105,17 +105,6 @@ try {
       const short = await page.evaluate(() => [...document.querySelectorAll('.km-card')].map((c) => c.getBoundingClientRect().height).filter((h) => h < 44))
       assert.deepEqual(short, [], id + ': a kin\'s card is 44 px high for a thumb')
     }
-    if (id === 'flood') {
-      // "Look closer" keeps off the child and off the nests they are here for.
-      await page.waitForFunction(() => window.edumonDev.moments.state().prompt, null, { timeout: 4000 })
-      const lies = await page.evaluate(() => {
-        const d = window.edumonDev,
-          p = d.moments.state().prompt,
-          over = (at, half, up, down) => Math.abs(at.x - p.x) < p.w / 2 + half && p.y + p.h / 2 > at.y - up && p.y - p.h / 2 < at.y + down
-        return { hero: over(d.g.position, 10, 36, 0), nests: over(d.moments.moment.goal.areas[0].at, 8, 26, 4), p, at: { ...d.g.position } }
-      })
-      assert.ok(!lies.hero && !lies.nests, id + ': the label covers nobody: ' + JSON.stringify(lies))
-    }
     // Names are shown whole, and the words a child reads are not small (16 px on a desktop, 14 px on a phone).
     const names = await page.evaluate(() =>
       [...document.querySelectorAll('.km-card')].map((c) => {
@@ -488,11 +477,15 @@ try {
       d.render()
     })
     await page.locator('.valley-arrow:not([hidden])').waitFor({ timeout: 12000 })
-    // The kin on the arrow's own side, level with the hero: where it was covered.
+    // The kin on the side the arrow points to, a little way from the hero: where it was covered.
     await page.evaluate(() => {
       const d = window.edumonDev,
-        w = window.edumonWorld
-      w.placePartner({ x: d.g.position.x + 34, y: d.g.position.y })
+        w = window.edumonWorld,
+        turn = Number(/rotate\((-?[\d.]+)rad\)/.exec(document.querySelector('.valley-arrow i').style.transform)[1])
+      // Held there while the arrow is placed (it looks for its place a few times a second).
+      const at = { x: d.g.position.x + 44 * Math.cos(turn), y: d.g.position.y + 44 * Math.sin(turn) }
+      const hold = () => d.g.moment || (w.placePartner(at), requestAnimationFrame(hold))
+      hold()
     })
     await wait(500)
     assert.equal(await page.locator('.valley-arrow').isVisible(), true)
@@ -507,6 +500,25 @@ try {
     })
     await shot0(page, 'friend')
     assert.equal(lap, 0, 'the arrow lies over neither the hero nor the new friend')
+
+    // The high water with that one kin: "Look closer" keeps off the child and off the nests they are here for.
+    await page.evaluate(() => window.edumonDev.moment('flood'))
+    let seen = 0
+    for (let i = 0; i < 12; i++) {
+      await wait(400)
+      const over = await page.evaluate(() => {
+        const d = window.edumonDev,
+          p = d.moments.state().prompt
+        if (!p) return null
+        const on = (at, half, up) => Math.abs(at.x - p.x) < p.w / 2 + half && p.y + p.h / 2 > at.y - up && p.y - p.h / 2 < at.y
+        return { hero: on(d.g.position, 10, 36), nests: on(d.moments.moment.goal.areas[0].at, 8, 26), p, at: { ...d.g.position } }
+      })
+      if (!over) continue
+      seen++
+      if (i === 5) await shot0(page, 'flood-label')
+      assert.ok(!over.hero && !over.nests, 'the label covers neither: ' + JSON.stringify(over))
+    }
+    assert.ok(seen > 3, 'the label was there to look at: ' + seen)
     await fresh.close()
   }
 

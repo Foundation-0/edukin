@@ -248,3 +248,10 @@ test('a moment out of sight can be pointed at: the thing it is about, by a short
     else assert.ok(Math.hypot(p.at.x - CUTTINGS[0].x, p.at.y - CUTTINGS[0].y) < 40)
   }
 })
+
+test('the frost line promises only what can be done: nobody keeps the cold off, they help the cuttings through it', () => {
+  const g = playtestGame(preset('frost'))
+  const w = goalWords(startEvent(g, 'frost', eventSpot(g, 'frost'), { force: true })!.goal as never, 0)
+  assert.doesNotMatch(JSON.stringify(w), /cold off/)
+  assert.match(JSON.stringify(w), /through the hard frost/)
+})
