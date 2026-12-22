@@ -97,11 +97,12 @@ export function createQueue(h: QueueHooks) {
 }
 
 const IN = [
-  { opacity: 0, translate: '0 8px' },
+  // From above: under it is the button, and a finger on its way there must not land on this.
+  { opacity: 0, translate: '0 -8px' },
   { opacity: 1, translate: '0 0' },
 ]
 
-/** The queue on the page: a line rises into place, and sinks away when it is done. */
+/** The queue on the page: a line settles into place from above, and lifts away when it is done. */
 export function createSays(el: HTMLElement, o: { quiet(): boolean; asked(): void; held?(): boolean }) {
   let leaving: Animation | undefined,
     cut = false

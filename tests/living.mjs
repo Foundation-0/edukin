@@ -238,9 +238,12 @@ try {
   await page.locator('.fb-tile:not(.unknown)').first().waitFor()
   assert.match(await page.locator('.fb-page').innerText(), commonName)
   assert.match(await page.locator('.fb-page').innerText(), /1 of \d+ kinds named/)
-  await press(page.locator('.fieldbook [data-act="close"]'))
-  await page.locator('#keys .prompt').waitFor()
-  assert.match(await page.locator('#keys .prompt').textContent(), new RegExp('Examine\\s*·\\s*' + commonName.source))
+  // The button has the new name the moment the book closes, not a frame later.
+  const told = await page.evaluate(() => {
+    document.querySelector('.fieldbook [data-act="close"]').click()
+    return document.querySelector('#keys .prompt')?.textContent
+  })
+  assert.match(told ?? 'no button', new RegExp('Examine\\s*·\\s*' + commonName.source))
 
   // ---- the sky view: time and weather ----
   if (mobile) await page.locator('#hud .dial').tap()

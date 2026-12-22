@@ -1510,7 +1510,8 @@ export function world(
       if (t) rivals.push(distance(t, p))
       if (companionHere()) rivals.push(distance(p, { x: partner.x, y: partner.y - 13 }) - 4)
       if (mate) rivals.push(distance(p, { x: mate.x, y: mate.y - 12 }) - 4)
-      if (onHero(p)) rivals.push(Math.abs(p.x - hero.x))
+      // From the middle of the hero, so that a clock seen just over the hat can still be picked.
+      if (onHero(p)) rivals.push(distance(p, { x: hero.x, y: hero.y - 14 }))
       const used = events.play.tap(p, playEnv(blunt), rivals.length ? Math.min(...rivals) : Infinity, s?.id, !!(s || t || th))
       if (used === true) return halt()
       if (used) return fetch(used)
@@ -1679,6 +1680,11 @@ export function world(
     // As `reachFor` has it: just after a breath E touches it again, and only a tap on the thing itself opens the lens.
     const look = !play?.touches(s) || (touchedNow(s) && (going || !blewLately()))
     return { act: look ? 'examine' : 'touch', verb: touchVerb(s), name: specimenName(living, s), going, s, run: going ? onTheWay : () => use(s) }
+  }
+  /** Tells the button what E would do. While a new friend is welcomed it says nothing: the eyes belong to the friend. */
+  function tellDoing() {
+    const told = staying ? undefined : now
+    if (!sameDoing(doing, told)) events.doing((doing = told))
   }
   const nameOf = (t: Target) => (t.id === 'airship' && !airshipOpen(g) ? 'Sleeping airship' : targetName(t))
   function interact() {
@@ -2627,9 +2633,7 @@ export function world(
     nearSpec = now?.s
     nearThing = now?.th
     if (attended && attended.id !== nearSpec?.id && wall - attended.at > 1.5) attended = undefined
-    // While a new friend is welcomed the button says nothing: the eyes belong to the friend.
-    const told = staying ? undefined : now
-    if (!sameDoing(doing, told)) events.doing((doing = told))
+    tellDoing()
     if (walking) {
       hover = hoverSpec = hoverThing = mouse = undefined
       canvas.style.cursor = 'crosshair'
@@ -3949,6 +3953,12 @@ export function world(
       // Never over the hero's face: a label that would sit on the hero moves up, clear of its head.
       const crown = hero.y - 38
       if (Math.abs(x - hero.x) < w / 2 + 9 && y + 5 > crown && y - 12 < hero.y + 2) y = crown - 6
+      // Nor over the kin: a hand that comes to stroke it would press the name instead.
+      const onto = (p: Point, wide: number, tall: number) => Math.abs(x - p.x) < w / 2 + wide && y + 5 > p.y - tall && y - 12 - more < p.y + 2
+      if (companionHere() && onto(partner, 12, 28)) {
+        y = partner.y - 34
+        if (onto(hero, 9, 38)) y = Math.min(y, crown - 6)
+      }
       // Always inside the picture: a label near the edge slides in instead of being cut off.
       x = Math.min(cam.x + W - w / 2 - 2, Math.max(cam.x + w / 2 + 2, x))
       y = Math.min(cam.y + H - 8, Math.max(cam.y + 14 + more, y))
@@ -4544,6 +4554,11 @@ export function world(
         camera: { ...cam },
         size: { w: canvas.width, h: canvas.height },
       }
+    },
+    /** A card has closed. What was learned on it may have given a thing its name, so the button is told anew at once. */
+    lookAgain() {
+      now = decide()
+      tellDoing()
     },
     /** For tests: the wild ones that can be met now. */
     wildHere: () => wild.filter((w) => present(w)).map((w) => ({ id: w.id, x: w.x, y: w.y })),

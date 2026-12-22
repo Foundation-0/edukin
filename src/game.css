@@ -998,7 +998,7 @@ kbd {
 .quiet .wonder-chip {
   animation: none;
 }
-/* From above, so that a chip on its way in never lies over the button under it. */
+/* From above, never up through the button under it. */
 @keyframes chip-in {
   from {
     opacity: 0;

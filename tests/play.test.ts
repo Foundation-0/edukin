@@ -500,9 +500,11 @@ test('a morning full of the wind\'s seeds does not keep it running: it has had e
   })
   assert.ok(s.caught >= FILL && went.has('hide'), `it played and it rested: ${s.caught} caught, ${[...went].join(' ')}`)
   assert.ok(longest < 18, 'never long away from its tuft: ' + longest)
+  live(s, 12, { hero, seeds: [], rand })
   s.tired = 5
+  const before = s.caught
   live(s, 0.5, { hero, seeds: [{ ...release({ x: 30, y: 0 }, HAND, 1, 'hero', rand)[0], x: 30, y: 0, h: 10, vx: 0, vy: 0, age: 1 }], rand })
-  assert.ok(['chase', 'pounce'].includes(s.state), s.state)
+  assert.ok(['chase', 'pounce'].includes(s.state) || s.caught > before, 'after it, or has it already: ' + s.state)
 })
 
 test('it lets itself be stroked only once it has come to you', () => {

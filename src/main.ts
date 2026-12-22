@@ -509,6 +509,7 @@ function resume() {
   battleView.setInert(false)
   canvas.inert = !!g.battle && !inField()
   persist()
+  field.lookAgain()
   render()
   if (!g.battle) (opener?.isConnected ? opener : canvas).focus({ preventScroll: true })
   opener = undefined

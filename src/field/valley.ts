@@ -121,7 +121,7 @@ export function brew(g: Game, hero: Point, minute: number): Brewing | null {
   return null
 }
 
-/** The one true line when an event passes on its own, by what the weather is actually doing at its place. */
+/** The one true line when an event passes on its own, by what the weather is actually doing at its place. It never says the child was missed. */
 export function passLine(g: Game, b: Brewing): string {
   const t0 = g.living?.t ?? DEFAULT_T,
     seed = g.living?.seed ?? DEFAULT_SEED
@@ -139,13 +139,13 @@ export function passLine(g: Game, b: Brewing): string {
     return 'The heath fire burned itself out.'
   }
   if (b.kind === 'flood') {
-    if (s.water.riverFactor <= 1.1 && k.rain <= 0) return 'The river went down.'
-    return 'Nobody came, and the high water went on without you.'
+    if (s.water.riverFactor <= 1.1) return k.rain > 0 ? 'Rain is falling, but the river is not high now.' : 'The river went down.'
+    return 'The river is still high. It goes down when the rain has run off.'
   }
   if (!k.night) return 'The Sun came up and the frost melted.'
   if (k.cover >= 0.5) return 'Cloud came over and held the warmth in, and the frost let go.'
   if (k.air - coldPool(k, b.at) > FROST_COLD) return 'The night air warmed up a little, and the frost let go.'
-  return 'Nobody came, and the frost stayed in the hollow.'
+  return 'The frost still lies in the hollow. It melts when the air warms up.'
 }
 
 let hourSeen = -1

@@ -541,8 +541,17 @@ try {
     }
     assert.ok(met, `a ${taxa ?? kind} beside the hero answers a touch, and the hint said "${word}"`)
     assert.equal(await overlayHidden(), true, `a first touch of the ${met.taxon} is answered in the valley`)
+    // The kin may have begun to wonder about something meanwhile. Then the button says so, and E asks it first.
+    const says = async () => (await page.locator('#keys').innerText()).replace(/\s+/g, ' ')
+    for (let i = 0; i < 3 && /Ask /.test(await says()); i++) {
+      await page.keyboard.press('e')
+      await page.waitForTimeout(700)
+    }
+    const offered = await says()
     await page.keyboard.press('e')
-    await page.waitForFunction(() => !document.querySelector('#overlay').hidden, null, { timeout: 5000 })
+    await page
+      .waitForFunction(() => !document.querySelector('#overlay').hidden, null, { timeout: 5000 })
+      .catch(() => assert.fail(`the ${met.taxon} opens the lens at the next E. The button said "${offered}"`))
     await page.keyboard.press('Escape')
     await page.waitForFunction(() => document.querySelector('#overlay').hidden, null, { timeout: 5000 })
   }

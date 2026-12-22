@@ -94,6 +94,22 @@ test('an event rises, waits, starts when the player comes, and passes by itself 
   assert.ok(said[0].length < 80)
 })
 
+test('a moment that passes speaks of the weather, and never of a child who was not there', () => {
+  const said = new Set<string>()
+  for (const [kind, at] of [['flood', FLOOD_SPOT], ['frost', FROST_SPOT], ['fire', HIVES]] as const) {
+    const g = playtestGame(preset(kind))
+    for (let i = 0; i < 1460; i++) {
+      g.living!.t = i * 6 * 60 + 90
+      said.add(passLine(g, { kind, at, line: '', from: 0, until: 1 }))
+    }
+  }
+  assert.ok(said.size >= 8, [...said].join(' | '))
+  for (const line of said) {
+    assert.doesNotMatch(line, /nobody|without you|missed|too late|came,/i)
+    assert.ok(line.length < 80, line)
+  }
+})
+
 test('one event a game day: once today has had its event, no hour of today brews another', () => {
   resetValleyClock()
   const g = playtestGame(preset('fire'))
