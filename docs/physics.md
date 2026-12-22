@@ -92,7 +92,9 @@ These have their own checks, but nothing in the game uses them:
 - `shows.ts` and `say.ts`: small experiments a kin runs with its own body, and what it says about them.
 
 Before the shows go in: the `floated` fact is written when a thing has been afloat for a set time, always the same. A
-race between two leaves cannot be read from it. It needs a new fact, written when each leaf crosses the line.
+race between two leaves cannot be read from it. It needs a new fact, written when each leaf crosses the line. The fields
+also need to say where a bridge deck is (`Decked` in `bodies.ts` already reads it), and `fields.ts` gives a
+whole 8-unit cell the kind of its centre, so a thing rolling close to a wall or a bank meets it a little early.
 
 ## Checks
 

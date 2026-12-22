@@ -1752,7 +1752,8 @@ function morning(asleep: number) {
 function goodMorning(asleep: number) {
   if (busy()) return
   morning(asleep)
-  toast(`Good morning. It is ${clockText(g.living.t)}.`, 5000)
+  // An answer, so that news of what passed in the night waits its turn.
+  toast(`Good morning. It is ${clockText(g.living.t)}.`, 5000, 'answer')
 }
 function quest() {
   const q = nextQuestion(g, g.position)

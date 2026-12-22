@@ -2415,7 +2415,9 @@ export function world(
     nearSpec = now?.s
     nearThing = now?.th
     if (attended && attended.id !== nearSpec?.id && wall - attended.at > 1.5) attended = undefined
-    if (!sameDoing(doing, now)) events.doing((doing = now))
+    // While a new friend is welcomed the button says nothing: the eyes belong to the friend.
+    const told = staying ? undefined : now
+    if (!sameDoing(doing, told)) events.doing((doing = told))
     if (walking) {
       hover = hoverSpec = hoverThing = mouse = undefined
       canvas.style.cursor = 'crosshair'
