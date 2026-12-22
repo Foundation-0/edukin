@@ -777,6 +777,13 @@ try {
     console.log('a wild kin looks, walks off behind something, and comes back')
   }
 
+  /** E is pressed and let go again at once. */
+  const press = () =>
+    page.evaluate(() => {
+      window.edumonWorld.interact()
+      window.edumonWorld.interactUp()
+    })
+
   // 17. Walked up to from every side, what the hand reaches for is what the hero looks at.
   {
     const facing = () => page.evaluate(() => window.edumonDev.physics.state().hero.facing)
@@ -814,7 +821,7 @@ try {
         if (miss) wrong.push(`${n} frames after picking it ${miss}`)
       }
       // The hand is emptied for the next one.
-      await page.evaluate(() => window.edumonWorld.interact())
+      await press()
       await pass(260)
     }
     assert.ok(picked >= 3, 'seed heads were walked to and picked: ' + picked)
@@ -838,7 +845,7 @@ try {
       round++
       const miss = await looksAt(c)
       if (miss) wrong.push(`picking it on the way past ${miss}`)
-      await page.evaluate(() => window.edumonWorld.interact())
+      await press()
       await pass(260)
     }
     assert.ok(round, 'a seed head was picked on the way past')
@@ -887,7 +894,7 @@ try {
   const flown = () => page.evaluate(() => window.edumonDev.physics.log().filter((f) => f.kind === 'thrown' && f.by === 'hero').at(-1)?.t ?? 0)
   const empty = async () => {
     if ((await inHand()) === 'clock') {
-      await page.evaluate(() => window.edumonWorld.interact())
+      await press()
       await pass(150)
     } else if ((await inHand()) !== 'none') {
       await page.evaluate(() => window.edumonWorld.drop())
