@@ -616,7 +616,7 @@ export function world(
     clock = 0,
     owed = 0
   const rand = rng(32842)
-  // Places on open grass where a wet blade can catch the Sun: the old valley's density over the whole map.
+  // Places on open grass where a wet blade can catch the Sun, spread evenly over the whole map.
   // Found the first time the grass is wet, not while the world starts.
   let sparks: { x: number; y: number; d: number }[] | undefined
   const sparkSpots = () => {
@@ -1075,7 +1075,7 @@ export function world(
   const named = (id: 'home' | 'sign') => targets.find((t) => t.id === id)
   /**
    * What is under the pointer, by what is drawn: a creature or flag first, then whichever of the specimens,
-   * the airship and the bean beds is nearest the viewer where a picture is inked, then the old boxes of the
+   * the airship and the bean beds is nearest the viewer where a picture is inked, then the plain boxes of the
    * cottage, sign and bean beds. The cottage and the signpost are specimens that also act as landmarks.
    */
   function pick(p: Point): { t?: Target; s?: Specimen; th?: Thing } {
@@ -1512,7 +1512,9 @@ export function world(
       if (mate) rivals.push(distance(p, { x: mate.x, y: mate.y - 12 }) - 4)
       // From the middle of the hero, so that a clock seen just over the hat can still be picked.
       if (onHero(p)) rivals.push(distance(p, { x: hero.x, y: hero.y - 14 }))
-      const used = events.play.tap(p, playEnv(blunt), rivals.length ? Math.min(...rivals) : Infinity, s?.id, !!(s || t || th))
+      // What the hand does with the tap ends any walk, so the hero may turn to it at once.
+      const env = { ...playEnv(blunt), turn: (d: Point) => face(d.x, d.y) },
+        used = events.play.tap(p, env, rivals.length ? Math.min(...rivals) : Infinity, s?.id, !!(s || t || th))
       if (used === true) return halt()
       if (used) return fetch(used)
     }
@@ -1595,6 +1597,8 @@ export function world(
   let lookUntil = 0,
     lookFlip = false,
     hoverQuiet = 3
+  /** The legs have somewhere to go: along a route, by the keys, or after the finger. */
+  const steered = () => route.length > 0 || keys.size > 0 || !!finger?.leading
   /** The hero turns to face along (x, y). Close to a diagonal it keeps the way it has, so it never flickers. */
   function face(x: number, y: number) {
     const across = facing === 'left' || facing === 'right',
@@ -1755,7 +1759,7 @@ export function world(
 
   // Glints ride the surface downstream (south, away from the ridge), each at its own place across the
   // channel.
-  // The river runs from the foot of the falls to the south edge: the old density of glints over that length.
+  // The river runs from the foot of the falls to the south edge, with glints at one density over that length.
   const top = RIVER_HEAD.y - 20,
     span = halfH + 20 - top
   const glints = Array.from({ length: Math.round((200 * span) / (halfH * 2 + 40)) }, () => ({
@@ -1763,7 +1767,7 @@ export function world(
     side: rand(1.7) - 0.85,
     d: rand(7),
   }))
-  // Puddles gather in the dips of the bare soil paths: found the first time it rains, at the old density.
+  // Puddles gather in the dips of the bare soil paths: found the first time it rains.
   let puddles: (Point & { rx: number; ry: number; d: number })[] | undefined
   function puddleSpots() {
     if (puddles) return puddles
@@ -3264,7 +3268,7 @@ export function world(
             mobs.push({ ...s, y: s.y + 0.001, paint: () => drawRim(ctx, s.art, s.x, s.y, s.scale, lit, s.flip) })
           }
           cues.push(() => {
-            // Then its tell plays over the scene, twice the old size.
+            // Then its tell plays over the scene, at twice the size.
             drawTell(
               ctx,
               {
@@ -3469,8 +3473,7 @@ export function world(
       let paint: () => void
       if (th.kind === 'sign') {
         const id = th.id
-        // Twice the size it used to be, over a soft ring of light that swells and fades, so a child sees it from
-        // across the screen. The river here runs south, so upstream is north.
+        // Big, over a soft ring of light that swells and fades, so a child sees it from across the screen. The river here runs south, so upstream is north.
         paint = () => {
           const glow = 0.5 + 0.5 * Math.sin(wall * 2.2)
           ctx.globalAlpha = 0.25 + 0.3 * glow
@@ -4105,8 +4108,10 @@ export function world(
       wet,
       dewy,
       reduced: events.reduced(),
+      // While the child steers, or there is a way still to go, the hero looks where it walks. Once it has arrived the
+      // hands turn it, also in the last slide before it stands.
       turn: (d) => {
-        if (!walking) face(d.x, d.y)
+        if (!steered()) face(d.x, d.y)
       },
       open: (x, y) => paths.walkable(x, y) && !water(x, y),
       clear: seenHere,
@@ -4598,7 +4603,7 @@ export function world(
           tick: physStep.tick,
           sim: simTime(physStep),
           steps: physStep.last,
-          hero: { x: hero.x, y: hero.y, vx: heroVel.vx, vy: heroVel.vy, grip: ground.grip, pace: heroPace },
+          hero: { x: hero.x, y: hero.y, vx: heroVel.vx, vy: heroVel.vy, grip: ground.grip, pace: heroPace, facing },
           cam: { x: cam.x, y: cam.y },
           // The last picture: where the hero and the companion were drawn, and how far between two steps.
           drawn: { hero: { ...drawn.hero }, partner: { ...drawn.partner }, between: between() },
