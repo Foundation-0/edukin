@@ -976,7 +976,9 @@ kbd {
   box-sizing: border-box;
   animation: chip-in 0.35s ease-out;
 }
-#kin-choices[hidden] {
+/* A card is read first. The world waits behind it, and so does the question. */
+#kin-choices[hidden],
+main:has(#overlay:not([hidden])) #kin-choices {
   display: none;
 }
 #kin-asks {
@@ -1041,7 +1043,11 @@ kbd {
 /* One thing at a time: the small chips and notes wait until the kin has done talking. */
 body.kin-talking #notice,
 body.kin-talking .wonder-chip,
-body.kin-talking .evolve-chip {
+body.kin-talking .evolve-chip,
+body.kin-showing #notice,
+body.kin-showing .goal,
+body.kin-showing .chips,
+body.kin-showing .valley-arrow {
   visibility: hidden;
 }
 @media (max-width: 760px) {
@@ -1060,6 +1066,10 @@ body.kin-talking .evolve-chip {
   #kin-asks {
     font-size: 22px;
     margin-bottom: 7px;
+  }
+  /* The answers stand where the chip with the next thing to do would be. */
+  main:has(#kin-choices:not([hidden])) #keys {
+    visibility: hidden;
   }
 }
 @media (pointer: coarse) {

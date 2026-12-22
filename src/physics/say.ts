@@ -50,6 +50,7 @@ const secWord = (n: number): string => (n === 1 ? '1 second' : `${n} seconds`)
  */
 export const LINES = {
   downwind: (n: number): string => `They came down ${stepWord(n)} that way.`,
+  downwindOne: (n: number): string => `My seed came down ${stepWord(n)} that way.`,
   downwindLost: (): string => 'They went up and I lost them.',
   downwindYes: (s: number): string => `Yes. The wind blew that way and they rode it for ${secWord(s)}.`,
   lee: (a: number, b: number): string => `Out there my seed flew ${stepWord(a)}. Back here it flew ${b}.`,
@@ -57,6 +58,8 @@ export const LINES = {
   leeYes: (): string => 'Yes. The tree blocks the wind, and still air cannot carry a seed far.',
   rise: (s: number): string => `Over the rock my seed went up. Over the grass it fell in ${secWord(s)}.`,
   riseNone: (): string => 'Both came down. Nothing went up this time.',
+  riseBoth: (): string => 'Both went up this time, over the rock and over the grass.',
+  riseGrass: (): string => 'Over the grass my seed went up. Over the rock it came down.',
   riseYes: (): string => 'Yes. The sun warms the rock. The rock warms the air, and warm air climbs.',
   outsideFar: (a: number, b: number): string => `The far leaf won. It took ${secWord(a)}. Mine took ${b}.`,
   outsideMine: (a: number, b: number): string =>
@@ -77,6 +80,8 @@ export const SHOW_WORDS: Readonly<Record<ShowId, { title: string; saw: string }>
 
 /** "Close by" for the lee fallback: both seeds came down within this many steps. */
 const CLOSE_STEPS = 4
+/** "So close" beside the other seed: no more than this share of the way it flew. */
+const CLOSE_SHARE = 2 / 3
 
 /** True when the fact's tag is `tag` itself or `tag` with more parts after a colon. */
 const has = (f: Fact, tag: string): boolean =>
@@ -115,7 +120,9 @@ function read(id: ShowId, all: readonly Fact[]): { line: string; yes: string | n
         return facts.some((f) => f.kind === 'left') ? { line: LINES.downwindLost(), yes: null } : null
       }
       const aloft = mean(landed.map((f) => f.aloft).filter(num))
-      return { line: LINES.downwind(steps(far)), yes: aloft === null ? null : LINES.downwindYes(secs(aloft)) }
+      // A wrong idea is tried out with a single seed: "they" would be one too many.
+      const say = new Set(facts.map((f) => f.id)).size > 1 ? LINES.downwind : LINES.downwindOne
+      return { line: say(steps(far)), yes: aloft === null ? null : LINES.downwindYes(secs(aloft)) }
     }
     case 'show-lee': {
       const open = newest(facts, 'show-lee:open', 'landed')
@@ -123,17 +130,20 @@ function read(id: ShowId, all: readonly Fact[]): { line: string; yes: string | n
       if (!open || !lee || !num(open.far) || !num(lee.far)) return null
       const a = steps(open.far)
       const b = steps(lee.far)
-      if (a - b >= 2) return { line: LINES.lee(a, b), yes: LINES.leeYes() }
-      // "Close by" is only said when it is true. Two seeds that both flew far get no line at all.
-      return a <= CLOSE_STEPS && b <= CLOSE_STEPS ? { line: LINES.leeClose(), yes: null } : null
+      // "Close by" is only said when it is true. Two seeds that both flew far are told as they were measured.
+      if (a - b < 2 && a <= CLOSE_STEPS && b <= CLOSE_STEPS) return { line: LINES.leeClose(), yes: null }
+      // The child is asked why the seed "fell so close back here", so it has to have done so: 9 steps beside 11 is
+      // a true thing to say and nothing to ask about.
+      return { line: LINES.lee(a, b), yes: a - b >= 2 && b <= a * CLOSE_SHARE ? LINES.leeYes() : null }
     }
     case 'show-rise': {
       const rockUp = newest(facts, 'show-rise:rock', 'rose')
       const rockDown = newest(facts, 'show-rise:rock', 'landed')
       const grassUp = newest(facts, 'show-rise:grass', 'rose')
       const grassDown = newest(facts, 'show-rise:grass', 'landed')
-      // A grass seed that went up too, or never came down, leaves nothing honest to compare.
-      if (grassUp || !grassDown) return null
+      // A grass seed that went up too leaves nothing to ask about, but it is told as it was. The child came to see.
+      if (grassUp) return rockUp || rockDown ? { line: rockUp ? LINES.riseBoth() : LINES.riseGrass(), yes: null } : null
+      if (!grassDown) return null
       if (rockUp)
         return num(grassDown.aloft) ? { line: LINES.rise(secs(grassDown.aloft)), yes: LINES.riseYes() } : null
       return rockDown ? { line: LINES.riseNone(), yes: null } : null

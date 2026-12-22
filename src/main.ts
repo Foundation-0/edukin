@@ -327,6 +327,7 @@ const playView = createPlayView({
     music.shyKin(now.shy ? 'pip' : undefined, now.shy?.trust, now.shy?.close)
   },
   say: telling.say,
+  wondering: telling.wonder,
   choices: (row) => {
     // The companion asks: the music asks with it.
     if (row) music.event('question')
@@ -930,6 +931,7 @@ function board() {
     return
   }
   field.stop()
+  playView.hush()
   inFlight = true
   overlay.hidden = true
   overlay.replaceChildren()

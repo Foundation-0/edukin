@@ -1255,6 +1255,8 @@ export function world(
       if (!events.moment.tap(p)) walkTo(p)
       return
     }
+    // A kin that wonders waits for just this: a tap on it, or on the picture over its head, comes before all else.
+    if (companionHere() && events.play?.hail(p, playEnv())) return stop()
     // The prompt beside a specimen is a button too, for players without a keyboard.
     if (prompt && Math.abs(p.x - prompt.x) <= prompt.w / 2 && Math.abs(p.y - prompt.y) <= prompt.h / 2) {
       const act = prompt.act
@@ -1288,7 +1290,7 @@ export function world(
     const { t, s, th } = pick(p)
     if (th) return walkTo(th, th)
     if (!t && companionHere() && distance(p, { x: partner.x, y: partner.y - 13 }) < 18) {
-      // It is wondering about something, and the child has come to it: that is a yes.
+      // In the middle of a show of its own it only chirps back.
       if (events.play?.answer(playEnv())) return stop()
       stop()
       // While the companion is wondering about something, a tap on it asks what.
@@ -1315,6 +1317,8 @@ export function world(
   function interact() {
     if (shot) return
     const { t, s, th } = sense()
+    // A kin that wonders waits for the child to come to it (src/play/show.ts).
+    const wondering = companionHere() && !!events.play?.wondering
     // The nearest thing wins. A held clock is blown; a ripe clock is picked only when nothing else is nearer.
     if (events.play) {
       const clock = events.play.reach(playEnv())
@@ -1325,14 +1329,14 @@ export function world(
         loose: events.play.looseReach(playEnv()),
         thing: th ? distance(th, hero) : undefined,
         target: t ? distanceTo(t) : undefined,
-        companion: listening() && companionHere() ? distance(hero, partner) : undefined,
+        companion: (listening() && companionHere()) || wondering ? distance(hero, partner) : undefined,
         specimen: s ? { gap: gap(s), patch: !!clock?.patch && clock.patch === s.id } : undefined,
       })
       if (choice !== 'other' && events.play.interact(playEnv(), choice)) return stop()
     }
     // While the companion sits wondering by something, E asks it what, when the hero is beside it or nothing
     // else is in reach. Otherwise E does what it always does.
-    if (companionHere() && events.play?.showing() && distance(hero, partner) < 56 && events.play.answer(playEnv())) return stop()
+    if (wondering && distance(hero, partner) < 56 && events.play!.answer(playEnv())) return stop()
     if (listening() && companionHere() && (distance(hero, partner) < 56 || (!t && !s && !th))) return ask()
     if (th) {
       stop()
@@ -3287,7 +3291,8 @@ export function world(
     ctx.translate(-cam.x, -cam.y)
     /** Where the last label was drawn (it may have moved off the hero or in from an edge), for its tap area. */
     let labelAt = { x: 0, y: 0 }
-    function label(x: number, y: number, text: string, quiet = false) {
+    /** Where the label goes that belongs at a place. */
+    function labelSpot(x: number, y: number, text: string) {
       ctx.font = '14px "Jersey 10", monospace'
       const w = Math.ceil(ctx.measureText(text).width) + 14
       // Never over the hero's face: a label that would sit on the hero moves up, clear of its head.
@@ -3296,6 +3301,10 @@ export function world(
       // Always inside the picture: a label near the edge slides in instead of being cut off.
       x = Math.min(cam.x + W - w / 2 - 2, Math.max(cam.x + w / 2 + 2, x))
       y = Math.min(cam.y + H - 8, Math.max(cam.y + 14, y))
+      return { x, y, w }
+    }
+    function label(atX: number, atY: number, text: string, quiet = false) {
+      const { x, y, w } = labelSpot(atX, atY, text)
       box(x - w / 2, y - 12, w, 17, quiet ? '#202b43c8' : '#202b43')
       box(x - w / 2 + 1, y - 11, w - 2, 15, quiet ? '#344261a8' : '#344261')
       ctx.fillStyle = quiet ? '#e9e6d2' : '#fffae1'
@@ -3318,9 +3327,13 @@ export function world(
     const labelsOff = !!scene || !!ceremony || covered || !!events.moment?.active || document.body.classList.contains('celebrating')
     // A name would cover the breath or the way a throw is about to go.
     const busy = !!events.play?.busy || !!events.play?.talking
-    // Nor may one lie over the picture the kin is thinking.
+    // Nor may one lie over a kin at a show of its own, or over the picture it is thinking. A tap there is for the kin.
     const thinking = companionHere() && !!events.play?.showing(),
-      onThought = (p: Point) => thinking && Math.abs(p.x - partner.x) < 80 && p.y < partner.y && p.y > partner.y - 90
+      onThought = (p: Point, text: string) => {
+        if (!thinking) return false
+        const { x, y, w } = labelSpot(p.x, p.y, text)
+        return Math.abs(x - partner.x) < w / 2 + 25 && y - 12 < partner.y + 3 && y + 5 > partner.y - 80
+      }
     if (labelsOff || busy) {
       // No name labels while a fight is on, a moment is on, a companion changes, a card is open or the hands are at work.
     } else if (hover && wall < hoverQuiet) {
@@ -3334,8 +3347,9 @@ export function world(
         labelText,
       )
     } else if (hoverSpec && hoverSpec !== nearSpec && wall >= hoverQuiet) {
-      const p = above(hoverSpec)
-      if (!onThought(p)) label(p.x, p.y, specimenName(living, hoverSpec))
+      const p = above(hoverSpec),
+        name = specimenName(living, hoverSpec)
+      if (!onThought(p, name)) label(p.x, p.y, name)
     }
     if (!labelsOff) for (const mark of marks) mark()
     events.beacons?.top(ctx, momentEnv(), wild.filter((p) => shownWild.has(p) && (gone.get(p) ?? 0) <= playSeconds && !events.moment?.hides(p.id)))
@@ -3367,6 +3381,8 @@ export function world(
           )
     if (labelsOff || busy) {
       // nothing
+    } else if (handy && onThought(handy, handy.text)) {
+      // The picture over the kin's head comes first. The key does the same as ever.
     } else if (handy) {
       // Something for the hands: a clock to pick, a breath to blow, a pebble to throw or let fall.
       const w = label(handy.x, handy.y, handy.text)
@@ -3376,11 +3392,11 @@ export function world(
         prompt.also = { x: labelAt.x, y: labelAt.y - 3.5, w: w2, h: 17, act: handy.also.act }
       }
     } else if (thing && !hover) {
-      const lift = thing.kind === 'sign' ? 34 : 22,
-        w = label(thing.x, thing.y - lift, thingName(thing)),
+      const p = { x: thing.x, y: thing.y - (thing.kind === 'sign' ? 34 : 22) },
+        w = onThought(p, thingName(thing)) ? 0 : label(p.x, p.y, thingName(thing)),
         th = thing
-      if (th === nearThing) prompt = { x: labelAt.x, y: labelAt.y - 3.5, w, h: 17, act: () => examine(th) }
-    } else if (nearSpec && !hover && !onThought(above(nearSpec))) {
+      if (w && th === nearThing) prompt = { x: labelAt.x, y: labelAt.y - 3.5, w, h: 17, act: () => examine(th) }
+    } else if (nearSpec && !hover && !onThought(above(nearSpec), specimenName(living, nearSpec))) {
       const p = above(nearSpec),
         w = label(p.x, p.y, specimenName(living, nearSpec)),
         s = nearSpec
@@ -3479,9 +3495,9 @@ export function world(
   const facts = eventLog()
   const rockSpecs = specimensOf('valley').filter((s) => s.kind === 'rock'),
     treeSpecs = specimensOf('valley').filter((s) => s.kind === 'tree')
-  // Sunlit rock warms the air over it. A rock's patch is a little wider than the rock itself.
   /** The trees as things that break the wind, for the day of the year it is. */
   let treeShelter: Shelter[] = []
+  // Sunlit rock warms the air over it. A rock's patch is a little wider than the rock itself.
   const rockPatches: Patch[] = rockSpecs.map((s) => ({ x: s.x, y: s.y, r: (s.block?.rx ?? 10) + 6, surface: 'rock' }))
   // What breaks the wind: trees and rocks. A tree's crown is as wide as the ground it blocks and as tall as the
   // tree was measured. A rock has no measured height, so it counts as half as tall as it is wide. A tree in leaf

@@ -5,10 +5,10 @@
 //   1. a kin that has just joined does nothing of the kind, and says nothing;
 //   2. it wonders, in pictures, and a tap on the thought says yes;
 //   3. it shakes a clock, and says how many steps the seeds came down away: the number the log measured;
-//   4. it asks why. The answers are easy to hit, off the overlay, and clear of the kin;
+//   4. it asks why. The answers are easy to hit, off the overlay, clear of the kin, and out of the way of a card;
 //   5. a wrong pick writes nothing down. The right one is written down once, in what the child explained and in the
 //      shows that are done;
-//   6. all through it the world runs on: the overlay never opens;
+//   6. all through it the world runs on: the overlay never opens by itself;
 //   7. a reload keeps both;
 //   8. the field book has the answer under the first time that asked the question.
 //
@@ -75,8 +75,8 @@ try {
     for (;;) {
       const v = await look()
       assert.equal(v.overlay, false, `${what}: a screen opened over the world`)
-      if (test(v)) {
-        assert.ok(v.tick > tick, `${what}: the world has not moved on`)
+      // Two looks may fall in one drawn frame, so the world is given until the end of the wait to move on.
+      if (test(v) && v.tick > tick) {
         tick = v.tick
         return v
       }
@@ -135,6 +135,9 @@ try {
 
   // 3. What it says is what it measured.
   const said = await until((v) => v.show?.phase === 'said' && v.said, 45000, 'the kin says what it saw')
+  // The page's own list of things to do lies where the bubble may come up, so it makes room for the words.
+  const list = () => page.evaluate(() => getComputedStyle(document.querySelector('#hud .chips')).visibility)
+  assert.equal(await list(), 'hidden', 'nothing of the page lies over what the kin says')
   await wait(300)
   await shot('said')
   const far = await page.evaluate((id) => {
@@ -163,6 +166,32 @@ try {
     assert.ok(apart(b, await kinBox(asked.show)), 'an answer covers the kin')
   }
   assert.ok(asked.row.some((b) => b.text.includes(RIGHT)))
+
+  // A card the child opens itself comes first. The question waits behind it, out of sight and deaf to the keys.
+  const box = page.locator('#kin-choices')
+  assert.equal(await box.isVisible(), true)
+  assert.equal(await list(), 'visible', 'the page has its list back')
+  if (mobile) await page.evaluate(() => document.querySelector('[data-do="fieldbook"]').click())
+  else await page.keyboard.press('b')
+  await page.locator('#overlay').waitFor({ state: 'visible' })
+  assert.equal(await box.isVisible(), false, 'the answers lie over a card')
+  await page.keyboard.press('1')
+  await wait(200)
+  await page.keyboard.press('Escape')
+  await page.locator('#overlay').waitFor({ state: 'hidden' })
+  assert.equal(await box.isVisible(), true, 'the question is still there after the card')
+  assert.equal((await look()).row.length, 3)
+
+  // An arrow held a little too long moves along the answers once, and does not set the hero walking.
+  if (!mobile) {
+    const spot = () => page.evaluate(() => ({ ...window.edumonDev.g.position }))
+    const from = await spot()
+    for (let i = 0; i < 4; i++) await page.keyboard.down('ArrowRight')
+    await wait(300)
+    await page.keyboard.up('ArrowRight')
+    assert.deepEqual(await spot(), from, 'the arrow keys walked the hero off from the answers')
+    assert.equal(await page.evaluate(() => document.activeElement?.dataset.answer), '0')
+  }
 
   // 5. Wrong first. On a computer by its number, on a phone by a finger.
   const pick = async (row, i) => {

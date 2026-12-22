@@ -7,6 +7,8 @@ import type { AskRow } from './show'
 
 export interface Telling {
   say: (text: string) => void
+  /** The kin thinks a picture over its head, and waits for the child to come. */
+  wonder: (on: boolean) => void
   choices: (row: AskRow | null) => void
   /** A key while the row is up. True when it was for the row. */
   key: (e: KeyboardEvent) => boolean
@@ -24,9 +26,14 @@ export function createTelling(root: HTMLElement): Telling {
   box.setAttribute('aria-labelledby', 'kin-asks')
   root.append(says, box)
   let now: AskRow | null = null,
-    asked = ''
+    asked = '',
+    wondering = false
   /** One voice at a time: the page's small chips and notes wait while the kin talks (src/game.css). */
-  const quiet = () => document.body.classList.toggle('kin-talking', !!now || !!says.textContent)
+  const quiet = () => {
+    document.body.classList.toggle('kin-talking', !!now || !!says.textContent)
+    // What is drawn over the kin's head must not lie under the page's own pictures. The answers are clear of them.
+    document.body.classList.toggle('kin-showing', wondering || (!now && !!says.textContent))
+  }
 
   const buttons = () => [...box.querySelectorAll<HTMLButtonElement>('button')]
   /** The answers stand side by side on a wide screen, and one under the other on a phone. */
@@ -42,6 +49,10 @@ export function createTelling(root: HTMLElement): Telling {
   return {
     say(text) {
       says.textContent = text
+      quiet()
+    },
+    wonder(on) {
+      wondering = on
       quiet()
     },
     choices(row) {
@@ -92,7 +103,9 @@ export function createTelling(root: HTMLElement): Telling {
       // Only the arrows that run along the row move along it. The others, and W A S D, still walk the hero away.
       const down = stacked(),
         step = k === (down ? 'arrowdown' : 'arrowright') ? 1 : k === (down ? 'arrowup' : 'arrowleft') ? -1 : 0
-      if (!step || e.repeat) return false
+      if (!step) return false
+      // Held a little too long it still belongs to the row: it moves once, and does not set the hero walking.
+      if (e.repeat) return true
       const to = at < 0 ? (step > 0 ? 0 : all.length - 1) : (at + step + all.length) % all.length
       all[to]?.focus({ preventScroll: true })
       return true

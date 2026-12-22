@@ -67,6 +67,8 @@ export interface PlayHooks {
   heard?: (now: { gust: number; shy?: { trust: number; close: boolean } }) => void
   /** The companion says this, for those who listen to the page. Empty when it has stopped. */
   say?: (text: string) => void
+  /** The companion has begun to wonder about something, with a picture over its head, or has done with it. */
+  wondering?: (on: boolean) => void
   /** The companion asks why, with the answers to pick from. Null when the question is gone. */
   choices?: (row: AskRow | null) => void
   /** The child told the companion why something came out as it did. */
@@ -442,6 +444,7 @@ export function createPlayView(hooks: PlayHooks) {
     },
     seen: (env, p, pad) => inView(env, p, pad),
     say: (text) => hooks.say?.(text),
+    wonder: (on) => hooks.wondering?.(on),
     ask: (row) => hooks.choices?.(row),
     told(id, line, env) {
       if (!env.lead) return
@@ -2152,10 +2155,6 @@ export function createPlayView(hooks: PlayHooks) {
     busy = false,
   ): boolean | { walk: Point; reach: number; then: () => void } {
     if (env.hold) return false
-    // The picture over a wondering kin is as good as the kin to tap.
-    const cloud = shows.view()
-    if (cloud?.phase === 'wonder' && Math.abs(p.x - cloud.body.x) < 22 && p.y < cloudAt && p.y > cloudAt - THOUGHT_H)
-      return shows.answer(env)
     if (held && distance(p, { x: env.hero.x, y: env.hero.y - 18 }) < 26) {
       blow(env)
       return true
@@ -2781,8 +2780,24 @@ export function createPlayView(hooks: PlayHooks) {
     },
     /** The child came to the companion (a tap, or E beside it). True when a show took that as its answer. */
     answer: (env: PlayEnv) => shows.answer(env),
+    /**
+     * A tap at a place in the valley. True when it was for a wondering kin: on it, or on the picture over its head.
+     * It may still be trotting, so a finger that comes down a little behind it will do.
+     */
+    hail(p: Point, env: PlayEnv) {
+      if (!shows.wondering || env.hold) return false
+      const { x, y } = shows.body!,
+        cloud = Math.abs(p.x - x) < 24 && p.y < y && p.y > cloudAt - THOUGHT_H
+      return (cloud || distance(p, { x, y: y - 13 }) < 28) && shows.answer(env)
+    },
     /** The companion is at a show of its own, or about to begin one. */
     showing: () => shows.showing(),
+    /** It thinks its thought, and waits for the child to come. */
+    get wondering() {
+      return shows.wondering
+    },
+    /** The child goes off to something that stops this world: nothing is left said or asked. */
+    hush: () => shows.stop(),
     /** The companion says something, or waits to be told: names in the world keep out of its way. */
     get talking() {
       const show = shows.view()

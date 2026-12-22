@@ -22,6 +22,7 @@ function meadow(o: { reduced?: boolean; alone?: boolean } = {}) {
   g.play.firsts['first-friend'] = 1
   g.team.push({ ...(g.team[0] ?? {}), id: 'pip' } as (typeof g.team)[number])
   const said: string[] = [],
+    thinks: boolean[] = [],
     told: { kin: string; id: string; line: string }[] = []
   let row: AskRow | null = null
   const view = createPlayView({
@@ -31,6 +32,7 @@ function meadow(o: { reduced?: boolean; alone?: boolean } = {}) {
     befriended: () => {},
     first: () => {},
     say: (t) => said.push(t),
+    wondering: (on) => thinks.push(on),
     choices: (r) => (row = r),
     explained: (e) => told.push(e),
   })
@@ -92,7 +94,7 @@ function meadow(o: { reduced?: boolean; alone?: boolean } = {}) {
     .sort((a, b) => distance(a, env.hero) - distance(b, env.hero))[0]
   env.hero = { x: c.x - 50, y: c.y + 30 }
   env.partner = { x: env.hero.x - 30, y: env.hero.y }
-  return { g, view, env, step, until, show, said, told, clock: c, row: () => row as AskRow | null }
+  return { g, view, env, step, until, show, said, thinks, told, clock: c, row: () => row as AskRow | null }
 }
 const landed = (n = 1): Fact => ({ kind: 'landed', t: 1, id: n, what: 'seed', by: 'hero', x: 0, y: 0, far: 60 })
 
@@ -250,6 +252,117 @@ test('a moment or a battle ends a show at once, and standing still beside a wond
   m.step()
   assert.equal(m.show(), undefined)
   assert.equal(m.view.show('show-downwind', m.env), false)
+})
+
+test('nothing is shown behind the child\'s back: the kin comes to the edge of the view and waits to be followed', () => {
+  const m = meadow()
+  assert.equal(m.view.show('show-downwind', m.env), true)
+  m.step(60)
+  assert.equal(m.view.answer(m.env), true)
+  // The child wanders off: the clock is now out of the view, which reaches 290 units to each side.
+  m.env.hero = { x: m.clock.x - 350, y: m.clock.y }
+  m.step(60 * 6)
+  assert.ok(!m.env.log.all().some((f) => f.tag === 'show-downwind'), 'no seed is let go where nobody can see it')
+  const at = m.view.partner()!
+  assert.ok(Math.abs(at.x - m.env.hero.x) < 290, `the kin is in the view, ${at.x - m.env.hero.x} units off`)
+  // It is followed: it runs on ahead and does what it meant to do.
+  m.env.hero = { x: m.clock.x - 60, y: m.clock.y }
+  m.until(() => m.env.log.all().some((f) => f.kind === 'released' && f.tag === 'show-downwind'), 8, 'it shakes the clock')
+  assert.ok(distance(m.view.partner()!, m.clock) < 48)
+})
+
+test('nobody follows: it lets the thing be, and says nothing', () => {
+  const m = meadow()
+  assert.equal(m.view.show('show-downwind', m.env), true)
+  m.step(60)
+  m.view.answer(m.env)
+  m.env.hero = { x: m.clock.x - 350, y: m.clock.y }
+  m.until(() => !m.show(), SHOW_FORGET + 8, 'it gives up')
+  assert.deepEqual(m.said, [])
+})
+
+test('a guess that cannot be tried out still leads to the question', () => {
+  const m = meadow()
+  toTheQuestion(m)
+  m.until(() => m.show()?.phase === 'predict', 12, 'a guess is asked for')
+  m.env.moving = true
+  m.step(60)
+  m.env.moving = false
+  m.until(() => m.show()?.why === 'guess', 4, 'it goes to shake the clock again')
+  // Every clock about is emptied before it gets there.
+  for (const c of m.view.debug.clocks()) if (distance(c, m.clock) < 60) m.g.play.blown[c.key] = Math.floor(m.g.living.t)
+  m.until(() => m.row(), 12, 'the question comes all the same')
+  assert.equal(m.env.log.all().filter((f) => f.kind === 'released' && f.tag === 'show-downwind').length, 1, 'only the first')
+})
+
+test('another companion takes the lead: the show of the first is over, and nothing is written down', () => {
+  const m = meadow()
+  toTheQuestion(m)
+  m.until(() => m.row(), 30, 'the question')
+  m.env.lead = 'dew' as PlayEnv['lead']
+  m.step()
+  assert.equal(m.show(), undefined)
+  assert.equal(m.row(), null)
+  assert.deepEqual(m.told, [])
+})
+
+test('going off on the airship takes the question away with it', () => {
+  const m = meadow()
+  toTheQuestion(m)
+  m.until(() => m.row(), 30, 'the question')
+  m.view.hush()
+  assert.equal(m.row(), null)
+  assert.equal(m.said.at(-1), '')
+})
+
+test('a tap on a wondering kin is a yes, even a little behind it while it trots, and only then', () => {
+  const m = meadow()
+  assert.equal(m.view.hail(m.env.partner, m.env), false, 'it is not wondering yet')
+  assert.equal(m.view.show('show-downwind', m.env), true)
+  m.step(20)
+  const at = m.view.partner()!
+  assert.equal(m.view.hail({ x: at.x - 60, y: at.y - 13 }, m.env), false, 'the grass beside it is only grass')
+  assert.equal(m.view.hail({ x: at.x - 22, y: at.y - 13 }, m.env), true)
+  assert.equal(m.show()?.phase, 'run')
+  assert.equal(m.view.hail(at, m.env), false, 'it has its answer')
+  assert.deepEqual(m.thinks, [true, false], 'the page is told, so that its own pictures make room for the thought')
+})
+
+test('by a tree both seeds are let go in the same wind', () => {
+  const m = meadow()
+  // Gusts go by every six seconds. Behind the tree there is a fifth of the wind for a hundred units.
+  const tree = { x: m.env.hero.x + 60, y: m.env.hero.y - 40, r: 12, h: 9, porosity: 0.35 },
+    gust = () => 4 + 1.4 * Math.sin((m.env.sim * 2 * Math.PI) / 6)
+  m.env.fields = {
+    ...m.env.fields,
+    wind: (x, y) => ({ x: gust() * (x > tree.x && x < tree.x + 100 && Math.abs(y - tree.y) < 30 ? 0.2 : 1), y: 0 }),
+  }
+  m.env.ground = { trees: [tree], rocks: [], curve: () => 0, clear: () => true, route: (_, to) => [to] }
+  for (const start of [0, 2, 4, 6]) {
+    m.step(60 * start)
+    m.until(() => m.view.show('show-lee', m.env), 12, 'there is wind enough at some time')
+    m.step(60)
+    m.view.answer(m.env)
+    const seen = new Set<Fact>(),
+      winds: number[] = []
+    m.until(
+      () => {
+        for (const f of m.env.log.since(m.env.sim - 0.1))
+          if (f.kind === 'released' && f.by === 'show' && !seen.has(f)) {
+            seen.add(f)
+            winds.push(gust())
+          }
+        return m.show()?.line
+      },
+      60,
+      `it says what it measured (${start})`,
+    )
+    assert.equal(winds.length, 2)
+    assert.ok(Math.abs(winds[0] - winds[1]) < winds[0] * 0.3, `the wind was ${winds} m/s in the open`)
+    assert.match(m.show()!.line, /^Out there my seed flew \d+ steps\. Back here it flew \d+\.$/)
+    m.until(() => m.row(), 20, 'and asks why')
+    m.view.hush()
+  }
 })
 
 test('less motion changes nothing that happens', () => {

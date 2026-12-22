@@ -43,16 +43,21 @@ export interface ShowCtx {
     /** A ripe dandelion clock. */
     clock?: Vec
     /** A tree or rock that blocks the wind, with its radius. */
-    obstacle?: Vec & { r: number }
+    /** `side` is which side of it the kin stands on for open wind (see `shelterSpots`). */
+    obstacle?: Vec & { r: number; side?: 1 | -1 }
     /** A sun-warmed rock patch with rising air over it. */
     rock?: Vec
-    /** A full river bend: the centre of the channel there, its half width, and the bend sign. */
-    bend?: { x: number; y: number; half: number; k: number }
+    /**
+     * A full river bend: the centre of the channel there, its half width, the bend sign, and which bank the child
+     * is on (-1 west, 1 east). The river winds, so a child upstream may be east of this spot and still on the west
+     * bank. Without `side` the bank is read from where the hero is, as on a straight river.
+     */
+    bend?: { x: number; y: number; half: number; k: number; side?: 1 | -1 }
     /**
      * A straight reach of the river (an addition to the spec's context, optional). Only `wrongPlan` reads it,
      * to act out "water is always quickest beside the near bank" where no bend helps either leaf.
      */
-    straight?: { x: number; y: number; half: number }
+    straight?: { x: number; y: number; half: number; side?: 1 | -1 }
   }
   /** Unit vector pointing downwind. */
   down: Vec
@@ -83,8 +88,10 @@ const BANK_OUT = 12
  * one, and the outside leaf wins only one race in five. Over 40 units it wins by a second or two on most bends.
  */
 export const RACE = 40
-/** Open air starts this far upwind of an obstacle's edge. */
-const OPEN_OUT = 25
+/** The seed in the open is let go this far to the side of an obstacle's edge, clear of the whole of its wake. */
+const OPEN_OUT = 40
+/** And this far upwind of its middle, so that it flies past the obstacle in full view. */
+const OPEN_UP = 10
 /** The lee spot is at least this far downwind of an obstacle's centre. */
 const LEE_MIN = 20
 /** And never closer than this to its edge, so the kin stands just behind it, not inside it. */
@@ -182,22 +189,37 @@ function unit(v: Vec): Vec | null {
   return { x: v.x / m, y: v.y / m }
 }
 
-/** Open air, upwind of the obstacle's edge. */
-function openSpot(ob: Vec & { r: number }, d: Vec): Vec {
-  const out = Math.max(0, ob.r) + OPEN_OUT
-  return { x: ob.x - d.x * out, y: ob.y - d.y * out }
+/**
+ * Where the kin stands by an obstacle, for the two halves of one fair test. `lee` is behind it: the shelter is deepest
+ * right behind the obstacle and fades along its wake, and a low rock has a short wake, so it is as close behind the
+ * edge as a body can stand. `open` is off to one side, where the wind goes by untouched. (Straight upwind would not
+ * do: that seed would be blown into the wake as well, and the two would differ by little.)
+ * `d` points downwind and is a unit vector. `side` is 1 for the side that is a quarter turn clockwise from it on the
+ * screen, -1 for the other.
+ */
+export function shelterSpots(ob: Vec & { r: number }, d: Vec, side: 1 | -1): { open: Vec; lee: Vec } {
+  const r = Math.max(0, ob.r),
+    out = Math.max(LEE_MIN, r + LEE_EDGE),
+    aside = side * (r + OPEN_OUT)
+  return {
+    lee: { x: ob.x + d.x * out, y: ob.y + d.y * out },
+    open: { x: ob.x - d.x * OPEN_UP - d.y * aside, y: ob.y - d.y * OPEN_UP + d.x * aside },
+  }
 }
+/** The side the open spot is on: the one that was picked with the obstacle, else the hero's. */
+const openSide = (ob: Vec & { side?: 1 | -1 }, d: Vec, hero: Vec) =>
+  ob.side ?? sign((hero.y - ob.y) * d.x - (hero.x - ob.x) * d.y)
 
 /**
  * Two leaves on one reach, one in each side lane, and a trot beside them. The river runs toward +y, so
- * across the channel is the x axis. The kin stands on the bank nearer the hero. The leaf in the lane on
+ * across the channel is the x axis. The kin stands on the hero's bank. The leaf in the lane on
  * the kin's side is tagged `:near` ("mine"), the other `:far`. On a bend the outer lane is dropped first,
  * and the tags gain a third part, `:out` for the leaf in the outer lane and `:in` for the other
  * (`show-outside:far:out`). A straight reach has no outside, so its tags stop at the bank name. The
  * confirm line reads that part: only a win by the `:out` leaf is put down to the outside of the bend.
  */
-function leafRace(reach: { x: number; y: number; half: number }, k: number, ctx: ShowCtx): ShowStep[] {
-  const side = sign(ctx.hero.x - reach.x)
+function leafRace(reach: { x: number; y: number; half: number; side?: 1 | -1 }, k: number, ctx: ShowCtx): ShowStep[] {
+  const side = reach.side ?? sign(ctx.hero.x - reach.x)
   // Positive k curls the channel east, so the west lane (negative n) is the quick outside.
   const outer = -LANE * sign(k)
   const part = (n: number) =>
@@ -235,11 +257,7 @@ export function planShow(id: ShowId, ctx: ShowCtx): ShowStep[] | null {
     case 'show-lee': {
       const ob = ctx.near.obstacle
       if (!ob || !d) return null
-      const open = openSpot(ob, d)
-      // The shelter is deepest right behind the obstacle and fades along its wake, and a low rock has a
-      // short wake. So the lee seed is let go as close behind the edge as a body can stand.
-      const out = Math.max(LEE_MIN, Math.max(0, ob.r) + LEE_EDGE)
-      const lee = { x: ob.x + d.x * out, y: ob.y + d.y * out }
+      const { open, lee } = shelterSpots(ob, d, openSide(ob, d, ctx.hero))
       return [
         { do: 'go', to: open },
         { do: 'ears' },
@@ -305,6 +323,8 @@ export function wrongPlan(id: ShowId, choice: number, ctx: ShowCtx): ShowStep[] 
       // The river has to be upwind, or the seed could drift toward it and seem to agree. Without a river
       // in reach, or with the wind blowing along it, there is no honest test.
       if (!bend || !d || Math.abs(d.x) < 0.3) return null
+      // And the downwind bank has to be the child's own: the kin does not go over the river to try this out.
+      if (bend.side && bend.side !== sign(d.x)) return null
       const at = { x: bend.x + sign(d.x) * (bend.half + 30), y: bend.y }
       return [
         { do: 'go', to: at },
@@ -316,7 +336,7 @@ export function wrongPlan(id: ShowId, choice: number, ctx: ShowCtx): ShowStep[] 
     case 'show-lee': {
       const ob = ctx.near.obstacle
       if (!ob || !d) return null
-      return [{ do: 'go', to: openSpot(ob, d) }, { do: 'ears' }, { do: 'wait', s: 2 }]
+      return [{ do: 'go', to: shelterSpots(ob, d, openSide(ob, d, ctx.hero)).open }, { do: 'ears' }, { do: 'wait', s: 2 }]
     }
     case 'show-outside': {
       const reach = ctx.near.straight
