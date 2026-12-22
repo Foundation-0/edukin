@@ -1205,8 +1205,8 @@ export function world(
       else events.pet()
       return
     }
-    // A friend in the line behind, when nothing else was meant.
-    const mate = !t && !s && tailHere() ? tail.at(p) : undefined
+    // A friend in the line behind. Like the lead it wins over the plant it stands in front of, for a tap on its body.
+    const mate = !t && tailHere() ? tail.at(p, s ? 13 : 16) : undefined
     if (mate && events.friend) {
       stop()
       events.friend(mate)

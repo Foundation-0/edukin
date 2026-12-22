@@ -118,12 +118,14 @@ npm run patterns
 MOBILE=1 npm run patterns
 npm run trail
 MOBILE=1 npm run trail
+npm run arc
+MOBILE=1 npm run arc
 npm run living
 npm run curiosity
 npm run evolution
 ```
 
-`frame`, `moments`, `first-moment`, `patterns`, `trail`, `living`, `curiosity` and `evolution` need a dev server: set `BASE_URL` to the game's address (`http://127.0.0.1:5173/valley/`).
+`frame`, `moments`, `first-moment`, `patterns`, `trail`, `arc`, `living`, `curiosity` and `evolution` need a dev server: set `BASE_URL` to the game's address (`http://127.0.0.1:5173/valley/`).
 
 ## Playtest links
 

@@ -105,7 +105,8 @@ try {
   })
   assert.equal(spot.stage, 'ready')
   await page.locator('#hud .goal', { hasText: 'Someone is about to come out. Who is it?' }).waitFor({ timeout: 8000 })
-  assert.equal(await page.evaluate(() => window.edumonWorld.signs.some((s) => s.id === 'stone')), true, 'its sign waits with it')
+  // Its sign waits with it. The world looks for signs once a second.
+  await page.waitForFunction(() => window.edumonWorld.signs.some((s) => s.id === 'stone'), null, { timeout: 5000 })
   const near = await page.evaluate((s) => window.edumonWorld.openSpot({ x: s.x + 34, y: s.y + 30 }), spot)
   await put(near.x, near.y)
   await page.waitForFunction(() => document.body.classList.contains('celebrating'), null, { timeout: 30000 })
@@ -119,10 +120,23 @@ try {
   await page.waitForFunction(() => !document.body.classList.contains('asking') && !window.edumonWorld.filming, null, { timeout: 20000 })
   // The child walks off, and it comes along.
   await put(0, 0)
-  await page.waitForTimeout(1500)
+  // They come running, and are told apart once each is in its place in the line.
+  await page.waitForFunction(
+    () => {
+      const w = window.edumonWorld,
+        lead = w.partnerAt(),
+        [f] = w.friends(),
+        was = window.__was
+      window.__was = f
+      return was && Math.hypot(f.x - was.x, f.y - was.y) < 0.1 && Math.hypot(f.x, f.y) < 110 && Math.hypot(f.x - lead.x, f.y - lead.y) > 24 && Math.hypot(f.x, f.y) > 24
+    },
+    null,
+    { timeout: 15000, polling: 300 },
+  )
   await shot('3-line')
   const [mate] = await page.evaluate(() => window.edumonWorld.friends())
   assert.ok(Math.hypot(mate.x, mate.y) < 110, 'it stays with the hero: ' + JSON.stringify(mate))
+  // It stands among flowers here. The tap means the friend, not the plant behind it.
   await tapWorld({ x: mate.x, y: mate.y - 12 })
   await page.locator('#overlay .bio').waitFor({ timeout: 8000 })
   assert.match(await page.locator('#overlay').innerText(), /Shardle/)
