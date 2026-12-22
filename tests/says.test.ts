@@ -65,6 +65,46 @@ test('what the child asked for shows at once, and news that was waiting still ge
   assert.equal(s.q.text, 'Two old line.')
 })
 
+test('news cut off by an answer before it could be read comes back once the answer has been read', () => {
+  const s = stage(),
+    SAVE = 'Your last visit could not be opened. This is your valley from the visit before.'
+  s.q.say(SAVE, 9000)
+  s.to(700)
+  s.q.say('Oak bark.', 2700, 'answer')
+  assert.equal(s.q.text, 'Oak bark.')
+  // Tapping about goes on: an answer cut off by the next one is not wanted back.
+  s.to(1000)
+  s.q.say('Birch bark.', 2700, 'answer')
+  s.to(1000 + readMs('Birch bark.'))
+  assert.equal(s.q.text, SAVE)
+  s.to(60000)
+  assert.deepEqual(s.seen.map((x) => x.replace(/^\d+ /, '')), [SAVE, 'Oak bark.', 'Birch bark.', SAVE, '-'])
+})
+
+test('news that has been read, or tapped away, and a place name do not come back', () => {
+  const s = stage()
+  s.q.say('Old Mill', 9000)
+  s.to(readMs('Old Mill'))
+  s.q.say('Oak bark.', 2700, 'answer')
+  s.to(20000)
+  s.q.say('A bell rings.')
+  s.q.next()
+  s.q.say('Willow Banks', 2500, 'place')
+  s.q.say('Oak bark.', 2700, 'answer')
+  s.to(60000)
+  assert.deepEqual(s.seen.map((x) => x.replace(/^\d+ /, '')), ['Old Mill', 'Oak bark.', '-', 'A bell rings.', '-', 'Willow Banks', 'Oak bark.', '-'])
+})
+
+test('unread news that comes back takes the place of older news, never of two lines', () => {
+  const s = stage()
+  s.q.say('One')
+  s.q.say('Two')
+  s.q.say('Three')
+  s.q.say('Oak bark.', 2700, 'answer')
+  const next = () => (s.q.next(), s.q.text)
+  assert.deepEqual([next(), next(), next()], ['Three', 'One', ''])
+})
+
 test('a line stays as long as it was given when nothing waits, and never less than it takes to read', () => {
   const s = stage()
   s.q.say('Old Mill', 6000)

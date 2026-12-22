@@ -8,8 +8,9 @@
 /**
  * Why a line is being said:
  *  - `answer`: the child touched or read something, and this is what came of it. It shows at once.
- *  - `news`: it comes by itself. It waits until the line before it has been read.
- *  - `place`: the name of a place just walked into. It is never worth interrupting or waiting for.
+ *  - `news`: it comes by itself. It waits until the line before it has been read, and comes back if an answer cuts it
+ *    off before it could be read itself.
+ *  - `place`: the name of a place just walked into, or a hint. It is never worth interrupting or waiting for.
  */
 export type SayKind = 'answer' | 'news' | 'place'
 
@@ -21,6 +22,7 @@ const WAITING = 2
 interface Line {
   text: string
   ms: number
+  kind: SayKind
 }
 export interface QueueHooks {
   show(text: string): void
@@ -61,14 +63,16 @@ export function createQueue(h: QueueHooks) {
       waiting = waiting.filter((l) => l.text !== text)
       if (up?.text === text) {
         // Said again while it is up: it stays, and its time starts over.
-        up = { text, ms, at: h.now() }
+        up = { text, ms, kind, at: h.now() }
         return plan()
       }
       const read = !up || h.now() - up.at >= readMs(up.text)
-      if (read || kind === 'answer') return show({ text, ms })
-      if (kind === 'place') return
-      waiting.push({ text, ms })
+      if (!read && kind === 'place') return
+      // What waits its turn: this line, or the news on screen that an answer takes the place of too soon.
+      const wait = read ? undefined : kind === 'news' ? { text, ms, kind } : up?.kind === 'news' ? up : undefined
+      if (wait) waiting.push(wait)
       if (waiting.length > WAITING) waiting.shift()
+      if (read || kind === 'answer') return show({ text, ms, kind })
       plan()
     },
     next,
