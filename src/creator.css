@@ -50,6 +50,7 @@
   pointer-events: none;
 }
 .cc-turn {
+  flex: none;
   width: 44px;
   height: 44px;
   border: 2px solid var(--ink);
@@ -192,6 +193,18 @@
   }
 }
 @media (max-width: 420px) {
+  /* The picture has a row to itself, so there is room for a whole arrow on each side of the explorer. */
+  .cc-side {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .cc-actions {
+    grid-template-columns: 1fr 1fr;
+  }
+  .cc-actions .action {
+    padding: 6px 4px;
+    font-size: clamp(18px, 5.6vw, 21px);
+  }
   .cc-choice {
     padding: 5px 10px;
     font-size: 14px;
