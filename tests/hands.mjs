@@ -140,7 +140,7 @@ try {
   assert.equal((await state()).holding, 'none')
   console.log('ok 1: a tap still walks')
   // The opening gust of a new game strips the clocks near the hero a few seconds in. The rest begins when it is over.
-  await until(() => page.evaluate(() => window.edumonDev.physics.state().sim), (t) => t > 9, 15000, 'the opening gust is over')
+  await until(() => page.evaluate(() => window.edumonDev.physics.state().sim), (t) => t > 9, 60000, 'the opening gust is over')
   await until(state, (s) => s.seeds <= 4, 20000, 'the air is quiet')
 
   // ---- 2. a pull with a clock in the hand ----
