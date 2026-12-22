@@ -222,7 +222,7 @@ The skill tree counter shows only its own milestones, so it cannot read above 44
 ### Where it lives
 
 * The [contract](../src/living/types.ts) names every specimen field, instrument, investigation and pattern.
-* [Taxa](../src/living/taxa.ts) hold the facts and sources for each kind. [Specimens](../src/living/specimens.ts) place each one by its ecology.
+* [Taxa](../src/living/taxa.ts) hold the facts and sources for each kind. Each one stands in the [table](../src/living/specimen-table.ts), first placed by its ecology, and [specimens](../src/living/specimens.ts) reads it ([how to move or add one](science.md#moving-or-adding-a-plant)).
 * [Investigations](../src/living/investigations.ts) turn a specimen and the sky into steps, then grade the answers. [Saved state](../src/living/state.ts) restores only ids the contract knows.
 * The lens, the field book and the [sky view](../src/living/skyview.ts) are the panels. The [close-up scenes](../src/art/closeups.ts) draw each scale from the numbers the step holds.
 * The [world](../src/world.ts) draws each sprite from the [specimen art](../src/art/specimens.ts) and casts its shadow along the Sun’s bearing.
@@ -236,7 +236,7 @@ The birch polypore fact says it grows only on birch, yet the generator had put o
 
 ### What the tests cover
 
-Eleven living test files hold 206 tests. The five rules files (almanac, investigations, patterns, specimens, taxa) hold the most, and the [curious tests](../tests/living-curious.test.ts) cover the wider valley.
+Eleven living test files hold 210 tests. The five rules files (almanac, investigations, patterns, specimens, taxa) hold the most, and the [curious tests](../tests/living-curious.test.ts) cover the wider valley.
 
 * The [almanac tests](../tests/living-almanac.test.ts) check the Sun at the equinox and solstices, the Moon’s phases, and that pressure falls before every rain.
 * A [checker in Python](../tools/verify-almanac.py) shares no code with the game. It recomputes the sky at 600 random moments and 8 fixed anchor moments and agrees on all 50 checks.
@@ -390,7 +390,7 @@ A save from before this work has no `curiosity` field. On load the game rebuilds
 
 ### What the tests cover
 
-`npm test` runs 1,775 rules tests in 123 files, all passing. The curiosity rules have their own test files under `tests/curiosity-*.test.ts`, and the fixes from the code, science and play reviews have theirs under `tests/w4-*.test.ts`. They cover emergence for all six companions, the move factors across a year, the saved state, the game rules, the wider land and its walkable places, the tells and reveals, the wonders and the map pages.
+`npm test` runs 2,065 rules tests in 139 files, all passing. The curiosity rules have their own test files under `tests/curiosity-*.test.ts`, and the fixes from the code, science and play reviews have theirs under `tests/w4-*.test.ts`. They cover emergence for all six companions, the move factors across a year, the saved state, the game rules, the wider land and its walkable places, the tells and reveals, the wonders and the map pages.
 
 `tests/old-start.ts` builds the old-save shape. Wonder tests sweep a year on two seeds. The drawings were checked against a fake canvas, and not all of them have been looked at on screen.
 

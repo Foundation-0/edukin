@@ -313,11 +313,22 @@ The factor is exactly 1 when no rain fell in the last 48 hours, and the factor r
 * Sandstone lies by Reed Pond and across the heath and the western meadow. The bog has no rock, because it is peat over sandstone.
 * Old Wood has 60 percent sandstone and 40 percent limestone. Limestone also lies near the river and east of it.
 * Basalt lies in the south of the first valley, at Old Mill and on the Coast Path.
-* These follow a simple map, not a survey. The code is `rockFor` in specimens.ts.
+* These follow a simple map, not a survey. The code that first placed them is `rockFor` in tools/specimens-by-chance.ts.
 
 The valley now holds 1,682 specimens of 48 kinds. Old Wood has oak, beech, holly, birch, hazel, bramble, bluebells and fallen logs. The heath has heather, bilberry, bog moss and sundew. Reed Pond has willow, alder, reed and the water lilies, which moved there from the river.
 
 Four specimens carry a feature: a hollow oak in Old Wood, a lightning-scarred oak in the meadow, a cracked geode in Crystal Grove and a stalactite in Echo Cave.
+
+### Moving or adding a plant
+
+Every plant, rock and other thing has a row in [specimen-table.ts](../src/living/specimen-table.ts). The top of the file says what each column is. Chance placed them once. Now they are kept by hand, so moving a river or a path changes no plant.
+
+* **Move one:** change its x and y. Leave its kind, number, species and seed alone, because a child's save remembers it by them. The game measures its height above the meadow and its distance to water on the land.
+* **Check what was near it:** sun or shade, and the width, depth, bank and speed of a river spot, are written in the row. If a tree or the river moves, put them right by hand. The tests name every flower whose word is wrong.
+* **Look where it stands now:** it must not stand in the water, on a path or outside the map. After the river or a path moves, that goes for everything near it. The tests name what stands in the water or outside the map, and every small plant on a path. Look at trees and rocks near a path yourself, because a few of them have always stood at one.
+* **Add one:** put its row at the very end, with a number its kind has never had. `npx tsx tools/specimens-table.ts` checks the rows and names the next free number. A tree's height and girth must fit its age, and the tests say what the growth law gives. Then add its species at the end of its list in `tests/kept/specimen-species.json`. Put the new total and the new number of its kind in game-design.md and in `tests/living-specimens.test.ts`, and the new total above.
+* **Never take one away** and never use its number again. If it has no place left, move it.
+* **The first change to the land or to a row** also removes `tools/specimens-by-chance.ts`, `tests/specimen-chance.test.ts` and the `--first` part of the tool. They only show that the table began as the valley chance had made. The [table tests](../tests/specimen-table.test.ts) stay: every number keeps its species, and a long old save loads whole.
 
 ### New kinds
 
