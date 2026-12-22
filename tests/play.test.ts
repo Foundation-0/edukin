@@ -337,6 +337,28 @@ test('seeds on the wind are the quick way: it chases them, catches some, and a f
   assert.ok(puffs >= 2 && puffs <= 4, 'within a few puffs, and never the first: ' + puffs)
 })
 
+test('a seed it cannot get at, over the river or hanging above it, does not hold it for ever', () => {
+  const river = (x: number) => x > 60
+  const seed = (n: number, x: number, h: number, by: Seed['by']) => ({ ...release({ x, y: 0 }, HAND, 1, by, dice(5))[0], n, x, y: 0, h, vx: 0, vy: 0, age: 1 })
+  for (const at of [{ x: 90, h: 8 }, { x: 40, h: 60 }]) {
+    const s = freshShy({ x: 0, y: 0 }, 0.6),
+      hero = { x: -60, y: 0 },
+      seeds = [seed(1, at.x, at.h, 'gust')]
+    let next = 2
+    const went: string[] = []
+    // One after another, as they come on a fine morning.
+    live(s, 10, { hero, seeds, open: (x) => !river(x), free: (x) => !river(x) }, (t) => {
+      if (t > next * 2) seeds.push(seed(next++, at.x, at.h, 'gust'))
+      if (went.at(-1) !== s.state) went.push(s.state)
+    })
+    assert.ok(went.includes('chase') && !river(s.x), 'it ran for it')
+    assert.equal(s.state, 'sit', 'and is back with the player: ' + went.join(' '))
+    seeds.push(seed(99, 0, 8, 'hero'))
+    live(s, 0.5, { hero, seeds, open: (x) => !river(x), free: (x) => !river(x) })
+    assert.ok(['chase', 'pounce'].includes(s.state) || s.got > 0, 'one the player sends still sets it off: ' + s.state)
+  }
+})
+
 test('patience and then one gift of seeds is enough: it never sits beside you a hair short', () => {
   const s = freshShy({ x: 0, y: 0 })
   const hero = { x: 150, y: 10 }

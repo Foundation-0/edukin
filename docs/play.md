@@ -108,8 +108,8 @@ from the first minute, hidden in a tuft of long grass with its ears showing.
   the edge of sight and runs in. It never appears in view from nowhere.
 - Where it is and how far it trusts the hero are kept as they change, so a gift of seeds is still a gift after a
   reload. Its home tuft is on open grass, away from the garden frames.
-- It cannot resist a seed. Send seeds its way and it chases them, and each head of seeds it catches from you is a
-  gift. To send seeds its way you have to stand upwind of it, so the player works out which way the wind blows
+- It cannot resist a seed. A seed over the river, or hanging above it, it watches for two and a half seconds and then
+  lets go. Send seeds its way and it chases them, and each head of seeds it catches from you is a gift. To send seeds its way you have to stand upwind of it, so the player works out which way the wind blows
   because they want something.
 - After three or four gifts (fewer if you were patient first) it runs to you, bounces, and joins. There is no card
   and no cut: it becomes the companion where it stands. The loudest moment of the first minutes follows: a burst of

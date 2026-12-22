@@ -49,6 +49,11 @@ export interface Shy extends Point {
   emote?: { kind: Emote; left: number }
   /** The number of the seed it is after. */
   after?: number
+  /** Seconds it has stood still under a seed it cannot get at, and the seeds it has let go for that. */
+  stuck?: number
+  letGo?: number[]
+  /** Seconds until a seed that only the wind brought is worth a run again. */
+  tired?: number
   /** Seeds caught in this chase, and ever. */
   got: number
   caught: number
@@ -138,6 +143,10 @@ const PET_WAIT = 3
 
 /** How near the player it must be for the last happy bounce that makes it theirs. */
 const NEAR = 46
+/** How long it stands and watches a seed that is over the river, or hanging above it, before it lets it go. */
+const WATCH = 2.5
+/** And how long the wind's seeds leave it cold after that. One the player sends always starts it off. */
+const TIRED = 10
 /** The longest it runs from a fright before it goes to ground wherever it has got to. */
 const FLIGHT = 2.6
 
@@ -249,7 +258,7 @@ function wanted(s: Shy, w: ShyWorld): Seed | undefined {
   let best: Seed | undefined,
     near = SIGHT
   for (const seed of w.seeds) {
-    if (seed.age < 0 || distance(seed, s.home) > LEASH + 60) continue
+    if (seed.age < 0 || s.letGo?.includes(seed.n) || (s.tired && seed.by !== 'hero') || distance(seed, s.home) > LEASH + 60) continue
     const d = distance(seed, s)
     if (d < near) {
       near = d
@@ -278,6 +287,7 @@ export function stepShy(s: Shy, dt: number, w: ShyWorld): ShyEvent[] {
   const out: ShyEvent[] = []
   s.t += dt
   s.petWait = Math.max(0, s.petWait - dt)
+  if (s.tired) s.tired = Math.max(0, s.tired - dt)
   if (s.emote && (s.emote.left -= dt) <= 0) s.emote = undefined
   const far = distance(s, w.hero),
     ring = shyRadius(s.trust)
@@ -394,8 +404,24 @@ export function stepShy(s: Shy, dt: number, w: ShyWorld): ShyEvent[] {
       const lead = Math.min(0.5, distance(s, seed) / 260),
         aim = { x: seed.x + seed.vx * lead, y: seed.y + seed.vy * lead }
       s.hop = Math.abs(Math.sin(s.t * 9)) * 5
-      // Over water or a hedge the seed is out of reach: it runs as near as it can and watches it go.
+      // Over water or a hedge the seed is out of reach: it runs as near as it can and watches it go, for a while.
+      const { x, y } = s
       go(s, aim, BOUND, dt, w.free ?? w.open)
+      if (distance(s, { x, y }) > 0.1) s.stuck = 0
+      else s.hop = 0
+      if ((s.stuck = (s.stuck ?? 0) + dt) > WATCH) {
+        // It lets go of all it could not run to either, or it would stand there for the next one, and the next.
+        s.letGo = w.seeds.filter((q) => q === seed || !clearRun(s, q, w.free ?? w.open)).map((q) => q.n)
+        s.tired = TIRED
+        s.stuck = 0
+        s.after = undefined
+        if (s.got) enter(s, 'joy')
+        else if (s.trust >= BOLD) {
+          s.to = undefined
+          enter(s, 'come')
+        } else goHome(s, 1.5)
+        break
+      }
       if (distance(s, seed) < 15 && seed.h < 17) {
         enter(s, 'pounce')
         out.push({ kind: 'leapt' })

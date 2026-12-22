@@ -80,6 +80,7 @@ function askCard(g: Game, key: AskKey): string {
   let end: string
   if (answer.done)
     end = `<p class="sk-yes">You found out.</p>${answer.why ? `<p class="sk-found">${esc(answer.why)}</p>` : found}`
+  else if (answer.resting) end = `<p class="sk-yes">So far:</p>${found}<p>You have looked at a few now. What do you think?</p>`
   else {
     const plan = placeToTry(g, key)
     end = `${found ? `<p class="sk-yes">So far:</p>${found}` : ''}${answer.next ? `<p>${esc(answer.next)}</p>` : ''}${
@@ -100,7 +101,10 @@ function wondered(g: Game, view: SketchView): string {
   if (!g.living) return ''
   const heard = [...(g.curiosity?.wonderings ?? [])].reverse().filter((k) => QUESTIONS[k])
   if (!heard.length) return ''
-  const done = (k: AskKey) => answerTo(g.living!, k, g.curiosity?.asked?.[k]?.at).done
+  const done = (k: AskKey) => {
+    const a = answerTo(g.living!, k, g.curiosity?.asked?.[k]?.at)
+    return a.done || !!a.resting
+  }
   const all = [...heard.filter((k) => !done(k)), ...heard.filter(done)],
     shown = view.older ? all : all.slice(0, ASKS)
   return `<section class="sk-asks"><h2>Things we wondered</h2>${shown.map((k) => askCard(g, k)).join('')}

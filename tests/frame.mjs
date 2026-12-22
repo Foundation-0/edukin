@@ -101,6 +101,18 @@ try {
       }
     }
   }
+  // What is said on a phone held sideways never hides the explorer, who stands in the middle.
+  for (const [width, height] of SIZES.filter(([w, h]) => w > h && h < 600)) {
+    await page.setViewportSize({ width, height })
+    await page.evaluate((t) => window.edumonDev.say(t, 9000, 'answer'), LONG)
+    await page.waitForTimeout(1200)
+    const { top, feet } = await page.evaluate(() => {
+      const { position } = window.edumonDev.g
+      return { top: document.querySelector('#notice').getBoundingClientRect().top, feet: window.edumonWorld.toScreen(position).y }
+    })
+    assert.ok(top >= feet, `${width}x${height}: the line starts under the feet: ${top}, ${feet}`)
+    await page.evaluate(() => document.querySelector('#notice').click())
+  }
   // The longest thing the button can say stays on the screen, clear of the kin's plate.
   for (const [width, height] of SIZES) {
     await page.setViewportSize({ width, height })

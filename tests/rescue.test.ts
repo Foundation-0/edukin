@@ -233,6 +233,27 @@ test('what was written before the cut is newer, so it wins over the older copy',
   assert.equal(back.moment, undefined)
 })
 
+test('what was only true on the visit before does not come back with a cut save', () => {
+  const now = withBook()
+  now.valley = { ...now.valley!, brewing: null }
+  const was = {
+    ...now,
+    unasked: ['thermometer'],
+    valley: { ...now.valley, brewing: { kind: 'frost', place: 'reed-pond', from: 0, until: 1e9 } },
+    sky: { ...now.sky, aboard: true },
+  }
+  const full = JSON.stringify(now)
+  for (const cut of [full.indexOf('"living"') + 400, full.length - 3]) {
+    const s = shelf()
+    s.kept.set(KEY + '.last', JSON.stringify(was))
+    s.kept.set(KEY, full.slice(0, cut))
+    const back = loadGame(s)!
+    assert.equal(back.unasked, undefined, 'a tool that has had its question')
+    assert.ok(!back.valley?.brewing, 'a frost that has passed')
+    assert.ok(!back.sky?.aboard, 'an airship that has landed')
+  }
+})
+
 test('a field book, sketches or wonders that make no sense come back from the visit before, and it is said', () => {
   for (const part of ['living', 'play', 'curiosity'] as const)
     for (const bad of [null, 5, 'x', [], true, ...(part === 'curiosity' ? [] : [{}])]) {

@@ -45,6 +45,8 @@ interface OpenQuestion {
   enough?: (living: Living) => Reading[] | undefined
   /** The patterns whose reason answers it. */
   patterns?: PatternId[]
+  /** It has no one answer. After looks at this many kinds of thing the kin lets it rest, and asks no more about it. */
+  kinds?: number
 }
 const newest = (living: Living, id: InvestigationId) => living.readings.filter((r) => r.investigation === id).reverse()
 /** The newest two readings of one kind that are a fair pair to compare, the earlier one first. */
@@ -67,8 +69,8 @@ const heatOf = (living: Living) => ({
  * other measuring question is answered by looking once.
  */
 const OPEN: Partial<Record<InvestigationId, OpenQuestion>> = {
-  'tree-leaf': { again: 'elsewhere', next: 'Look at a leaf from another kind of tree. What is different about its edge?' },
-  'shrub-fruit': { again: 'elsewhere', next: 'Look at another bush. Who might come for something sweet?' },
+  'tree-leaf': { again: 'elsewhere', kinds: 3, next: 'Look at a leaf from another kind of tree. What is different about its edge?' },
+  'shrub-fruit': { again: 'elsewhere', kinds: 3, next: 'Look at another bush. Who might come for something sweet?' },
   'rock-look': {
     again: 'elsewhere',
     next: 'Look at a very different stone. Are its specks and layers like these?',
@@ -123,6 +125,13 @@ export interface Answer {
   why?: string
   /** What to look at next, when what they have does not settle it yet. */
   next?: string
+  /** Still open, but looked at from enough sides for now: nothing more is asked for. */
+  resting?: boolean
+}
+/** Whether every kind a wide-open question needs has been looked at. */
+const rests = (living: Living, id: InvestigationId) => {
+  const kinds = OPEN[id]?.kinds
+  return !!kinds && new Set(newest(living, id).map((r) => r.taxon)).size >= kinds
 }
 /** `at` is the thing the kin asked about, when that is known. */
 export function answerTo(living: Living, key: AskKey, at?: string): Answer {
@@ -130,7 +139,9 @@ export function answerTo(living: Living, key: AskKey, at?: string): Answer {
     const all = newest(living, key),
       open = OPEN[key]
     if (!open) {
-      const thing = specimen(at ?? '')
+      // A net is not dipped at a reed, nor a wheel counted at its race: then any reading of the kind will do.
+      const about = specimen(at ?? ''),
+        thing = about && offers(about, key) ? about : undefined
       const its = all.filter((r) => !thing || r.specimen === thing.id || (r.taxon === thing.taxon && !oneOfAKind(key)))
       // The very thing the kin asked about comes first, then the newest of its kind.
       const best = its.filter((r) => !cameToNothing(r)).sort((a, b) => Number(b.specimen === at) - Number(a.specimen === at))[0]
@@ -144,6 +155,7 @@ export function answerTo(living: Living, key: AskKey, at?: string): Answer {
     if (worked) return { done: true, readings: all.slice(0, 1), why: patterns[worked].conclusion.why }
     const settled = open.enough?.(living)
     if (settled) return { done: true, readings: settled }
+    if (rests(living, key)) return { done: false, readings: oneOfEach(all).slice(0, 2), resting: true }
     const { water, air } = heatOf(living)
     const have = key === 'water-temp' ? [...water.slice(0, 1), ...(water.length ? air.slice(0, 1) : [])] : all.slice(0, 2)
     const next = stepsNow(living, key)[0] === key ? open.next : 'Now read the air as well, before the day changes. Which is warmer?'
@@ -154,6 +166,9 @@ export function answerTo(living: Living, key: AskKey, at?: string): Answer {
   const readings = p.filled.filter((r): r is Reading => !!r).sort((a, b) => b.t - a.t)
   return p.found ? { done: true, readings, why: p.pattern.conclusion.why } : { done: false, readings }
 }
+
+/** The newest reading of each kind of thing, so that two of them can be compared. */
+const oneOfEach = (all: Reading[]) => all.filter((r, i) => all.findIndex((x) => x.taxon === r.taxon) === i)
 
 const nearestOf = (from: At, ok: (s: Specimen) => boolean) =>
   specimensOf('valley')
@@ -199,6 +214,8 @@ function worthALook(living: Living, key: AskKey, s: Specimen): boolean {
   return !stepsNow(living, key).some((id) =>
     living.readings.some((r) => {
       if (r.investigation !== id) return false
+      // Another of a kind already looked at adds nothing to what kinds have in common.
+      if (OPEN[key]?.kinds && r.taxon === s.taxon) return true
       if (r.specimen === s.id && (again === 'elsewhere' || living.t - r.t < HOUR)) return true
       return typeof again === 'number' && key !== 'water-temp' && living.t - r.t < again
     }),
@@ -212,7 +229,8 @@ export function placeForTool(living: Living, id: InvestigationId, from: At): Spe
 /** Whether a question can be worked on at this very thing, now, and is not settled already. */
 export function canTryHere(g: Game, key: AskKey, s: Specimen): boolean {
   const living = g.living
-  if (!living || answerTo(living, key).done || !worthALook(living, key, s)) return false
+  const answer = living && answerTo(living, key)
+  if (!answer || answer.done || answer.resting || !worthALook(living, key, s)) return false
   return stepsNow(living, key).some((id) => offers(s, id) && availability(id, s, living).ok)
 }
 
@@ -280,7 +298,7 @@ export function askedAbout(g: Game, s: Specimen): { key: AskKey; ways: Investiga
       ways = stepsNow(living, key).filter((id) => offers(s, id))
     if (!ways.length) continue
     const answer = answerTo(living, key, at)
-    if (answer.done || !worthALook(living, key, s)) continue
+    if (answer.done || answer.resting || !worthALook(living, key, s)) continue
     // Once it is begun, whatever the book sends the child to can help with it too.
     if (at === s.id || q.near.includes(s.taxon) || (answer.next && isInvestigation(key))) return { key, ways }
   }

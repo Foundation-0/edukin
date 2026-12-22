@@ -133,6 +133,41 @@ test('a question about this tree or this stone is not answered by another one', 
   assert.equal(answerTo(rock.g.living!, 'rock-scratch', unlike.id).done, false)
 })
 
+test('one look settles it wherever the kin asked: at the reeds by the pond, or at the race of the mill', () => {
+  for (const k of ONE_LOOK as InvestigationId[]) {
+    const { g, r } = looked(k)
+    for (const taxon of QUESTIONS[k]!.near) {
+      const s = specimensOf('valley').find((s) => s.taxon === taxon)
+      if (!s || investigationsFor(s).some((i) => i.id === k)) continue
+      assert.equal(answerTo(g.living!, k, s.id).done, true, `${k} asked at ${taxon} (${r.taxon})`)
+    }
+  }
+})
+
+test('a question with no one answer is let rest after a few kinds of thing, and is not asked again', () => {
+  for (const k of ['tree-leaf', 'shrub-fruit'] as const) {
+    const { g, r } = looked(k),
+      living = g.living!
+    const alike = specimensOf('valley').find((s) => s.taxon === r.taxon && s.id !== r.specimen)!
+    assert.equal(askedAbout(g, alike), null, `${k}: not again at another of the same kind`)
+    let steps = 0
+    for (let a = answerTo(living, k); !a.resting; a = answerTo(living, k), steps++) {
+      assert.ok(steps < 4 && a.next, k)
+      const to = placeToTry(g, k)
+      if ('at' in to) record(living, plan(k, to.at, living), 'exact')
+      else living.t += DAY
+    }
+    const a = answerTo(living, k)
+    assert.ok(!a.done && !a.next && a.readings.length === 2 && a.readings[0].taxon !== a.readings[1].taxon, k)
+    for (const s of specimensOf('valley').filter((s) => investigationsFor(s).some((i) => i.id === k))) {
+      assert.equal(askedAbout(g, s), null, k)
+      assert.equal(canTryHere(g, k, s), false, k)
+    }
+  }
+  const leaf = looked('tree-leaf')
+  assert.match(foundText(leaf.r, leaf.g.living!), /needles|edge/)
+})
+
 test('a question about change is settled by two readings that can be compared, and shows both', () => {
   // Water and air, close together. The Sun on the glass is not the air.
   const river = looked('water-temp'),

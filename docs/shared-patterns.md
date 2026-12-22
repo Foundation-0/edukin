@@ -74,7 +74,7 @@ The book keeps it under "Things we wondered" on the Sketches page: who asked, wh
 - One look answers a question like "how tall?", "what happens if?" or "who lives underneath?". The answer stands under it in the question's own words ("Harder than a coin, and even than a steel nail"), not as a bare number. It has to be about the thing the kin asked about, or one of its kind.
 - A question about change or a difference needs two readings that can be compared: the water and the air within two hours, a shadow twice on one day, two drips with different waits. Both are shown.
 - A bigger question ("how was this stone made?", "what happens between the flash and the bang?") is answered by the pattern behind it, once it is worked out.
-- Until then the book says "So far:" with what the child has, asks for one more thing to look at, and leads to a different thing, or says that it needs some time. A few questions ("why would a bush make something sweet?") simply stay open.
+- Until then the book says "So far:" with what the child has, asks for one more thing to look at, and leads to a different thing, or says that it needs some time. A few questions ("why would a bush make something sweet?") have no one answer: after looks at three kinds of thing the kin lets them rest, and the book asks "What do you think?".
 
 A kin never asks again about the very thing that was looked at a moment ago. The rules are in `src/curiosity/asks.ts` (`OPEN` lists the questions one look cannot settle); who asked and about what is saved as `curiosity.asked`, which older saves do not have.
 

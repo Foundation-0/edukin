@@ -648,6 +648,11 @@ try {
     const met = await wild()
     assert.ok(met?.looking && !met.hid, 'met, it is still there: ' + JSON.stringify(met))
     assert.ok(far(met, w) < 1 && met.face === (s.x > w.x ? 1 : -1), 'and looks at the hero')
+    // A mouse left lying where the kin was does not tell where it has gone.
+    if (!mobile) {
+      const m = await screen({ x: w.x, y: w.y - 14 })
+      await page.mouse.move(m.x + 3, m.y)
+    }
     let last = met,
       looks = 0
     for (let i = 0; i < 400 && !last.hid; i++) {
@@ -660,6 +665,9 @@ try {
     assert.ok(last.hid && far(last, w) > 40, 'it went some way: ' + JSON.stringify(last))
     assert.ok(last.cover === 5 || !last.seen, 'and is gone only once it is behind something or out of the picture')
     assert.ok(looks > 5 || !last.seen, 'after a look back')
+    await pass(6)
+    const lit = await page.evaluate(() => window.edumonWorld.lit)
+    assert.ok(lit.id !== 'pip' && !lit.named?.some((n) => /Spriglet/.test(n)), 'and no name stands over the hiding place: ' + JSON.stringify(lit))
     assert.doesNotMatch((await state()).notice, /wanders|looks at you/, 'nobody says what the child can see')
     assert.equal(await here(), false)
     let back
@@ -670,6 +678,26 @@ try {
       back = !now
     }
     assert.ok(back && (await here()), 'later it has come back')
+    // Met again, and seen as it comes out: whoever goes up to it then does meet it.
+    const again = () => page.evaluate(() => window.edumonWorld.wildHere().find((q) => q.id === 'pip'))
+    let q = await again()
+    await tap({ x: q.x, y: q.y - 14 })
+    for (let i = 0; i < 200 && !(await wild())?.hid; i++) await pass(12)
+    let out
+    for (let i = 0; i < 400 && !out; i++) {
+      await pass(20)
+      const now = await wild()
+      if (now && !now.hid && now.back && now.cover === 0) out = now
+    }
+    assert.ok(out, 'it comes out in plain view')
+    await tap({ x: out.x, y: out.y - 14 })
+    let met2 = false
+    for (let i = 0; i < 150 && !met2; i++) {
+      await pass(6)
+      assert.doesNotMatch((await state()).notice, /approaching from the path/, 'no path was in the way')
+      met2 = !!(await wild())?.looking
+    }
+    assert.ok(met2, 'it waited, and was met')
     console.log('a wild kin looks, walks off behind something, and comes back')
   }
 

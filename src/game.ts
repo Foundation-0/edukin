@@ -758,6 +758,19 @@ export function loadGame(store?: Store): Game | null {
 }
 
 /**
+ * The game of the visit before without what was only true then. A battle or a moment is over, a frost or a flood has
+ * passed, the airship has landed, and a tool that was still to be asked about may have had its question.
+ */
+const settled = (older: Game): Game => ({
+  ...older,
+  battle: null,
+  moment: undefined,
+  unasked: undefined,
+  valley: older.valley && { ...older.valley, brewing: null },
+  sky: older.sky && { ...older.sky, aboard: false },
+})
+
+/**
  * Reads a save, putting right what one bad value has spoiled. `whole` is false when a part had to be left out. What is
  * missing or makes no sense is taken from `older`, the game of the visit before, when it is given.
  */
@@ -770,8 +783,7 @@ function readGame(raw: string, older?: Game): { game: Game; whole: boolean; cut:
       const closed = closeOff(raw)
       if (!closed) throw error
       cut = true
-      // A battle or a moment of the visit before is over.
-      return older ? fillIn(JSON.parse(closed), { ...older, battle: null, moment: undefined }) : JSON.parse(closed)
+      return older ? fillIn(JSON.parse(closed), settled(older)) : JSON.parse(closed)
     }
   }
   try {

@@ -132,6 +132,7 @@ export function ownText(r: Reading, living: Living): { value: string; note: stri
   return { value: capital(r.mine), note: r.mine.includes(String(r.value)) ? '' : `A fine tape says ${text.value}` }
 }
 
+const EDGE = { smooth: 'a smooth edge', toothed: 'little teeth along the edge', lobed: 'an edge that goes in and out' }
 /**
  * A reading as the answer to a question a kin asked: what it says about the question, in words that need no table.
  * Only what the child read, counted or was shown while they took it.
@@ -144,6 +145,11 @@ export function foundText(r: Reading, living: Living): string {
       return r.mine || x.estimatedAge === undefined ? value : `${value} round, about ${x.estimatedAge} years old`
     case 'tree-rings':
       return `${value}, one for each year of its life`
+    case 'tree-leaf': {
+      const tree = taxon(r.taxon).tree
+      if (!tree) return value
+      return `${value}: ${tree.leaf.startsWith('needle') ? 'thin needles' : EDGE[tree.margin]}`
+    }
     case 'shrub-fruit':
       return r.value > 0 ? value : 'No ripe fruit that day'
     case 'flower-visitors':

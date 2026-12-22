@@ -743,16 +743,34 @@ kbd {
   }
 }
 @media (max-height: 600px) and (min-width: 611px) and (max-width: 1030px) {
+  /* The button sits between the kin plate and the row of buttons, and what is said just above them, under the
+     explorer's feet. */
   #keys {
-    bottom: 98px;
+    bottom: 17px;
   }
   .prompt {
     min-height: 44px;
+    max-width: calc(100vw - 400px);
   }
-  /* The button sits higher here, so what is said starts above it, between the book on the left and the sky on the right. */
   #says {
-    --floor: 138px;
-    width: min(100% - 244px, 600px);
+    --floor: 78px;
+    width: min(92%, 600px);
+  }
+  /* The full game has four buttons in that row and no room between, so its button sits above them. */
+  main:not(:has(.alpha)) {
+    #keys {
+      bottom: 98px;
+    }
+    .prompt {
+      max-width: calc(100vw - 16px);
+    }
+    #says {
+      --floor: 86px;
+    }
+    &:has(#keys .prompt) #says {
+      --floor: 138px;
+      width: min(100% - 244px, 600px);
+    }
   }
   #notice {
     font-size: 21px;

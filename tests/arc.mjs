@@ -216,6 +216,30 @@ try {
   await page.keyboard.press('Escape')
   await page.waitForTimeout(400)
   assert.ok((await page.evaluate(() => window.edumonDev.g.living.t)) - woke < 60, 'and only once')
+  // The same with the last card of a kin moment left open: the morning comes when it is put away.
+  await page.evaluate(() => window.edumonDev.moment('fire'))
+  await page.waitForTimeout(800)
+  await page.evaluate(() => window.edumonDev.finishMoment())
+  for (let i = 0; i < 30 && !(await page.locator('.km-end').isVisible()); i++) {
+    if (await page.locator('.km-ask').isVisible()) await page.keyboard.press('Escape')
+    await page.waitForTimeout(400)
+  }
+  await page.locator('.km-end').waitFor()
+  const before = await page.evaluate(() => {
+    const hidden = (v) => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => v })
+      document.dispatchEvent(new Event('visibilitychange'))
+    }
+    window.edumonDev.g.living.t += 14 * 60
+    hidden(true)
+    const real = Date.now
+    Date.now = () => real() + 9 * 3600 * 1000
+    hidden(false)
+    return window.edumonDev.g.living.t
+  })
+  await (mobile ? page.locator('.km-done').tap() : page.locator('.km-done').click())
+  await said(/^Good morning\. It is 06:0\d\.$/)
+  assert.ok((await page.evaluate(() => window.edumonDev.g.living.t)) - before >= 360, 'the morning came with the card put away')
   console.log('ok 4: after hours away it is a new morning, and the pill asks about what grew')
 
   // ---- 5. the shy kin sits beside the hero ----

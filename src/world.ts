@@ -658,10 +658,13 @@ export function world(
   let overviewKey = ''
   function mapPicture() {
     if (overviewKey === dressed) return overview.canvas
-    overviewKey = dressed
+    // Until the last of the ground is painted, what there is of it lies on plain green, and it is drawn again when asked.
+    overviewKey = groundDone ? dressed : ''
     overview.setTransform(1, 0, 0, 1, 0, 0)
     overview.imageSmoothingEnabled = true
-    overview.drawImage(ground.finish(season), 0, 0, halfW, halfH)
+    overview.fillStyle = '#5fae45'
+    overview.fillRect(0, 0, halfW, halfH)
+    overview.drawImage(ground.canvas(season), 0, 0, halfW, halfH)
     overview.setTransform(0.5, 0, 0, 0.5, halfW / 2, halfH / 2)
     placed.forEach((s) => stamp(overview, s))
     overview.setTransform(1, 0, 0, 1, 0, 0)
@@ -1852,6 +1855,12 @@ export function world(
         continue
       }
       l.was = { x: l.k.x, y: l.k.y }
+      // Somebody has seen it come out and is on the way to it: it stands and lets them come.
+      if (l.k.back && !l.hid && dest === w) {
+        l.k.hop = 0
+        l.k.face = hero.x >= l.k.x ? 1 : -1
+        continue
+      }
       if (l.hid) {
         if ((gone.get(w) ?? 0) > playSeconds + 0.1) continue
         // It never comes out of thin air: only from behind something or from outside the picture, with nobody close by.
@@ -2542,9 +2551,18 @@ export function world(
   let lampAt = 0,
     /** While the hand means one thing, the outlines that say "look here" elsewhere are put out: 0 lit, 1 out. */
     hush = 0
+  /** A kin that has slipped out of sight is no longer under a mouse or a finger left where it was: a name would tell on it. */
+  function dropGone() {
+    if (hover && !present(hover)) {
+      hover = undefined
+      canvas.style.cursor = 'crosshair'
+    }
+    if (finger?.on.t && !present(finger.on.t)) finger.on = {}
+  }
   /** What to light: under a finger or the mouse, or else what the hand would act on or has just pointed out. */
   function aimedAt(): { t?: Target; s?: Specimen; th?: Thing; clock?: string; any: boolean } {
     const none = { any: false }
+    dropGone()
     if (fighting() || events.moment?.active || ceremony || events.paused()) return none
     const on = finger && !finger.leading ? finger.on : undefined
     if (on && (on.t || on.s || on.th)) return { ...on, any: true }
@@ -4085,6 +4103,14 @@ export function world(
       requestAnimationFrame(frame)
     }
   }
+  /** The rest of the ground is painted a little at a time, nearest the hero first, then the pictures of specimens out of view. */
+  function paintAhead(ms = 5) {
+    if (!groundDone) groundDone = ground.idle(season, hero, ms)
+    else if (warmed < placed.length) {
+      const until = performance.now() + 4
+      while (warmed < placed.length && performance.now() < until) void placed[warmed++].art
+    }
+  }
   /** One drawn frame. `real` is the seconds since the last one; `dt` is the same, capped, for easing the picture. */
   function runFrame(real: number, dt: number) {
     if (!events.paused()) {
@@ -4138,16 +4164,12 @@ export function world(
         events.light(sunlit())
       }
       draw()
-      // The rest of the ground is painted a little at a time, nearest the hero first, then the pictures of
-      // specimens out of view.
-      if (!groundDone) groundDone = ground.idle(season, hero, 5)
-      else if (warmed < placed.length) {
-        const until = performance.now() + 4
-        while (warmed < placed.length && performance.now() < until) void placed[warmed++].art
-      }
+      paintAhead()
       return
     }
-    // A card is open over the world, and physics stands still.
+    // A card is open over the world, and physics stands still. The painting goes on behind it, so that the map is ready
+    // when it is asked for.
+    if (!fighting()) paintAhead(12)
     if (!resting) rest()
     resting = true
     if (ceremony) {
@@ -4211,9 +4233,13 @@ export function world(
       return nearSpec && attended && touchedNow(nearSpec) ? attended.id : null
     },
     interact,
-    /** The whole valley at half size for the map panel, made when first asked for after the day changes. */
+    /** The whole valley at half size for the map panel, as far as its ground is painted. */
     get overview() {
       return mapPicture()
+    },
+    /** False while some of the ground is still to be painted: then `overview` has more to show a little later. */
+    get overviewDone() {
+      return groundDone
     },
     paths,
     draw,

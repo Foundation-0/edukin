@@ -334,7 +334,10 @@ const moments = createMomentView({
   hideWild: (id, seconds) => field.hideWild(id, seconds),
   openSpot: (p) => field.openSpot(p),
   follower: { at: () => field.partnerAt(), place: (p) => field.placePartner(p) },
-  changed: () => render(),
+  changed: () => {
+    render()
+    settleMorning()
+  },
 })
 // The valley's events seen from afar: signs, the arrow at the screen's edge, the things they protect.
 const beacons = createBeacons({ game: g, canvas, parent: find('main'), reduced: () => quiet, partner: () => field.partnerAt() })
@@ -486,13 +489,16 @@ function resume() {
   if (!g.battle) (opener?.isConnected ? opener : canvas).focus({ preventScroll: true })
   opener = undefined
   if (!g.battle && !inFlight && evolveReady(g).length) persist()
-  if (dozed !== undefined && !busy()) {
-    // Unless they have just slept or waited for hours themselves.
-    const still = g.living.t - dozed < 60
-    dozed = undefined
-    if (still) wakeUp()
-    else persist()
-  }
+  settleMorning()
+}
+/** The morning that waited for a panel to close comes, now that nothing is open. */
+function settleMorning() {
+  if (dozed === undefined || busy()) return
+  // Unless they have just slept or waited for hours themselves.
+  const still = g.living.t - dozed < 60
+  dozed = undefined
+  if (still) wakeUp()
+  else persist()
 }
 /** The pattern a player worked out in a companion's part of the world, with one plain sentence of what it says. */
 function understood(id: Id): { title: string; says: string } | null {
@@ -1785,8 +1791,15 @@ function map(showSites = false) {
   // The ground, then blank paper with a torn edge over everything the child has not walked through. Both are pictures
   // of the whole valley at half size; the map shows the part in view.
   const { width: W, height: H } = mapCanvas
-  for (const picture of [field.overview, fogSheet(g.curiosity, W, H)])
-    mc.drawImage(picture, (view.x - view.w / 2 + halfW) / 2, (view.y - view.h / 2 + halfH) / 2, view.w / 2, view.h / 2, 0, 0, W, H)
+  const fog = fogSheet(g.curiosity, W, H)
+  // The map opens at once. Right after the game starts some of the ground is not painted yet, and it fills in.
+  const show = () => {
+    const done = field.overviewDone
+    for (const picture of [field.overview, fog])
+      mc.drawImage(picture, (view.x - view.w / 2 + halfW) / 2, (view.y - view.h / 2 + halfH) / 2, view.w / 2, view.h / 2, 0, 0, W, H)
+    if (!done) window.setTimeout(() => mapCanvas.isConnected && show(), 200)
+  }
+  show()
 }
 /** The next 06:00 after `t`, at least `sleep` game minutes away. */
 function nextMorning(t: number, sleep = 1) {

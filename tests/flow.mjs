@@ -17,6 +17,9 @@ try {
     if (mobile) {
       await touch('touchStart', first)
       for (const p of rest) await touch('touchMove', p)
+      // The finger comes to rest in the ring before it lifts. These moves come faster than any hand's: without the rest
+      // the browser takes them for a flick, and spends the next tap on stopping it.
+      await page.waitForTimeout(120)
       await touch('touchEnd')
     } else {
       await page.mouse.move(first.x, first.y)
