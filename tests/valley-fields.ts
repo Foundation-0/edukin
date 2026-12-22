@@ -6,6 +6,7 @@
 import { heightAt, RIVER_HEAD } from '../src/curiosity/geography'
 import { onBridge, river, riverWidth, Trails, water } from '../src/land'
 import { airTemperature, leafState, riverFactor, skyAt } from '../src/living/almanac'
+import { Reach } from '../src/living/reach'
 import { specimenBlocks, specimensOf, trailDistance } from '../src/living/specimens'
 import type { Sky } from '../src/living/types'
 import { shelterIndex, type Shelter } from '../src/physics/air'
@@ -31,6 +32,20 @@ export const RIVER: RiverGeom = {
 const specs = specimensOf('valley')
 const paths = new Trails(specimenBlocks('valley'))
 export const walkable = (x: number, y: number): boolean => paths.walkable(x, y)
+/** A way on foot round what is in between, as the world finds one. */
+export const route = (from: { x: number; y: number }, to: { x: number; y: number }) => paths.route(from, to)
+/** Dry ground to stand on, and of that what can be walked to from the middle of the valley. */
+export const dry = (x: number, y: number): boolean => walkable(x, y) && !water(x, y)
+const reach = new Reach(paths, { x: 0, y: 0 })
+/** The trees as they are drawn, near enough: a crown on its trunk hides who stands behind it. */
+const crowns = specs
+  .filter((s) => s.kind === 'tree')
+  .map((s) => ({ x: s.x, y: s.y, tall: 24 + 2.7 * (s.tree?.height ?? 12) }))
+/** Dry ground that can be walked to, where a kin is seen whole. */
+export const inSight = (x: number, y: number): boolean =>
+  dry(x, y) &&
+  !!reach.open[paths.index(x, y)] &&
+  !crowns.some((c) => c.y > y + 2 && c.y - c.tall < y - 6 && Math.abs(c.x - x) < 0.3 * c.tall + 8)
 export const ROCKS: Patch[] = specs
   .filter((s) => s.kind === 'rock')
   .map((s) => ({ x: s.x, y: s.y, r: (s.block?.rx ?? 10) + 6, surface: 'rock' }))

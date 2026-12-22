@@ -10,7 +10,8 @@
 //      shows that are done;
 //   6. all through it the world runs on: the overlay never opens by itself;
 //   7. a reload keeps both;
-//   8. the field book has the answer under the first time that asked the question.
+//   8. the field book has the answer under the first time that asked the question;
+//   9. a tap on a kin that is ready to grow starts its moment, also in the middle of a show.
 //
 // Forced through the dev handle: the companion, where the hero stands, the start of the wonder, and the first time that
 // part 8 looks up. Everything the child does is done with the pointer and the keys.
@@ -131,7 +132,7 @@ try {
   const wonder = await until((v) => v.show?.phase === 'wonder', 1000, 'the kin is still wondering')
   assert.equal(wonder.said, '', 'a thought is a picture, not words')
   await shot('wonder')
-  const head = await page.evaluate((p) => window.edumonWorld.toScreen({ x: p.x, y: p.y - 13 }), wonder.show)
+  const head = await page.evaluate((p) => window.edumonWorld.toScreen({ x: p.x, y: p.y - 13 }), (await look()).show)
   await press(head.x, head.y)
   await until((v) => v.show?.phase === 'run', 3000, 'a tap says yes')
 
@@ -185,6 +186,19 @@ try {
     assert.ok(apart(b, await kinBox(asked.show)), 'an answer covers the kin')
   }
   assert.ok(asked.row.some((b) => b.text.includes(RIGHT)))
+  /** The page speaks while the question is open. The line is seen at once, on top of the question. */
+  const speaks = async (what) => {
+    await page.evaluate(() => window.edumonDev.say('Oak bark is rough.', 6000, 'answer'))
+    await wait(500)
+    const line = await page.locator('#notice').boundingBox(),
+      ask = await page.locator('#kin-asks').boundingBox()
+    assert.equal(await page.locator('#notice').isVisible(), true, `${what}: an open question holds back the line of the page`)
+    assert.ok(line.y + line.height <= ask.y, `${what}: the line lies over the question`)
+    assert.ok(line.y >= 0, `${what}: the line is off the screen`)
+    await shot(`line-${what}`)
+    await page.evaluate(() => document.querySelector('#notice').click())
+  }
+  await speaks('first')
   // On a short phone, and on one held sideways, the answers keep to the foot of the screen, clear of the child.
   if (mobile) {
     for (const [width, height] of [
@@ -207,6 +221,7 @@ try {
         assert.ok(apart(b, hero), `${width}x${height}: an answer covers the hero`)
       }
       await shot(`ask-${width}x${height}`)
+      await speaks(`${width}x${height}`)
     }
     await page.setViewportSize(view)
     await wait(1200)
@@ -290,6 +305,7 @@ try {
   // 7. Both are in the save.
   await page.reload()
   await ready()
+  tick = -1
   const back = await look()
   assert.deepEqual(back.explained.map((e) => [e.kin, e.id, e.line]), [['pip', ID, RIGHT]])
   assert.deepEqual(back.shown, [ID])
@@ -307,6 +323,35 @@ try {
   assert.equal(await known.count(), 1)
   assert.equal(await known.innerText(), `I worked it out: ${RIGHT}`)
   await shot('book')
+  await page.keyboard.press('Escape')
+  await page.locator('#overlay').waitFor({ state: 'hidden' })
+
+  // 9. The kin is off to shake a clock when it is ready to grow.
+  const tapKin = async () => {
+    const at = await page.evaluate(() => {
+      const p = window.edumonDev.play.state().show
+      return p && window.edumonWorld.toScreen({ x: p.x, y: p.y - 13 })
+    })
+    if (at) await press(at.x, at.y)
+  }
+  // It lets its thought go for something it notices, and is asked again until it has none but this one.
+  for (const end = Date.now() + 60000; ; await wait(100)) {
+    const { show } = await look()
+    if (show?.phase === 'run') break
+    assert.ok(Date.now() < end, 'the kin sets to once more')
+    if (!show) {
+      await page.evaluate((id) => window.edumonDev.physics.show(id), ID)
+      await wait(700)
+    } else await tapKin()
+  }
+  assert.equal(await page.evaluate(() => window.edumonDev.evolve('pip')), true)
+  // It is running, so a finger may come down behind it.
+  for (let i = 0; i < 20 && !(await page.evaluate(() => window.edumonWorld.ceremony)); i++) {
+    await tapKin()
+    await wait(300)
+  }
+  assert.equal(await page.evaluate(() => window.edumonWorld.ceremony?.id), 'pip', 'a tap on a kin ready to grow is for that')
+  assert.equal((await look()).show, null)
   assert.deepEqual(errors, [])
   console.log(`shows (${mobile ? 'phone' : 'desktop'}): "${said.said}" ok`)
 } finally {

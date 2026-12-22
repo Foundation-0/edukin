@@ -499,6 +499,18 @@ export function createPlayView(hooks: PlayHooks) {
 
   // ---------- the companion's own small experiments ----------
 
+  /**
+   * How many things the child has begun with its hands, and what the hands were at one step ago, a bit for each. A touch
+   * and a pebble lobbed are over in a moment and are counted as they happen.
+   */
+  let deeds = 0,
+    handsWere = 0
+  function countDeeds() {
+    const now = [held, loose.held, breath, windup, carry].reduce<number>((n, on, i) => (on ? n | (1 << i) : n), 0)
+    // Something taken up or begun, or the loose thing let go.
+    if (now & ~handsWere || handsWere & ~now & 2) deeds++
+    handsWere = now
+  }
   /** Which of a run of seeds belong to a show. */
   const marked = (fresh: Seed[], tag: string) => {
     for (const s of fresh) s.tag = tag
@@ -508,6 +520,8 @@ export function createPlayView(hooks: PlayHooks) {
     shown: () => play.shown ?? [],
     rand,
     handsBusy: () => held || !!loose.held || !!breath || !!windup || !!carry || !!cheering || (!!glad && glad.t < GLAD),
+    deeds: () => deeds,
+    ready: (env) => !!env.lead && awaitingEvolution(g)?.id === env.lead,
     clockNear: (env, at, within, fit) => ripeNear(env, at, within, 0, fit),
     shake(env, c, n, tag) {
       // Its shoulder against the stalk: the loosest few let go, and the rest stay for the child to blow.
@@ -568,11 +582,8 @@ export function createPlayView(hooks: PlayHooks) {
       hooks.persist()
     },
   })
-  /** The companion says something, or waits to be told. */
-  const talking = () => {
-    const show = shows.view()
-    return !!show && (!!show.line || show.phase === 'ask')
-  }
+  /** The companion is saying something. While it only waits for an answer the rest of the valley goes on as ever. */
+  const talking = () => !!shows.view()?.line
   /** What kin sight draws: one for each place of a grid round the hero. */
   const tracers: (Point & { n: number; age: number; v: Point; wet: boolean; rise: number })[] = []
 
@@ -2020,6 +2031,7 @@ export function createPlayView(hooks: PlayHooks) {
       carried = undefined
     }
 
+    countDeeds()
     shows.step(dt, env)
     if (shows.body && (shows.body.vel.vx || shows.body.vel.vy)) brushPast(shows.body, amidKin, env)
     // Seeds fly on, and come down.
@@ -2400,6 +2412,7 @@ export function createPlayView(hooks: PlayHooks) {
   function touch(s: Specimen, env: PlayEnv): boolean {
     const answer = answerOf(s)
     if (!answer || env.hold) return false
+    deeds++
     if (answer === 'ring' || answer === 'thud' || answer === 'wood' || answer === 'roll') knocked.set(s.id, env.wall)
     else shove(s.id, env.hero, env)
     look(env, { x: s.x, y: s.y + (s.block?.dy ?? 0) })
@@ -3325,6 +3338,7 @@ export function createPlayView(hooks: PlayHooks) {
     lob: (to: Point, env: PlayEnv) => {
       if (env.hold || held || loose.held) return
       look(env, to)
+      deeds++
       if (loose.lob(looseWorld(env), hand(env), to)) hooks.sound('puff')
     },
     /** Lights the clock or the loose thing the hand is for. */
@@ -3351,6 +3365,8 @@ export function createPlayView(hooks: PlayHooks) {
     },
     /** The lead kin is glad of something, and runs (see cheer.ts). */
     cheer: (kind: CheerKind, from: Point, to?: Point) => {
+      // One kin does one thing at a time.
+      shows.stop()
       cheering = startCheer(kind, from, to)
     },
     pat,
@@ -3392,15 +3408,19 @@ export function createPlayView(hooks: PlayHooks) {
         cloud = Math.abs(p.x - x) < 24 && p.y < y && p.y > cloudAt - THOUGHT_H
       return (cloud || distance(p, { x, y: y - 13 }) < 28) && shows.answer(env)
     },
-    /** The companion is at a show of its own, or about to begin one. */
+    /** The companion is at a show of its own, or about to begin one: it notices nothing else. */
     showing: () => shows.showing(),
+    /** It is at one now, with its thought or its words over its head. */
+    get atShow() {
+      return shows.on
+    },
     /** It thinks its thought, and waits for the child to come. */
     get wondering() {
       return shows.wondering
     },
     /** The child goes off to something that stops this world: nothing is left said or asked. */
     hush: () => shows.stop(),
-    /** The companion says something, or waits to be told: names in the world keep out of its way. */
+    /** The companion says something: names in the world keep out of its way. */
     get talking() {
       return talking()
     },
