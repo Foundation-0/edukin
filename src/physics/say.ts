@@ -67,6 +67,8 @@ export const LINES = {
   downwindHere: (many: number): string => `${They(many)} came straight down.`,
   wentUp: (many: number): string => `${They(many)} went up and I lost ${many === 1 ? 'it' : 'them'}.`,
   lost: (many: number): string => `I lost sight of ${many === 1 ? 'it' : 'them'}.`,
+  stillUp: (many: number): string =>
+    many === 1 ? 'It went up, and it is still up there.' : 'They went up, and they are still up there.',
   downwindYes: (s: number, many: number): string =>
     `Yes. The wind blew that way and ${they(many)} rode it for ${secWord(s)}.`,
   lee: (a: number, b: number, many: number): string =>
@@ -149,6 +151,18 @@ function gone(left: readonly Fact[]): string {
   return left.every((f) => num(f.up) && f.up >= ROSE_AT) ? LINES.wentUp(left.length) : LINES.lost(left.length)
 }
 
+/**
+ * What there is to tell when too few seeds came down to compare: some left, or warm air took some up and they are
+ * flying yet. Null when nothing of the kind was measured.
+ */
+function aloftYet(facts: readonly Fact[]): Reading | null {
+  const left = facts.filter((f) => f.kind === 'left')
+  if (left.length) return { line: gone(left), yes: null }
+  const down = new Set(facts.filter((f) => f.kind === 'landed').map((f) => f.id))
+  const up = new Set(facts.filter((f) => f.kind === 'rose' && !down.has(f.id)).map((f) => f.id))
+  return up.size ? { line: LINES.stillUp(up.size), yes: null } : null
+}
+
 interface Reading {
   line: string
   /** The line that gives the reason back, when the main outcome was measured. */
@@ -169,7 +183,7 @@ function read(id: ShowId, all: readonly Fact[], margin = 1): Reading | null {
     case 'show-downwind': {
       const landed = facts.filter((f) => f.kind === 'landed')
       const far = carried(landed)
-      if (far === null || !Number.isFinite(far)) return left.length ? { line: gone(left), yes: null } : null
+      if (far === null || !Number.isFinite(far)) return aloftYet(facts)
       const many = landed.length
       if (far * margin < HERE) return { line: LINES.downwindHere(many), yes: null }
       const aloft = mean(landed.map((f) => f.aloft).filter(num))
@@ -185,7 +199,7 @@ function read(id: ShowId, all: readonly Fact[], margin = 1): Reading | null {
       const lee = part('show-lee:lee')
       const a = mean(open.map((f) => f.far!))
       const b = mean(lee.map((f) => f.far!))
-      if (a === null || b === null) return left.length ? { line: gone(left), yes: null } : null
+      if (a === null || b === null) return aloftYet(facts)
       const many = Math.max(open.length, lee.length)
       const what = lee.every((f) => has(f, 'show-lee:lee:rock')) ? 'rock' : 'tree'
       if (b <= LEE_SHARE * margin * a && a - b >= LEE_GAP / margin && hops(a) > hops(b))

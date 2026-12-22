@@ -840,6 +840,8 @@ test('LINES is the only source of kin sentences', () => {
     ['show-rise', [down('show-rise:rock', 14), down('show-rise:grass', 7)]],
     ['show-rise', [down('show-rise:rock', 14), down('show-rise:grass', 7, 'path')]],
     ['show-rise', [down('show-rise:rock', 7), down('show-rise:grass', 7)]],
+    // Warm air holds the seed up: the show has nothing to compare yet, and the kin says what it can see.
+    ['show-lee', [show('landed', 'show-lee:open', { far: 60, aloft: 5 }), show('rose', 'show-lee:lee:tree')]],
     ['show-outside', [far, mine]],
     [
       'show-outside',
