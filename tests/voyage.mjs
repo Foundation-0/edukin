@@ -104,6 +104,17 @@ try {
   assert.equal(await page.locator('.sk-prompt').innerText(), 'Drag to fly, or tap an island')
   for (const other of ['.sk-goal', '.sk-dials', '.sk-bar', '.valley-arrow', '.vy-log', '.vy-banner', '[data-sky="dock"]'])
     assert.equal(await page.locator(other + ':visible').count(), 0, other + ' waits for the first steering')
+  // A phone held sideways says it too, clear of the edge, and its buttons are still big enough for a finger.
+  for (const [width, height] of [[844, 390], [667, 320], [390, 844]]) {
+    await page.setViewportSize({ width, height })
+    const line = await page.locator('.sk-prompt span').boundingBox()
+    assert.ok(line && line.width > 100 && line.x >= 0 && line.y + line.height <= height, `the hint at ${width}x${height}: ${JSON.stringify(line)}`)
+    for (const b of await page.locator('.sk-tools .sk-icon').all()) {
+      const box = await b.boundingBox()
+      assert.ok(box.width >= 44 && box.height >= 44, `a button at ${width}x${height}: ${JSON.stringify(box)}`)
+    }
+  }
+  await page.setViewportSize(viewport)
 
   // 3. Steer by hand. Dragging anywhere is a stick: the ship gathers speed, and glides to a stop when the finger lifts.
   const before = await air()
