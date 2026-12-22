@@ -144,7 +144,7 @@ no mood to keep up. A kin that is left alone is content.
 
 - **It comes to meet you.** When the page opens it is some way off with its nose in the grass. It looks up, calls,
   gallops over and digs its paws in. On dry grass it stops beside you (a skid of 13 units), and on frost it slides right
-  past (44), looks surprised and comes back. After dark it lies asleep close by, lifts its head and trots over. It does
+  past (44), looks round for you in surprise and comes back. After dark it lies asleep close by, lifts its head and trots over. It does
   the same after a minute and after a year, and nothing ever says how long that was.
   For nine seconds after it has met you, been stroked or brought something back, no seed on the wind and no warm rock
   draws it off.
@@ -156,9 +156,11 @@ no mood to keep up. A kin that is left alone is content.
 - **It minds the weather.** In plain rain it goes under a leafy crown and leaves room, all but Rillip, who stays out with
   its face up. Wet through, it shakes itself. On a sunny day it lies down by warm stone. In thunder it goes to the
   cottage door or presses against you and trembles, and never goes to a tree. A stroke halves the trembling.
+  Thunder ends every game.
 - **A tap is a stroke.** It leans into your hand and purrs. A second tap within three seconds opens its page. A kin that
   is ready to grow, one that wonders about something and one that has noticed something answer the first tap, as
-  before, and its plate opens the page directly.
+  before, and its plate opens the page directly. Where it stands in front of a sign or a tool, the tap is for whichever it is
+  nearer to.
 - **It asks to play.** With a stick or a cone lying about, and nobody having played for a while, it brings that, puts it
   down before you, backs away and bows. This goes through the budget below, and happens at most once in five minutes.
   Left alone it nudges the thing along by itself and is just as happy.

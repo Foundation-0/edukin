@@ -68,7 +68,9 @@ function meadow(o: { lead?: Id; reduced?: boolean; alone?: boolean; greets?: boo
       hold: false,
       ground: { trees: [], rocks: [], shelter: [], curve: () => 0, clear: () => true, route: () => [] } as unknown as PlayEnv['ground'],
     }
-  const trail: Point[] = []
+  const trail: Point[] = [],
+    heights: number[] = [],
+    flier = lead === 'volt' || lead === 'luna'
   const step = (n = 1) => {
     for (let i = 0; i < n; i++) {
       env.sim += H
@@ -80,6 +82,9 @@ function meadow(o: { lead?: Id; reduced?: boolean; alone?: boolean; greets?: boo
         env.partnerVel = { vx: at.vx, vy: at.vy }
       }
       trail.push({ ...env.partner })
+      // How high it is drawn: by whoever has its body, or by the world, where a flier hovers.
+      const s = view.stance()
+      heights.push(at ? at.hop : (flier ? 4 : 0) * (1 - (s?.hush ?? 0)) + (s?.up ?? 0))
     }
   }
   const day = () => view.debug.state().day!
@@ -102,9 +107,11 @@ function meadow(o: { lead?: Id; reduced?: boolean; alone?: boolean; greets?: boo
   }
   const smooth = () => {
     for (let i = 1; i < trail.length; i++) assert.ok(distance(trail[i], trail[i - 1]) < 4, `a jump at step ${i}: ${distance(trail[i], trail[i - 1])}`)
+    // Nor up or down: a leap leaves the ground at less than 3 units a step.
+    for (let i = 1; i < heights.length; i++) assert.ok(Math.abs(heights[i] - heights[i - 1]) < 5, `a jump in the air at step ${i}: ${heights[i - 1]} to ${heights[i]}`)
   }
   const thing = (id: number) => view.debug.looseNow().find((q) => q.id === id)
-  return { g, view, env, step, until, day, throws, thing, trail, smooth, sounds, calls }
+  return { g, view, env, step, until, day, throws, thing, trail, heights, smooth, sounds, calls }
 }
 
 test('the page opens: it is some way off in view, looks up, calls, and gallops to the child', () => {
@@ -322,4 +329,84 @@ test('the same with less motion, step for step, and two looks at one moment are 
     return { trail: m.trail, thing: m.thing(id), sounds: m.sounds, day: m.day() }
   }
   assert.deepEqual(run(true), run(false))
+})
+
+test('a body that changes hands up in the air comes down from there, and is not suddenly on the ground', () => {
+  for (const lead of ['volt', 'luna', 'pip', 'dew'] as Id[]) {
+    const m = meadow({ lead })
+    m.step(60)
+    m.throws()
+    let most = 0
+    m.until(
+      () => {
+        most = Math.max(most, m.heights.at(-1)!)
+        return m.day().fetch?.phase === 'back' || (lead === 'luna' && m.day().fetch)
+      },
+      9,
+      'on its way back',
+    )
+    m.step(20)
+    // Something above it in the order wants the body, in the middle of its flight.
+    m.env.noticing = true
+    m.step(120)
+    m.env.noticing = false
+    m.step(60)
+    // A flier is stroked where it hovers, and settles into the hand.
+    m.view.stroke(m.env)
+    m.step(200)
+    if (lead === 'volt') assert.ok(most > 10, `it was up at ${most}`)
+    assert.ok(Math.abs(m.heights.at(-1)! - (lead === 'volt' || lead === 'luna' ? 4 : 0)) < 0.01, 'and hovers or stands as it always did')
+    m.smooth()
+  }
+})
+
+test('it gallops to the child from straight above and below too', () => {
+  for (const y of [-120, 120]) {
+    const m = meadow()
+    m.env.cam = { x: SPOT.x - 290, y: SPOT.y - 300 }
+    m.env.h = 600
+    // Open only in a lane above or below the child, as on a narrow path.
+    m.env.clear = (x, py) => Math.abs(x - SPOT.x) < 20 && (py - SPOT.y) * y > 0
+    const from = m.view.arrive(m.env)!
+    assert.ok(Math.abs(from.x - SPOT.x) < 20 && distance(from, SPOT) > 85, JSON.stringify(from))
+    m.env.partner = { ...from }
+    m.until(() => m.sounds.includes('skid'), 6, 'it brakes')
+    assert.ok(distance(m.env.partner, m.env.hero) < 30, `it brakes ${distance(m.env.partner, m.env.hero)} units off`)
+    m.until(() => m.day().act !== 'greet', 6, 'it has come')
+    m.smooth()
+  }
+})
+
+test('thunder ends a game, and nobody goes out for a stick in it', () => {
+  for (const lead of ['pip', 'ember', 'luna'] as Id[]) {
+    const m = meadow({ lead })
+    m.step(60)
+    m.throws()
+    m.step(60)
+    assert.ok(m.day().fetch, 'a game goes on')
+    m.env.sky.weather.thunder = true
+    m.step(2)
+    assert.equal(m.day().fetch, undefined)
+    m.step(60 * 80)
+    assert.equal(m.day().act, 'press')
+    assert.ok(m.trail.slice(-60 * 60).every((p) => distance(p, m.env.hero) < 20), 'it is at the side of the child')
+    m.smooth()
+  }
+})
+
+test('wet through, the rain stops: the fur is flung about and seen to be, where it stands by the child', () => {
+  const m = meadow()
+  m.env.sky.weather.rain = 4
+  m.env.moving = true
+  m.step(60 * 25)
+  assert.ok(m.day().wet > 0.5)
+  assert.equal(m.view.partner(), undefined, 'it stands by')
+  m.env.sky.weather.rain = 0
+  m.until(() => m.sounds.includes('shake'), 2, 'it shakes')
+  let most = 0
+  for (let i = 0; i < 30; i++) {
+    m.step()
+    most = Math.max(most, Math.abs(m.view.stance()?.pose.rot ?? 0))
+  }
+  assert.ok(most > 0.08, `it is seen to: ${most}`)
 })

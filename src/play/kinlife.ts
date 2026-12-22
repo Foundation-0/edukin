@@ -651,12 +651,13 @@ function meet(k: Life, h: number, w: LifeWorld, out: LifeEvent[], rest: () => vo
       }
       return
     case 3: {
-      // It stops beside the child on dry grass, and a little in front of them where it does not.
-      const to = { x: w.hero.x + k.side * (BRAKE_AT + 4), y: w.hero.y + 5 },
+      // On dry grass it stops beside the child and does not hide them. Where the ground is slippery it goes on by.
+      const to = { x: w.hero.x + k.side * (TOUCHING + 6), y: w.hero.y + 2 },
         dx = to.x - k.x,
         dy = to.y - k.y,
         d = Math.hypot(dx, dy)
-      if (d <= BRAKE_AT || dx * k.side > 0) {
+      // Or it is past already, on its way by. From straight above or below it has not even begun, however it looks.
+      if (d <= BRAKE_AT || (dx * k.side > 0 && d < 2 * BRAKE_AT)) {
         k.dash = { x: k.x, y: k.y }
         out.push({ kind: 'skidded' })
         return next(4)
@@ -680,7 +681,8 @@ function meet(k: Life, h: number, w: LifeWorld, out: LifeEvent[], rest: () => vo
       gait(k, h, w.id, false)
       k.face = way
       if (Math.hypot(k.vx, k.vy) > 2) return
-      return next(distance(k, w.hero) > 25 ? 5 : 6)
+      // On the far side of the child, or well short of them.
+      return next((k.x - w.hero.x) * k.side < 0 || distance(k, w.hero) > 25 ? 5 : 6)
     }
     case 5: // It has slid right past. It did not mean to.
       rest()
@@ -884,6 +886,8 @@ export function poseOf(k: Life, reduced: boolean): Pose {
           return { sy: 0.95, rot: k.face * 0.1, dx: 0, lie: false }
         case 4: // Paws in front, and leaning back against the slide.
           return { sy: 0.88, rot: -k.face * 0.26, dx: 0, lie: false }
+        case 5: // Up on its toes: where has the child gone?
+          return k.s < 0.95 ? { sy: 1.08, rot: -k.face * 0.05, dx: 0, lie: false } : UPRIGHT
         case 8:
           return { sy: 0.95, rot: 0.1 * to, dx: to, lie: false }
         case 10:

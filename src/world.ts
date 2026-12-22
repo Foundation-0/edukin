@@ -1292,8 +1292,10 @@ export function world(
       }
     }
     const { t, s, th } = pick(p)
-    if (th) return walkTo(th, th)
-    if (!t && companionHere() && distance(p, { x: partner.x, y: partner.y - 13 }) < 18) {
+    // A friend who sits beside the child may well sit in front of a sign or a tool: the tap is for what it is nearer to.
+    const friend = companionHere() ? distance(p, { x: partner.x, y: partner.y - 13 }) : Infinity
+    if (th && !(friend < 18 && friend < distance(th, p))) return walkTo(th, th)
+    if (!t && friend < 18) {
       // In the middle of a show of its own it only chirps back.
       if (events.play?.answer(playEnv())) return stop()
       stop()
@@ -2628,6 +2630,10 @@ export function world(
     const tagged = new Set<string>()
     /** What stands over the hero now: a crown (leaves can be seen through) or something solid, which hides the hero. */
     let heroUnder: 'crown' | 'solid' | null = null
+    /** The same for a companion that has settled down beside them, and the picture of it. */
+    let friendUnder: 'crown' | 'solid' | null = null,
+      friend: Mob | undefined
+    const settled = companionHere() && !!events.play?.partner()?.pose && distance(partner, hero) < 30
     const helped = new Set(lensPlants)
     const tellReach = tellRange(g)
     for (const p of placed) {
@@ -2648,6 +2654,15 @@ export function world(
         Math.abs(hero.x - s.x) < w * 0.5
       )
         heroUnder = it.kind === 'tree' || it.kind === 'shrub' ? (heroUnder ?? 'crown') : 'solid'
+      if (
+        settled &&
+        ['tree', 'shrub', 'rock', 'structure'].includes(it.kind) &&
+        h > 28 &&
+        partner.y < s.y &&
+        s.y - partner.y < h - 3 &&
+        Math.abs(partner.x - s.x) < w * 0.5
+      )
+        friendUnder = it.kind === 'tree' || it.kind === 'shrub' ? (friendUnder ?? 'crown') : 'solid'
       let m: Mob =
         hero.y < s.y && s.y - hero.y < h - 3 && Math.abs(hero.x - s.x) < w * 0.4
           ? { ...s, alpha: Math.min(0.6, faded) }
@@ -2717,18 +2732,15 @@ export function world(
       const stance = isPet ? events.play?.stance() : undefined
       const bent = romp?.bent || stance?.bent || 0
       const pose = romp?.pose ?? stance?.pose
-      const hop = romp
-        ? romp.hop
-        : stance?.still
-        ? 0
-        : flying
-          ? 4 + phase * (sitting ? 0.5 : 2)
-          : sitting
-            ? 0
-            : // The companion hops in the music's time: up on beats one and three, down on two and four, where
-              // each landing is a note in its own voice (src/stir, src/music/feet.ts).
-              Math.max(0, isPet && bar.bar >= 0 ? Math.sin(bar.phase * 4 * Math.PI) : Math.sin(clock * 3.4 + (isPet ? 0 : x))) *
-              (isPet && (walking || !!notice) ? 3 : 1.5)
+      const bob = flying
+        ? 4 + phase * (sitting ? 0.5 : 2)
+        : sitting
+          ? 0
+          : // The companion hops in the music's time: up on beats one and three, down on two and four, where
+            // each landing is a note in its own voice (src/stir, src/music/feet.ts).
+            Math.max(0, isPet && bar.bar >= 0 ? Math.sin(bar.phase * 4 * Math.PI) : Math.sin(clock * 3.4 + (isPet ? 0 : x))) *
+            (isPet && (walking || !!notice) ? 3 : 1.5)
+      const hop = romp ? romp.hop : bob * (1 - (stance?.hush ?? 0)) + (stance?.up ?? 0)
       const art = creature(id, isPet && shownEvolved(active(g), g))
       // Every kin is painted looking west, so the picture is turned round for one that looks east.
       // The companion turns to look at what it has noticed, and sits still once it is there.
@@ -2748,6 +2760,7 @@ export function world(
       // The companion is the tune (docs/music.md): it lifts a little on each note it sings (src/stir).
       const sung = isPet ? Math.round(2.4 * stir.voice(id)) : 0
       mobs.push({ x, y: y - hop - sung, art, scale: s, flip, priority, cast: 'round', ground: y, ...(bent ? { sway: bent, rooted: 0.45 } : {}), ...(pose ? { pose } : {}) })
+      if (isPet && settled) friend = mobs[mobs.length - 1]
       if (isPet && !ceremony && ready?.id === id) {
         // Ready to grow: a soft pulsing light behind it, sparkles, and a "!" over its head.
         const top = y - hop - s * art.height,
@@ -3045,6 +3058,12 @@ export function world(
       ctx.stroke()
       ctx.globalAlpha = heroUnder === 'solid' ? 0.6 : 0.9
       stamp(ctx, { ...hero, art: explorer(facing, step0), scale: 1 })
+      ctx.globalAlpha = 1
+    }
+    // And so is a friend who sits or sleeps against them there, or the child would not know that it came.
+    if (friend?.pose && friendUnder) {
+      ctx.globalAlpha = friendUnder === 'solid' ? 0.6 : 0.9
+      stampPosed(ctx, friend, friend.pose, friend.sway ?? 0, friend.rooted)
       ctx.globalAlpha = 1
     }
     for (const cue of cues) cue()

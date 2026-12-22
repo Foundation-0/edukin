@@ -218,6 +218,9 @@ export interface WildKin extends Point {
   id: string
 }
 
+/** Half the width and height round the middle of the child that the arrow at the edge keeps off, in drawn units. */
+const BY_HERO = { x: 48, y: 34 }
+
 export function createBeacons(h: BeaconHooks) {
   const g = h.game
   const arrow = document.createElement('div')
@@ -398,7 +401,11 @@ export function createBeacons(h: BeaconHooks) {
       for (let x = -half.x; x <= half.x; x += 16) ring.push({ x: cx0 + x, y: cy0 - half.y }, { x: cx0 + x, y: cy0 + half.y })
       for (let y = -half.y; y <= half.y; y += 16) ring.push({ x: cx0 - half.x, y: cy0 + y }, { x: cx0 + half.x, y: cy0 + y })
       ring.sort((p, q) => Math.hypot(p.x - ideal.x, p.y - ideal.y) - Math.hypot(q.x - ideal.x, q.y - ideal.y))
-      const pick = ring.find((c) => clear(c.x - w / 2, c.y - hh / 2, w, hh)) ?? ideal
+      // Nor over the child, and the friend who sits against them or comes running: on a phone the edge is near.
+      const on = { x: r.left + (hero.x - env.cam.x) * k, y: r.top + (hero.y - 16 - env.cam.y) * k },
+        apart = (c: Point) => Math.abs(c.x - on.x) > w / 2 + BY_HERO.x * k || Math.abs(c.y - on.y) > hh / 2 + BY_HERO.y * k,
+        free = (c: Point) => clear(c.x - w / 2, c.y - hh / 2, w, hh)
+      const pick = ring.find((c) => apart(c) && free(c)) ?? ring.find(free) ?? ideal
       placed = pick
     }
     const cx = placed!.x,

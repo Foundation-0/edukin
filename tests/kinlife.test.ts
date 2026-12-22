@@ -161,6 +161,9 @@ test('a skid is as long as the ground says: 13 units on dry grass, 44 on frost',
     m.until(() => m.k.step !== 4, 4, 'it stands')
     const slid = distance(m.k, from)
     assert.ok(Math.abs(slid - want) < 0.15 * want, `${slid.toFixed(1)} units on grip ${grip}, and ${want} were wanted`)
+    // On frost that takes it right past the child, and it looks round for them. On grass it stands beside them at once.
+    assert.equal(m.k.step, grip === 1 ? 6 : 5)
+    assert.equal(m.k.x > m.w.hero.x, grip !== 1)
     m.until(() => m.k.act !== 'greet', 6, 'it is done')
     assert.ok(distance(m.k, m.w.hero) < 36)
     assert.deepEqual(m.kinds().filter((q) => q !== 'shook'), ['called', 'skidded', 'arrived'])

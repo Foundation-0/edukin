@@ -203,6 +203,8 @@ const SCOUT: WalkTune = { top: BOUND, a0: 1100, tau: 0.06 }
 const TREK: WalkTune = { top: RUN, a0: 1100, tau: 0.06 }
 /** How high the trotting kin bounces. Two such bounces take just under half a second. */
 const TROT_HOP = 4
+/** How high a flier hovers where it stands by the child, as the world draws it. */
+const HOVER = 4
 /** Once it waits, the kin moves again only when its place has shifted this far. */
 const SHIFT = 12
 /** Units between the footprints the hero leaves for a shy kin to follow, and the most that are kept. */
@@ -640,9 +642,34 @@ export function createPlayView(hooks: PlayHooks) {
   })
   /** How high the companion is off the ground at this moment, whoever has its body. */
   const leapNow = (): Hop =>
+    bodyHop() ?? { z: standsAt() + over, vz: 0 }
+  const bodyHop = (): Hop | undefined =>
     shows.body?.leap ??
     life.legs?.leap ??
-    (day.at ? { z: day.at.hop, vz: day.at.vz } : pal ? { z: pal.hop, vz: pal.vz ?? 0 } : (scout?.leap ?? { z: 0, vz: 0 }))
+    (pal ? { z: pal.hop, vz: pal.vz ?? 0 } : (scout?.leap ?? (day.at ? { z: day.at.hop, vz: day.at.vz } : undefined)))
+  /** Whose body it is now: nobody's while it follows, or stands beside the child. */
+  const boss = () => (shows.body ? 'show' : life.legs ? 'life' : pal ? 'pal' : scout ? 'scout' : day.at ? 'day' : '')
+  /** How high the world draws a kin that is nobody's: a flier hovers, but for the time of a stroke. */
+  const standsAt = () => (env0?.lead === 'volt' || env0?.lead === 'luna' ? HOVER * (1 - hush) : 0)
+  /**
+   * How much higher the companion is drawn than whoever has its body thinks. When the body changes hands in the air
+   * (a Zipfinch with a stick high up, a Spriglet in a leap), it comes down from where it was, and is not suddenly there.
+   */
+  let over = 0,
+    bossWas = '',
+    highWas = 0,
+    /** 0 it bobs as it always does, to 1 it keeps still, for a stroke or against a gust. */
+    hush = 0
+  function handOver(dt: number) {
+    const now = boss(),
+      quiet = !now && !!env0 && (life.bracing || day.stroked(env0)) ? 1 : 0
+    hush = Math.abs(hush - quiet) < 0.02 ? quiet : relax(hush, quiet, 0.09, dt)
+    const high = bodyHop()?.z ?? standsAt()
+    if (now !== bossWas) over = clamp(highWas - high, -50, 50)
+    else over = Math.abs(over) < 0.3 ? 0 : relax(over, 0, 0.1, dt)
+    bossWas = now
+    highWas = high + over
+  }
   /**
    * How the companion holds itself, eased from one way to the next whoever has the body, so nothing it does begins or
    * ends with a jolt.
@@ -1956,7 +1983,9 @@ export function createPlayView(hooks: PlayHooks) {
     const aim = shows.on || (!life.on && (pal || scout)) ? UPRIGHT : !life.on && day.poses(env) ? day.aim(env) : life.aim
     pose = easePose(pose, aim, dt)
     if (aim === UPRIGHT && isUpright(pose)) pose = UPRIGHT
-    const sketch = nextSketch(sketches, env.sim, env.hold || !!env.noticing || !!env.reading)
+    handOver(dt)
+    // Nor does a sketch fly while the kin sleeps against the child: it waits.
+    const sketch = nextSketch(sketches, env.sim, env.hold || !!env.noticing || !!env.reading || day.asleep)
     if (sketch) first(sketch.id, inView(env, sketch.at) ? sketch.at : env.partner)
     // Seeds fly on, and come down.
     // A seed that climbed out of the meadow, or stayed up too long to follow, did not land: it left.
@@ -2928,7 +2957,7 @@ export function createPlayView(hooks: PlayHooks) {
     if (seed && life.legs) drawSeed(ctx, seed.x, seed.y, 9 + life.legs.leap.z, 0.2)
     const led = pal ?? scout
     if (led?.emote) bubble(led.emote.kind, led.x, led.y - led.hop - high - 2)
-    else if (!led && !shows.showing() && !life.on && day.emote && inView(env, env.partner)) bubble(day.emote, env.partner.x, crown - 2)
+    else if (!led && !shows.showing() && day.emote && inView(env, env.partner)) bubble(day.emote, env.partner.x, crown - 2)
   }
 
   /**
@@ -3020,29 +3049,30 @@ export function createPlayView(hooks: PlayHooks) {
           bent = clamp(w.x * 1.1, -7, 7) * Math.min(1, show.ears * 4)
           if (!env0.reduced) bent += Math.sin(env0.sim * 17) * Math.min(1.6, Math.abs(bent) * 0.4)
         } else if (show.tilt > 0) bent = b.face * 3
-        return { x: b.x, y: b.y, hop: b.leap.z, face: b.face, bent: Math.round(bent), ...b.vel, pose: poseNow() }
+        return { x: b.x, y: b.y, hop: b.leap.z + over, face: b.face, bent: Math.round(bent), ...b.vel, pose: poseNow() }
       }
       if (life.legs) {
         const b = life.legs
-        return { x: b.x, y: b.y, hop: b.leap.z, face: b.face, bent: 0, ...b.vel, pose: poseNow() }
+        return { x: b.x, y: b.y, hop: b.leap.z + over, face: b.face, bent: 0, ...b.vel, pose: poseNow() }
       }
       const k = pal ?? scout
       if (!k && day.at) {
         const b = day.at
-        return { x: b.x, y: b.y, hop: b.hop, face: b.face, bent: earsNow(), vx: b.vx, vy: b.vy, pose: poseNow() }
+        return { x: b.x, y: b.y, hop: b.hop + over, face: b.face, bent: earsNow(), vx: b.vx, vy: b.vy, pose: poseNow() }
       }
       if (!k) return undefined
       const v = 'vel' in k ? k.vel : { vx: k.vx ?? 0, vy: k.vy ?? 0 }
-      return { x: k.x, y: k.y, hop: k.hop, face: k.face, bent: 0, ...v, pose: poseNow() }
+      return { x: k.x, y: k.y, hop: k.hop + over, face: k.face, bent: 0, ...v, pose: poseNow() }
     },
     /**
      * How the companion holds itself where it follows or stands: braced against a gust with its ears flying, or on its
-     * way back to upright. Undefined when it stands as it always does.
+     * way back to upright. Undefined when it stands as it always does. `hush` is how much less it bobs, 0 to 1, and
+     * `up` how high it still is from what it did last.
      */
-    stance: (): { pose: Pose; bent: number; still: boolean } | undefined => {
+    stance: (): { pose: Pose; bent: number; still: boolean; hush: number; up: number } | undefined => {
       const now = poseNow()
-      if (!env0 || (!now && !life.bracing)) return undefined
-      return { pose: now ?? UPRIGHT, bent: earsNow(), still: life.bracing || day.stroked(env0) }
+      if (!env0 || (!now && !life.bracing && !hush && !over)) return undefined
+      return { pose: now ?? UPRIGHT, bent: earsNow(), still: life.bracing || day.stroked(env0), hush, up: over }
     },
     /** The world may let the companion notice something: nothing has just been asked of the child. */
     mayNotice: () => !calm || !env0 || mayNotice(calm, env0.sim),

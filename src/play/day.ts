@@ -12,6 +12,7 @@
 import { distance, home, onBridge, type Point } from '../land'
 import type { Id } from '../game'
 import type { Hop } from '../physics/walker'
+import { DOOR_REACH, NEAR_CHILD } from './habits'
 import { doorStep } from './legs'
 import {
   CROWN_REACH,
@@ -88,8 +89,6 @@ const FAR = 440
 const DEVOTED = 9
 /** How long a stroke is felt. */
 const STROKED = 1.3
-/** How high a flier hovers where it stands by. */
-const HOVER = 4
 /** The places it knows of are looked for again after this many seconds. */
 const LOOK_AGAIN = 0.5
 
@@ -194,6 +193,11 @@ export function createDay(host: DayHost) {
     return q && { id: q.id, x: q.x, y: q.y }
   }
 
+  /** Where it goes in thunder, if that is near enough to the child: no farther than it would follow them anyway. */
+  function porch(env: PlayEnv, k: Life): Point | undefined {
+    const p = distance(home, k) <= DOOR_REACH ? doorStep(free(env)) : undefined
+    return p && distance(p, env.hero) <= NEAR_CHILD ? p : undefined
+  }
   function worldOf(env: PlayEnv, k: Life): LifeWorld {
     const sky = env.sky,
       open = free(env)
@@ -208,8 +212,7 @@ export function createDay(host: DayHost) {
               ? places.crown
               : crown(env, k)
             : undefined,
-        door:
-          sky.weather.thunder && distance(home, k) <= 300 && distance(home, env.hero) <= 175 ? doorStep(open) : undefined,
+        door: sky.weather.thunder ? porch(env, k) : undefined,
         rock:
           !sky.sunny || (k.act !== 'bask' && (!calm || devoted(env.sim)))
             ? undefined
@@ -268,10 +271,8 @@ export function createDay(host: DayHost) {
 
   /** The world walks it, or somebody else does: this only looks on, so as to go on from there. */
   function lookOn(env: PlayEnv, k: Life) {
-    // A flier that stands by is in the air: that is where it comes down from.
-    const up = host.leap(),
-      z = able && up.z === 0 && (who === 'volt' || who === 'luna') ? HOVER : up.z
-    Object.assign(k, { x: env.partner.x, y: env.partner.y, vx: env.partnerVel?.vx ?? 0, vy: env.partnerVel?.vy ?? 0, hop: z, vz: up.vz })
+    const up = host.leap()
+    Object.assign(k, { x: env.partner.x, y: env.partner.y, vx: env.partnerVel?.vx ?? 0, vy: env.partnerVel?.vy ?? 0, hop: up.z, vz: up.vz })
   }
 
   // ---------- what happens ----------
@@ -380,6 +381,11 @@ export function createDay(host: DayHost) {
     }
     const busy = host.handsFull()
     still = env.moving || busy ? 0 : still + dt
+    // Thunder ends every game, and nobody goes out for a stick in it.
+    if (env.sky.weather.thunder && f) {
+      giveWay(env)
+      f = undefined
+    }
     if (watching()) {
       // It does as it likes for a minute. Then there the thing lies.
       for (const e of stepFetch(f!, { ...k }, 'watch', dt, thrownWorld(env))) if (e.kind === 'gaveUp') f = undefined
@@ -412,7 +418,6 @@ export function createDay(host: DayHost) {
         drop(env)
         stopAsking()
       }
-      if (asking && k.act === 'ask') k.playedAt = Math.max(k.playedAt, env.sim - 60)
     }
     if (mouth !== undefined) host.carry(mouth, ...mouthAt())
     // Small things about it: it dreams, and the water parts round it.
@@ -516,7 +521,8 @@ export function createDay(host: DayHost) {
     quiver(env: PlayEnv): { dx: number; rot: number } | undefined {
       if (!k || env.reduced) return undefined
       if (stroked(env)) return { dx: Math.sin((env.sim - strokeAt) * 55) * 0.6, rot: 0 }
-      return own() && !playing() ? shiver(k, false) : undefined
+      // Wet fur is flung about wherever it stands, by the child too.
+      return !playing() && (own() || k.shake > 0) ? shiver(k, false) : undefined
     },
     /** It is being stroked, and keeps still for that. */
     stroked,
