@@ -131,9 +131,9 @@ try {
       cam = line(walk.map((s) => s.cam.x)),
       pal = line(walk.map((s) => s.pal.x))
     assert.ok(Math.abs(hero.slope + 104 / hz) < 0.03, `${hz} Hz: ${hero.slope} units a picture`)
-    // Whole pixels stray up to a half from a true line, and a pinned figure up to a quarter more.
+    // Whole pixels stray up to a half from a true line, and a figure pinned to the view up to three quarters more.
     for (const [who, l] of Object.entries({ hero, view: cam, companion: pal }))
-      assert.ok(l.off < 1.35, `${hz} Hz: the ${who} is drawn along an even line (it strays ${l.off.toFixed(2)} units)`)
+      assert.ok(l.off < (who === 'companion' ? 1.35 : 0.8), `${hz} Hz: the ${who} is drawn along an even line (it strays ${l.off.toFixed(2)} units)`)
     const onScreen = seen.map((s) => s.hero.x - s.cam.x)
     // Setting off it slides one way and may settle back once. It never shivers.
     assert.ok(turns(onScreen) <= 2, `${hz} Hz: the hero turned ${turns(onScreen)} times on the screen`)

@@ -148,9 +148,10 @@ try {
   await page.evaluate((p) => window.edumonDev.play.dropSeed(p.x, p.y), { x: wet.x - breeze.x * 7, y: wet.y - breeze.y * 7 })
   const mine = (await page.evaluate(() => window.edumonDev.play.seeds())).find((q) => q.by === 'hero' && !before.includes(q.n))
   assert.ok(mine, 'the seed is in the air')
-  const inAir = await page.evaluate(() => window.edumonDev.physics.state().pools)
+  // Both counts in one go: a seed can come down between two questions.
+  const [inAir, inView] = await page.evaluate(() => [window.edumonDev.physics.state().pools, window.edumonDev.play.state()])
   assert.ok(inAir.seeds >= 1, 'the physics state counts the seeds in the air: ' + inAir.seeds)
-  assert.equal(inAir.seeds, await page.evaluate(() => window.edumonDev.play.state().seeds), 'and it is the same count the play view gives')
+  assert.equal(inAir.seeds, inView.seeds, 'and it is the same count the play view gives')
   const afloat = async () => (await page.evaluate(() => window.edumonDev.play.floating())).find((f) => f.n === mine.n)
   let f0
   for (let i = 0; i < 80 && !f0; i++) {
