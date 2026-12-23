@@ -251,7 +251,11 @@ try {
   p.on('pageerror', (e) => errors.push('pageerror: ' + e.message))
   await p.goto(base)
   await p.locator('#hud .dial').waitFor()
-  await p.waitForFunction(() => window.edumonDev.play.state().shy?.state === 'sit', undefined, { timeout: 20000 })
+  // It may jump after a seed on its way. Twenty seconds of the game's own time are enough for that: on a busy machine they
+  // take longer.
+  const steps = () => p.evaluate(() => window.edumonDev.physics.state().tick)
+  await p.waitForFunction(() => window.edumonDev.play.state().shy?.state === 'sit' || window.edumonDev.physics.state().tick > 1200, undefined, { timeout: 120000 })
+  assert.equal(await p.evaluate(() => window.edumonDev.play.state().shy?.state), 'sit', `after ${await steps()} steps the shy kin does not sit by the hero`)
   await p.waitForTimeout(300)
   const asked = await p.evaluate(() => {
     const d = window.edumonDev
