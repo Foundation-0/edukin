@@ -661,7 +661,7 @@ export function createShows(host: ShowHost) {
         const p = { x: env.hero.x + Math.cos((a * Math.PI) / 8) * r, y: env.hero.y + Math.sin((a * Math.PI) / 8) * r },
           cost = by ? distance(p, by) + distance(p, b) * 0.2 : distance(p, b)
         if (cost >= least || (by && distance(p, by) < 14) || hides(p, env.hero, half)) continue
-        if (p.y > env.hero.y + below || !host.seen(env, p, -30) || !clear(p.x, p.y)) continue
+        if (p.y > env.hero.y + below || !host.seen(env, p, -30) || !clear(p.x, p.y) || env.veiled?.(p.x, p.y)) continue
         if (riverBetween(env, p, env.hero)) continue
         least = cost
         best = p
@@ -1295,7 +1295,7 @@ export function createShows(host: ShowHost) {
     if (l.phase === 'confirm' && l.age >= l.hold) end()
   }
 
-  /** The talking kin walks to a place by the child where neither it nor the child is hidden, and stays there. */
+  /** The talking kin walks to a place by the child where neither it nor the child is hidden, nor a flag flies over its face, and stays there. */
   function comeBy(l: Live, off: number, env: PlayEnv, dt: number) {
     const b = l.body,
       far = off > COME || !host.seen(env, b, -24),
@@ -1306,7 +1306,7 @@ export function createShows(host: ShowHost) {
       l.chose = { x: env.hero.x, y: env.hero.y }
       l.spot = undefined
       // Level with the child or farther up is best. Beside it will do too, for the bubble can lean away (`drawSpeech`).
-      if (far || hides(b, env.hero, BUBBLE_HALF) || b.y > env.hero.y + LOW || !clear(b.x, b.y))
+      if (far || hides(b, env.hero, BUBBLE_HALF) || b.y > env.hero.y + LOW || !clear(b.x, b.y) || env.veiled?.(b.x, b.y))
         l.spot = standing(env, b, BUBBLE_HALF, LOW) ?? standing(env, b, CLOUD_HALF, LOW)
       l.coming = far || !!l.spot
       b.route = undefined

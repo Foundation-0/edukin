@@ -1346,13 +1346,13 @@ export function world(
   /**
    * Whether a tap at `p` is for this landmark, flag or wild kin and not for the kin of ours that stands there with its
    * feet at `y`, `d` from the tap. Whichever is drawn in front there has it. A flag is thin: around its pole and cloth
-   * there is nothing of it to tap.
+   * there is nothing of it to tap, and through a bit of cloth the kin behind it is still what a finger on its middle means.
    */
   function covers(t: Target, p: Point, y: number, d: number): boolean {
     if (landmark(t)) return y <= t.y
     if ((t.id as string) in species) return d >= distance(p, { x: t.x, y: t.y - 13 })
     const drawn = ALPHA ? onWindFlag(p.x - t.x, p.y - t.y, sky.weather, simTime(physStep), events.reduced()) : true
-    return drawn && (y <= t.y || d > 11)
+    return drawn && d > (y <= t.y ? 8 : 11)
   }
   /** The friend in the line that a tap is on, when nothing that stands there comes first. */
   const mateAt = (p: Point, { t, s }: ReturnType<typeof under>) => {
@@ -4273,6 +4273,7 @@ export function world(
       open: (x, y) => paths.walkable(x, y) && !water(x, y),
       clear: seenHere,
       cover: coverHere,
+      veiled: (x, y) => [sign, ...sites, ...things].some((q) => q.y > y && q.y < y + 32 && Math.abs(q.x - x) < 26),
       marked: (x, y) => [sign, ...sites, ...things].some((q) => Math.hypot(q.x - x, (q.y - y) * 1.3) < 20),
       lead: companionHere() && !fighting() ? g.lead : undefined,
       partner,

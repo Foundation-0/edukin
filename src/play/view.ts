@@ -130,6 +130,8 @@ export interface PlayEnv {
   cover?: (x: number, y: number) => number
   /** Whether a flag, a sign or an instrument stands close by: nothing small is strewn at its foot. */
   marked?: (x: number, y: number) => boolean
+  /** A kin that stood here would have a flag, a sign or a tool in front of its face. */
+  veiled?: (x: number, y: number) => boolean
   /** The lead companion, when it is walking beside the hero. */
   lead?: Id
   partner: Point

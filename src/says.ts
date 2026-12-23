@@ -147,6 +147,7 @@ export function createSays(el: HTMLElement, o: { quiet(): boolean; asked(): void
     leaving?.cancel()
     leaving = undefined
     el.textContent = ''
+    el.style.pointerEvents = ''
   }
   const queue = createQueue({
     now: () => performance.now(),
@@ -165,6 +166,8 @@ export function createSays(el: HTMLElement, o: { quiet(): boolean; asked(): void
     },
     hide() {
       if (cut || o.quiet() || !el.textContent) return empty()
+      // On its way out it is only a picture: a tap there is for what is under it.
+      el.style.pointerEvents = 'none'
       const gone = (leaving = el.animate(IN, { duration: 220, easing: 'ease-in', direction: 'reverse', fill: 'forwards' }))
       gone.onfinish = () => leaving === gone && empty()
     },

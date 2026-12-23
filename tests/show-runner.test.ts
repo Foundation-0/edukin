@@ -498,6 +498,22 @@ test('a question stays for as long as the child stays, and one who has gone on f
   assert.ok(again > SHOW_GAP - 2, `${again} s later`)
 })
 
+test('the kin does not ask from behind a flag', () => {
+  // Where it stands when it asks, with a flag at `flag` and without one.
+  const asks = (flag?: { x: number; y: number }) => {
+    const m = meadow()
+    if (flag) m.env.veiled = (x, y) => flag.y > y && flag.y < y + 32 && Math.abs(flag.x - x) < 26
+    toTheQuestion(m)
+    m.until(() => m.row(), 60, 'it asks')
+    m.step(120)
+    return { x: m.show()!.x, y: m.show()!.y }
+  }
+  const free = asks(),
+    flag = { x: free.x + 4, y: free.y + 6 },
+    now = asks(flag)
+  assert.ok(!(flag.y > now.y && flag.y < now.y + 32 && Math.abs(flag.x - now.x) < 26), `the flag flies over its face: ${JSON.stringify([flag, now])}`)
+})
+
 test('the child may say "Later": the question goes, nothing is written down, and it may come another time', () => {
   const m = meadow()
   toTheQuestion(m)
