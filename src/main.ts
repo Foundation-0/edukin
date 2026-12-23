@@ -57,7 +57,7 @@ import { gone, leave } from './closing'
 import { morph } from './morph'
 import { createSays, type SayKind } from './says'
 import { distance, halfH, halfW, region } from './land'
-import { openPair, patternsTick } from './patterns/seen'
+import { openPair, pairOpen, patternsTick } from './patterns/seen'
 import { PATTERNS, WONDER_TAGS } from './patterns/tags'
 import { sightingPicture } from './patterns/pictures'
 import { createTelling } from './play/telling'
@@ -956,7 +956,8 @@ const PUMP_MS = 400
 function pump() {
   patternsTick(g, {
     // The kin's question comes first, whichever way it asks.
-    busy: busy() || telling.asking || !!aloud(),
+    busy: busy(),
+    asking: telling.asking || !!aloud(),
     here: region(g.position),
     persist,
     openBook: fieldbook,
@@ -1024,7 +1025,7 @@ function askInWorld(key: AskKey, mate: Mon) {
       return field.toScreen({ x: p.x, y: p.y - 30 })
     },
     hero: () => field.toScreen({ x: g.position.x, y: g.position.y - 12 }),
-    free: () => !busy() && !document.body.classList.contains('celebrating'),
+    free: () => !busy() && !pairOpen() && !document.body.classList.contains('celebrating'),
     near: () => distance(g.position, start) < 170,
     still: () => distance(g.position, start) < 8,
     later: (from) => void toBook(sketchArt('question').toDataURL(), from),

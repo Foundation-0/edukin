@@ -206,13 +206,12 @@ test('a line said while the kin talks waits unseen, and has its whole time once 
   assert.equal(q.text, '')
 })
 
-test('a line that has gone comes back for a child who asks, and only while it is about something just past', () => {
+test('what the kin said comes back for a child who asks, and only while it is about something just past', () => {
   const s = stage()
   s.q.again()
   assert.deepEqual(s.seen, [], 'nothing has been said yet')
-  s.q.say(LONG, 7000, 'answer')
+  s.q.heard(LONG)
   s.to(8800)
-  assert.equal(s.q.text, '')
   s.q.again()
   assert.equal(s.q.text, LONG)
   // Asked again while it is up, it stays for its whole time once more.
@@ -223,16 +222,28 @@ test('a line that has gone comes back for a child who asks, and only while it is
   s.to(12000 + readMs(LONG) + 10)
   assert.equal(s.q.text, '')
   // However often it is asked for, it is as old as it was.
-  s.to(readMs(LONG) + AGAIN + 10)
+  s.to(AGAIN + 10)
   s.q.again()
   assert.equal(s.q.text, '')
-  // The name of a place is not worth asking for, and does not take the place of what was.
-  s.q.say('Oak bark is rough.', 0, 'answer')
-  s.to(80000)
-  s.q.say('Old Mill', 2500, 'place')
-  s.to(90000)
+})
+
+test('a line of the page that has gone is past: a stroke of the kin does not bring it back, nor does it push out what the kin said', () => {
+  const s = stage()
+  s.q.say('It is fast asleep. What would wake an airship?', 0, 'answer')
+  // While it is up a stroke lets it stay.
+  s.to(1000)
   s.q.again()
-  assert.equal(s.q.text, 'Oak bark is rough.')
+  assert.match(s.q.text, /airship/)
+  s.to(20000)
+  s.q.again()
+  assert.equal(s.q.text, '', 'the kin is no airship')
+  s.q.heard('Pip: It landed 9 steps away.')
+  s.q.say('Good morning. It is 7:00.', 0)
+  s.to(30000)
+  s.q.say('Old Mill', 2500, 'place')
+  s.to(40000)
+  s.q.again()
+  assert.equal(s.q.text, 'Pip: It landed 9 steps away.')
 })
 
 test('what the kin said can be asked for again, but nothing cuts it off, and a card ends it', () => {

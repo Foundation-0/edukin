@@ -1050,14 +1050,40 @@ kbd {
 }
 /* A card is read first. The world waits behind it, and so does the question. */
 #kin-choices[hidden],
-main:has(#overlay:not([hidden])) #kin-choices {
+main:has(#overlay:not([hidden])) #kin-choices,
+body:has(> .seen) #kin-choices {
   display: none;
 }
+.kin-top {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  /* Beside the words one sees the valley, and a tap there is for it. */
+  pointer-events: none;
+}
+.kin-top > * {
+  pointer-events: auto;
+}
+.kin-later {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 4px 14px;
+  border: 3px solid var(--ink);
+  border-radius: 18px;
+  background: #fff3cf;
+  color: #2a3554;
+  font: 400 20px/1 var(--display);
+  cursor: pointer;
+}
+.kin-later:focus-visible {
+  outline: 4px solid #fff;
+}
 #kin-asks {
-  width: max-content;
-  max-width: 100%;
   box-sizing: border-box;
-  margin: 0 auto 8px;
+  margin: 0;
   padding: 6px 18px 7px;
   border: 3px solid var(--ink);
   border-radius: 18px;
@@ -1147,6 +1173,9 @@ body.kin-showing .valley-arrow {
   }
   #kin-asks {
     font-size: 22px;
+  }
+  .kin-top {
+    align-items: end;
     margin-bottom: 7px;
   }
 }

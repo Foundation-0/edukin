@@ -194,7 +194,8 @@ no mood to keep up. A kin that is left alone is content.
   its face, nor over a friend in the line behind you, so none takes a tap that was meant for a kin. Where a row of friends
   would carry a name far up from its own thing, it goes under them instead (`src/play/names.ts`).
 - **A tap finds the kin where the child sees it:** on top of its rock, up in a leap, and for a third of a second where it
-  has just run (`trail` in `src/play/doing.ts`), because a finger comes down where the eye was. What lies behind a kin does
+  has just run across the picture (`trail` in `src/play/doing.ts`), because a finger comes down where the eye was. One that
+  trots along behind the hero keeps its place in the picture, so what it has passed is not taken for it. What lies behind a kin does
   not light up when the tap is for the kin.
 - **Ready to grow, it waits beside you.** No warm rock and no tree draws it off, only the door in thunder. It is still
   standing where the valley showed it grow when the light has gone.
@@ -350,9 +351,12 @@ There are four of these shows (`src/physics/shows.ts`):
   walks off. For a child who stays near (`ASK_NEAR`) it waits for as long as they like to think. Once they have gone a
   little farther it closes after 40 seconds. Nothing is written down, and the kin may wonder about it another time.
 - A child who has set off to show where they think a thing will happen is not called back by the next question.
-- **A tap on the kin says it again.** A line that is up stays for its whole time once more, and one that has gone in the
-  last 45 seconds comes back, with the kin's name before it if the kin had said it. While its question is open, the kin
-  gives back what it measured. It is a stroke as well, as every tap on a kin is.
+- **"Later" puts the question away** (or Escape), as it does in the kin's bubble. On a phone the question has the foot of
+  the screen, and this gives it back.
+- **A tap on the kin says it again.** What the kin said in the last 45 seconds comes back, with its name before it. While
+  its question is open, the kin gives back what it measured. A line of the page that is still up stays for its whole time
+  once more. One that has gone does not come back: it answered something else, or told a time that has passed. It is a
+  stroke as well, as every tap on a kin is.
 - One voice at a time: the page's own chips wait while the kin thinks or talks. Its line still answers what the child
   touches while the kin only thinks. While the kin says a sentence, the line and new sketches wait, and have their whole
   time afterwards (`src/says.ts`). While its question is open the line still answers the child, above the three answers.

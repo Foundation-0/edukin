@@ -38,6 +38,22 @@ export function nameSpot(
   return down !== undefined && down - o.y < o.y - up ? down : up
 }
 
+/**
+ * Where the second of two buttons goes that belong to one thing ("Throw" and "Drop"). It keeps its own place unless the
+ * first has it. Then it stands right under that one, or right over it, wherever there is nobody and the picture goes on.
+ */
+export function secondSpot(o: Parameters<typeof nameSpot>[0] & { first: { x: number; y: number; w: number }; top: number; bottom: number }): number {
+  const { x, w, more, first } = o,
+    y = Math.min(o.bottom, Math.max(o.top, nameSpot(o))),
+    tall = 17 + more
+  if (Math.abs(x - first.x) >= (w + first.w) / 2 || Math.abs(y - first.y) >= tall) return y
+  const inside = (at: number) => at >= o.top && at <= o.bottom,
+    free = (at: number) => inside(at) && nameSpot({ ...o, y: at }) === at,
+    below = first.y + tall + 2,
+    over = first.y - tall - 2
+  return free(below) ? below : free(over) ? over : inside(over) ? over : below
+}
+
 /** Down past everybody who stands in the way, if nothing the hand may come for is there. */
 function under(o: Parameters<typeof nameSpot>[0], kin: readonly Point[]): number | undefined {
   const { x, w, more } = o,

@@ -498,6 +498,18 @@ test('a question stays for as long as the child stays, and one who has gone on f
   assert.ok(again > SHOW_GAP - 2, `${again} s later`)
 })
 
+test('the child may say "Later": the question goes, nothing is written down, and it may come another time', () => {
+  const m = meadow()
+  toTheQuestion(m)
+  m.until(() => m.row(), 30, 'the question')
+  m.row()!.later()
+  m.step(2)
+  assert.equal(m.row(), null)
+  assert.equal(m.show(), undefined)
+  assert.deepEqual(m.told, [])
+  assert.equal(m.g.play.shown, undefined)
+})
+
 test('the question goes at once when the child begins something with its hands, and stays when it strokes the kin', () => {
   const tree = specimensOf('valley').find((s) => s.kind === 'tree')!
   const begins: Record<string, (m: ReturnType<typeof meadow>) => unknown> = {

@@ -76,6 +76,8 @@ export interface AskRow {
   ask: string
   choices: string[]
   pick: (i: number) => void
+  /** Not now. The question goes, nothing is written down, and the kin may wonder about it another time. */
+  later: () => void
 }
 
 export interface ShowHost {
@@ -1115,10 +1117,14 @@ export function createShows(host: ShowHost) {
       pick: (i) => {
         if (live === l && l.phase === 'ask' && l.row && now[i] !== undefined) picked = now[i]
       },
+      later: () => {
+        if (live === l && l.phase === 'ask' && l.row) picked = LATER
+      },
     })
   }
   /** The answer just given. It is taken up on the next step, so that a click never moves a body between steps. */
   let picked: number | undefined
+  const LATER = -1
   function answerGiven(l: Live, i: number, env: PlayEnv) {
     const x = EXPLAINS[l.id]
     l.row = false
@@ -1277,6 +1283,7 @@ export function createShows(host: ShowHost) {
       if (picked !== undefined) {
         const i = picked
         picked = undefined
+        if (i === LATER) return end()
         return answerGiven(l, i, env)
       }
       // The one who stays may think for as long as they like. Behind the back of one who has gone on, it closes.

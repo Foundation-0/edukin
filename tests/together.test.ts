@@ -12,7 +12,7 @@ import { H } from '../src/physics/units'
 import { REST_GAP, SETTLE } from '../src/play/calm'
 import { LATE, kinTap, trail } from '../src/play/doing'
 import { UPRIGHT, braced, inFront } from '../src/play/kinlife'
-import { nameSpot } from '../src/play/names'
+import { nameSpot, secondSpot } from '../src/play/names'
 import { SIT_DOWN } from '../src/play/rest'
 import { restorePlay } from '../src/play/save'
 import { leftAlone } from '../src/play/shy'
@@ -167,6 +167,28 @@ test('friends in a row behind the hero do not carry a name far from its own thin
   assert.ok(nameSpot({ x: 0, y: -10, ...NAME, hero, kin, line: column, under: seed }) < -160)
   // One friend alone is made way for as ever.
   assert.ok(nameSpot({ x: 0, y: -50, ...NAME, hero, line: [{ x: 0, y: -40 }] }) < -78)
+})
+
+test('the two buttons for what is in the hand never lie on each other, whichever way the friends stand', () => {
+  const hero = { x: 0, y: 0 }
+  for (const more of [0, 3])
+    for (const n of [0, 1, 3])
+      for (let turn = 0; turn < 72; turn++) {
+        const out = (r: number) => ({ x: Math.cos((turn / 72) * 2 * Math.PI) * r, y: Math.sin((turn / 72) * 2 * Math.PI) * r }),
+          line = [62, 92, 122].slice(0, n).map(out),
+          who = { more, hero, kin: [out(28)], line },
+          throwAt = { x: 0, y: nameSpot({ x: 0, y: -44, w: 46, ...who }), w: 46 },
+          at = secondSpot({ x: 0, y: 20, w: 42, ...who, first: throwAt, top: -200, bottom: 200 }),
+          say = JSON.stringify({ more, n, turn, throwAt, at })
+        assert.ok(Math.abs(at - throwAt.y) >= 17 + more, `they overlap: ${say}`)
+        assert.ok(Math.abs(at - throwAt.y) < 260, say)
+        if (Math.abs(who.kin[0].x) < 21 + 14) assert.ok(!(at + 5 > who.kin[0].y - 38 && at - 12 - more < who.kin[0].y + 2), `over the kin: ${say}`)
+        assert.ok(!(at + 5 > -38 && at - 12 - more < 2), `over the hero: ${say}`)
+      }
+  // It has room at its own place, so it stays there.
+  assert.equal(secondSpot({ x: 0, y: 20, w: 42, more: 0, hero, first: { x: 0, y: -44, w: 46 }, top: -200, bottom: 200 }), 20)
+  // At the foot of the picture it goes over the first one.
+  assert.ok(secondSpot({ x: 100, y: 20, w: 42, more: 0, hero, first: { x: 100, y: 22, w: 46 }, top: -200, bottom: 24 }) < 5)
 })
 
 // ---------- a tap on a kin ----------

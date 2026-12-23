@@ -14,7 +14,7 @@ import { comeBack, leave, looking, stepLeave, type Leave } from './play/leave'
 import { FINGER_PX, around, hits, leads, press, wasTap, wayRound, type Press } from './play/finger'
 import { touchVerb } from './play/answers'
 import { LOOSE_NAMES, kinTap, trail, sameDoing, type Doing } from './play/doing'
-import { nameSpot } from './play/names'
+import { nameSpot, secondSpot } from './play/names'
 import { SELF_R, recogniser, type Gesture, type HandsWorld } from './physics/hands'
 import type { LooseKind } from './physics/bodies'
 import { stir } from './stir'
@@ -559,7 +559,7 @@ export function world(
   // hero can walk out; a hero standing on a wall steps to the nearest open ground.
   Object.assign(hero, settleOnLoad(paths, hero, () => stampBoxes(paths, blocks)))
   const partner = { x: hero.x - 32, y: hero.y + 7 }
-  /** Where the companion has just run: a tap there is still for it. */
+  /** Where in the picture the companion has just run: a finger that comes down there was still meant for it. */
   const ran = trail()
   let hopEnds = 0
   /** Where the lead kin waits while someone new is welcomed, with the view on them. */
@@ -1322,8 +1322,11 @@ export function world(
   }
   /** The middle of the companion as it is drawn: on top of the rock it lies on, or up in a leap. */
   const kinMiddle = (): Point => ({ x: partner.x, y: partner.y - 13 - (events.play?.partner(playEnv())?.hop ?? 0) })
-  /** From a tap to there, or to where a finger that chases it saw it last. */
-  const ofKin = (p: Point) => Math.min(distance(p, kinMiddle()), ran.from(p))
+  /**
+   * From a tap to there, or to where a finger that chases it saw it last. That is a place in the picture: one that
+   * trots along behind the hero keeps its place there, and what it has passed on the ground is its own again.
+   */
+  const ofKin = (p: Point) => Math.min(distance(p, kinMiddle()), ran.from({ x: p.x - cam.x, y: p.y - cam.y }))
   const onKin = (p: Point) => companionHere() && ofKin(p) < 18
   const friendAt = (p: Point, near = 16) => {
     const id = tailHere() ? tail.at(p, near) : undefined
@@ -1373,8 +1376,9 @@ export function world(
     // At the top of the screen a name has nowhere to go from over a friend. The tap is still for the friend, unless
     // the name is for what is in the hand.
     if (friendAt(p) && events.play?.inHand === 'none') return undefined
-    if (hits(p, prompt)) return 'chip'
+    // The second is drawn over the first.
     if (also && hits(p, also)) return 'also'
+    if (hits(p, prompt)) return 'chip'
     if (!blunt || onKin(p) || events.play?.over(p, playEnv())) return undefined
     const least = FINGER_PX / cssNow(),
       near = also && hits(p, also, least) && (!hits(p, prompt, least) || distance(p, also) < distance(p, prompt)) ? 'also' : hits(p, prompt, least) ? 'chip' : undefined
@@ -2541,7 +2545,10 @@ export function world(
     if (distance(partner, lastPartner) > 40) partnerVel.vx = partnerVel.vy = 0
     Object.assign(heroWas, { x: hero.x, y: hero.y })
     Object.assign(partnerWas, { x: partner.x, y: partner.y })
-    if (companionHere()) ran.note(kinMiddle(), wall)
+    if (companionHere()) {
+      const at = kinMiddle()
+      ran.note({ x: at.x - cam.x, y: at.y - cam.y }, wall)
+    }
     const keyed = dx !== 0 || dy !== 0
     const land = fields.ground(hero.x, hero.y),
       grip = land.grip
@@ -4071,19 +4078,21 @@ export function world(
     const kin = companionHere() ? [partner] : [],
       friends = tailHere() ? tail.line : []
     /** Where the label goes that belongs at a place, by the one rule for all of them (src/play/names.ts). */
-    function labelSpot(x: number, y: number, text: string) {
+    function labelSpot(x: number, y: number, text: string, first?: { x: number; y: number; w: number }) {
       ctx.font = `${14 + more}px "Jersey 10", monospace`
       const w = Math.ceil(ctx.measureText(text).width) + 14
       // Always inside the picture: a label near the edge slides in instead of being cut off.
       x = Math.min(cam.x + W - w / 2 - 2, Math.max(cam.x + w / 2 + 2, x))
-      y = nameSpot({ x, y, w, more, hero, kin, line: friends, under: (box) => events.play?.under(box, penv) })
-      y = Math.min(cam.y + H - 8, Math.max(cam.y + 14 + more, y))
+      const top = cam.y + 14 + more,
+        bottom = cam.y + H - 8,
+        spot = { x, y, w, more, hero, kin, line: friends, under: (box: { x: number; y: number; w: number; h: number }) => events.play?.under(box, penv) }
+      y = first ? secondSpot({ ...spot, first, top, bottom }) : Math.min(bottom, Math.max(top, nameSpot(spot)))
       return { x, y, w }
     }
     // While the child sits and touches nothing the names go with the buttons. E and a tap do the same as ever.
     const legible = 1 - (events.play?.wordless ?? 0)
-    function label(atX: number, atY: number, text: string, quiet = false, pressed = false) {
-      const spot = labelSpot(atX, atY, text),
+    function label(atX: number, atY: number, text: string, quiet = false, pressed = false, first?: { x: number; y: number; w: number }) {
+      const spot = labelSpot(atX, atY, text, first),
         { x, w } = spot,
         foot = { x: atX, y: atY + 5 }
       let { y } = spot
@@ -4174,7 +4183,8 @@ export function world(
       if (!onThought(handy, handy.text)) {
         prompt = chip(label(handy.x, handy.y, handy.text, false, down), handy.act)
         const { also } = handy
-        if (also) prompt.also = chip(label(also.x, also.y, also.text, false, pressed?.chip === 'also'), also.act)
+        // Two buttons never lie on each other: the second one knows where the first one is.
+        if (also) prompt.also = chip(label(also.x, also.y, also.text, false, pressed?.chip === 'also', { ...labelAt, w: prompt.w }), also.act)
       }
     } else if (thing) {
       const p = { x: thing.x, y: thing.y - (thing.kind === 'sign' ? 34 : 22) },

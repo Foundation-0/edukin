@@ -61,7 +61,7 @@ try {
       return {
         show: d.play.state().show ?? null,
         said: document.querySelector('#kin-says').textContent,
-        row: [...document.querySelectorAll('#kin-choices button')].map((b) => ({ text: b.textContent, ...box(b) })),
+        row: [...document.querySelectorAll('#kin-choices [data-answer]')].map((b) => ({ text: b.textContent, ...box(b) })),
         overlay: !document.querySelector('#overlay').hidden || Boolean(document.querySelector('#overlay #kin-choices')),
         tick: d.physics.state().tick,
         explained: d.g.explained ?? [],
@@ -252,6 +252,10 @@ try {
         assert.ok(b.x >= 0 && b.y >= 0 && b.x + b.w <= width && b.y + b.h <= height, `${width}x${height}: an answer is off the screen`)
         assert.ok(apart(b, hero), `${width}x${height}: an answer covers the hero`)
       }
+      const later = await page.locator('.kin-later').boundingBox(),
+        top = await page.locator('#kin-asks').boundingBox()
+      assert.ok(later.width >= 44 && later.height >= 44, `${width}x${height}: "Later" is too small for a finger`)
+      assert.ok(later.x >= 0 && later.x + later.width <= width && later.x >= top.x + top.width && later.y + later.height <= row[0].y, `${width}x${height}: "Later" has a place of its own`)
       await shot(`ask-${width}x${height}`)
       await speaks(`${width}x${height}`)
       await retell(`${width}x${height}`)

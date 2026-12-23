@@ -844,6 +844,48 @@ try {
       await pass(5)
     }
     assert.ok(asked, 'a friend that could be tapped')
+    // 16c. With a pebble in the hand there are two buttons. Whichever way the friends stand, each can be read and pressed.
+    for (const [way, from, to] of [
+      ['down', { x: 0, y: -194 }, { x: 0, y: -50 }],
+      ['up', { x: 0, y: -50 }, { x: 0, y: -194 }],
+    ]) {
+      const two = await page.evaluate(
+        ({ from, to }) => {
+          const d = window.edumonDev,
+            w = window.edumonWorld,
+            p = d.g.position
+          Object.assign(p, from)
+          window.__frames(3)
+          w.placePartner({ x: from.x + 20, y: from.y + 4 })
+          window.__frames(30)
+          w.physics.drop('pebble', p.x + 9, p.y + 3)
+          window.__frames(30)
+          w.interact()
+          window.__frames(60)
+          w.walkTo(to)
+          window.__frames(150)
+          return { holding: d.play.state().holding, names: w.names() }
+        },
+        { from, to },
+      )
+      assert.equal(two.holding, 'pebble', 'a pebble in the hand, walking ' + way)
+      assert.equal(two.names.length, 2, 'to throw and to drop: ' + JSON.stringify(two))
+      const [a, b] = two.names
+      assert.ok(a.x >= b.x + b.w || b.x >= a.x + a.w || a.y >= b.y + b.h || b.y >= a.y + a.h, `walking ${way}, one button lies on the other: ${JSON.stringify(two.names)}`)
+      await tap({ x: b.x + b.w / 2, y: b.y + b.h / 2 })
+      const flew = await page.evaluate(() => {
+        const d = window.edumonDev,
+          h = window.edumonWorld.stage.hero
+        let far = 0
+        for (let i = 0; i < 20; i++) {
+          window.__frames(1)
+          for (const q of d.play.looseNow()) if (q.state !== 'rest' && Math.hypot(q.x - h.x, q.y - h.y) < 90) far = Math.max(far, Math.hypot(q.x - h.x, q.y - h.y))
+        }
+        return { far, holding: d.play.state().holding }
+      })
+      assert.equal(flew.holding, 'none', 'the pebble is out of the hand')
+      assert.ok(flew.far < 18, `walking ${way}, "Drop" lets it fall and does not throw it ${flew.far} units`)
+    }
     await page.evaluate((was) => {
       const d = window.edumonDev,
         { team, emerged } = JSON.parse(was)
@@ -853,6 +895,36 @@ try {
     }, alone)
     await pass(5)
     console.log(`${line.names} names, none of them over a friend in the line, and ${asked} taps were for the friend`)
+  }
+
+  // 16d. The kin follows, and what it has already passed is not its own: a tap there is for the ground.
+  {
+    const behind = await page.evaluate(() => {
+      const w = window.edumonWorld,
+        d = window.edumonDev,
+        team = JSON.stringify(d.g.team)
+      // One kin alone, for a friend in the line would stand just there.
+      d.g.team = d.g.team.filter((m) => m.id === d.g.lead)
+      d.render()
+      Object.assign(d.g.position, { x: 0, y: -20 })
+      window.__frames(3)
+      w.placePartner({ x: 0, y: 8 })
+      w.walkTo({ x: 0, y: -194 })
+      window.__frames(70)
+      const k = w.partnerAt()
+      // Below it, clear of what it may be thinking over its head.
+      return { p: { x: k.x, y: k.y - 13 + 40 }, y: w.stage.hero.y, glad: d.play.state().glad, team }
+    })
+    await tap(behind.p)
+    await pass(60)
+    const s = await state()
+    assert.equal(s.glad, behind.glad, 'the kin is not stroked from 40 units off')
+    assert.ok(s.y > behind.y, `the hero turns back to where the finger was: ${s.y} from ${behind.y}`)
+    await page.evaluate((team) => {
+      window.edumonDev.g.team = JSON.parse(team)
+      window.edumonDev.render()
+    }, behind.team)
+    await settle()
   }
 
   // 14. A wild kin with nothing wrong with it.

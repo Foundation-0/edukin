@@ -511,11 +511,17 @@ export function createBeacons(h: BeaconHooks) {
         fits = (c: Point, keep: Box[]) => clear(c.x - w / 2, c.y - hh / 2, w, hh, keep),
         free = (keep: Box[]) => ring.find((c) => fits(c, keep)),
         all = [...folk, ...named(env, r, k)],
-        off = (c: Point) => Math.hypot(c.x - ideal.x, c.y - ideal.y)
+        off = (c: Point) => Math.hypot(c.x - ideal.x, c.y - ideal.y),
+        // The window or the words may have changed their size since, and with them the edge it stands along.
+        edge = (c: Point) => {
+          const x = Math.abs(c.x - cx0) - half.x,
+            y = Math.abs(c.y - cy0) - half.y
+          return Math.abs(Math.max(x, y)) <= 2
+        }
       // On a phone there may be no such place left. Better over a name than over a face, and over that than over a button.
       const pick = free(all) ?? free(folk) ?? free([]) ?? ideal
       // Names come and go as the child walks. Where it is will do for as long as that is nearly as good.
-      if (!placed || off(placed) > off(pick) + 40 || !fits(placed, all)) placed = pick
+      if (!placed || !edge(placed) || off(placed) > off(pick) + 40 || !fits(placed, all)) placed = pick
     }
     const cx = placed!.x,
       cy = placed!.y
