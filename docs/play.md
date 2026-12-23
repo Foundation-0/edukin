@@ -259,9 +259,11 @@ painted in a frame, 96 are kept, and until the new one is there the last one sho
 **Sitting down.** Touch nothing for 20 seconds, with a friend beside you and nobody asking anything, and the explorer
 sits down on the ground. Six seconds later the buttons of the page fade away over three seconds, and with them the arrow
 to a place far off and the names of the things near by. There is nothing to do, in good company. Any key, tap, movement
-of the mouse or focus brings them back at once, and they can be pressed and reached all the while (`src/play/rest.ts`,
-`body.resting` in `src/game.css`). It never happens in a battle, with a page open, with something in the hand or before
-the first friend. A note on the screen, or a friend who looks at something, stops the clock for a while.
+of the mouse or focus brings them back at once (`src/play/rest.ts`, `body.resting` in `src/game.css`). A child never
+presses what they cannot see: a finger on a button, or on the name of a thing, that is more than half gone only brings
+it back, and the next one presses it. The keys and the mouse work as ever, for the mouse has moved before it presses. It
+never happens in a battle, with a page open, with something in the hand or before the first friend. A note on the
+screen, or a friend who looks at something, stops the clock for a while.
 
 ### Touch first, lens second
 

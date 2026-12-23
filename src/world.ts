@@ -15,6 +15,7 @@ import { FINGER_PX, around, hits, leads, press, wasTap, wayRound, type Press } f
 import { touchVerb } from './play/answers'
 import { LOOSE_NAMES, kinTap, trail, sameDoing, type Doing } from './play/doing'
 import { nameSpot, secondSpot } from './play/names'
+import { unseen } from './play/rest'
 import { SELF_R, recogniser, type Gesture, type HandsWorld } from './physics/hands'
 import type { LooseKind } from './physics/bodies'
 import { stir } from './stir'
@@ -1307,7 +1308,7 @@ export function world(
   // ---------- the finger ----------
 
   /** The press on the valley now, and what it is on: that is lit and named while the finger is down. */
-  let finger: (Press & { id: number; clientX: number; clientY: number; touch: boolean; on: ReturnType<typeof under>; chip?: 'chip' | 'also' }) | undefined,
+  let finger: (Press & { id: number; clientX: number; clientY: number; touch: boolean; on: ReturnType<typeof under>; chip?: 'chip' | 'also'; woke: boolean }) | undefined,
     /** The click that ends this press has nothing left to do. */
     spent = false,
     /** The last press was a finger's, for browsers whose click does not say. */
@@ -1480,12 +1481,14 @@ export function world(
       blunt = byFinger && !onHero(p),
       on = under(p, blunt),
       chip = chipAt(p, blunt),
+      // The name has faded and the finger cannot have meant it: this touch brings it back and does no more.
+      woke = !!chip && faint && e.pointerType !== 'mouse',
       // A clock or a kin is not in `on`: ask play without doing anything.
       toy = !!events.play?.over(p, playEnv(blunt), pastHand(p, on)),
       // Held still, a press by the hero waits for a pull (a breath, a throw). In a moment the hands are not asked.
       self = !handsOff() && distance(p, { x: hero.x, y: hero.y - 12 }) <= SELF_R,
       bare = !chip && !toy && !self && !on.t && !on.s && !on.th && !onKin(p) && !friendAt(p)
-    finger = { ...press(wall, bare), id: e.pointerId, clientX: e.clientX, clientY: e.clientY, touch: byFinger, on, chip }
+    finger = { ...press(wall, bare), id: e.pointerId, clientX: e.clientX, clientY: e.clientY, touch: byFinger, on: woke ? {} : on, chip: woke ? undefined : chip, woke }
     try {
       canvas.setPointerCapture(e.pointerId)
     } catch {
@@ -1527,7 +1530,7 @@ export function world(
       m = hands.up(p, inSeconds(), handsWorld())
     onGesture(held ? { kind: 'lead', phase: 'end', at: p } : m)
     finger = undefined
-    spent = hands.swallowClick() || !wasTap(f, wall)
+    spent = hands.swallowClick() || f.woke || !wasTap(f, wall)
     // A long press may bring no click. The tap is acted on all the same, once a click has had time to come.
     if (!spent && f.touch) {
       unclicked = window.setTimeout(() => {
@@ -2773,6 +2776,8 @@ export function world(
   }
   /** The names on the screen now. */
   let labels: string[] = []
+  /** The names were too faint to see when last drawn. */
+  let faint = false
   /** How brightly each specimen the hand means is lit, 0 to 1. It eases in and out. */
   const lamps = new Map<string, number>()
   let lampAt = 0,
@@ -4107,8 +4112,9 @@ export function world(
       y = first ? secondSpot({ ...spot, first, top, bottom }) : Math.min(bottom, Math.max(top, nameSpot(spot)))
       return { x, y, w }
     }
-    // While the child sits and touches nothing the names go with the buttons. E and a tap do the same as ever.
+    // While the child sits and touches nothing the names go with the buttons. E does the same as ever.
     const legible = 1 - (events.play?.wordless ?? 0)
+    faint = unseen(legible)
     function label(atX: number, atY: number, text: string, quiet = false, pressed = false, first?: { x: number; y: number; w: number }) {
       const spot = labelSpot(atX, atY, text, first),
         { x, w } = spot,

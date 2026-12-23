@@ -466,7 +466,7 @@ for (const reduced of [false, true]) {
     return { there: !!el, opacity: +getComputedStyle(el).opacity, words: window.edumonDev.play.wordless() }
   })
   assert.deepEqual(far, { there: true, opacity: 0, words: 1 })
-  // Only the look of them goes: each can still be found and pressed.
+  // Only the look of them goes: each can still be found and reached.
   const style = await page.evaluate(() => {
     const b = document.querySelector('#hud button'),
       s = getComputedStyle(b)
@@ -497,6 +497,100 @@ for (const reduced of [false, true]) {
   })
   assert.equal(await hud(), 1, 'and the focus that lands on one')
   assert.equal(await page.evaluate(() => document.body.classList.contains('resting')), false)
+  // A child never presses what they cannot see: a finger on a button that has gone only brings it back, and the next one
+  // presses it. The mouse has moved before it presses, so the buttons are there by then.
+  {
+    const on = (sel) =>
+        page.evaluate((sel) => {
+          const b = document.querySelector(sel).getBoundingClientRect()
+          return { x: b.x + b.width / 2, y: b.y + b.height / 2 }
+        }, sel),
+      open = () => page.evaluate(() => !document.querySelector('#overlay').hidden),
+      poke = (p) => (mobile ? page.touchscreen.tap(p.x, p.y) : page.mouse.click(p.x, p.y)),
+      settings = '#hud [data-do="settings"]',
+      shut = async () => {
+        await page.locator('#overlay').waitFor({ state: 'visible' })
+        await page.keyboard.press('Escape')
+        await page.locator('#overlay').waitFor({ state: 'hidden' })
+      }
+    await page.evaluate(() => document.activeElement?.blur())
+    if (!mobile) await page.mouse.move(200, 300)
+    await quiet()
+    const p = await on(settings)
+    await poke(p)
+    assert.equal(await hud(), 1, 'a press where a button was brings it back')
+    await page.waitForTimeout(400)
+    if (mobile) {
+      assert.equal(await open(), false, 'and presses nothing the child could not see')
+      await poke(p)
+    }
+    await shut()
+    // The Enter key goes to what has the focus, as ever.
+    await quiet()
+    await page.evaluate((s) => document.querySelector(s).focus(), settings)
+    await page.keyboard.press('Enter')
+    await shut()
+    if (!reduced) {
+      // One that has only begun to go is still seen, and pressed.
+      // (On a slow machine it may be too far gone by the time the finger is there: then once more.)
+      let seen = 0
+      for (let i = 0; i < 5 && seen < 0.75; i++) {
+        await page.evaluate(() => (document.activeElement?.blur(), window.edumonDev.play.untouched(26.1)))
+        seen = await page.evaluate(
+          () =>
+            new Promise((done) => {
+              const look = () => {
+                const o = +getComputedStyle(document.querySelector('#hud')).opacity
+                if (document.body.classList.contains('resting') && o < 0.97) done(o)
+                else requestAnimationFrame(look)
+              }
+              look()
+            }),
+        )
+      }
+      await poke(p)
+      await shut()
+    }
+    // The name of a thing in the valley is a button too, and goes the same way.
+    const name = () => page.evaluate(() => {
+      const c = window.edumonWorld.lit.chip
+      return c && window.edumonWorld.toScreen({ x: c.x, y: c.y })
+    })
+    if (mobile) {
+      const plant = await page.evaluate(async () => {
+        const { specimensOf } = await import('/src/living/specimens.ts')
+        const d = window.edumonDev,
+          w = window.edumonWorld,
+          far = (s) => Math.hypot(s.x - d.g.position.x, s.y - d.g.position.y)
+        for (const s of specimensOf('valley').filter((s) => s.kind === 'rock' || s.kind === 'shrub').sort((a, b) => far(a) - far(b)).slice(0, 30)) {
+          const o = d.openSpot({ x: s.x + 26, y: s.y + 12 })
+          if (!o || Math.hypot(o.x - s.x, o.y - s.y) > 44) continue
+          Object.assign(d.g.position, o)
+          w.halt()
+          await new Promise((r) => setTimeout(r, 500))
+          const c = w.lit.chip
+          if (!c) continue
+          const q = w.toScreen(c)
+          // In the open, with no button of the page over it, and not behind the kin.
+          if (document.elementFromPoint(q.x, q.y)?.id === 'world' && Math.hypot(c.x - w.partnerAt().x, c.y - w.partnerAt().y + 12) > 40) return s.id
+        }
+      })
+      assert.ok(plant, 'a thing with a name to tap')
+      await quiet()
+      await page.waitForFunction(() => window.edumonDev.play.wordless() === 1)
+      const at = await name(),
+        stood = await page.evaluate(() => ({ ...window.edumonDev.g.position }))
+      assert.ok(at, 'its place is still known')
+      await poke(at)
+      await page.waitForTimeout(700)
+      assert.equal(await open(), false, 'a finger on a name that has gone opens nothing')
+      assert.equal(await page.evaluate(() => window.edumonDev.play.wordless()), 0, 'and brings it back')
+      const now = await page.evaluate(() => ({ ...window.edumonDev.g.position }))
+      assert.ok(Math.hypot(now.x - stood.x, now.y - stood.y) < 2, 'nobody walks off')
+      await poke(await name())
+      await shut()
+    }
+  }
   // An open page is no rest.
   await page.evaluate(() => document.activeElement?.blur())
   await page.keyboard.press('Escape')

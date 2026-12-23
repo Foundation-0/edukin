@@ -116,6 +116,7 @@ import { SUMMIT_LINE, chipMayShow, chipText, createCardQueue, recordSighting, sh
 import type { Curiosity, WonderId } from './curiosity/types'
 import { createPlayView } from './play/view'
 import type { Doing } from './play/doing'
+import { unseen } from './play/rest'
 import { aloud, askAloud, hushAsk } from './play/askaloud'
 import { burst, feedKin, flyToBook, floatQuestion, holdSketch, joinCelebration } from './play/celebrate'
 import { freshPlay } from './play/save'
@@ -2198,12 +2199,31 @@ document.addEventListener('click', (e) => {
   if (source?.dataset.do) dispatch(source.dataset.do, source)
 })
 // The first touch of any kind and the child is no longer at rest: the buttons are back before it does anything else.
-// (A browser also reports a pointer that has not moved, when the page moves under it.)
+// A finger that comes down on a button too faint to see only brings it back: the click of that touch is dropped. The
+// mouse has moved before it presses, and the keys go to what has the focus, so both do what they always do.
+let woke = false
+const tooFaint = (e: Event) =>
+  document.body.classList.contains('resting') &&
+  toolbar.contains(e.target as Node) &&
+  unseen(+getComputedStyle(toolbar).opacity)
+document.addEventListener(
+  'click',
+  (e) => {
+    const drop = woke && e.detail > 0
+    woke = false
+    if (!drop) return
+    e.preventDefault()
+    e.stopImmediatePropagation()
+  },
+  { capture: true },
+)
 for (const kind of ['keydown', 'pointerdown', 'pointermove', 'wheel', 'focusin'] as const)
   document.addEventListener(
     kind,
     (e) => {
+      // A browser also reports a pointer that has not moved, when the page moves under it.
       if (e instanceof PointerEvent && kind === 'pointermove' && !e.movementX && !e.movementY) return
+      if (e instanceof PointerEvent && kind === 'pointerdown' && e.isPrimary) woke = e.pointerType !== 'mouse' && tooFaint(e)
       playView.stirred()
     },
     { capture: true, passive: true },
