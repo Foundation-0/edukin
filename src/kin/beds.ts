@@ -24,6 +24,8 @@ export interface StoneOwn {
   beds: readonly StoneBed[]
   /** How many of them were there when the shell slipped along its crack. Those cut; later ones are whole. */
   slip?: number
+  /** How warm its shell was when it was saved, C (`ownOf`). Left out: as warm as the rocks round it. */
+  warm?: readonly number[]
 }
 
 /** Rain in the last seven days, mm. A quarter of all weeks have less than the first, a quarter more than the second. */

@@ -23,7 +23,8 @@ import { FORE, SIDE, sprawl, type Sprawl, type SprawlBuild } from '../plans/spra
 import { GUST, place } from '../strand'
 import { aroundOf, type KinSense } from '../sense'
 import { newHeat, stepHeat, type HeatBody, type HeatPlan } from '../../physics/bodyheat'
-import type { Design, Family, Kin, Stage } from '../types'
+import { sideOf } from '../touch'
+import type { Contact, Design, Family, Kin, Plan, Stage, Touch } from '../types'
 
 // ---- colours ------------------------------------------------------------------------------------------------------
 /** Degrees for one step of colour, and how many steps there are: the first is all that is under 0 C, the last 34 C and more. */
@@ -33,7 +34,7 @@ export const STEPS = 19
  * Cold is indigo, then violet, rose, red, orange, gold and pale straw, each step lighter than the one before by about as
  * much, so that light and dark alone tell it. The valley's ground and air stay between -5 and 34 C all year.
  */
-const SCALE = ['#2a2c66', '#333690', '#553c9c', '#83409a', '#b04888', '#d8505c', '#ee643c', '#f88e30', '#fdba42', '#ffe488']
+const SCALE = ['#22245a', '#333690', '#5840a2', '#8a48a2', '#b84c8a', '#da535e', '#ee643c', '#f88e30', '#fdba42', '#ffe488']
 /** Which step of the scale a warmth has, 0 to 18. */
 export const heatStep = (c: number) => clamp(Math.floor(c / STEP_C + 1e-6) + 1, 0, STEPS - 1)
 
@@ -57,7 +58,10 @@ const pal = () => {
     const deep = blend(DEEP, '#a8401c', v)
     // The light on cold skin is a pale blue, so that it never looks grey.
     const light = blend('#aebcf6', CREAM, Math.min(1, v * 1.7))
-    const tones = [blend(hex, DEEP, 0.74), blend(base, deep, 0.48), blend(base, deep, 0.25), base, blend(base, light, 0.18), blend(base, light, 0.4)]
+    // Dark blue on dark blue shows no form: the colder, the farther apart are its light and its shade. The middle tone, by
+    // which its warmth is read, stays.
+    const c = clamp(1 - i / 7, 0, 1)
+    const tones = [blend(hex, DEEP, 0.74), blend(base, deep, 0.48 + 0.14 * c), blend(base, deep, 0.25 + 0.13 * c), base, blend(base, light, 0.18 + 0.12 * c), blend(base, light, 0.4 + 0.14 * c)]
     // Cold and dark, it still has an edge at night.
     tones.forEach((t, j) => p.ramps.push(p.color(t, j ? glow : 0.05)))
     return p.ramps.length / 6 - 1
@@ -137,15 +141,15 @@ const LOOKS: Record<Stage, Look> = {
     scale: 1,
   },
   grown: {
-    build: { spine: 10.6, rump: 8.4, chest: 9.2, stand: 10.4, hipF: 9.2, hipR: 9.2, hipL: 10.2, headF: 8.9, headU: 8.4, chin: 9, stride: 1.3, trotAt: 48, runAt: 122, low: 8.4 },
+    build: { spine: 10.6, rump: 8.4, chest: 9.2, stand: 10.4, hipF: 9.2, hipR: 9.2, hipL: 10.2, headF: 7.9, headU: 8.4, chin: 9, stride: 1.3, trotAt: 48, runAt: 122, low: 8.4 },
     size: { w: 57, h: 52 },
     head: [9.8, 11.2, 8.2],
     snout: [6.6, -2.8, 7.2, 10, 5.4],
     eye: { at: [7.4, 6.4, 2.4], out: 0.6, w: 6, h: 8 },
     crown: { n: 5, long: 3.6, r: 2.6 },
-    tail: [-5, 0, 0, -11.2, 0, -2.4, -15.2, 0, -2, -17.2, 0, 2.6, -16.2, 0, 8.4],
+    tail: [-5, 0, 0, -11.2, 0, -2.4, -14.8, 0, -2, -16.6, 0, 2.6, -15.6, 0, 8.4],
     tailR: [6, 1.8],
-    sail: { n: 10, r: 42, ends: 0.67, f: -4.8, u: -2.2, from: 0.8, to: 2.7, web: 0.87 },
+    sail: { n: 10, r: 42, ends: 0.64, f: -4.8, u: -2.2, from: 0.8, to: 2.7, web: 0.87 },
     leg: [3.9, 3.2],
     foot: 3.6,
     scale: 1.35,
@@ -187,6 +191,13 @@ export const HAND_C = 32
 const HAND_FADE = 9
 interface Living {
   heat: HeatBody
+  /**
+   * How much warmer the right half of its chest and of its rump is than the mean of both halves (which is in `heat`), and
+   * the left half colder, C. What it leans on takes heat from one side only.
+   */
+  skew: { chest: number; rump: number }
+  /** The warmth that it is painted in, part by part, and then the two of `skew`, C. See `SEEN_AT_ONCE`. */
+  shown: Float64Array
   /** Game minutes that are not worked out yet. */
   wait: number
   /** Steps in which its body falls into place, before its life begins (see `makeKin`). They do not change its warmth. */
@@ -202,6 +213,8 @@ interface Living {
   trail: S
   /** The side its tail lies to, eased. */
   tail: number
+  /** Its own swing, 0 to 1, and where in its stride it was a step ago. */
+  sway: { at: number; was: number }
   sail: Frame
   /** The share of the skin of each part that the air reaches: little of a folded sail. */
   bare: Float64Array
@@ -221,6 +234,54 @@ export const warmthOf = (k: Kin): HeatBody => (k.o as Living).heat
 export const pepAt = (c: number) => clamp((c - 8) / 18, 0, 1)
 /** For the code that says where it goes: by how much to multiply its speed, 0.55 cold to 1.1 warm. */
 export const paceOf = (k: Kin): number => mix(0.55, 1.1, (k.p as Sprawl).pep)
+
+// ---- what it leans on ----------------------------------------------------------------------------------------------
+/** W for each degree between the left and the right half of its chest, and of its rump, in a young one. */
+const ACROSS = 0.3
+/** Its skin that lies against a thing, m^2, in a young one: standing beside it, and lying pressed to it. */
+const PRESSED = [0.026, 0.034] as const
+/** The two halves come to one warmth again, along the closed form for two. */
+function even(o: Living, look: Look, minutes: number) {
+  const { parts } = o.heat.plan
+  o.skew.chest *= Math.exp((-4 * ACROSS * look.scale * minutes * 60) / parts[PART.chest].holds)
+  o.skew.rump *= Math.exp((-4 * ACROSS * look.scale * minutes * 60) / parts[PART.rump].holds)
+}
+/**
+ * The part of its body that lies against that thing, for `lean`: one half of chest and rump and the two legs of that side
+ * if it is beside it, chest and head if it is before it, rump and tail if it is behind. It is a window on `heat` and not a
+ * second store: what goes out through it is gone from there, to the last joule.
+ */
+function touching(look: Look) {
+  return (k: Kin<Sprawl, Living>, touch: Touch): Contact => {
+    const { heat, skew } = k.o
+    const { parts } = heat.plan
+    const { ahead, right } = sideOf(k, touch)
+    const half = Math.abs(right) > 0.5
+    const side = half ? Math.sign(right) : 0
+    const [a, b] = half ? [PART.chest, PART.rump] : ahead > 0 ? [PART.chest, PART.head] : [PART.rump, PART.tail]
+    const [ca, cb] = [a, b].map((i) => parts[i].holds * (half ? 0.5 : 1))
+    const { t } = heat
+    // The two legs there lean on it as well.
+    const legs = half ? [0, 1, 2, 3].filter((i) => SIDE[i] === side).map((i) => PART.foot + i) : []
+    const all = ca + cb + legs.reduce((n, i) => n + parts[i].holds, 0)
+    const now = () => ((t[a] + side * skew.chest) * ca + (t[b] + side * skew.rump) * cb + legs.reduce((n, i) => n + t[i] * parts[i].holds, 0)) / all
+    const window = {
+      get 0() {
+        return now()
+      },
+      set 0(c: number) {
+        const d = c - now()
+        t[a] += half ? d / 2 : d
+        t[b] += half ? d / 2 : d
+        for (const i of legs) t[i] += d
+        skew.chest += (side * d) / 2
+        skew.rump += (side * d) / 2
+      },
+    } as unknown as Float64Array
+    const area = PRESSED[k.act === 'lie' || k.act === 'sleep' ? 1 : 0] * look.scale ** 2
+    return { heat: { plan: { parts: [{ name: 'side', holds: all, skin: area, sole: 0, bask: 0 }], joins: [] }, t: window, film: heat.film, flows: heat.flows }, part: 0, area }
+  }
+}
 
 /** Which way the sail stands. Never nearer to edge-on than this, seen from here: the least width it shows. */
 const LEAST = 0.88
@@ -279,6 +340,26 @@ function lies(k: K, sense: KinSense) {
   }
 }
 
+/**
+ * The body of a sprawling lizard, with two things of its own: it sits with its rump on the ground and its hind feet beside
+ * it, propped up high in front; and glad it leaps higher than others, for it is the wild one.
+ */
+const lively = (build: SprawlBuild): Plan<Sprawl> => {
+  const plan = sprawl(build)
+  const sits: SprawlBuild = { ...build, low: build.rump * 0.8 - 0.4, stand: build.stand + 1.6 * build.stride, hipR: build.hipR * 0.5, hipL: build.hipL * 1.04 }
+  const leaps: SprawlBuild = { ...build, stride: build.stride * 1.3 }
+  return {
+    ...plan,
+    step(k) {
+      k.p.build = k.act === 'sit' ? sits : k.act === 'glad' ? leaps : build
+      plan.step(k)
+      k.p.build = build
+    },
+  }
+}
+
+/** With less motion its painted warmth is never farther from the true one than this, C: a step and a half of its colours. */
+const SEEN_AT_ONCE = 3
 const step = (look: Look) => (k: K, sense: KinSense) => {
   const o = k.o
   const p = k.p
@@ -288,13 +369,26 @@ const step = (look: Look) => (k: K, sense: KinSense) => {
   const settling = o.settling > 0
   if (settling) o.settling--
   else o.wait += DT * sense.rate
-  // Worked out ten times a second. With less motion a picture is where it belongs at once.
-  if (o.wait >= 0.1 || (still && !settling)) {
+  // Worked out ten times a second. Only a portrait is at once where the warmth belongs: with less motion wished for, it
+  // warms and cools as slowly as ever.
+  const settle = k.intent.settle === true
+  if (o.wait >= 0.1 || (settle && !settling)) {
     lies(k, sense)
     const deep = k.act === 'shake' && k.at > 0.3
-    stepHeat(o.heat, aroundOf(sense, 0.25, { x: k.vx / 60, y: k.vy / 60 }), o, still ? 6 : o.wait)
+    stepHeat(o.heat, aroundOf(sense, 0.25, { x: k.vx / 60, y: k.vy / 60 }), o, settle ? 6 : o.wait)
+    even(o, look, settle ? 6 : o.wait)
     if (deep) for (let i = 0; i < o.heat.film.length; i++) o.heat.film[i] = Math.min(o.heat.film[i], 0.05)
     o.wait = 0
+  }
+  // With less motion wished for, its colours do not creep all the time. They wait, and then all change together.
+  const { shown, skew } = o
+  const m = t.length
+  let off = !still || settle || settling
+  for (let i = 0; i < m && !off; i++) off = Math.abs(shown[i] - t[i]) > SEEN_AT_ONCE
+  if (off || Math.abs(shown[m] - skew.chest) + Math.abs(shown[m + 1] - skew.rump) > SEEN_AT_ONCE) {
+    shown.set(t)
+    shown[m] = skew.chest
+    shown[m + 1] = skew.rump
   }
   p.pep = pepAt((t[PART.back] + t[PART.chest] + t[PART.rump]) / 3)
   p.hot = p.hot ? sense.ground.surfaceC > 34 : sense.ground.surfaceC > 36
@@ -322,7 +416,7 @@ const step = (look: Look) => (k: K, sense: KinSense) => {
     }
   }
   // While the hand lies there the skin under it goes to its warmth, and afterwards back to that of the skin round it.
-  if (k.intent.hand) o.hand.left += (1 - o.hand.left) * (still ? 1 : 1 - Math.exp(-minutes / 0.8))
+  if (k.intent.hand) o.hand.left += (1 - o.hand.left) * (settle ? 1 : 1 - Math.exp(-minutes / 0.8))
   else if (o.hand.left > 0) o.hand.left = o.hand.left < 0.02 ? 0 : o.hand.left * Math.exp(-minutes / HAND_FADE)
 
   // ---- the sail ----
@@ -369,7 +463,13 @@ const step = (look: Look) => (k: K, sense: KinSense) => {
     const from = look.tail
     const m = from.length / 3
     const wag = still ? 0 : k.act === 'glad' ? 0.34 * Math.sin(k.t * 17 - 1) : k.act === 'ask' ? 0.2 * Math.sin(k.t * 6) : p.scene === 'dance' ? 0.2 * Math.sin(k.t * 8) : 0.05 * Math.sin(k.t * 1.1)
-    const wave = still ? 0 : p.moving * mix(0.5, 0.3, p.run)
+    // Going away from us it hangs over the middle of its rump, always, and swings from there to one side and the other.
+    const away = asleep ? 0 : smooth((-sy - 0.55) / 0.35)
+    const wave = still ? 0 : p.moving * mix(0.27, 0.2, p.run)
+    // The faster it steps the less so heavy a tail can follow. From behind its swing is all that one sees of it: there it
+    // swings on at its own pace.
+    o.sway.at = (o.sway.at + Math.min((p.phase - o.sway.was + 1) % 1, 1.7 * DT)) % 1
+    o.sway.was = p.phase
     const droop = clamp(1 - p.pep * 1.6, 0, 0.8) + (k.act === 'lie' || asleep ? 1 : 0)
     const lift = p.run * p.moving * 0.5
     // Coming to us it hangs low behind the body: raised at its side it would look like an arm.
@@ -377,7 +477,7 @@ const step = (look: Look) => (k: K, sense: KinSense) => {
     for (let j = 1; j < m; j++) {
       const q = j / (m - 1)
       // Held aside when it would be hidden, and curled round it in its sleep.
-      const bend = (o.tail * 0.62 * q + (wag + wave * Math.sin(p.phase * TAU - 1.1 - q * 2.2)) * (0.5 + 1.2 * q)) * (1 - 0.55 * front)
+      const bend = (o.tail * 0.62 * q * (1 - away) + (wag + wave * mix(Math.sin(p.phase * TAU - 1.1 - q * 2.2), Math.sin(o.sway.at * TAU - 1.1 - q * 1.6), away)) * (0.5 + 1.2 * q)) * (1 - 0.55 * front)
       if (asleep) {
         // Round its side and up to its nose, flat on the ground.
         const a = Math.PI - 1.45 * q
@@ -391,7 +491,7 @@ const step = (look: Look) => (k: K, sense: KinSense) => {
       rest[j * 3] = f * Math.cos(bend)
       rest[j * 3 + 1] = -f * Math.sin(bend)
       const ground = -p.build.stand + look.tailR[1] + 1.2
-      rest[j * 3 + 2] = mix(from[j * 3 + 2] + lift * -f * 0.5, Math.max(ground, -p.rumpU.x + mix(look.tailR[0], look.tailR[1], q) + 0.4), Math.min(1, Math.max(droop, front * 0.85)))
+      rest[j * 3 + 2] = mix(from[j * 3 + 2] + lift * -f * 0.5, Math.max(ground, -p.rumpU.x + mix(look.tailR[0], look.tailR[1], q) + 0.4), Math.min(1, Math.max(droop, front * 0.85, away * 0.8)))
     }
   }
 }
@@ -407,7 +507,7 @@ const spot3 = [0, 0, 0]
 function draw(ink: Ink, look: Look, k: K, paper: Paper) {
   const { head, mid, chest, rump } = k.frames
   const o = k.o
-  const { t } = o.heat
+  const t = o.shown
   const { build } = look
   const q = o.p
   // A picture changes when a part is a quarter of a degree warmer.
@@ -422,6 +522,11 @@ function draw(ink: Ink, look: Look, k: K, paper: Paper) {
   const hip = T(PART.rump)
   const belly = T(PART.belly)
   const back = T(PART.back)
+  // One side of it may be colder than the other: it leans on something there, or did.
+  const skewC = Math.round(t[o.heat.t.length] * 4) / 4
+  const skewR = Math.round(t[o.heat.t.length + 1] * 4) / 4
+  paper.key(skewC)
+  paper.key(skewR)
 
   // Going away, its head is beyond its shoulders, but always before the sail, or there would be no face to it.
   const headZ = mid.F[2] < -0.3 && k.act !== 'sleep' ? bodyZ - 0.5 : Math.max(head.o[2], bodyZ - 30) + 40
@@ -437,23 +542,27 @@ function draw(ink: Ink, look: Look, k: K, paper: Paper) {
     const fr = fore ? chest : rump
     const r = fore ? build.chest : build.rump
     place(fr, fore ? build.hipF - build.spine / 2 : build.spine / 2 - build.hipR, r * 0.62 * SIDE[i], -r * 0.1, q)
-    const fx = ft.x - rx
-    const fy = ft.y - ry - ft.h * CP
-    const fz = ((ft.y - k.y) / SP) * CP + ft.h * SP
+    // A foot that waves is held up beside its face: a short arm of a lizard, no higher than its brow.
+    const wave = ft.h > 5 * look.scale && !k.air && mid.F[2] > -0.45
+    const high = ft.h > 5 * look.scale && !k.air ? 5 * look.scale + (ft.h - 5 * look.scale) * 0.46 : ft.h
+    // Out at its own side. Seen from the side that is before its face, so there it is held behind its eye.
+    const outward = -SIDE[i] * Math.sin(k.yaw)
+    const fx = wave ? clearOfEyes(look, head, ft.x - rx, Math.sign(outward > 0.5 || outward < -0.5 ? outward : -Math.cos(k.yaw))) : ft.x - rx
+    const fy = ft.y - ry - high * CP
+    const fz = ((ft.y - k.y) / SP) * CP + high * SP
     const [r0, r1] = look.leg
     const ankle = fy - look.foot * 0.9
-    // A foot that waves is held up beside its face.
-    const wave = ft.h > 5 * look.scale && !k.air && mid.F[2] > -0.45
-    // The elbow is out beside the body and as high as the foot lets it be.
-    const kx = mix(q[0], fx, wave ? 0.9 : 0.72)
-    const ky = wave ? q[1] + r0 * 0.6 : mix(q[1], ankle, 0.42)
+    // The elbow is out beside the body and as high as the foot lets it be. In a wave the arm is one soft bow.
+    const kx = mix(q[0], fx, wave ? 0.62 : 0.72)
+    const ky = wave ? Math.max(q[1], fy) + r0 * 0.7 : mix(q[1], ankle, 0.42)
     const near = (fore ? 1 : -1) * mid.F[2] * build.hipF * 0.8 + SIDE[i] * mid.L[2] * build.hipL > 0.5
     const z = wave ? headZ + (mid.F[2] < 0.3 ? 3 : -2) : near ? bodyZ + 3 + fz * 0.05 : bodyZ - 4 + fz * 0.05
     const away = near || wave ? 0 : -0.14
     const foot = T(PART.foot + i)
-    const top = fore ? shoulder : hip
+    const top = fore ? shoulder + SIDE[i] * skewC : hip + SIDE[i] * skewR
     const warm = (s: Spot) => {
-      s.ramp = ink.skin[heatStep(mix(top, foot, clamp(s.along * 1.3 - 0.1, 0, 1)))]
+      s.ramp = ink.skin[heatStep(mix(top, foot, clamp(s.along * 1.4 - 0.3, 0, 1)))]
+      s.t += PALE
     }
     // From behind a dark line parts thighs, rump and tail.
     paper.part({ z, ramp: ink.skin[heatStep(top)], bias: wave ? 0.1 : away, k: 2, shade: wave ? 2 : 1, tint: warm, thin: true, soft: !wave && mid.F[2] > -0.5 })
@@ -483,9 +592,13 @@ function draw(ink: Ink, look: Look, k: K, paper: Paper) {
     const f = clamp(s.f / long, -1, 1)
     const u = clamp(s.u / build.chest, -1, 1)
     const flank = mix(hip, shoulder, (f + 1) / 2)
-    const g = u < 0 ? mix(flank, belly, Math.min(1, -u * 1.5)) : mix(flank, back, Math.min(1, u * 1.4))
+    const side = mix(skewR, skewC, (f + 1) / 2) * clamp((s.l / build.chest) * 1.8, -1, 1) * (1 - 0.8 * Math.max(0, u))
+    const g = side + (u < 0 ? mix(flank, belly, Math.min(1, -u * 1.5)) : mix(flank, back, Math.min(1, u * 1.4)))
     // The same warmth everywhere, but a paler belly, and a back with four dark saddles.
     s.ramp = (u < -0.3 && f > -0.7 ? ink.jaw : ink.skin)[heatStep(g)]
+    // In one even warmth, too, its back is a tone apart from what is under it.
+    if (u > 0.25) s.t -= DUSK
+    else if (u < -0.3) s.t += PALE
     if (u > 0.2) {
       const q = Math.abs((((f + 1) * 2) % 1) - 0.5)
       if (q < (u - 0.2) * 0.42) s.t -= 0.22
@@ -499,11 +612,13 @@ function draw(ink: Ink, look: Look, k: K, paper: Paper) {
   // ---- tail ----
   const tail = k.strands[0].p
   const n = tail.length / 3
+  // Seen from behind it points at us. It is thinner there and soon comes to its tip, or it would look like a third leg.
+  const slim = asleep ? 0 : smooth((-rump.F[2] - 0.3) / 0.4)
   tubeAt.length = 0
-  for (let j = 0; j < n; j++) tubeAt.push(tail[j * 3], tail[j * 3 + 1], tail[j * 3 + 2], mix(look.tailR[0], look.tailR[1], Math.pow(j / (n - 1), 0.8)))
+  for (let j = 0; j < n; j++) tubeAt.push(tail[j * 3], tail[j * 3 + 1], tail[j * 3 + 2], mix(look.tailR[0], look.tailR[1], Math.pow(j / (n - 1), mix(0.8, 0.62, slim))) * (1 - 0.2 * slim))
   const mids = T(PART.tail)
   const tip = T(PART.tip)
-  paper.part({ z: asleep ? bodyZ + 6 : rump.F[2] < -0.12 ? bodyZ + 1.5 : bodyZ - 6, ramp: ink.skin[heatStep(mids)], k: 1.5, shade: 1, thin: true, tint: (s) => {
+  paper.part({ z: asleep ? bodyZ + 6 : rump.F[2] < -0.6 ? bodyZ + 9 : rump.F[2] < -0.12 ? bodyZ + 1.5 : bodyZ - 6, ramp: ink.skin[heatStep(mids)], k: 1.5, shade: 1, bias: rump.F[2] < -0.6 ? 0.12 : 0, thin: true, tint: (s) => {
     s.ramp = ink.skin[heatStep(s.along < 0.45 ? mix(hip, mids, s.along / 0.45) : mix(mids, tip, (s.along - 0.45) / 0.55))]
   } })
   paper.tube(tubeAt, n, 3)
@@ -533,6 +648,7 @@ function draw(ink: Ink, look: Look, k: K, paper: Paper) {
   }
   const neck = -hf * 0.35
   paper.part({ z: hz, ramp: face, k: 2.6, grad: 0.1, shade: 3, frame: head, group: 1, tint: (s) => {
+    s.t += PALE
     // The top of its head is in the Sun as its back is.
     if (s.u > 0) s.ramp = ink.skin[heatStep(hot + (back - shoulder) * 0.8 * Math.min(1, s.u / hu))]
     // Under its long smile everything is paler.
@@ -547,6 +663,25 @@ function draw(ink: Ink, look: Look, k: K, paper: Paper) {
   haze(ink, look, k, paper, hz + 9)
 }
 
+/**
+ * Where a waving hand is held so that both eyes are seen, with two px and more between them and it. `side`: 1 if it
+ * goes to the right of them, -1 to the left.
+ */
+function clearOfEyes(look: Look, head: Frame, x: number, side: number): number {
+  const { at, out, w } = look.eye
+  const wide = w / 2 + look.foot * 1.55 + 4.4
+  let to = x
+  for (const e of [-1, 1]) {
+    if (Math.cos(out) * head.F[2] + Math.sin(out) * e * head.L[2] + 0.1 * head.U[2] < 0.26) continue
+    const eye = head.o[0] + at[0] * head.F[0] + at[1] * e * head.L[0] + at[2] * head.U[0]
+    if ((to - eye) * side < wide) to = eye + side * wide
+  }
+  return to
+}
+
+/** By how much lighter its legs, belly and face are drawn than its flanks, and by how much darker its back, at every warmth. */
+const PALE = 0.13
+const DUSK = 0.16
 /** The leaves of its crown: which way each points on the head, forward, right and up, and how long it is. */
 const CROWN = [[-0.42, 0, 0.92, 1], [-0.3, -0.62, 0.74, 1], [-0.3, 0.62, 0.74, 1], [-0.52, -0.92, 0.12, 0.85], [-0.52, 0.92, 0.12, 0.85]]
 /** A few lighter scales on its flanks and back, always at the same places. */
@@ -574,8 +709,11 @@ function sail(ink: Ink, look: Look, k: K, paper: Paper, z: number, T: (i: number
   const way = snap(o.stands.x, TAU / 72)
   aimFrame(fr, way, 0, 0)
   // Just as it swings over from one side to the other it is thin, but it is there.
-  if (Math.abs(fr.F[0]) < 0.16) fr.F[0] = fr.F[0] < 0 ? -0.16 : 0.16
-  const fold = Math.round(o.fold.x * 32) / 32
+  if (Math.abs(fr.F[0]) < 0.32) fr.F[0] = fr.F[0] < 0 ? -0.32 : 0.32
+  // Half shut (a cold morning) it is still a fan with points, about two thirds as wide as in the Sun: so the first part of
+  // the way does little, and the last lays it down along the back.
+  const drawn = o.fold.x > 0 ? Math.pow(Math.min(1, o.fold.x), 1.6) + Math.max(0, o.fold.x - 1) : o.fold.x
+  const fold = Math.round(drawn * 32) / 32
   const shut = clamp(fold, 0, 1)
   // Shut, it lies on top of its back.
   const side = mid.L[2] >= 0 ? 1 : -1
@@ -685,7 +823,7 @@ function sail(ink: Ink, look: Look, k: K, paper: Paper, z: number, T: (i: number
     const b = angles[i + 1]
     const gap = b - a
     const low = Math.min(longs[i], longs[i + 1])
-    const l = low * mix(0.96, deep, clamp((gap / wide) ** 2 * 1.1 - 0.1, 0, 1))
+    const l = low * mix(0.96, deep, clamp(((gap / wide) * r - 0.35 * r) / (0.3 * r), 0, 1))
     at(a + gap * 0.2, mix(l, longs[i], 0.36))
     at(a + gap * 0.5, l)
     at(a + gap * 0.8, mix(l, longs[i + 1], 0.36))
@@ -736,7 +874,8 @@ function print(ink: Ink, look: Look, k: K, p: Paper, warmth: (e: number) => numb
   const g = warmth(0.62)
   const s = heatStep(mix(g, HAND_C, left))
   if (s === heatStep(g)) return
-  const c = ink.p.of(ink.skin[s], 3)
+  // On a warmer sail it is dark in the folds too.
+  const c = ink.p.of(ink.skin[s], s < heatStep(g) ? 2 : 3)
   for (let j = 0; j < rows.length; j++)
     for (let i = 0; i < rows[j].length; i++) {
       const X = x + (flip ? rows[j].length - 1 - i : i)
@@ -747,7 +886,7 @@ function print(ink: Ink, look: Look, k: K, p: Paper, warmth: (e: number) => numb
 /** Air that is much warmer than the rest wavers as it rises. Only over the hottest part, and only when it is hot. */
 const HAZE_C = 36
 function haze(ink: Ink, look: Look, k: K, paper: Paper, z: number) {
-  const { t } = k.o.heat
+  const t = k.o.shown
   const hot = Math.max(t[PART.rim], t[PART.back])
   if (hot < HAZE_C || k.act === 'sleep') return
   const time = k.intent.still ? 0 : Math.floor(k.t * 7)
@@ -836,14 +975,14 @@ function design(stage: Stage, _seed: number, own?: unknown): Design<Sprawl, Livi
   return {
     pal: ink.p,
     size: look.size,
-    plan: sprawl(look.build),
+    plan: lively(look.build),
     strands: [{ on: 'tail', rest: look.tail, k0: 620, k1: 300, damp: 11, drag: 1.4, weight: 14, flap: 0.12 }],
     make: (k) => {
       const plan = lizard(look.scale)
       const m = plan.parts.length
       const o: Living = {
-        heat: newHeat(plan, k.sense.airC), wait: 0, settling: 50, ground: new Float64Array(m), under: new Float64Array(m), sunny: new Float64Array(m),
-        fold: s0(), stands: s0(sailWay(k)), lean: s0(), trail: s0(), tail: 0, sail: frame(), bare: new Float64Array(m).fill(1), drops: [], dropIn: 0.3, hand: { left: 0 }, seen: [], p: new Float64Array(12),
+        heat: newHeat(plan, k.sense.airC), skew: { chest: 0, rump: 0 }, shown: new Float64Array(m + 2), wait: 0, settling: 50, ground: new Float64Array(m), under: new Float64Array(m), sunny: new Float64Array(m),
+        fold: s0(), stands: s0(sailWay(k)), lean: s0(), trail: s0(), tail: 0, sway: { at: 0, was: 0 }, sail: frame(), bare: new Float64Array(m).fill(1), drops: [], dropIn: 0.3, hand: { left: 0 }, seen: [], p: new Float64Array(12),
       }
       k.o = o
       if (kept && kept.length === m) o.heat.t.set(kept)
@@ -858,6 +997,7 @@ function design(stage: Stage, _seed: number, own?: unknown): Design<Sprawl, Livi
       return o
     },
     step: step(look),
+    warmth: touching(look),
     draw: (paper, k) => draw(ink, look, k, paper),
   }
 }
@@ -869,12 +1009,12 @@ export const ember: Family = {
   grown: 'Noonsail',
   reading: 'Its colours show how warm each part of it is, from dark blue when cold to bright yellow when hot.',
   late: [
-    'It makes no heat of its own. Every bit came from the ground, the Sun or the air.',
+    'It makes no heat of its own. Every bit came from the Sun, the air or something warm that touched it.',
     'On a warm rock in the shade its belly warms first. In the Sun its sail does, most of all when it stands side on to the Sun.',
     'Your hand is warm too. Lay it on a cold sail, and its print stays there for a while and slowly fades.',
     'The river takes warmth away much faster than air that is just as cold.',
-    'If it leans on a cold rock it grows darker, and the rock grows warmer by the same heat.',
-    'The grown one takes longer to warm up, and longer to cool down.',
+    'If it leans on a cold rock, that side of it grows darker first, and the rock gets the very same heat.',
+    'If it is all one colour, everything round it is equally warm. The grown one takes longer to change.',
     'A real lizard this warm does not shine. The glow is a picture of its warmth.',
     'Long ago there were animals with a sail on their back. Whether they warmed themselves with it is still argued about.',
     'Some real desert lizards lift their feet in turns when the sand is too hot. It does the same.',

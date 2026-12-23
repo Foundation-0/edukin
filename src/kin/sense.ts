@@ -26,7 +26,7 @@ import { compassAt, type Compass } from '../physics/compass'
 import { forcingAt } from '../physics/heat'
 import type { Vec } from '../physics/num'
 import type { Heard } from '../physics/sound'
-import { bedOf, surfaceC, TOUCH_K, waterK, type Bed } from '../physics/surface'
+import { bedExcess, bedOf, surfaceC, TOUCH_K, waterK, type Bed } from '../physics/surface'
 import type { Fields, GroundKind } from '../physics/types'
 import { limpOf } from '../physics/wilt'
 
@@ -48,6 +48,8 @@ export interface KinSense {
   wind(z: number, dx?: number, dy?: number): Vec
   /** Air rising there, m/s, never below 0. */
   rise(z: number, dx?: number, dy?: number): number
+  /** The wind over the whole valley as the weather has it, m/s. The rocks cool by this one. A body asks `wind` at its place. */
+  breeze: number
   /** Air temperature in the shade, C, and the temperature at which it would drip, C. */
   airC: number
   dewPointC: number
@@ -70,6 +72,12 @@ export interface KinSense {
     surfaceC: number
     /** How well heat crosses from it, W per m^2 and degree. */
     touchK: number
+    /**
+     * The temperature of bare rock that lies here, C, whatever is under its feet: the same number the lens gives for the
+     * rocks. And what it was ten game minutes ago, so that a rock that is carried about can follow it (`stepShell`).
+     */
+    rockC: number
+    rockWas: number
     /** Wet from recent rain, 0 to 1. */
     wet: number
     /** Uphill gradient, metres of rise per metre. */
@@ -93,10 +101,18 @@ export interface KinSense {
     height: number
     /** 0 at night, 1 with the Sun 6 degrees up: for looks. */
     day: number
-    /** How much of the direct Sun reaches the kin, 0 in shade or under cloud to 1. */
+    /**
+     * How much of the direct Sun reaches the kin, 0 in shade or under cloud to 1: for looks, and for what opens or turns
+     * to the light. Shade AND cloud are taken off already.
+     */
     lit: number
-    /** Sunlight on a face turned straight to the Sun here, W/m^2. */
+    /**
+     * Sunlight on a face turned straight to the Sun here, W/m^2. Shade AND cloud are taken off already: never multiply it
+     * by `lit` or by `cover`, or both count twice. Only the angle of the face is missing, and `sunOn` puts it in.
+     */
     beam: number
+    /** The same on level ground, W/m^2, ready for use: what the ground and the rocks here get. */
+    flat: number
   }
   moon: {
     /** 0 new, 0.25 first quarter, 0.5 full, 0.75 last quarter. The almanac's own. */
@@ -136,6 +152,7 @@ export interface SenseAt extends Vec {
   sounds?: readonly Heard[]
 }
 
+const VALLEY = { altitude: 0 }
 const QUIET: readonly Heard[] = Object.freeze([])
 /** The Sun this high gives its whole daylight to the picture, degrees. */
 const DAY_FULL = 6
@@ -168,7 +185,13 @@ function valleyWide(m: number, seed: number) {
     soil: soilMoisture(m, seed),
     dew: dewAt(m, seed),
     storm: stormNear(m, seed),
-    // The light the ground gets, before a low Sun spreads it out.
+    breeze: forcingAt(m, seed).wind,
+    // Bare rock over the air, now and ten minutes ago, and how much colder the air was then, K.
+    rock: bedExcess('rock', m, seed),
+    rockWas: bedExcess('rock', m - 10, seed),
+    cooler: airTemperature(m - 10, seed, VALLEY) - airTemperature(m, seed, VALLEY),
+    // The light the ground gets, and the same before a low Sun spreads it out.
+    flat: forcingAt(m, seed).sun,
     beam: sky.sunny ? forcingAt(m, seed).sun / Math.max(0.07, Math.sin((sky.sun.elevation * Math.PI) / 180)) : 0,
   }
 }
@@ -209,12 +232,15 @@ export function senseOf(w: SenseWorld, at: SenseAt): KinSense {
     rainDay: v.rainDay,
     rainWeek: v.rainWeek,
     dew: v.dew,
+    breeze: v.breeze,
     cover: sky.weather.cover,
     ground: {
       kind: on === 'rock' ? 'rock' : on === 'plank' ? 'path' : g.kind,
       bed,
       surfaceC: surfaceC(bed, m, seed, airC, open),
       touchK: TOUCH_K[bed],
+      rockC: airC + (open === 1 ? v.rock : bedExcess('rock', m, seed, open)),
+      rockWas: airC + v.cooler + (open === 1 ? v.rockWas : bedExcess('rock', m - 10, seed, open)),
       wet: g.wet,
       slope: on ? { x: 0, y: 0 } : g.slope,
       grip: g.grip,
@@ -227,6 +253,8 @@ export function senseOf(w: SenseWorld, at: SenseAt): KinSense {
       day: clamp(el / DAY_FULL),
       lit: reach * (1 - sky.weather.cover),
       beam: reach * v.beam,
+      // As in surface.ts: 0.18 of the light comes from the sky all round and reaches the shade too; under cloud all of it does.
+      flat: v.flat * (1 - (1 - open) * (1 - 0.18) * (1 - clamp(sky.weather.cover))),
     },
     moon: {
       phase: sky.moon.phase,
@@ -259,6 +287,17 @@ export function aroundOf(s: KinSense, z = 0.25, own: Vec = { x: 0, y: 0 }): Arou
   }
 }
 
+/**
+ * The sunlight on a face of the body here, W/m^2: cloud, shade and the slant of the face are in it once each. The way the
+ * face looks is given on the map (`east`, `south`) and `up`, of length 1. Nothing comes to a face turned from the Sun.
+ */
+export function sunOn(s: KinSense, east: number, south: number, up: number): number {
+  const a = (s.sun.bearing * Math.PI) / 180,
+    h = (s.sun.height * Math.PI) / 180
+  if (h <= 0) return 0
+  return s.sun.beam * Math.max(0, east * Math.sin(a) * Math.cos(h) - south * Math.cos(a) * Math.cos(h) + up * Math.sin(h))
+}
+
 /** How limp a soft leaf hangs here if it stays like this, 0 to 1. Move toward it with `limpStep` (src/physics/wilt.ts). */
 export const limpHere = (s: KinSense): number => limpOf(s.ground.soil, s.airC, s.dewPointC, s.sun.lit)
 
@@ -278,6 +317,7 @@ export function calmSense(over: SensePart = {}): KinSense {
     hour: 12,
     wind: () => ({ x: 1.6, y: 0 }),
     rise: () => 0,
+    breeze: 2.6,
     airC: 17,
     dewPointC: 8.5,
     humidity: 57,
@@ -288,10 +328,10 @@ export function calmSense(over: SensePart = {}): KinSense {
     dew: 0,
     cover: 0.2,
     ground: {
-      kind: 'grass', bed: 'grass', surfaceC: 22, touchK: TOUCH_K.grass, wet: 0, slope: { x: 0, y: 0 }, grip: 1, soil: 0.35,
+      kind: 'grass', bed: 'grass', surfaceC: 22, touchK: TOUCH_K.grass, rockC: 31, rockWas: 31, wet: 0, slope: { x: 0, y: 0 }, grip: 1, soil: 0.35,
     },
     water: { depth: 0, tempC: 11.5, flow: { x: 0, y: 0 } },
-    sun: { bearing: 180, height: 56, day: 1, lit: 0.8, beam: 860 },
+    sun: { bearing: 180, height: 56, day: 1, lit: 0.8, beam: 860, flat: 713 },
     moon: { phase: 0.25, lit: 0.5, side: 1, bearing: 90, height: 0 },
     compass: { bearing: 0, swing: 0, pull: 1, metres: 100, steps: 167 },
     charge: 0.2,

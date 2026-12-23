@@ -8,61 +8,124 @@
  * No clock, no unseeded chance: the same wishes and the same air give the same film. `kinPixels` needs no page.
  */
 import { CP, DT, SP, clamp } from './math'
-import { makeKin, stepOnce } from './body'
+import { makeKin, stepOnce, wish } from './body'
 import { FAMILIES, type KinId } from './families'
+import type { HeatBody } from '../physics/bodyheat'
 import { Paper } from './paper'
 import { calmSense, type KinSense } from './sense'
+import { stepTouch } from './touch'
+import { PACES, pace, type Turns } from './turns'
 import type { Act, Intent, Kin, Mood, Pixels, ShadowPicture, Stage } from './types'
 
 export { FAMILIES, type KinId } from './families'
 export { intentOf } from './intent'
 export { STAGES } from './types'
-export type { Act, Family, Intent, Kin, Mood, Pixels, Stage } from './types'
+export type { Act, Family, Intent, Kin, Mood, Pixels, Rock, Stage, Touch } from './types'
 export { calmSense, senseOf, type KinSense } from './sense'
+export { newRock, rockNow } from './touch'
+export { lowGround } from './families/volt'
+export { newTurns, type Turns } from './turns'
 export { BED_WORDS, ROOM, bedOf, layBed, slipNow, type BedKind, type StoneBed, type StoneOwn } from './beds'
 
 export function newKin(id: KinId, stage: Stage, seed: number, own?: unknown, at?: Partial<Intent>, sense: KinSense = calmSense()): Kin {
   const family = FAMILIES[id]
   if (!family) throw new Error(`No such kin: ${id}`)
-  return makeKin(id, stage, seed, family.design(stage, seed, own), sense, at)
+  return makeKin(id, stage, seed, family.design(stage, seed, own), sense, at, own)
 }
 
-/** Moves it on. What is less than a step is kept for the next time; a long wait is not made up for. */
+/**
+ * Moves it on. What is less than a step is kept for the next time. In a long wait its legs do not run on, but its warmth
+ * and all else that goes by the clock of the valley does (`catchUp`).
+ *
+ * If no step falls due (a screen quicker than 60 Hz) nothing at all changes: the wish and the air it goes by are always
+ * those of its last step, so that body, wish and picture fit each other. The wish is copied; yours stays your own.
+ */
 export function stepKin(k: Kin, dt: number, intent: Intent, sense: KinSense) {
-  k.intent = intent
-  k.sense = sense
-  // Between two calls a few game minutes go by at most. More, and the child has slept or waited.
-  const gone = Math.abs(sense.minute - k.minute)
+  const due = k.over + Math.max(0, dt || 0)
+  k.over = Math.min(due, DT * 4)
+  k.lost += due - k.over
+  if (k.over < DT - 1e-7) return
+  k.intent = wish(intent)
+  const gone = sense.minute - k.minute
   k.minute = sense.minute
-  if (gone > JUMP) catchUp(k, gone)
-  k.over = Math.min(k.over + dt, DT * 4)
+  // What the clock has gone on more than its body will now. Mostly nothing; much if the child has slept or waited, and a
+  // little in every picture if the machine is slow. A clock that is set back is a wait like any other.
+  const lives = Math.floor((k.over + 1e-7) / DT) * DT * sense.rate
+  k.owed = Math.max(-0.2, k.owed + (gone < -JUMP ? -gone : gone) - lives)
+  const missed = k.owed > JUMP ? Math.min(k.owed, MEMORY) : 0
+  k.sense = missed ? { ...sense, minute: sense.minute - missed } : sense
   while (k.over >= DT - 1e-7) {
     k.over -= DT
     stepOnce(k)
   }
+  if (!missed) return
+  catchUp(k, missed, sense)
+  k.owed = 0
 }
 
-/** Game minutes between two calls that count as a jump of the clock, and the longest that a body remembers. */
-const JUMP = 6
+/** The living numbers besides what it was given: how warm it is, and what it drank. */
+const live = (k: Kin): Record<string, unknown> => {
+  const own = k.design.own?.(k)
+  if (own !== undefined) return own as Record<string, unknown>
+  const o = k.o as { heat?: { t?: Float64Array }; drunk?: number } | undefined
+  return {
+    ...(k.own as object | undefined),
+    ...(o?.heat?.t ? { warm: Array.from(o.heat.t, (t) => Math.round(t * 100) / 100) } : {}),
+    ...(typeof o?.drunk === 'number' ? { drunk: Math.round(o.drunk * 1e4) / 1e4 } : {}),
+  }
+}
+/**
+ * What belongs to this very one now, to be saved: what it was given, with its warmth and what it drank as they are. Plain
+ * numbers and lists, and a copy. `newKin(id, stage, seed, ownOf(k))` goes on from there.
+ */
+export const ownOf = (k: Kin): unknown => JSON.parse(JSON.stringify(live(k)))
+
+/**
+ * It grows up (or gets a new bed in its shell, with an `own` that has one more): a new body in the same place, turned the
+ * same way, doing the same, as warm and as full as the old one was. Use the new one from now on; whoever leans on the old
+ * one (`Intent.touch`) has to be told of it.
+ */
+export function regrow(k: Kin, stage: Stage, own?: unknown): Kin {
+  const keep = own === undefined ? live(k) : { ...live(k), ...(own as object) }
+  const n = newKin(k.id as KinId, stage, k.seed, keep, { ...k.intent, x: k.x, y: k.y, facing: k.yaw }, k.sense)
+  n.intent = k.intent
+  const [a, b] = [k, n].map((q) => (q.o as { heat?: HeatBody } | undefined)?.heat)
+  // Also in a kin that takes no warmth from its `own`.
+  if (a?.plan && b?.plan && a.t.length === b.t.length) {
+    b.t.set(a.t)
+    b.film.set(a.film)
+  }
+  // While it fell into place it stood in the river as well.
+  const [c, d] = [k, n].map((q) => q.o as { drunk?: number } | undefined)
+  if (typeof c?.drunk === 'number' && typeof d?.drunk === 'number') d.drunk = c.drunk
+  n.minute = k.minute
+  n.owed = k.owed
+  n.over = k.over
+  return n
+}
+
+/** So many game minutes that it has not lived through are made up for, and the longest that a body remembers. */
+const JUMP = 1
 const MEMORY = 360
 /**
  * The clock has jumped. All that runs on game minutes in a body (warmth, drying, wilting) lives through what it missed,
  * in the air that there is now, so that it does not go on telling of last night.
  */
-function catchUp(k: Kin, gone: number) {
+function catchUp(k: Kin, all: number, sense: KinSense) {
   const { step } = k.design
-  if (!step) return
-  const { sense, intent } = k
-  const n = 24
-  const fast: KinSense = { ...sense, rate: (Math.min(gone, MEMORY) * 60) / n }
+  const { intent } = k
+  // At most two and a half minutes in each step. In sixes: some work their warmth out in every sixth step.
+  const n = 6 * Math.max(2, Math.ceil(all / 15))
+  const fast: KinSense = { ...sense, rate: (all * 60) / n }
   k.sense = fast
-  // Standing in place. Moving air and leaps are of the moment and not of the hours.
+  // Standing in place. Moving air and leaps are of the moment and not of the hours. And it is not `still`: that never
+  // means that time goes faster.
   k.intent = { ...intent, vx: 0, vy: 0, still: false }
-  for (let i = 0; i < n; i++) step(k, fast)
-  // What is eased from day to day is there at once, as with less motion.
-  k.sense = { ...sense, rate: 0 }
-  k.intent = { ...intent, still: true }
-  step(k, k.sense)
+  for (let i = 1; i <= n; i++) {
+    fast.minute = sense.minute - all * (1 - i / n)
+    step?.(k, fast)
+    stepTouch(k, all / n)
+  }
   k.sense = sense
   k.intent = intent
 }
@@ -77,15 +140,21 @@ interface Shown {
   wade: number
   sun: number
   late: boolean
-  /** When the shadow was made; in which turn the picture on the canvas was painted, and where. */
+  /** When the shadow was made; in which step the picture on the canvas was painted, and where. */
   dark0: number
   t: number
+  /** How many pixels the last painting changed, how many steps more it can wait since little moves, and what its face said. */
+  moved: number
+  rest: number
+  said: number
   x: number
   y: number
   /** From where to where the last picture reached in each row. */
   from: Int16Array
   to: Int16Array
   bits?: Uint8Array
+  /** The last shadow, as it lies in `bits`. */
+  dark1?: ShadowPicture
   canvas?: Canvas
   light?: Canvas
   dark?: Canvas
@@ -104,11 +173,13 @@ export function kinPixels(k: Kin, force = false): Pixels {
   let s = shown.get(k)
   if (!s) {
     const px = new Uint32Array(paper.n)
-    s = { px, glow: new Uint32Array(paper.n), wade: 0, sun: -1, late: false, dark0: -9, t: -9, x: 0, y: 0, put: -1, from: new Int16Array(paper.h), to: new Int16Array(paper.h), box: [paper.w, paper.h, 0, 0], pic: { w: paper.w, h: paper.h, ox: paper.ox, oy: paper.oy, px, n: 0 } }
+    s = { px, glow: new Uint32Array(paper.n), wade: 0, sun: -1, late: false, dark0: -9, t: -9, moved: 0, rest: 0, said: 0, x: 0, y: 0, put: -1, from: new Int16Array(paper.h), to: new Int16Array(paper.h), box: [paper.w, paper.h, 0, 0], pic: { w: paper.w, h: paper.h, ox: paper.ox, oy: paper.oy, px, n: 0 } }
     shown.set(k, s)
   }
-  const lift = Math.round(k.h)
-  s.pic.oy = paper.oy + lift
+  // How high it is drawn, and how high it is over what it stands on, where its shadow lies.
+  const high = Math.round(k.h)
+  const lift = Math.max(0, high - Math.round(k.floor))
+  s.pic.oy = paper.oy + high
   const y0 = paper.y0
   const y1 = paper.y1
   const { from, to } = s
@@ -123,6 +194,7 @@ export function kinPixels(k: Kin, force = false): Pixels {
   const level = Math.round(Math.max(0, k.wade - (k.h - k.z)) * 2) / 2
   const done = paper.finish(force)
   let news = false
+  s.moved = 0
   if (done || level !== s.wade) {
     s.wade = level
     news = words(paper, s, y0, y1, level)
@@ -135,15 +207,16 @@ export function kinPixels(k: Kin, force = false): Pixels {
   const away = ((sun.bearing + 180) * Math.PI) / 180
   const kx = Math.round(Math.sin(away) * long * 32) / 32
   const ky = Math.round(-Math.cos(away) * long * 32) / 32
-  const at = level ? -7 : kx * 1000 + ky * 7 + lift * 0.37
+  const at = level ? -7 : kx * 1000 + ky * 7 + lift * 0.37 + (high - lift) * 0.011
   // The shadow is made anew for every second picture only: it is one step late then, which nobody sees.
   const due = news || s.late
   s.late = news && !s.late && s.pic.shadow !== undefined && at === s.sun && !force && k.t - s.dark0 < DT * 2.5
   if ((due && !s.late) || at !== s.sun) {
     s.sun = at
     s.dark0 = k.t
-    s.pic.shadow = level ? undefined : shadowOf(paper, s, k, kx, ky, lift)
-    k.shadowAt = s.pic.shadow
+    s.dark1 = level ? undefined : shadowOf(paper, s, k, kx, ky, lift)
+    // On the ground, or on top of the rock.
+    s.pic.shadow = s.dark1 && { ...s.dark1, oy: s.dark1.oy + high - lift }
     if (!news) s.pic.n++
   }
   return s.pic
@@ -156,7 +229,7 @@ function words(p: Paper, s: Shown, y0: number, y1: number, level: number): boole
   const lut = pal.words
   const glow = pal.glow
   let shines = false
-  let news = false
+  let news = 0
   for (let y = Math.min(y0, p.y0), end = Math.max(y1, p.y1); y < end; y++)
     // What this picture has in the row, or the last one had.
     for (let i = y * w + Math.min(s.from[y], p.from[y]), e = y * w + Math.max(s.to[y], p.to[y]); i < e; i++) {
@@ -170,12 +243,13 @@ function words(p: Paper, s: Shown, y0: number, y1: number, level: number): boole
       }
       if (px[i] !== v) {
         px[i] = v
-        news = true
+        news++
       }
       gl[i] = g
     }
   s.pic.glow = shines ? gl : undefined
-  return news
+  s.moved = news
+  return news > 0
 }
 const through = (c: number) => {
   // Seen through river water: 0.45 of itself, the rest #2f8fd0.
@@ -236,11 +310,13 @@ function tidy(bits: Uint8Array, box: number[]) {
     }
 }
 const ROUND = [-1, 1, -SW, SW]
+/** So high over the ground, px, it is a leap. */
+const LEAP = 14
 /** The colour of the shadow picture. The game lays its own light over it; what counts is where it is. */
 const DARK = 0xff3c3214
 function shadowOf(p: Paper, s: Shown, k: Kin, kx: number, ky: number, lift: number): ShadowPicture {
   const bits = (s.bits ??= new Uint8Array(SW * SH))
-  const was = k.shadowAt
+  const was = s.dark1
   if (was) for (let y = 0; y < was.h; y++) bits.fill(0, (y + SH / 2 - was.oy) * SW + SW / 2 - was.ox, (y + SH / 2 - was.oy) * SW + SW / 2 - was.ox + was.w)
   const box = [SW, SH, 0, 0]
   p.shadow(bits, SW, SH, SW / 2, SH / 2, 0, 0, lift, box, true)
@@ -258,7 +334,10 @@ function shadowOf(p: Paper, s: Shown, k: Kin, kx: number, ky: number, lift: numb
       if (y + SH / 2 >= box[3]) box[3] = y + SH / 2 + 1
     }
   }
-  if (kx || ky) p.shadow(bits, SW, SH, SW / 2, SH / 2, kx, ky, lift, box)
+  // In a leap that patch is the only shadow. The one the Sun throws draws in under the body as it leaves the ground: far
+  // away from it, and in pieces, it would say nothing but that the ground is dirty.
+  const stays = 1 - lift / LEAP
+  if ((kx || ky) && stays > 0) p.shadow(bits, SW, SH, SW / 2, SH / 2, kx * stays, ky * stays, lift, box)
   tidy(bits, box)
   const [x0, y0, x1, y1] = box
   if (x1 <= x0) return { w: 1, h: 1, px: new Uint32Array(1), ox: 0, oy: 0 }
@@ -298,20 +377,63 @@ const put = (c: Canvas, px: Uint32Array, w: number, h: number) => pen(c).putImag
  *
  * `every` 2 is for a slow machine: it is painted at every second step at most, and in between it stays where it stood,
  * so that its feet do not slip. `every` 0 lets each choose for itself, and suits all but the one the child looks at: at
- * every second step while it moves about, at every third while it stands, sits or sleeps.
+ * every second step while it moves about, at every third while it stands, sits or sleeps, and seldomer while only its
+ * breath and a little wind move it. If the page shows several, `paintKins` does all this by itself.
  */
 export function paintKin(k: Kin, every = 1): Painted {
-  if (every < 1) every = k.speed > 6 || k.air || k.act === 'glad' || k.act === 'shake' ? 2 : 3
+  const s = shown.get(k)
+  if (!s?.canvas) return show(k, true)
+  const now = stepOf(k)
+  if (every < 1) return show(k, now - s.t >= wants(k, s) || (now > s.t && saysOf(k) !== s.said))
+  // Each has its own turn, by its seed, so that not all are painted in the same frame.
+  const n = Math.max(1, Math.round(every))
+  return show(k, Math.floor((now + k.seed) / n) !== Math.floor((s.t + k.seed) / n))
+}
+
+/**
+ * The pictures of all who are on the page, in the order of `kin`: the watched one is painted at every step, the others in
+ * turns. Call it once in each frame, with the time from the last frame to this one in ms and the same `turns` each time.
+ */
+export function paintKins(turns: Turns, kin: readonly Kin[], watched: Kin | undefined, ms: number): Painted[] {
+  pace(turns, ms)
+  const slower = PACES[turns.pace]
+  const steps = clamp(Math.round(ms / (DT * 1000)), 1, 4)
+  const due = new Map<Kin, number>()
+  let room = 0
+  for (const k of kin) {
+    const s = shown.get(k)
+    if (k === watched || !s?.canvas) continue
+    const want = wants(k, s) * slower
+    room += Math.min(1, steps / want)
+    const wait = (stepOf(k) - s.t) / want
+    // A new face, a turn of the head and the lids do not wait for long, and come first.
+    if (wait > 0 && saysOf(k) !== s.said) due.set(k, wait + 1)
+    else if (wait >= 1) due.set(k, wait)
+  }
+  // Most often this is one or two.
+  const now = new Set([...due.keys()].sort((a, b) => due.get(b)! - due.get(a)!).slice(0, Math.ceil(room - 1e-6)))
+  return kin.map((k) => (k === watched ? paintKin(k, turns.pace === PACES.length - 1 ? 2 : 1) : show(k, now.has(k))))
+}
+const stepOf = (k: Kin) => Math.round(k.t / DT)
+/** After how many steps it wants a new picture. */
+const wants = (k: Kin, s: Shown) => (k.speed > 6 || k.air || k.act === 'glad' || k.act === 'shake' ? 2 : 3 + s.rest)
+/** What a child would miss if it came late: what it does, its face, its lids, and where it looks. */
+const saysOf = (k: Kin) =>
+  ((((Math.round(k.blink * 2) * 8 + MOUTHS.indexOf(k.face.mouth) + 1) * 2 + (k.face.glad ? 1 : 0)) * 5 + k.gazeX + 2) * 5 + k.gazeY + 2) * 32 + ACTS.indexOf(k.act)
+const ACTS: readonly Act[] = ['stand', 'sit', 'lie', 'sleep', 'glad', 'ask', 'shake', 'eat', 'sniff', 'listen', 'stretch', 'hold', 'crouch']
+/** Fewer changed pixels than this are breath, or a lock in the wind. */
+const LITTLE = 40
+
+function show(k: Kin, now: boolean): Painted {
   const x = Math.round(k.x)
   const y = Math.round(k.y)
-  const had = shown.get(k)
-  // Each has its own turn, by its seed, so that not all are painted in the same frame.
-  const turn = Math.floor((Math.round(k.t / DT) + k.seed) / every)
-  const wait = every > 1 && had?.canvas !== undefined && turn === had.t
-  const p = wait ? had.pic : kinPixels(k)
+  const fresh = now || !shown.get(k)?.canvas
+  const p = fresh ? kinPixels(k) : shown.get(k)!.pic
   const s = shown.get(k)!
-  if (!wait) {
-    s.t = turn
+  if (fresh) {
+    s.t = stepOf(k)
+    s.said = saysOf(k)
+    s.rest = s.moved > LITTLE ? 0 : Math.min(s.rest + 1, 4)
     s.x = x
     s.y = y
   }
@@ -397,7 +519,7 @@ export interface StillWish {
 /** A calm portrait, cut close: numbers, for pages, icons and battles. */
 export function stillPixels(id: KinId, stage: Stage, o: StillWish = {}): Pixels {
   const sense = o.sense ?? calmSense()
-  const at: Intent = { x: 0, y: 0, vx: 0, vy: 0, facing: o.heading ?? Math.PI * 0.72, act: o.act ?? 'stand', mood: o.face ?? 'open', still: true }
+  const at: Intent = { x: 0, y: 0, vx: 0, vy: 0, facing: o.heading ?? Math.PI * 0.72, act: o.act ?? 'stand', mood: o.face ?? 'open', still: true, settle: true }
   const k = newKin(id, stage, o.seed ?? 1, o.own, at, sense)
   for (let i = 0; i < 100; i++) stepKin(k, DT, at, sense)
   k.blink = 0
@@ -434,6 +556,13 @@ const nameOf = (o: unknown): string => {
   if (!n) named.set(o, (n = ++names))
   return `#${n}`
 }
+const portraitKey = (id: KinId, stage: Stage, o: StillWish) =>
+  [id, stage, o.heading, o.face, o.act, o.scale, o.seed, nameOf(o.sense), nameOf(o.own)].join('|')
+/**
+ * Whether `stillKin` with these wishes would cost nothing, because it is painted already. A new portrait takes some
+ * hundredths of a second: a page with many of them paints one in each frame, and leaves the others out until then.
+ */
+export const stillReady = (id: KinId, stage: Stage, o: StillWish = {}): boolean => portraits.has(portraitKey(id, stage, o))
 /**
  * The same on a canvas. It is kept: asking again with the same wishes costs nothing, so it may be asked for in every
  * frame. `own` and `sense` count as the same only if they are the same object. Do not draw on it.
@@ -442,7 +571,7 @@ const nameOf = (o: unknown): string => {
  * `y - image.height` as `creature()` was.
  */
 export function stillKin(id: KinId, stage: Stage, o: StillWish = {}): Painted {
-  const key = [id, stage, o.heading, o.face, o.act, o.scale, o.seed, nameOf(o.sense), nameOf(o.own)].join('|')
+  const key = portraitKey(id, stage, o)
   const had = portraits.get(key)
   if (had) {
     portraits.delete(key)

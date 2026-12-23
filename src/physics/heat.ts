@@ -100,6 +100,20 @@ export function forcingAt(minute: number, seed: number): Forcing {
 const exchange = (wind: number): number => 5.7 + 3.8 * Math.max(0, wind)
 
 /**
+ * The budget of one kind of ground in one weather: how fast its excess over the air fades (W/m^2/K, `capacity` over this
+ * is its time in seconds), and the excess it would end at (K). The one place where the law stands: the valley's rocks, a
+ * rock that a kin leans on and the shell of the rock kin all go by it.
+ */
+export function slab(p: SurfaceProps, f: Omit<Forcing, 'airC'>): { loss: number; rest: number } {
+  // A broken reading counts as none: no sun, still air, dry ground, clear sky. The heat stays a number.
+  const cover = unit(finite(f.cover, 0))
+  const b = p.bDry + (p.bWet - p.bDry) * unit(finite(f.wet, 0))
+  const loss = exchange(finite(f.wind, 0)) / b + p.deep
+  const l0 = 60 * (1 - cover) + 20 * cover
+  return { loss, rest: ((1 - p.albedo) * Math.max(0, finite(f.sun, 0)) - l0) / loss }
+}
+
+/**
  * Pure replay: theta (K above the air) at `minute` after `span` minutes from theta = 0, in exact 10 minute
  * steps. The steps are aligned to multiples of 10, and each one uses the forcing at its start.
  */
@@ -110,14 +124,8 @@ export function replay(surface: Surface, forcing: (minute: number) => Forcing, m
   const dt = STEP_MIN * 60
   let theta = 0
   for (let k = steps; k > 0; k--) {
-    // A broken reading counts as none: no sun, still air, dry ground, clear sky. The heat stays a number.
-    const f = forcing(end - k * STEP_MIN)
-    const cover = unit(finite(f.cover, 0))
-    const b = p.bDry + (p.bWet - p.bDry) * unit(finite(f.wet, 0))
-    const loss = exchange(finite(f.wind, 0)) / b + p.deep
-    const l0 = 60 * (1 - cover) + 20 * cover
-    const ss = ((1 - p.albedo) * Math.max(0, finite(f.sun, 0)) - l0) / loss
-    theta = ss + (theta - ss) * Math.exp((-dt * loss) / p.capacity)
+    const { loss, rest } = slab(p, forcing(end - k * STEP_MIN))
+    theta = rest + (theta - rest) * Math.exp((-dt * loss) / p.capacity)
   }
   return theta
 }

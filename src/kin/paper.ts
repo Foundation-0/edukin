@@ -25,8 +25,8 @@ export interface Frame {
   U: [number, number, number]
   /** The nod and the tilt it was drawn with last (`holdHead`). */
   tip?: [number, number]
-  /** The whole pixel it was put on last (`wholeFrame`). */
-  at?: [number, number]
+  /** The whole pixel it was put on last, and how near that is (`wholeFrame`). */
+  at?: [number, number, number]
 }
 
 /** One pixel of a part, for `tint`. Change `ramp`, `t` or `fix`. */
@@ -478,7 +478,9 @@ export class Paper {
       }
       list[j] = p
     }
+    this.lasts.length = 0
     for (let i = 0; i < list.length; i++) this.paint(list[i], i + 1)
+    for (const put of this.lasts) put()
     this.colour(list)
     return true
   }
@@ -905,6 +907,21 @@ export class Paper {
   }
 
   // ---- by hand, from `after` --------------------------------------------------------------------------------------
+  private lasts: (() => void)[] = []
+  /**
+   * From `after`: this is painted when every part is there, on top of them all. For the little that must be seen whatever
+   * hangs over it, such as a closed eye under a fringe. Ask `depthAt` whether what is there now is only hair, or something that
+   * is really in front.
+   */
+  atLast(put: () => void) {
+    this.lasts.push(put)
+  }
+  /** How near what is painted there is, as `z` of the parts. Very low where there is nothing. */
+  depthAt(x: number, y: number): number {
+    x += this.ox
+    y += this.oy
+    return x < 0 || y < 0 || x >= this.w || y >= this.h ? -1e4 : this.depth[y * this.w + x]
+  }
   /**
    * One pixel of a colour. Only on what is there, unless `free`: then it is a pixel of its own, with no outline, and `z`
    * says how near it is (left out: over the middle of the kin). In water that decides whether it is seen through it.

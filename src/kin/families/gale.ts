@@ -8,7 +8,7 @@
  *
  * Growing up: the small one can count to 3 bands, the young one to 4, the grown one to 5, and it sits up into the faster
  * air. While it runs its ears feel its own speed too; they tell the wind only when it stands. When it asks something, or
- * with `tuck`, it ties them under its chin like a scarf, so that they give no answer away.
+ * with `tuck`, it folds them down its back like a scarf, so that they give no answer away. Asleep they lie on its back.
  *
  * Bits of its down come loose when it shakes itself, and now and then in a wind. They fly as the air does.
  *
@@ -18,14 +18,15 @@
  * It is met first as a stowaway behind the rail of an airship: `Intent.peek`. Then its ears hang over the rail.
  */
 import { CP, DT, SP, clamp, mix, ramp01, roll, smooth } from '../math'
+import { paddle } from '../body'
 import { cheeks, eyes, faceView, stamp, type EyeSpec, type Seen } from '../faces'
 import { Palette } from '../palette'
 import type { Frame, Paper, PartOpts } from '../paper'
-import { FORES, SIDES, hare, type Hare, type HareBuild } from '../plans/hare'
+import { FORES, SIDES, hare, type Hare, type HareBuild, type HarePose } from '../plans/hare'
 import { GUST, place } from '../strand'
 import { BAND, bandsFor, newSock, sockStep, type Sock } from '../../physics/sock'
 import type { KinSense } from '../sense'
-import type { Design, Family, Kin, Stage } from '../types'
+import type { Design, Family, Kin, Plan, Stage } from '../types'
 
 const pal = () => {
   const p = new Palette()
@@ -66,6 +67,12 @@ interface Look {
   eye: { at: [number, number, number]; out: number; w: number; h: number }
   /** The mouth of an ear, on the head: back, out, up; how wide it is and the tip; how many bands, how long; its stem. */
   ear: { f: number; l: number; u: number; r: number; tip: number; n: number; band: number; stem: number }
+  /**
+   * Folded away: how far back, out and up its stalks reach, in halves of the head, how far apart they lean if it stands side on, how
+   * far down and out the ends hang from its chest and how high over it they come out from behind its head, how much more
+   * the first band is drawn out than the middle one, how long a band hangs at most, and how wide, half.
+   */
+  fold: { f: number; l: number; u: number; apart: number; down: number; out: number; from: number; drawn: number; band: number; r: number }
   /** Half as thick: thigh, shin, fore leg; how long the hind foot is, and how thick. */
   leg: { thigh: number; shin: number; fore: number; foot: number; sole: number }
   tail: number
@@ -83,6 +90,7 @@ const LOOKS: Record<Stage, Look> = {
     muzzle: [4.6, -2.3, 2.6, 3.4, 2.6],
     eye: { at: [4.4, 3.5, 1.1], out: 0.6, w: 4, h: 6 },
     ear: { f: -2.6, l: 6.8, u: 8.8, r: 2.9, tip: 1.4, n: 3, band: 4.4, stem: 2.1 },
+    fold: { f: -0.28, l: 0.68, u: 2.08, apart: 2.6, down: 4.4, out: 9.4, from: 2.4, drawn: 0.9, band: 9, r: 1.5 },
     leg: { thigh: 3.2, shin: 1.5, fore: 1.4, foot: 5, sole: 1.4 },
     tail: 2.3,
   },
@@ -97,6 +105,7 @@ const LOOKS: Record<Stage, Look> = {
     muzzle: [5.9, -3, 3, 4.2, 3.2],
     eye: { at: [5.7, 4.4, 1.4], out: 0.6, w: 5, h: 7 },
     ear: { f: -3.4, l: 9.4, u: 12, r: 3.6, tip: 1.7, n: 4, band: 5, stem: 2.6 },
+    fold: { f: -0.28, l: 0.69, u: 2.02, apart: 3.4, down: 7, out: 10.4, from: 1.1, drawn: 0.45, band: 8.4, r: 1.9 },
     leg: { thigh: 4.4, shin: 1.9, fore: 1.8, foot: 7.4, sole: 1.7 },
     tail: 3,
   },
@@ -112,11 +121,17 @@ const LOOKS: Record<Stage, Look> = {
     muzzle: [6.8, -3.6, 3.4, 4.8, 3.7],
     eye: { at: [6.5, 5, 1.7], out: 0.6, w: 6, h: 8 },
     ear: { f: -4.2, l: 11.4, u: 14.2, r: 4.4, tip: 2, n: 5, band: 5.5, stem: 3.1 },
+    fold: { f: -0.29, l: 0.7, u: 2.02, apart: 4, down: 10, out: 11.8, from: 1.2, drawn: 0.25, band: 8.4, r: 2.2 },
     leg: { thigh: 5.8, shin: 2.3, fore: 2.1, foot: 10, sole: 2 },
     tail: 3.6,
   },
 }
 
+/**
+ * How much of its length an ear shows that points away from us or to us. The ground shows 0.45 of it. An ear is seen a
+ * little more from above, so that each full band stands clear of the one before it: else the commonest wind is unreadable.
+ */
+const SEEN = 0.525
 /** How many pieces a band is bent in: cloth has no corners. */
 const FINE = 3
 /** px on the paper from the root: x, y, z. */
@@ -145,7 +160,7 @@ interface Down {
 }
 interface Living {
   ears: [Ear, Ear]
-  /** 0 free, 1 tied under its chin. */
+  /** 0 free, 1 folded down its back. */
   tuck: number
   /** The joke: which ear flops, how far over its nose, how hard it blows, how round its cheeks are. */
   joke: { ear: 0 | 1; over: number; blow: number; puff: number }
@@ -192,10 +207,10 @@ function settle(s: Sock, x: number, y: number, z: number) {
     b.z = bz / m
     b.vx = b.vy = b.vz = 0
   }
-  s.hx = NaN
+  s.fresh = true
 }
 
-/** Whether its ears are to be tied away: when it is told so, when it asks, and in its sleep. */
+/** Whether its ears are to be folded away: when it is told so, when it asks, and in its sleep. */
 const tied = (k: Kin) => k.intent.tuck === true || k.act === 'ask' || k.act === 'sleep'
 
 function step(look: Look, k: Kin<Hare, Living>, sense: KinSense) {
@@ -203,7 +218,7 @@ function step(look: Look, k: Kin<Hare, Living>, sense: KinSense) {
   const { head } = k.frames
   const still = k.intent.still === true
   const e = look.ear
-  const rail = k.p.hidden ? k.intent.peek!.rail : 0
+  const rail = k.p.hidden ? (k.intent.peek?.rail ?? 0) : 0
   const w0 = sense.wind(0.6)
   const blow = Math.hypot(w0.x, w0.y)
 
@@ -271,22 +286,31 @@ function step(look: Look, k: Kin<Hare, Living>, sense: KinSense) {
     const nose = j.ear === i ? smooth(j.over) : 0
     const flick = fl.ear === i && fl.left > 0 ? Math.sin((1 - fl.left / FLICK) * Math.PI) : 0
     // It throws its ears up at the top of a glad leap, wide and high.
-    const glee = k.act === 'glad' && !still ? smooth(clamp(k.h / 7, 0, 1)) : 0
-    // A hare turns its ears: back as it runs, forward for the joke, down for tying them.
+    const glee = k.act === 'glad' && !still ? smooth(clamp((k.h - k.floor) / 7, 0, 1)) : 0
+    // A hare turns its ears: back as it runs, forward for the joke, down its back to fold them.
     const back = clamp(k.speed / 140, 0, 1) * (1 - nose)
     const t = smooth(o.tuck)
     // Seen from the side, the near one leans back and the far one forward, so that there are always two.
-    const apart = -side * head.L[2] * e.l * 0.32
     const near = Math.max(0, side * head.L[2] - 0.3)
+    // The near one leans back more yet when the air blows its way: what still hangs then hangs behind its eye.
+    const ahead = ((w0.x * cos + w0.y * sin) / (blow || 1)) * ramp01(blow, 0.8, 1.8) * (1 - ramp01(blow, 6, 8))
+    // And when a strong wind blows slantwise to us across its face, the near one is held higher, so that it streams over the brow.
+    const slant = Math.max(0, (w0.x * Math.sign(cos)) / (blow || 1)) * ramp01(w0.y / (blow || 1), 0.2, 0.6) * ramp01(blow, 3.5, 7) * ramp01(side * head.L[2], -0.2, 0.3) * ramp01(sin, -0.4, -0.1)
+    const apart = -side * head.L[2] * e.l * 0.32 - near * e.r * (0.6 + 1.5 * Math.max(0, ahead))
     const bed = k.act === 'sleep'
-    const f = mix(mix(e.f + apart - back * e.l * 0.42, look.head[0] * 0.82, nose), bed ? -look.head[0] * 0.35 : -look.head[0] * 0.3, t)
-    const l = mix(mix(e.l * (1 - 0.12 * back) + (flick * 0.5 + glee * 0.7) * e.r, look.head[1] * 0.2, nose), look.head[1] * (bed ? 0.86 : 0.96), t) * side
-    const higher = Math.max(0, -side * o.lift) * (1.45 - 0.9 * Math.abs(head.L[2])) + Math.min(0, -side * o.lift) * (0.7 - 0.7 * Math.abs(head.L[2]))
-    const u = mix(mix(e.u - back * e.u * 0.12 + higher + (flick * 0.45 + glee * 0.9) * e.r + near * ramp01(blow, 1.8, 3.4) * e.r * 1.1, look.head[2] * 1.18, nose), look.head[2] * (bed ? 0.62 : 0.86), t)
+    // Folded away, the stalks stand up tall and the ears fall over behind: side on the near one leans back and the far one
+    // forward, so that there are two of them from every side.
+    const fold = k.p.hidden ? RAILED : look.fold
+    const f = mix(mix(e.f + apart - back * e.l * 0.42, look.head[0] * 0.82, nose), bed ? -look.head[0] * 0.72 : look.head[0] * fold.f - side * head.L[2] * fold.apart, t)
+    const l = mix(mix(e.l * (1 - 0.12 * back) + (flick * 0.5 + glee * 0.7) * e.r, look.head[1] * 0.2, nose), bed ? look.head[1] * (flank(k, side) ? 0.6 : 0.02) : look.head[1] * fold.l, t) * side
+    const higher = Math.max(0, -side * o.lift) * (1.45 - 0.9 * Math.abs(head.L[2])) + Math.min(0, -side * o.lift) * 0.4 * (1 - Math.abs(head.L[2]))
+    // With its head aslant, as it asks, it stretches the lower stalk by what the tilt takes from it.
+    const dip = bed || k.p.hidden ? 0 : Math.max(0, side * k.head.roll.x) * look.head[1] * LIFTS
+    const u = mix(mix(e.u - back * e.u * 0.12 + higher + (flick * 0.45 + glee * 0.9) * e.r + near * (0.5 + ramp01(blow, 1.8, 3.4) * 1.1) * e.r + slant * e.r * 2.5, look.head[2] * 1.18, nose), look.head[2] * (bed ? 0.7 : fold.u) + dip, t)
     place(head, f, l, u, ear.hoop)
     aside(look, k, ear, side, t > 0.2 || nose > 0, still)
     // A stem is no post: it bows the way the wind goes, and most of all in a strong one.
-    const bow = ramp01(blow, 2, 9) * e.r * 1.5 * (1 - t) * (1 - nose) * (tied(k) ? 0 : 1)
+    const bow = ramp01(blow, 3, 9) * e.r * 2.1 * (1 - t) * (1 - nose) * (tied(k) ? 0 : 1)
     ear.hoop[0] += ear.aside * (1 - t) + (w0.x / (blow || 1)) * bow
     ear.hoop[1] += ((w0.y / (blow || 1)) * SP + 0.3) * bow
     // Behind a rail they always lie over it.
@@ -323,6 +347,11 @@ function step(look: Look, k: Kin<Hare, Living>, sense: KinSense) {
     line(look, k, ear, side, t, nose, still)
   }
 }
+
+/** How much of its tilt it makes good with the lower stalk; a little more than all of it, for from aslant that one is also nearer to us. */
+const LIFTS = 1.35
+/** Behind a rail its stalks stay short and the cloth hangs down over the rail: there is no back to be seen that it could lie on. */
+const RAILED = { f: -0.42, l: 0.66, u: 1.14, apart: 0 }
 /** How long a flick takes, s. */
 const FLICK = 0.24
 
@@ -431,7 +460,7 @@ function loose(k: Kin<Hare, Living>, o: Living, sense: KinSense, blow: number, s
   }
 }
 
-/** The places along an ear on the paper: free in the wind, or tied under its chin. */
+/** The places along an ear on the paper: free in the wind, or folded down its back. */
 function line(look: Look, k: Kin<Hare, Living>, ear: Ear, side: number, t: number, nose: number, still: boolean) {
   const { n, band } = look.ear
   const { fine, sock } = ear
@@ -451,8 +480,9 @@ function line(look: Look, k: Kin<Hare, Living>, ear: Ear, side: number, t: numbe
   ax = mix(ax, bands[0].x, full)
   ay = mix(ay, bands[0].y, full)
   az = mix(az, bands[0].z, full)
-  // Cloth bends over about a band and a half: each piece takes its way from the bands near it.
-  const wide = 0.8
+  // Cloth bends over about a band and a half: each piece takes its way from the bands near it. Where the air blows away
+  // from us or to us the bend is sharper: else what hangs would pull the last full band down behind the one before it.
+  const wide = mix(0.8, 0.05, ramp01(Math.abs(bands[0].y), 0.3, 0.95) * full)
   let up = 0
   for (const b of bands) up += b.full
   const flap = still ? 0 : Math.min(1, up) * (up > n - 0.05 ? 0.75 : 1.15)
@@ -487,18 +517,27 @@ function line(look: Look, k: Kin<Hare, Living>, ear: Ear, side: number, t: numbe
     const wave = flap * lies * ((j + 1) / m) * Math.sin(sock.phase - j * 0.62)
     const at = j * 3 + 3
     fine[at] = hx + x
-    fine[at + 1] = hy + y * SP - (z + wave) * CP
+    fine[at + 1] = hy + y * SEEN - (z + wave) * CP
     fine[at + 2] = hz + y * CP + (z + wave) * SP
   }
   if (t > 0.01) tie(look, k, ear, side, t)
   for (let i = 0; i <= n; i++) for (let a = 0; a < 3; a++) ear.line[i * 3 + a] = fine[i * FINE * 3 + a]
 }
 
-/** Down beside its cheeks, crossed under its chin, the ends on its chest: like the scarf of somebody who has a cold. */
+/** Asleep it lies curled: the ear on the side of its tail lies over its flank, the other one along its back. */
+const flank = (k: Kin, side: number) => side * k.frames.head.L[0] * k.frames.mid.F[0] < 0
+
+/**
+ * Folded over at half their height and down its back, like a scarf that is worn the wrong way round. The stalks still stand
+ * up tall, so it is a hare from every side. Behind its head the cloth is out of sight from the front, so that it is no
+ * headphones; under its cheeks both ends come out beside its body, with at least one band of honey and one of cream.
+ * It hangs longer than it lies in the wind: what no air holds open is thin and long, and the upper bands, which carry the
+ * lower ones, are drawn out the most. Nothing can be read from it now.
+ */
 function tie(look: Look, k: Kin<Hare, Living>, ear: Ear, side: number, t: number) {
   const { n, band } = look.ear
   const { fine, hoop } = ear
-  const { chest, head } = k.frames
+  const { chest, head, mid, rump } = k.frames
   const [hf, hl, hu] = look.head
   const b = look.build
   const way = k.o.q
@@ -509,32 +548,54 @@ function tie(look: Look, k: Kin<Hare, Living>, ear: Ear, side: number, t: number
     way.push(at0[0], at0[1], at0[2])
   }
   if (k.act === 'sleep') {
-    // Asleep they lie beside its head on the ground, like the ends of a blanket.
-    const low = 1.6 - (-head.o[1] * CP + head.o[2] * SP)
-    add(head, -hf * 0.1, side * hl * 1.3, low * 0.5)
-    add(head, hf * 0.5, side * hl * 1.5, low)
-    add(head, hf * 1.5, side * hl * 1.2, low)
-    add(head, hf * 2.4, side * hl * 0.5, low)
+    // Asleep they are laid back over its body like a blanket: one along its back, one down over its flank on our side.
+    // Which is which goes by the side on which its tail lies.
+    const near = mid.L[2] < 0 ? -1 : 1
+    if (flank(k, side)) {
+      add(rump, -b.rump * 0.5, near * b.rump * 0.3, b.rump * 0.12)
+      add(rump, -b.rump * 1.02, near * b.rump * 0.3, -b.rump * 0.5)
+      add(rump, -b.rump * 1.1, near * b.rump * 0.3, -b.rump * 1.6)
+    } else {
+      add(rump, b.rump * 0.1, 0, b.rump * 0.92)
+      add(rump, -b.rump * 0.78, 0, b.rump * 0.74)
+      add(rump, -b.rump * 1.7, 0, -b.rump * 0.4)
+    }
+  } else if (k.p.hidden) {
+    add(head, -hf * 0.86, side * hl * 0.78, hu * 0.7)
+    add(head, -hf * 0.86, side * hl * 0.94, -hu * 0.5)
+    add(chest, -b.chest * 0.7, side * b.chest * 1.6, b.chest * 0.1)
+    add(chest, -b.chest * 0.7, side * b.chest * 2.3, -b.chest * 2.2)
   } else {
-    add(head, -hf * 0.42, side * hl * 1.34, hu * 0.05)
-    add(head, -hf * 0.1, side * hl * 0.98, -hu * 0.86)
-    add(chest, b.chest * 1.02, side * b.chest * 0.1, b.chest * 0.2)
-    add(chest, b.chest * 1.15, -side * b.chest * 0.45, -b.chest * 0.6)
+    const { fold } = look
+    // It runs low, and then the ends stream back a little and stay off the ground.
+    const run = clamp(k.speed / 140, 0, 1) * b.chest
+    const down = Math.min(fold.down, k.p.chestU.x - 2.4 * b.stride)
+    // Side on the far end hangs a little farther back, so that both are seen.
+    const back = -b.chest * (0.7 + 0.5 * Math.max(0, -side * chest.L[2]))
+    add(head, -hf * 0.95, side * hl * 0.72, hu * 0.7)
+    add(head, -hf * 0.95, side * hl * 0.8, -hu * 0.5)
+    add(chest, back - run * 0.5, side * fold.out * 0.94, fold.from)
+    add(chest, back - run * 1.8, side * fold.out, -down)
   }
-  // Tied tight: only the two tips are left over, and look like a bow.
   const last = way.length / 3 - 1
-  const tight = band * (k.act === 'sleep' || k.stage !== 'grown' ? 0.97 : 0.84)
+  const bed = k.act === 'sleep' || k.p.hidden
+  // It ends where its way ends: no end drags on the ground because its way is short from this side.
+  // Folded, its length is measured as it is seen, so that each band is.
+  const deep = bed ? 1 : 0.2
+  let whole = 0
+  for (let i = 0; i < last * 3; i += 3) whole += Math.hypot(way[i + 3] - way[i], way[i + 4] - way[i + 1], (way[i + 5] - way[i + 2]) * deep)
+  const tight = bed ? band : Math.min(look.fold.band, whole / n)
   let at = 0
   let x = hoop[0]
   let y = hoop[1]
   let z = hoop[2]
   for (let i = 1; i <= n * FINE; i++) {
-    let left = tight / FINE
+    let left = (tight / FINE) * (bed ? 1 : 1 + look.fold.drawn * (1 - (2 * i - 1) / (n * FINE)))
     while (left > 0 && at < last) {
       const dx = way[at * 3 + 3] - x
       const dy = way[at * 3 + 4] - y
       const dz = way[at * 3 + 5] - z
-      const d = Math.hypot(dx, dy, dz)
+      const d = Math.hypot(dx, dy, dz * deep)
       if (d > left) {
         x += (dx / d) * left
         y += (dy / d) * left
@@ -572,7 +633,7 @@ function draw(ink: Ink, look: Look, k: Kin<Hare, Living>, paper: Paper) {
   const hz = Math.max(head.o[2], bodyZ - 30) + (toUs > -0.45 || k.act === 'sleep' ? 40 : 14)
   // Behind a rail nothing of it is seen below the rail but its ears and its paws.
   const { hidden } = k.p
-  const rail = hidden ? -Math.round(k.intent.peek!.rail * CP) : undefined
+  const rail = hidden ? -Math.round((k.intent.peek?.rail ?? 0) * CP) : undefined
   const part = (p: PartOpts) => paper.part(rail === undefined ? p : { ...p, floor: rail })
 
   if (!hidden) {
@@ -776,13 +837,19 @@ function earOf(ink: Ink, look: Look, k: Kin<Hare, Living>, paper: Paper, i: 0 | 
   const nose = o.joke.ear === i ? smooth(o.joke.over) : 0
   // Whether it is before the head or behind it: its height does not count.
   const [hf, hl, hu] = look.head
-  const deep = nose > 0.5 || k.p.hidden ? 9 : mix(e.f, 0.5 * hf, t) * head.F[2] + e.l * side * head.L[2]
-  const z = hz + (deep > 0.6 ? 3 : -3) + side * head.L[2] * 0.5
+  const deep = nose > 0.5 || k.p.hidden ? 9 : mix(e.f * head.F[2] + e.l * side * head.L[2], -hf * head.F[2] + hl * 0.3 * side * head.L[2], t)
+  // Folded away it lies behind all of its body, if that is turned to us; the farther one also if it stands side on.
+  const { chest, mid } = k.frames
+  const behind = t > 0.5 && k.act !== 'sleep' && !k.p.hidden && chest.F[2] * 1.4 - side * chest.L[2] > 0.3
+  const z0 = hz + (k.act === 'sleep' && t > 0.5 ? -3 : deep > 0.6 ? 3 : -3) + side * head.L[2] * 0.5
+  const z = behind ? mid.o[2] - 16 : z0
   const l = ear.fine
   const { bands } = ear.sock
-  const flat = mix(1, 0.62, t)
+  const flat = mix(1, k.act === 'sleep' ? 0.84 : 0.66, t)
   const n = e.n
   const m = n * FINE
+  // Folded away it is not a sock but the tall ear of a hare, bent over at its tip.
+  const folded = t > 0.5 && k.act !== 'sleep' && !k.p.hidden
 
   // The way its mouth looks is the way its first piece goes, the other way round.
   let ax = l[6] - l[0]
@@ -795,9 +862,25 @@ function earOf(ink: Ink, look: Look, k: Kin<Hare, Living>, paper: Paper, i: 0 | 
 
   // The ear as every hare has it: it grows out of the head and widens to the mouth, in one curve.
   const q = [0, 0, 0]
-  if (!(k.p.hidden && k.p.peek.x < 0.25) && !(k.act === 'sleep' && t > 0.5)) {
-    place(head, mix(-hf * 0.2, hf * 0.3, nose), side * hl * mix(0.5, 0.3, nose), hu * 0.66, q)
-    part({ z: z - 0.4, ramp: ink.sky, k: 1, shade: 1, thin: true, soft: true, bias: 0.04 })
+  if (folded) {
+    place(head, -hf * 0.16, side * hl * 0.42, hu * 0.62, q)
+    const [x0, y0] = q
+    const long = Math.hypot(hx - x0, hy - y0) || 1
+    const vx = (hx - x0) / long
+    const vy = (hy - y0) / long
+    const front = head.F[2] > -0.25
+    part({ z: z0 - 0.4, ramp: ink.sky, k: 1.2, shade: 1, thin: true, soft: true, bias: 0.04, tint: (p) => {
+      // The soft inside, as long as the ear.
+      const X = p.x + 0.5 - x0
+      const Y = p.y + 0.5 - y0
+      const a = (X * vx + Y * vy) / long
+      if (front && a > 0.3 && a < 0.92 && Math.abs(X * vy - Y * vx) < e.stem * 0.46) p.fix = a > 0.55 ? ink.hole : ink.hole2
+    } })
+    paper.limb(x0, y0, q[2], e.stem * 0.95, mix(x0, hx, 0.55), mix(y0, hy, 0.55), h3, e.stem * 1.12)
+    paper.limb(mix(x0, hx, 0.55), mix(y0, hy, 0.55), h3, e.stem * 1.12, hx, hy, h3, e.stem * 0.72)
+  } else if (!(k.p.hidden && k.p.peek.x < 0.25)) {
+    place(head, mix(-hf * 0.2, hf * 0.3, nose), side * hl * (k.act === 'sleep' && !flank(k, side) ? 0.02 : mix(0.5, 0.3, nose)), hu * 0.66, q)
+    part({ z: z0 - 0.4, ramp: ink.sky, k: 1, shade: 1, thin: true, soft: true, bias: 0.04 })
     // It bends as a stem does: first up, then over.
     const mx = mix(q[0], hx, 0.42) - ax * 0.6
     const my = mix(q[1], hy, 0.58) - Math.max(0, 1 - Math.abs(ay)) * 0.4
@@ -807,9 +890,11 @@ function earOf(ink: Ink, look: Look, k: Kin<Hare, Living>, paper: Paper, i: 0 | 
 
   // The cloth, in bands of honey and cream, narrower toward the tip.
   const r = (j: number) => {
+    // Empty and folded it is as wide at its end as higher up: a soft flat strip.
+    if (folded) return look.fold.r * (j < FINE ? 0.86 : 1)
     const c = j / FINE
     const full = Math.round(bands[Math.min(n - 1, c | 0)].full * 4) / 4
-    return thick(e, j) * mix(0.84, 1, full) * flat
+    return thick(e, j) * mix(0.68, 1.1, full) * flat
   }
   paper.part({ z, ramp: ink.honey, k: 0.3, shade: 2, thin: true, bias: 0.1, gain: 0.85, tint: (p) => {
     const at = p.along * n * 0.999
@@ -819,7 +904,7 @@ function earOf(ink: Ink, look: Look, k: Kin<Hare, Living>, paper: Paper, i: 0 | 
   U.length = 0
   for (let j = 0; j <= m; j++) U.push(l[j * 3], l[j * 3 + 1], l[j * 3 + 2], r(j))
   // Its round end would stick out of the mouth: it begins a little farther in.
-  for (let j = 0; j < 3; j++) {
+  for (let j = 0; j < 3 && !folded; j++) {
     U[j] = l[6 + j]
     U[4 + j] = mix(l[6 + j], l[9 + j], 0.5)
     U[8 + j] = mix(l[6 + j], l[9 + j], 0.8)
@@ -827,42 +912,46 @@ function earOf(ink: Ink, look: Look, k: Kin<Hare, Living>, paper: Paper, i: 0 | 
   U[3] *= 0.93
   paper.tube(U, m + 1, 1)
 
-  // The tip: a brush of blue down.
+  // The tip: the last band ends round, in its own colour, so that nobody counts it as one more.
   const at = m * 3
-  let tx = l[at] - l[at - 6]
-  let ty = l[at + 1] - l[at - 5]
+  const tx = l[at] - l[at - 6]
+  const ty = l[at + 1] - l[at - 5]
   const long = Math.hypot(tx, ty) || 1
-  tx /= long
-  ty /= long
-  const far = Math.min(1, long / ((2 * e.band) / FINE)) * e.band * 0.95
-  paper.part({ z: z + (l[at + 2] > l[at - 1] ? 0.2 : -0.2), ramp: ink.sky, k: 0.6, shade: 1, thin: true, bias: -0.16, ghost: true })
-  paper.limb(l[at] + tx * 0.6, l[at + 1] + ty * 0.6, l[at + 2], e.tip * 1.1 * flat, l[at] + tx * far, l[at + 1] + ty * far, l[at + 2], 0.9)
+  const far = Math.min(1, long / ((2 * e.band) / FINE)) * e.tip * 0.7
+  paper.part({ z: z + (l[at + 2] > l[at - 1] ? 0.2 : -0.2), ramp: n % 2 ? ink.honey : ink.cream, k: 0.6, shade: 0, thin: true, bias: 0.1, bare: true, ghost: true })
+  paper.limb(l[at], l[at + 1], l[at + 2], r(m), l[at] + (tx / long) * far, l[at + 1] + (ty / long) * far, l[at + 2], r(m) * 0.8)
 
+  // Laid flat in its sleep, or folded, the ear is shut.
+  if (folded || (k.act === 'sleep' && t > 0.5)) return
   // The lip, with the soft inside of the ear. We look into it when the air blows away from us, and from above.
   const p2 = Math.hypot(ax, ay) || 1
   const ux = ax / p2
   const uy = ay / p2
   const open = az < 0.3
   const R = (e.r + 0.75) * flat
-  const thin = Math.max(open ? 0.4 : 0.28, Math.abs(az)) * R
+  // It is cut aslant, as the ear of a hare is. When the air blows away from us it lies low, and the full bands rise over it.
+  const away = ramp01(-az, 0.4, 0.8) * bands[0].full * (1 - t)
+  const thin = Math.max(open ? 0.4 : 0.28, mix(Math.abs(az), 0.5, away)) * R
+  const cx = hx - ux * thin * 0.8 * away
+  const cy = hy - uy * thin * 0.8 * away
   const pts: number[] = []
   for (let j = 0; j < 12; j++) {
     const a = (j / 12) * Math.PI * 2
     const u = Math.cos(a) * thin
     const v = Math.sign(Math.sin(a)) * Math.pow(Math.abs(Math.sin(a)), 0.85) * R
-    pts.push(hx + ux * u - uy * v, hy + uy * u + ux * v)
+    pts.push(cx + ux * u - uy * v, cy + uy * u + ux * v)
   }
   // The rim is seen on the side the air comes in; on the other side the cloth begins at once.
   const inner = (x: number, y: number) => {
-    const X = x + 0.5 - hx - ux * 0.7
-    const Y = y + 0.5 - hy - uy * 0.7
+    const X = x + 0.5 - cx - ux * 0.7
+    const Y = y + 0.5 - cy - uy * 0.7
     const u = (X * ux + Y * uy) / Math.max(0.7, thin - 0.4)
     const v = (-X * uy + Y * ux) / (R - 1)
     return u * u + v * v
   }
   paper.part({ z: open ? z + 0.3 : z - 0.2, ramp: ink.sky, k: 0.3, shade: 0, bias: 0.2, bare: open, soft: true, tint: (p) => {
     const d = open ? inner(p.x, p.y) : 2
-    if (d < 1) p.fix = d < 0.45 || p.y + 0.5 < hy ? ink.hole : ink.hole2
+    if (d < 1) p.fix = d < 0.45 || p.y + 0.5 < cy ? ink.hole : ink.hole2
   } })
   paper.flat(pts, 12, h3 + 1, 1.2)
 }
@@ -922,6 +1011,37 @@ function face(ink: Ink, look: Look, k: Kin<Hare, Living>, p: Paper) {
   }
 }
 
+/**
+ * Out of its depth a hare lies long in the water, its head up and its ears dry, and goes with all four feet, one after the
+ * other. The plan has only its ways on the ground, so it is given another build for as long as it swims.
+ */
+function swims(look: Look): Plan<Hare> {
+  const dry = look.build
+  const { low, run, stride } = dry
+  const long: HarePose = { rf: mix(low.rf, run.rf, 0.8), ru: low.ru + 1.2 * stride, cf: mix(low.cf, run.cf, 0.7), cu: low.cu + 0.6 * stride, hf: low.hf + stride, hu: low.hu + 0.4 }
+  const wet: HareBuild = { ...dry, low: long, run: long, sit: dry.sit && long }
+  const plan = hare(dry)
+  return {
+    ...plan,
+    step(k) {
+      const p = k.p
+      const on = k.swim > 0.5 && !p.hidden
+      p.build = on ? wet : dry
+      // It does not hop in the water.
+      if (on) p.moving = p.phase = 0
+      plan.step(k)
+      if (!on || k.air) return
+      const c = Math.cos(k.yaw)
+      const s = Math.sin(k.yaw)
+      for (let i = 0; i < 4; i++) {
+        const f = FORES[i] ? long.cf + stride : long.rf - 2 * stride
+        const l = (FORES[i] ? dry.foreL : dry.hindL) * SIDES[i]
+        paddle(k, p.feet[i], i, k.x + f * c - l * s, k.y + (f * s + l * c) * SP, (FORES[i] ? 5 : 4.4) * stride, (FORES[i] ? 4.4 : 3.2) * stride)
+      }
+    },
+  }
+}
+
 function design(stage: Stage): Design<Hare, Living> {
   const ink = pal()
   const look = LOOKS[stage]
@@ -931,7 +1051,9 @@ function design(stage: Stage): Design<Hare, Living> {
   return {
     pal: ink.p,
     size: look.size,
-    plan: hare(look.build),
+    plan: swims(look),
+    // The grown one sits up tall on the ground, but it lies in the water: that must not come up to where it held its chin.
+    float: stage === 'grown' ? 15 : undefined,
     make: (k) => {
       const o: Living = {
         ears: [ear(), ear()], tuck: tied(k) ? 1 : 0, joke: { ear: 0, over: 0, blow: 0, puff: 0 }, flick: { ear: 0, left: 0, next: 4 },
@@ -954,13 +1076,13 @@ export const gale: Family = {
   reading: 'Its ears fill with the wind: each band that stands out is 3 knots more, and they point where the air is going.',
   late: [
     'The ears show where the wind is going, not where it comes from. Ears that hang straight down mean still air.',
-    'One band is 3 knots, about 5 and a half kilometres an hour. The little one can count to 3 bands, the grown one to 5.',
-    'Real windsocks at airfields are read the same way. At 15 knots a windsock stands straight out.',
+    'One band is 3 knots, about 5 and a half kilometres an hour. Windsocks at airfields are read the same way: at 15 knots they stand straight out.',
+    'When the wind blows straight towards you or away from you, the ears look short. Look at how fat the bands are: a full band is fat, an empty one is thin.',
     'Near the ground the wind is slower, because grass and stones hold it back. That is why Galelop sits up tall.',
     'While it runs, its ears feel its own speed too. To read the wind, wait until it stands still.',
     'Behind a big rock the air is nearly still. At the edge of the shelter one ear can hang while the other one flies.',
-    'Over a warm rock the air goes up, and the ears tip up with it.',
-    'When it asks where a seed will land, it ties its ears under its chin. Otherwise they would tell you the answer.',
+    'Over warm ground the air goes up, and most of all over warm rock. The ears tip up with it.',
+    'When it asks where a seed will land, it folds its ears down its back. Otherwise they would tell you the answer.',
     'No real hare has ears like these. Real hares listen with their long ears, and lose heat through them when they are hot.',
   ],
   design,

@@ -1,7 +1,7 @@
 /**
  * How strongly the wool of a kin is charged, 0 to 1.
  *
- * Two things lift it, and a magnet is neither of them.
+ * Three things lift it, and a magnet is none of them.
  *
  * - Rubbing. A coat that moves is always being charged, and the charge is always leaking away along its hairs. How fast
  *   it leaks goes by the damp in them: the electrical resistance of wool falls about ten times for each 12 percent of
@@ -10,6 +10,8 @@
  *   the wool and a damp one lays it flat.
  * - A thundercloud. The strong field under it lifts hair, wet or dry. It is felt before the first flash. (Real advice:
  *   if your hair stands up outdoors, go inside at once.)
+ * - Warmth, in a roundabout way. Air that is warmed is drier. So wool rises on the side where a warm friend lies, and stays
+ *   flat on the other (`sideCharge`).
  */
 import { skyAt } from '../living/almanac'
 import { clamp } from './num'
@@ -21,6 +23,18 @@ export const TENFOLD_RH = 12
 
 /** The charge a coat holds in air of this relative humidity (percent), 0 to 1. */
 export const dryCharge = (rh: number): number => 1 / (1 + 10 ** ((clamp(rh, 0, 100) - HALF_RH) / TENFOLD_RH))
+
+/** Vapour pressure over water, hPa (Magnus form of Alduchov and Eskridge 1996, as in bodyheat.ts). */
+const vapour = (c: number): number => 6.1094 * Math.exp((17.625 * c) / (243.04 + c))
+/**
+ * The relative humidity, percent, of the same air when something warms or cools it from `fromC` to `toC`. No water comes or
+ * goes, but warm air can hold more of it: so it is drier.
+ */
+export const warmedRh = (rh: number, fromC: number, toC: number): number => clamp((rh * vapour(fromC)) / vapour(toC), 0, 100)
+/** The air in a coat is this far on its way from the air outside to the warm thing that lies against it. */
+export const COAT_WARMS = 0.6
+/** The charge that wool holds on the side where something so warm lies against it (`press` 0 to 1), in this air. */
+export const sideCharge = (rh: number, airC: number, thingC: number, press = 1): number => dryCharge(warmedRh(rh, airC, airC + (thingC - airC) * COAT_WARMS * clamp(press, 0, 1)))
 
 /** The cloud is felt this many game minutes before the storm breaks, and this many after it has gone. */
 export const STORM_COMES = 15

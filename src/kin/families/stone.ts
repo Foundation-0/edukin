@@ -7,12 +7,14 @@
  *    real hill, so the plain outline goes up in steps. One crack cuts every bed that was there when the shell slipped,
  *    and none that was laid later.
  *  - What lies loose on its back is what the next bed would be made of today: read from the rain of the last seven days.
- *  - The shell has the warmth of a real rock (src/physics/bodyheat.ts) that takes long to warm and long to cool. In the
- *    evening, when it is warmer than the air, a moth comes and sits on it. Dew and rain darken it until it dries; on a
- *    freezing morning dew settles as white frost on the ledges.
+ *  - The shell is as warm as the rocks of the valley are, by the same numbers and the same law (`shellHeat` and `stepShell`
+ *    of src/kin/touch.ts): it takes long to warm and long to cool. At dusk, when rock is warmer than the air, a moth comes
+ *    and sits on it. A river cools it as far as it stands in it. Dew and rain darken it until it dries; on a freezing
+ *    morning dew settles as white frost on the ledges.
  *  - Water has left crystals in the crack. They grow larger as it grows up, and it only opens the crack when it is glad.
  *
- * Its cap is a chip of its own two oldest rocks: granite, with the first bed on it.
+ * Its cap is a chip of its own two oldest rocks: a flat slab of the first bed, with corners of the granite under it. It is
+ * cracked as well, and what lies beyond the cracks has slipped down.
  */
 import { CP, DT, SP, clamp, follow, mix, ramp01, roll, s0, type S } from '../math'
 import { ROOM, bedOf, type BedKind, type StoneBed, type StoneOwn } from '../beds'
@@ -24,8 +26,10 @@ import { frame } from '../body'
 import { FORES, SIDES, shell as shellPlan, type Shell, type ShellBuild } from '../plans/shell'
 import { GUST, place } from '../strand'
 import { aroundOf } from '../sense'
-import { newHeat, stepHeat, type HeatBody, type HeatPlan } from '../../physics/bodyheat'
-import type { Design, Family, Kin, Stage } from '../types'
+import { shellHeat, stepShell } from '../touch'
+import { stepHeat, type HeatBody, type Lie } from '../../physics/bodyheat'
+import { waterK } from '../../physics/surface'
+import type { Design, Family, Kin, Plan, Stage } from '../types'
 
 const colours = () => {
   const p = new Palette()
@@ -106,42 +110,42 @@ const DIARY: StoneBed[] = [{ kind: 'red' }, { kind: 'lime', buried: 'shell' }, {
 const LOOKS: Record<Stage, Look> = {
   small: {
     build: {
-      rise: 4.4, sit: 3, lie: 1.4, run: 3.4, hipF: 5.6, hipL: 5.4, chest: 5, headF: 6, headU: 3.6, inF: -5.5, inU: 1.6, napF: 4.4, napU: 3.4, digF: 8, digU: -0.5,
+      rise: 4.4, sit: 3, lie: 1.4, run: 3.4, hipF: 5.6, hipL: 5.4, chest: 5, headF: 6, headU: 3.6, inF: -5.5, inU: 1.6, napF: 7.4, napU: 3.4, digF: 8, digU: -0.5,
       stride: 0.75, trotAt: 32, bored: 11,
     },
     size: { w: 32, h: 28 },
     a: 10, b: 9, thick: 0.8, least: 4.6, high: 21, step: 2.2, slip: 0, crack: -1, gape: 0, loose: 1.2,
     head: [6.2, 7.2, 5.8], muzzle: [4.4, 0, -2.4, 3.2, 4.8, 2.8],
     eye: { at: [5, 3.9, 1.3], out: 0.6, w: 4, h: 6 },
-    cap: { f: -0.4, u: 4.3, rf: 4.8, rl: 5.4, t: 3.2 },
+    cap: { f: -0.4, u: 4.3, rf: 4.8, rl: 5.4, t: 4.4 },
     ear: { f: -2, l: 7.4, u: 3.6, r: 2.2 },
     paw: [2.4, 1.5], leg: 2.2, tail: [4, 1.7], turf: 0,
     own: { beds: DIARY.slice(0, 3) },
   },
   young: {
     build: {
-      rise: 7.4, sit: 5.2, lie: 2.2, run: 5, hipF: 9, hipL: 8.6, chest: 8, headF: 8.6, headU: 4.4, inF: -9.5, inU: 1.8, napF: 6, napU: 4.8, digF: 12, digU: -1.4,
+      rise: 7.4, sit: 5.2, lie: 2.2, run: 5, hipF: 9, hipL: 8.6, chest: 8, headF: 8.6, headU: 4.4, inF: -9.5, inU: 1.8, napF: 9.6, napU: 4.8, digF: 12, digU: -1.4,
       stride: 1, trotAt: 44, bored: 12,
     },
     size: { w: 47, h: 38 },
     a: 15.4, b: 13.2, thick: 0.9, least: 5.4, high: 32, step: 3, slip: 3.4, crack: -4.6, gape: 2.8, loose: 1.8,
     head: [8.2, 9.4, 7.6], muzzle: [5.9, 0, -3.3, 4.3, 6.4, 3.7],
     eye: { at: [6.6, 5.1, 1.5], out: 0.6, w: 5, h: 7 },
-    cap: { f: -0.4, u: 5.4, rf: 6.4, rl: 7.2, t: 4.4 },
+    cap: { f: -0.4, u: 5.4, rf: 6.4, rl: 7.2, t: 6 },
     ear: { f: -2.6, l: 10.2, u: 4.6, r: 3 },
     paw: [3.4, 2], leg: 3.1, tail: [5, 2.4], turf: 1,
     own: { beds: DIARY.slice(0, 4), slip: 4 },
   },
   grown: {
     build: {
-      rise: 9.4, sit: 6.6, lie: 3, run: 7, hipF: 11.6, hipL: 11.4, chest: 10, headF: 9, headU: 5.8, inF: -13, inU: 2, napF: 7.6, napU: 6, digF: 14, digU: -2.4,
+      rise: 9.4, sit: 6.6, lie: 3, run: 7, hipF: 11.6, hipL: 11.4, chest: 10, headF: 9, headU: 5.8, inF: -13, inU: 2, napF: 11.6, napU: 6, digF: 14, digU: -2.4,
       stride: 1.35, trotAt: 50, bored: 14,
     },
     size: { w: 56, h: 53 },
     a: 18.6, b: 16.8, thick: 0.96, least: 6, high: 42, step: 3.4, slip: 3.9, crack: -5, gape: 5.2, loose: 2,
     head: [10, 11.4, 9.2], muzzle: [7, 0, -4.2, 5.2, 7.8, 4.6],
     eye: { at: [8, 6.1, 1.9], out: 0.6, w: 6, h: 8 },
-    cap: { f: -0.4, u: 6.6, rf: 7.8, rl: 8.8, t: 5.4 },
+    cap: { f: -0.4, u: 6.6, rf: 7.8, rl: 8.8, t: 7.6 },
     ear: { f: -3.2, l: 12.4, u: 5.8, r: 3.7 },
     paw: [4.4, 2.5], leg: 4, tail: [5.4, 3], turf: 2,
     own: { beds: DIARY.slice(0, 5), slip: 4 },
@@ -302,16 +306,11 @@ function cover(look: Look, r: Piece): Block {
   return { u0: r.u1, u1: r.u1 + look.loose, foot, at, n: r.n }
 }
 
-/** Two parts of rock and one of fur. Rock holds much heat, so it is long behind the air. */
-const HEAT: HeatPlan = {
-  parts: [
-    { name: 'belly', holds: 4200, skin: 0.012, sole: 0.03, bask: 0 },
-    { name: 'inside', holds: 9000, skin: 0, sole: 0, bask: 0 },
-    { name: 'crust', holds: 2600, skin: 0.04, sole: 0, bask: 0.022 },
-  ],
-  joins: [[0, 1, 1.6], [1, 2, 2.2]],
-}
-const STANDS = { ground: [0.2, 0, 0], sunny: [0, 0, 0] }
+/** How much rock each of them carries in the open, m^2. */
+const BARE: Record<Stage, number> = { small: 0.02, young: 0.045, grown: 0.08 }
+/** How much warmer than the air the rock is for a moth to come, C, and how little of that is enough for it to stay. */
+const LURE = 1.3
+const STAY = 0.9
 
 interface Grain {
   x: number
@@ -325,6 +324,11 @@ interface Grain {
 }
 interface Living {
   heat: HeatBody
+  /** The same crust once more, only for the water that lies on it: its warmth is always that of `heat`. */
+  skin: HeatBody
+  lie: Lie
+  /** Seconds that its highest bed still rattles after a thump. */
+  rattle: number
   /** Loose on its back: what this week brought. */
   loose: BedKind
   /** Wet rock is darker; frost is white. Both 0 to 1. */
@@ -352,11 +356,13 @@ const step = (look: Look) => (k: Kin<Shell, Living>) => {
   // ---- warmth, dew and frost of the rock ----
   o.beat++
   if (o.beat % 6 === 0) {
-    STANDS.sunny[2] = sense.sun.lit * Math.max(0.2, Math.sin((Math.max(0, sense.sun.height) * Math.PI) / 180))
-    STANDS.ground[0] = p.rise.x < 2.5 ? 1 : 0.2
-    stepHeat(o.heat, aroundOf(sense, 0.4), STANDS, DT * 6 * sense.rate)
-    const film = o.heat.film[2]
-    const cold = o.heat.t[2] < 0
+    const minutes = DT * 6 * sense.rate
+    warmth(k, minutes)
+    // Rain, dew and the drying of both go by what is round the shell. How warm it is itself is known already.
+    o.skin.t[0] = o.heat.t[0]
+    stepHeat(o.skin, aroundOf(sense, 0.4), o.lie, minutes)
+    const film = (o.heat.film[0] = o.skin.film[0])
+    const cold = o.heat.t[0] < 0
     const soak = k.intent.soak ?? 0
     o.wet = cold ? 0 : Math.max(ramp01(film, 0.01, 0.12), soak)
     o.frost = cold ? ramp01(film, 0.004, 0.05) : 0
@@ -369,8 +375,9 @@ const step = (look: Look) => (k: Kin<Shell, Living>) => {
   // ---- its crack, and who comes to the warm rock ----
   follow(o.gape, p.gape, 13, still ? 1 : 0.5)
   if (still && Math.abs(p.gape - o.gape.x) < 0.02) o.gape = { x: p.gape, v: 0 }
-  const warm = warmer(k) > 2.5 && o.wet < 0.4 && sense.sun.day < 0.75 && sense.airC > 6
+  const warm = warmer(k) > (o.moth > 0.5 ? STAY : LURE) && o.wet < 0.4 && sense.sun.day < 0.75 && sense.airC > 6
   o.moth = still ? (warm ? 1 : 0) : clamp(o.moth + (warm && k.speed < 6 && !k.air && k.act !== 'glad' && k.act !== 'shake' && p.thump < 2 ? DT / 3.2 : -DT / 1.1), 0, 1)
+  o.rattle = p.thump > 0 && !still ? RATTLES : Math.max(0, o.rattle - DT)
   // ---- grains and dust ----
   const c = Math.cos(k.yaw)
   const s = Math.sin(k.yaw)
@@ -415,10 +422,32 @@ const step = (look: Look) => (k: Kin<Shell, Living>) => {
 }
 const INKS: BedKind[] = ['floor', 'red', 'sand', 'lime', 'mud', 'leaf']
 /** How much warmer the outside of its shell is than the air, C. */
-const warmer = (k: Kin<Shell, Living>) => k.o.heat.t[2] - k.sense.airC
+const warmer = (k: Kin<Shell, Living>) => k.o.heat.t[0] - k.sense.airC
+/** How long a bed rattles, s. */
+const RATTLES = 0.28
 
-/** Where grass has taken root on the highest bed: most of the back of it, and a corner in front. */
-const grows = (f: number, l: number) => Math.sin(f * 0.34 + 2.4) + Math.sin(l * 0.4 + 0.8) * 0.8 > -0.15
+/** The shell goes along with the rocks of the valley; as far as it stands in the river, the river has it. */
+function warmth(k: Kin<Shell, Living>, minutes: number) {
+  const { heat } = k.o
+  const { sense } = k
+  if (k.intent.settle && !k.placing) {
+    // A portrait: it has been here for a long time.
+    heat.t[0] = sense.ground.rockC
+    return
+  }
+  const under = clamp((k.wade - Math.max(0, k.p.rise.x)) / k.design.size.h, 0, 1)
+  stepShell(heat, sense, minutes * (1 - under))
+  if (!under) return
+  const { holds, skin } = heat.plan.parts[0]
+  const { flow, tempC } = sense.water
+  const watts = waterK(Math.hypot(flow.x, flow.y)) * skin * under
+  const to = (tempC - heat.t[0]) * -Math.expm1((-watts * minutes * 60) / holds)
+  heat.t[0] += to
+  heat.flows.water += to * holds
+}
+
+/** Where grass has taken root on the highest bed: on the back of it. In front lies what this week brought, where it can be read. */
+const grows = (f: number, l: number) => Math.sin(f * 0.34 + 2.4) + Math.sin(l * 0.4 + 0.8) * 0.8 > 0.1 + 0.2 * Math.max(0, f + 2)
 
 /**
  * The shell as it is drawn: seen a little more from the side than the ground is. Seen from as high as the ground, the
@@ -465,22 +494,32 @@ function grain(kind: BedKind, q: number, row: number, deep: number): number {
   }
 }
 
+/** A block that is moved to one side. */
+function shaken(b: Block, by: number): Block {
+  if (!by) return b
+  const move = (a: Float64Array) => a.map((v, i) => (i % 2 ? v + by : v))
+  return { ...b, foot: move(b.foot), at: move(b.at) }
+}
+
 /** All that the picture of the shell depends on, besides the shell itself. */
 interface Air {
   loose: BedKind
   wet: number
   frost: number
   gape: number
+  /** How far the highest bed is shaken to one side just now, px. */
+  shift: number
 }
 
 /** The whole hill, from the far side to the near one and from the oldest bed up. */
 function paintHill(ink: Ink, look: Look, rocks: Piece[], h: Hill, fr: Frame, lit: Frame, air: Air) {
   const near = fr.F[2] >= 0 ? 1 : -1
   const dull = -0.24 * air.wet
+  const last = rocks[rocks.length - 1].seed
   const put = (r: Piece, heap: boolean) => {
     const own = ink.rock[heap ? air.loose : r.kind]
     const kind = heap ? air.loose : r.kind
-    const b = heap ? cover(look, r) : r
+    const b = shaken(heap ? cover(look, r) : r, r.seed === last ? air.shift : 0)
     const f0 = r.side ? crackAt(look, r.u1) : 0
     h.block(b, fr, lit, own, (s: Bit) => {
       if (s.row < 0) {
@@ -545,7 +584,7 @@ function paintHill(ink: Ink, look: Look, rocks: Piece[], h: Hill, fr: Frame, lit
   crack(ink, look, rocks, h, fr, air)
 }
 
-function draw(ink: Ink, look: Look, rocks: Piece[], hills: Hill, hats: Block[], caps: Hill, k: Kin<Shell, Living>, paper: Paper) {
+function draw(ink: Ink, look: Look, rocks: Piece[], hills: Hill, hats: Chip[], caps: Hill, k: Kin<Shell, Living>, paper: Paper) {
   const { head } = k.frames
   const o = k.o
   const hill = lower(k.frames.shell, o.hill)
@@ -560,6 +599,8 @@ function draw(ink: Ink, look: Look, rocks: Piece[], hills: Hill, hats: Block[], 
   paper.key(INKS.indexOf(o.loose))
   const gape = Math.round(clamp(o.gape.x, 0, 1.15) * 6) / 6
   paper.key(gape + 8)
+  const shift = o.rattle > 0 ? (Math.floor(o.rattle * 15) % 2 ? 1 : -1) : 0
+  paper.key(shift + 12)
   const breath = Math.round(k.chest * (tuck > 0.5 ? 0 : 0.5) * 4) / 4
   const hillZ = hill.o[2]
   const rise = Math.max(0, p.rise.x)
@@ -574,11 +615,13 @@ function draw(ink: Ink, look: Look, rocks: Piece[], hills: Hill, hats: Block[], 
   for (let i = 0; i < 4 && !drawn; i++) {
     const ft = p.feet[i]
     const fore = FORES[i]
-    const fx = ft.x - rx
+    // Rearing up in front of us it shows its paws beside its cheeks, before all else.
+    const shows = fore && ft.h > look.paw[0] * 1.6 && hill.F[2] > 0.3
+    const fx = ft.x - rx - (shows ? s * SIDES[i] * look.paw[0] * 0.55 : 0)
     const fy = ft.y - ry - ft.h * CP
-    const fz = ((ft.y - k.y) / SP) * CP + ft.h * SP
+    const fz = shows ? 0 : ((ft.y - k.y) / SP) * CP + ft.h * SP
     place(hill, build.hipF * (fore ? 1 : -1) * 0.8, build.hipL * SIDES[i] * 0.8, 0.4, q)
-    const z = -300 + fz
+    const z = shows ? hillZ + 12 : -300 + fz
     const [pr, ph] = look.paw
     const big = fore ? 1.1 : 1
     const away = SIDES[i] * hill.L[2] < -0.2 ? -0.16 : 0
@@ -586,7 +629,7 @@ function draw(ink: Ink, look: Look, rocks: Piece[], hills: Hill, hats: Block[], 
     paper.limb(q[0], q[1], q[2], look.leg * 1.12, fx, fy - ph, fz, look.leg)
     const hx = fx + c * pr * 0.4
     const hy = fy + s * SP * pr * 0.4
-    paper.part({ z: z + 0.5, ramp: ink.paw, bias: away + 0.1, shade: 0, k: 1, floor: Math.round(hy) + 1, after: (pp) => {
+    paper.part({ z: shows ? hillZ + 90 : z + 0.5, ramp: ink.paw, bias: away + 0.1, shade: 0, k: 1, floor: Math.round(hy) + 1, after: (pp) => {
       // Three pale claws at the tip of each paw, where one can see them.
       if (s < -0.5) return
       const y = Math.round(hy)
@@ -640,7 +683,7 @@ function draw(ink: Ink, look: Look, rocks: Piece[], hills: Hill, hats: Block[], 
 
   // ---- the beds ----
   const lit = k.frames.shell
-  const sheet = hills.sheet([lit.F[0], lit.F[1], lit.L[0], lit.L[1], lit.U[0]].map((v) => Math.round(v * 200)).join() + o.loose + wet + ',' + frost + ',' + gape, (h) => paintHill(ink, look, rocks, h, hill, lit, { loose: o.loose, wet, frost, gape }))
+  const sheet = hills.sheet([lit.F[0], lit.F[1], lit.L[0], lit.L[1], lit.U[0]].map((v) => Math.round(v * 200)).join() + o.loose + wet + ',' + frost + ',' + gape + ',' + shift, (h) => paintHill(ink, look, rocks, h, hill, lit, { loose: o.loose, wet, frost, gape, shift }))
   paper.key(lit.U[0] * 9 + lit.U[1])
   paper.key(lit.F[0] * 9 + lit.F[1])
   lay(paper, sheet, hill.o, Math.hypot(look.a * s, look.b * c) * LOW, { z: hillZ + 8, ramp: ink.rock.floor, shade: 2, after: (pp) => twinkle(ink, look, rocks, k, pp, gape) })
@@ -669,7 +712,7 @@ function draw(ink: Ink, look: Look, rocks: Piece[], hills: Hill, hats: Block[], 
       sp.t += 0.1
     }
   }
-  paper.part({ z: hz, ramp: ink.fur, k: 2.4, grad: nap ? 0 : 0.16, shade: 3, frame: head, tint: pale, group: 1, bias: nap ? 0.14 : inside ? -0.12 : 0.02, after: (pp) => face(ink, look, k, pp) })
+  paper.part({ z: hz, ramp: ink.fur, k: 2.4, grad: nap ? 0 : 0.16, shade: 3, frame: head, tint: pale, group: 1, bias: (nap ? 0.18 : inside ? 0.04 : 0.02) + (nap || inside ? 0.1 * Math.max(0, head.F[0]) : 0), after: (pp) => face(ink, look, k, pp) })
   paper.ball(head, 0, 0, 0, hf, hl, hu)
   paper.ball(head, mf, 0, mu, mrf, mrl, mru)
   if (!inside || nap) cap(ink, look, hats, rocks.find((q) => q.seed === 1)?.kind ?? 'floor', caps, k, paper, hz + 1)
@@ -865,7 +908,7 @@ function turf(ink: Ink, look: Look, rocks: Piece[], k: Kin<Shell, Living>, paper
   paper.limb(x + 0.5, y - 1, fz, 0.5, x + dx + 0.5, y - 4, fz, 0.5)
   paper.limb(x + dx + 0.5, y - 5.9, fz, 0.9, x + dx + 0.5, y - 5.1, fz, 0.9)
 }
-const TUFTS = [[-0.95, -0.3, 2.2], [-0.6, 0.8, 1.8], [0.2, -0.9, 1.8], [0.9, 0.35, 2]]
+const TUFTS = [[-0.95, -0.3, 2.2], [-0.6, 0.8, 1.8], [-0.3, -0.9, 1.8]]
 
 function ears(ink: Ink, look: Look, k: Kin<Shell, Living>, paper: Paper, hz: number, inside: boolean) {
   if (inside) return
@@ -887,26 +930,90 @@ function ears(ink: Ink, look: Look, k: Kin<Shell, Living>, paper: Paper, hz: num
   }
 }
 
-/** A chip of its two oldest rocks, worn as a cap: a plate of granite with the first bed on it. */
-const CAP = 6
-function capOf(look: Look): Block[] {
-  const { f, rf, rl, u, t } = look.cap
-  const ring = (r: number, seed: number) => Float64Array.from(Array.from({ length: CAP }, (_, i) => {
-    const a = ((i + 0.5) / CAP) * Math.PI * 2 + (hash(i, 90) - 0.5) * 0.4
-    const c = r * (1 + (hash(i, seed) - 0.5) * 0.16)
-    return [Math.cos(a) * rf * c + f, Math.sin(a) * rl * c]
-  }).flat())
-  const low = u + t * 0.5
-  return [{ u0: u, u1: low, foot: ring(1.02, 91), at: ring(1, 91), n: CAP }, { u0: low, u1: u + t, foot: ring(0.86, 94), at: ring(0.74, 94), n: CAP }]
+/**
+ * A chip of its two oldest rocks, worn as a cap: a slab of the first bed with a flat top and sharp corners. Two cracks go
+ * through it, and what lies beyond them has slipped down, so that its outline has a step from every side. Of the granite it
+ * once lay on only single corners are left under its edge.
+ */
+interface Chip extends Block {
+  /** It is of the first bed, not of the floor. */
+  bed: boolean
+  /** Where its middle is, for what lies before what. */
+  f: number
+  l: number
+  /** For each side: how long it is, and whether it begins and ends in a crack. Both: it is the wall of one. */
+  sides: { long: number; from: boolean; to: boolean }[]
 }
-function cap(ink: Ink, look: Look, blocks: Block[], first: BedKind, caps: Hill, k: Kin<Shell, Living>, paper: Paper, z: number) {
+/** The corners of the slab, forward and to its right, in halves of it, and which of them still have granite under them. */
+const SLAB = [[1, -0.6], [0.92, 0.68], [0.02, 1.04], [-0.96, 0.6], [-0.88, -0.74], [0.14, -1.04]]
+const GRANITE = [0, 2, 4]
+/** The cracks, as `f * [0] + l * [1] - [2]`: over 0 is beyond it. One goes from front to back, the other one across. */
+const CRACKS = [[-0.1, 1, 0], [-1, -0.4, 0.1]]
+const beyond = (c: number[], f: number, l: number) => f * c[0] + l * c[1] - c[2]
+/** The part of a piece that is on one side of a crack. */
+function broken(p: number[][], c: number[], side: number): number[][] {
+  const out: number[][] = []
+  p.forEach((b, i) => {
+    const a = p[(i + p.length - 1) % p.length]
+    const [was, is] = [beyond(c, a[0], a[1]) * side, beyond(c, b[0], b[1]) * side]
+    if (was >= 0 !== is >= 0) out.push([0, 1].map((j) => mix(a[j], b[j], was / (was - is))))
+    if (is >= 0) out.push(b)
+  })
+  return out
+}
+const slipOf = (look: Look) => Math.max(2.6, look.cap.t * 0.5)
+function capOf(look: Look): Chip[] {
+  const { f, rf, rl, u, t } = look.cap
+  const out: Chip[] = []
+  const add = (bed: boolean, p: number[][], lean: number, u0: number, u1: number) => {
+    const at = (k: number) => Float64Array.from(p.flatMap(([a, b]) => [a * rf * k + f, b * rl * k]))
+    const mid = (j: number) => p.reduce((sum, q) => sum + q[j] / p.length, 0)
+    const cut = p.map(([a, b]) => bed && CRACKS.some((c) => Math.abs(beyond(c, a, b)) < 1e-6))
+    const sides = p.map(([a, b], i) => {
+      const j = (i + 1) % p.length
+      return { long: Math.hypot((p[j][0] - a) * rf, (p[j][1] - b) * rl), from: cut[i], to: cut[j] }
+    })
+    out.push({ bed, u0, u1, foot: at(1), at: at(lean), n: p.length, f: mid(0) * rf, l: mid(1) * rl, sides })
+  }
+  const slip = slipOf(look)
+  const [along, across] = CRACKS
+  const left = broken(SLAB, along, -1)
+  add(true, broken(left, across, -1), 0.95, u, u + t)
+  add(true, broken(left, across, 1), 0.95, u - t * 0.14, u + t - slip * 1.4)
+  add(true, broken(SLAB, along, 1), 0.95, u - t * 0.3, u + t - slip * 1.3)
+  for (const i of GRANITE) {
+    const [a, b, c] = [5, 6, 7].map((d) => SLAB[(i + d) % 6])
+    const near = (q: number[]) => [mix(b[0], q[0], 0.34) * 1.07, mix(b[1], q[1], 0.34) * 1.07]
+    add(false, [near(a), [b[0] * 1.09, b[1] * 1.09], near(c), [b[0] * 0.5, b[1] * 0.5]], 0.97, u - t * 0.36, u + t * 0.26)
+  }
+  return out
+}
+function cap(ink: Ink, look: Look, blocks: Chip[], first: BedKind, caps: Hill, k: Kin<Shell, Living>, paper: Paper, z: number) {
   const { head } = k.frames
   const fr = lower(head, k.o.capF)
   const key = [head.F[0], head.F[1], head.L[0], head.L[1], head.U[0]].map((v) => Math.round(v * 200))
-  const sheet = caps.sheet(key.join(), (h) => blocks.forEach((b, i) => h.block(b, fr, head, i ? ink.rock[first] : ink.rock.floor, (s) => {
-    if (s.row < 0) return
-    s.t += (hash(s.side, i + 31) - 0.5) * 0.12 + (s.row === 0 ? 0.12 : s.row === s.deep - 1 ? -0.12 : 0) + grain(i ? first : 'floor', Math.round(s.s), s.row, s.deep) * 0.8
-  })))
+  const sheet = caps.sheet(key.join(), (h) => {
+    // What lies farther from us first.
+    const near = (b: Chip) => b.f * head.F[2] + b.l * head.L[2]
+    const { f, rf, rl } = look.cap
+    for (const b of [...blocks].sort((p, q) => near(p) - near(q)))
+      h.block(b, fr, head, b.bed ? ink.rock[first] : ink.rock.floor, (s) => {
+        if (s.row < 0) {
+          // On its flat top the cracks are dark lines.
+          const [p, q] = [(s.f - f) / rf, s.l / rl]
+          const [along, across] = CRACKS.map((c) => beyond(c, p, q))
+          if (b.bed && (Math.abs(along) * rl < 0.75 || (along < 0 && Math.abs(across) * rf < 0.75))) s.t = -0.1
+          return
+        }
+        // Where it broke it is dark: the edge along a crack, and the foot of its wall, where the lower piece begins.
+        const { long, from, to } = b.sides[s.side]
+        if (from && to ? s.row >= Math.round(slipOf(look) * CP) - 1 : (from && s.along * long < 0.9) || (to && (1 - s.along) * long < 0.9)) {
+          s.t = -0.1
+          return
+        }
+        s.t += (hash(s.side, b.bed ? 32 : 31) - 0.5) * 0.12 + (s.row === 0 ? 0.12 : s.row === s.deep - 1 ? -0.12 : 0) + grain(b.bed ? first : 'floor', Math.round(s.s), s.row, s.deep) * 0.8
+      })
+  })
   for (const v of key) paper.key(v)
   lay(paper, sheet, head.o, 0, { z, ramp: ink.rock.floor, shade: 2, group: 1 })
 }
@@ -982,6 +1089,56 @@ function dust(ink: Ink, k: Kin<Shell, Living>, paper: Paper) {
   } })
 }
 
+/**
+ * How it is held in the moments that its plan does not know. Rearing up for joy it sits back on its haunches with its hind
+ * feet under it, so that from the front too one sees its paws leave the ground, and the heavy shell comes down a moment
+ * after them. Peeping out it looks over the rim with all of its eyes. In deep water it holds its chin up.
+ */
+function plays(look: Look): Plan<Shell> {
+  const own = look.build
+  const { stride } = own
+  const rears: ShellBuild = { ...own, hipF: own.hipF * 0.36, hipL: own.hipL * 1.12, rise: own.rise * 1.36, chest: own.chest * 1.2 }
+  const peeps: ShellBuild = { ...own, inF: own.inF + (own.napF - own.inF) * 0.75 }
+  const swims: ShellBuild = { ...own, headU: own.headU + 5.6 * stride, headF: own.headF + 0.6 * stride }
+  const plan = shellPlan(own)
+  const late = new WeakMap<Shell, number>()
+  return {
+    ...plan,
+    step(k) {
+      const p = k.p
+      const g = k.at % 5.4
+      const glad = k.act === 'glad' && !k.intent.still
+      p.build = glad && g < 1.5 && g % 0.75 < 0.46 ? rears : p.joke > 3.6 && p.joke < 5.25 ? peeps : k.swim > 0.5 ? swims : own
+      const was = p.bob.v
+      if (p.build === rears && g % 0.75 < DT * 1.5)
+        // One step with both hind feet, in under it.
+        for (const i of [0, 2]) {
+          const f = p.feet[i]
+          if (f.swing) continue
+          Object.assign(f, { swing: true, t: 0.0001, fx: f.x, fy: f.y, dur: 0.1, lift: 1.5 })
+        }
+      plan.step(k)
+      // It looks left and right, but never so far away from us that only a brown lump is left.
+      if (p.build === peeps && Math.sin(k.yaw) > -0.2 && Math.sin(k.yaw + k.aim.yaw) < 0.2) k.aim.yaw *= -0.35
+      if (p.build === rears) for (const i of [1, 3]) p.feet[i].h += stride * 1.7 * (g < 0.75 ? 0.8 : 1)
+      // The shell is heavy: its feet are down, and it comes after.
+      const left = late.get(p)
+      if (glad && p.thump === 1 && g < 1.5 && !k.air) {
+        late.set(p, LATE)
+        p.bob.v = was
+      } else if (left !== undefined) {
+        if (left > 1) late.set(p, left - 1)
+        else {
+          late.delete(p)
+          p.bob.v -= 46
+        }
+      }
+    },
+  }
+}
+/** So many steps after its paws the shell comes down. */
+const LATE = 3
+
 function design(stage: Stage, _seed: number, own?: unknown): Design<Shell, Living> {
   const ink = colours()
   const look = LOOKS[stage]
@@ -995,11 +1152,16 @@ function design(stage: Stage, _seed: number, own?: unknown): Design<Shell, Livin
   return {
     pal: ink.p,
     size: look.size,
-    plan: shellPlan(look.build),
+    plan: plays(look),
+    // Rock is heavy: it lies so deep that the foot of the lowest bed is under water.
+    float: { small: 7, young: 10, grown: 13 }[stage],
     make: (k) => {
       const a = k.sense
+      // From a save it is as warm as it was, else as the rocks round it are.
+      const was = Number(diary?.warm?.[0] ?? NaN)
+      const at = Number.isFinite(was) ? was : a.ground.rockC
       return {
-        heat: newHeat(HEAT, (a.airC + a.ground.surfaceC) / 2), loose: bedOf(a), wet: 0, frost: 0, beat: 0, grains: [], lean: s0(), tail: s0(), seen: [],
+        heat: shellHeat(BARE[stage], at), skin: shellHeat(BARE[stage], at), lie: { ground: [0], sunny: [0] }, rattle: 0, loose: bedOf(a), wet: 0, frost: 0, beat: 0, grains: [], lean: s0(), tail: s0(), seen: [],
         gape: s0(), moth: 0, hill: frame(), capF: frame(), q: new Float64Array(12),
       }
     },
@@ -1023,7 +1185,7 @@ export const stone: Family = {
     'Its cap is a chip of its own two oldest rocks. Look for the same two at the foot of the shell.',
     'A real bed can be laid in one day. Turning into rock takes it thousands of years or more. This shell is only a diary drawn like rock.',
     'In real hills the oldest bed is at the bottom only if nothing has turned the hill over.',
-    'Rock is slow to warm and slow to cool. On some evenings the shell is still warm when the air is not. Then a moth comes and sits on it.',
+    'Rock is slow to warm and slow to cool. At dusk the rocks of the valley are often still warmer than the air, and so is its shell. Then a moth comes and sits on it.',
   ],
   design,
 }

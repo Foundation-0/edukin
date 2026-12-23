@@ -99,6 +99,44 @@ function nape(p: Paper, fr: Frame, e: EyeSpec) {
   for (let j = 0; j < (big ? 3 : 2); j++) put(0, j, -0.24)
 }
 
+/** So much nearer than the eye, px, is hair that hangs over it. More, and it is something else. */
+const HAIR = 9
+
+/** The lids, from the skin they are made of down to the line of the lashes. `x`, `y`: the corner of the open eye. */
+function lids(p: Paper, x: number, y: number, w: number, h: number, how: 'glad' | 'shut' | 'heavy', ink: EyeSpec['ink'], front: number) {
+  const dot = (i: number, j: number, c: number) => p.depthAt(x + i, y + j) <= front && p.dot(x + i, y + j, c)
+  const map = (rows: Map_, top: number) => rows.forEach((row, j) => [...row].forEach((c, i) => ink[c as 'K'] && dot(i, top + j, ink[c as 'K'])))
+  const mid = h >> 1
+  if (how === 'heavy') {
+    map(EYES[h][w], 0)
+    // Half down, of soft skin. Its edge is round, as the eye under it is, and level: no slant, which would be cross or sad.
+    const low = h > 6 ? 3 : 2
+    for (let i = 0; i < w; i++) {
+      const end = i === 0 || i === w - 1
+      const edge = end ? low + 1 : low
+      for (let j = 0; j < edge; j++) dot(i, j, ink.lid)
+      dot(i, edge, ink.K)
+    }
+    // Under the lid there is still a glint: a sleepy eye is an eye, not a black bar.
+    if (w > 3) dot(1, low + 1, ink.W)
+    return
+  }
+  // The skin of the lid is a little ball over the line, or under it as it smiles. On it the line is seen on any coat.
+  const rows = how === 'glad' ? GLAD[w] : SHUT[w]
+  const top = how === 'glad' ? mid - 1 : mid
+  for (let i = 0; i < w; i++) {
+    const inner = i > 0 && i < w - 1
+    if (how === 'glad') {
+      if (inner) for (let j = 1; j < 3; j++) dot(i, top + j, ink.lid)
+    } else {
+      if (inner) dot(i, top - 2, ink.lid)
+      dot(i, top - 1, ink.lid)
+      if (inner) dot(i, top, ink.lid)
+    }
+  }
+  map(rows, top)
+}
+
 export function eyes(p: Paper, k: Kin, fr: Frame, e: EyeSpec, out: Seen[] = []): Seen[] {
   out.length = 0
   if (e.nape && fr.F[2] < -0.5) nape(p, fr, e)
@@ -134,32 +172,18 @@ export function eyes(p: Paper, k: Kin, fr: Frame, e: EyeSpec, out: Seen[] = []):
     }
     if (!p.mine(x, my) || !p.mine(x + w - 1, my)) continue
     out.push({ x, y, w, h: e.h, side, right })
-    const ink = e.ink
-    if (k.face.glad) {
-      stamp(p, x, y + (e.h >> 1) - 1, GLAD[w], ink)
-      continue
-    }
-    if (open < 0.3) {
-      stamp(p, x, y + (e.h >> 1), SHUT[w], ink)
-      continue
-    }
-    const rows = EYES[e.h][w]
-    stamp(p, x, y, rows, ink)
-    if (open > 0.75) {
+    const { ink, h } = e
+    if (open > 0.75 && !k.face.glad) {
+      stamp(p, x, y, EYES[h][w], ink)
       // What it does not look with is the white of its eye.
-      if (k.gazeX && w > 3) for (let j = 2; j < e.h - 2; j++) if (p.mine(x, y + j)) p.dot(k.gazeX > 0 ? x : x + w - 1, y + j, ink.white)
-    } else {
-      // A heavy lid. It hangs level and a little lower at its outer end, which is what makes it sleepy and not cross.
-      const low = e.h > 6 ? 3 : 2
-      for (let j = 0; j <= low; j++)
-        for (let i = 0; i < w; i++) {
-          if (rows[j][i] === '.' && j < low) continue
-          p.dot(x + i, y + j, j === low ? ink.K : ink.lid)
-        }
-      p.dot(right ? x + w : x - 1, y + low + 1, ink.K)
-      // Under the lid there is still a glint, and its colour below: a sleepy eye is an eye, not a black bar.
-      if (w > 3) p.dot(x + 1, y + low + 1, ink.W)
+      if (k.gazeX && w > 3) for (let j = 2; j < h - 2; j++) if (p.mine(x, y + j)) p.dot(k.gazeX > 0 ? x : x + w - 1, y + j, ink.white)
+      continue
     }
+    // A lid is what a child reads the face by. It is painted when all the rest is there: over the hair that hangs into
+    // the face and over its shade, but not over a paw or a tail that is really in front of it.
+    const front = p.depthAt(x + (w >> 1), y + (h >> 1)) + HAIR
+    const glad = k.face.glad
+    p.atLast(() => lids(p, x, y, w, h, glad ? 'glad' : open < 0.3 ? 'shut' : 'heavy', ink, front))
   }
   return out
 }

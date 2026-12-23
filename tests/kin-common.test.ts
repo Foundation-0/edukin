@@ -12,6 +12,9 @@ const MOODS: Mood[] = ['open', 'glad', 'shut', 'sleepy', 'wonder', 'shy']
 /** Seen from the side: the least and the most it may stand high, px, and the widest it may be from any side. */
 const LIMITS: Record<Stage, [number, number, number]> = { small: [21, 29, 36], young: [29, 43, 50], grown: [45, 57, 58] }
 
+/** What one seed hides another shows. The first is looked at from all sides, the others from fewer. */
+const SEEDS = [3, 1, 2, 5, 8, 13, 40]
+
 interface Live {
   k: Kin
   x: number
@@ -46,23 +49,25 @@ for (const id of ids) {
     for (const stage of STAGES) {
       const [low, high, wide] = LIMITS[stage]
       const said = kinSize(id, stage)
-      let side = 0
-      let tallest = 0
-      let widest = 0
-      for (let h = 0; h < 24; h++) {
-        const facing = (h * Math.PI) / 12
-        const l = live(id, stage, facing)
-        for (let i = 0; i < 50; i++) go(l, { facing }, calmSense())
-        const b = box(kinPixels(l.k, true))
-        tallest = Math.max(tallest, b.y1 - b.y0)
-        widest = Math.max(widest, b.x1 - b.x0)
-        if (h === 0) side = b.y1 - b.y0
+      for (const seed of SEEDS) {
+        let side = 0
+        let tallest = 0
+        let widest = 0
+        for (let h = 0; h < 24; h += seed === SEEDS[0] ? 1 : 3) {
+          const facing = (h * Math.PI) / 12
+          const l = live(id, stage, facing, seed)
+          for (let i = 0; i < 50; i++) go(l, { facing }, calmSense())
+          const b = box(kinPixels(l.k, true))
+          tallest = Math.max(tallest, b.y1 - b.y0)
+          widest = Math.max(widest, b.x1 - b.x0)
+          if (h === 0) side = b.y1 - b.y0
+        }
+        assert.ok(side >= low && side <= high, `${stage}, seed ${seed}: ${side} px high from the side, must be ${low} to ${high}`)
+        // From behind its rump lies lower on the screen than its head, so it takes a little more.
+        assert.ok(tallest <= high * 1.14, `${stage}, seed ${seed}: ${tallest} px high from some side`)
+        assert.ok(widest <= wide, `${stage}, seed ${seed}: ${widest} px wide, at most ${wide}`)
+        assert.ok(Math.abs(said.h - side) <= 4 && Math.abs(said.w - widest) <= 7, `${stage}: kinSize says ${said.w} x ${said.h}, it is ${widest} x ${side}`)
       }
-      assert.ok(side >= low && side <= high, `${stage}: ${side} px high from the side, must be ${low} to ${high}`)
-      // From behind its rump lies lower on the screen than its head, so it takes a little more.
-      assert.ok(tallest <= high * 1.14, `${stage}: ${tallest} px high from some side`)
-      assert.ok(widest <= wide, `${stage}: ${widest} px wide, at most ${wide}`)
-      assert.ok(Math.abs(said.h - side) <= 4 && Math.abs(said.w - widest) <= 7, `${stage}: kinSize says ${said.w} x ${said.h}, it is ${widest} x ${side}`)
     }
   })
 
@@ -113,11 +118,13 @@ for (const id of ids) {
 
   test(`${id}: does not flicker as it stands, and keeps quite still when less motion is wished for`, () => {
     for (const stage of STAGES)
-      for (const facing of [0.7, Math.PI / 2, Math.PI, -Math.PI / 2]) {
-        const l = live(id, stage, facing)
+      for (const [facing, seed] of [[0.7, 3], [Math.PI / 2, 3], [Math.PI, 3], [-Math.PI / 2, 3], [0.7, 8], [Math.PI / 2, 13], [-Math.PI / 2, 40]]) {
+        const l = live(id, stage, facing, seed)
         const past: Uint32Array[] = []
         let back = 0
         for (let i = 0; i < 360; i++) {
+          // The first seed is judged with its blinks. The others blink oftener in these six seconds, and a blink is no flicker.
+          if (seed !== SEEDS[0]) l.k.blinkIn = 99
           go(l, { facing }, calmSense())
           const now = kinPixels(l.k).px.slice()
           if (i > 90) {
@@ -127,8 +134,8 @@ for (const id of ids) {
           past.push(now)
           if (past.length > 5) past.shift()
         }
-        assert.ok(back / 270 < 2.5, `${stage} at ${facing.toFixed(1)}: ${(back / 270).toFixed(1)} pixels a frame change and change back`)
-        for (const act of ['stand', 'sit', 'sleep'] as Act[]) {
+        assert.ok(back / 270 < 2.5, `${stage}, seed ${seed}, at ${facing.toFixed(1)}: ${(back / 270).toFixed(1)} pixels a frame change and change back`)
+        if (seed === 3) for (const act of ['stand', 'sit', 'sleep'] as Act[]) {
           const s = live(id, stage, facing)
           for (let i = 0; i < 150; i++) go(s, { facing, act, still: true }, calmSense())
           // It may blink.

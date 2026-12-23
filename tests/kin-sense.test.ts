@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { aroundOf, calmSense, dewAt, senseOf, type SenseWorld } from '../src/kin/sense'
+import { aroundOf, calmSense, dewAt, senseOf, sunOn, type SenseWorld } from '../src/kin/sense'
 import { valleyLies, valleyRocks, valleyWorld } from '../src/kin/sense-valley'
 import { onBridge, bridges, river } from '../src/land'
 import { airTemperature, dewPoint, skyAt, soilMoisture, waterTemperature } from '../src/living/almanac'
@@ -211,4 +211,43 @@ test('eight kin ask at next to no cost', () => {
   }
   const us = Number(process.hrtime.bigint() - t0) / 8e6
   assert.ok(us < 60, `${us} microseconds`)
+})
+
+test('two valleys are not one: with another seed the weather is another, also in the same minute', () => {
+  const clock = { minute: NOON, sim: 0 }
+  const [a, b] = [valleyWorld(7, clock), valleyWorld(8, clock)]
+  const at = { x: -100, y: 40 }
+  const read = (w: SenseWorld) => {
+    const s = senseOf(w, at)
+    return [s.rainWeek, s.ground.soil, s.dew, s.sun.beam, s.cover, s.breeze]
+  }
+  const first = read(a)
+  assert.notDeepEqual(read(b), first)
+  assert.deepEqual(read(a), first)
+})
+
+test('cloud and shade are in the light once: the ready numbers are what the ground gets', () => {
+  let cloudy = 0
+  for (let day = 150; day < 200; day++) {
+    const clock = { minute: day * DAY + 720, sim: 0 }
+    const w = valleyWorld(7, clock)
+    const s = senseOf(w, { x: -100, y: 40 })
+    const sky = skyAt(clock.minute, 7)
+    if (!sky.sunny) continue
+    const flat = forcingAt(clock.minute, 7).sun
+    near(s.sun.flat, flat, 1e-9, 'in the open')
+    // The same light on a face that lies level: whoever works it out from the beam gets what the ground gets.
+    near(sunOn(s, 0, 0, 1), flat, flat * 0.02 + 1, 'the beam on a level face')
+    if (sky.weather.cover > 0.25) cloudy++
+    const deep = senseOf({ ...w, minute: clock.minute, fields: w.fields, seed: 7, sunAt: () => 0 }, { x: -100, y: 40 })
+    assert.equal(sunOn(deep, 0, 0, 1), 0, 'no beam in the shade')
+    assert.ok(deep.sun.flat > flat * 0.17 && deep.sun.flat <= flat, 'but some light from the sky')
+  }
+  assert.ok(cloudy > 3, `${cloudy} days with some cloud`)
+  // The slanting faces: the south side of a stone at noon gets more than its top in winter, the north side none.
+  const low = calmSense({ sun: { bearing: 180, height: 20, beam: 500 } })
+  assert.ok(sunOn(low, 0, 1, 0) > sunOn(low, 0, 0, 1) * 2)
+  assert.equal(sunOn(low, 0, -1, 0), 0)
+  assert.equal(sunOn(calmSense({ sun: { bearing: 90, height: 5, beam: 500 } }), -1, 0, 0), 0)
+  assert.equal(sunOn(calmSense({ sun: { height: -5, beam: 500 } }), 0, 0, 1), 0)
 })

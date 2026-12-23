@@ -1,9 +1,14 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  airK, DRYING, FILM_MAX, heatIn, heatOf, lean, newHeat, rockFace, SOAKS_SUN, stepHeat, type Around, type HeatPlan,
+  airK, DRYING, FILM_MAX, heatIn, heatOf, lean, newHeat, rockFace, SOAKS_SUN, stepHeat, type Around, type HeatBody, type HeatPlan,
 } from '../src/physics/bodyheat'
-import { TOUCH_K, waterK } from '../src/physics/surface'
+import { surfaceC, TOUCH_K, waterK } from '../src/physics/surface'
+import { SURFACES } from '../src/physics/heat'
+import { calmSense, newKin, newRock, rockNow, senseOf, stepKin, type Intent, type Kin, type Rock, type Touch } from '../src/kin/index'
+import { shellHeat, stepShell } from '../src/kin/touch'
+import { valleyWorld } from '../src/kin/sense-valley'
+import { skyAt } from '../src/living/almanac'
 
 const near = (v: number, want: number, by: number, what: string) =>
   assert.ok(Math.abs(v - want) <= by, `${what}: ${v}, wanted ${want} within ${by}`)
@@ -188,4 +193,145 @@ test('a step of a frame costs next to nothing', () => {
   for (let k = 0; k < 20000; k++) stepHeat(b, a, { ground: [1, 0, 0, 1, 1, 1] }, 1 / 60)
   const us = Number(process.hrtime.bigint() - t0) / 1e3 / 20000
   assert.ok(us < 60, `${us} microseconds`)
+})
+
+// ---------- touching ----------
+
+const warmth = (k: Kin): HeatBody => (k.o as { heat: HeatBody }).heat
+const cool = calmSense({ airC: 12, dewPointC: 2, sun: { lit: 0, beam: 0, flat: 0 }, ground: { surfaceC: 12, rockC: 9 } })
+const at = (x: number, touch: Touch[] = []): Intent => ({ x, y: 0, vx: 0, vy: 0, facing: 0.8, touch })
+const pair = () => [
+  newKin('ember', 'young', 3, { warm: new Array(14).fill(32) }, at(0), cool),
+  newKin('ember', 'young', 4, { warm: new Array(14).fill(8) }, at(24), cool),
+]
+
+test('two kin that lean on each other swap heat once in a step, whether one says it or both, and nothing is lost', () => {
+  const swapped = (says: [boolean, boolean], turned = false) => {
+    const [a, b] = turned ? pair().reverse() : pair()
+    const [warm, cold] = turned ? [b, a] : [a, b]
+    for (let i = 0; i < 600; i++) {
+      stepKin(warm, 1 / 60, at(0, says[0] ? [{ on: cold, way: 0 }] : []), cool)
+      stepKin(cold, 1 / 60, at(24, says[1] ? [{ on: warm, way: Math.PI }] : []), cool)
+    }
+    near(warmth(warm).flows.lean, -warmth(cold).flows.lean, 1e-9, 'what leaves one enters the other')
+    return warmth(cold).flows.lean
+  }
+  const both = swapped([true, true])
+  assert.ok(both > 300, `${both} J from the warm one to the cold one`)
+  near(swapped([true, false]), both, both * 0.01, 'only the warm one says it')
+  near(swapped([false, true]), both, both * 0.01, 'only the cold one says it')
+  near(swapped([true, true], true), both, both * 0.01, 'made in the other order')
+  assert.equal(swapped([false, false]), 0)
+  // Said twice, by mistake, it is still one flank.
+  const [a, b] = pair()
+  for (let i = 0; i < 600; i++) {
+    stepKin(a, 1 / 60, at(0, [{ on: b, way: 0 }, { on: b, way: 0 }]), cool)
+    stepKin(b, 1 / 60, at(24), cool)
+  }
+  near(warmth(b).flows.lean, both, both * 0.01, 'said twice')
+})
+
+test('the harder it leans the more heat goes, and in the air none does', () => {
+  const given = (press: number, z = 0) => {
+    const [a, b] = pair()
+    for (let i = 0; i < 300; i++) {
+      stepKin(a, 1 / 60, { ...at(0, [{ on: b, way: 0, press }]), z, vz: 0 }, cool)
+      stepKin(b, 1 / 60, at(24), cool)
+    }
+    return warmth(b).flows.lean
+  }
+  assert.ok(given(1) > given(0.4) * 1.8 && given(0.4) > 0)
+  assert.equal(given(0), 0)
+  assert.equal(given(1, 20), 0)
+})
+
+test('leaning on a cold rock, ember grows darker on the end that touches, and the rock warmer by the same heat', () => {
+  const lone = pair()[0]
+  const k = pair()[0]
+  const rock = newRock(cool)
+  near(rockNow(rock, cool), 9, 1e-9, 'as cold as rock is here')
+  const start = heatOf(rock.heat)
+  for (let i = 1; i <= 1200; i++) {
+    const s = { ...cool, minute: cool.minute + i / 60 }
+    // Before its chest, as it looks to the south east.
+    stepKin(k, 1 / 60, at(0, [{ on: rock, way: 0.8 }]), s)
+    stepKin(lone, 1 / 60, at(0), s)
+  }
+  const [chest, rump] = [5, 6].map((i) => warmth(lone).t[i] - warmth(k).t[i])
+  assert.ok(chest > 1.5 && chest > rump * 1.5, `chest ${chest.toFixed(1)}, rump ${rump.toFixed(1)} C colder than without the rock`)
+  assert.ok(rock.heat.t[0] > 9.3, `the rock has ${rock.heat.t[0].toFixed(2)} C`)
+  near(rock.heat.flows.lean, -warmth(k).flows.lean, 1e-9, 'the same heat')
+  near(heatOf(rock.heat) - start, heatIn(rock.heat), 1e-6, 'every joule in the rock')
+  const had = rock.heat.t[0]
+  // It keeps that for a while, and by tomorrow it is a rock like any other.
+  const later = (m: number) => rockNow(rock, { ...cool, minute: cool.minute + 20 + m })
+  const [soon, night] = [later(5), later(2000)]
+  assert.ok(soon > 9.05 && soon < had - 0.3, `${had} C, and ${soon} five minutes later`)
+  near(night, 9, 1e-6, 'a day later')
+})
+
+test('a kin that slept against a rock while the clock jumped has leaned on it for all that time', () => {
+  const lean = (jump: boolean) => {
+    const k = pair()[0]
+    const rock: Rock = newRock(cool)
+    const q = at(0, [{ on: rock, way: 0.8 }])
+    stepKin(k, 1 / 60, q, cool)
+    if (jump) stepKin(k, 1 / 60, q, { ...cool, minute: cool.minute + 20 })
+    else for (let i = 1; i <= 1200; i++) stepKin(k, 1 / 60, q, { ...cool, minute: cool.minute + i / 60 })
+    return rock.heat.flows.lean
+  }
+  const [lived, jumped] = [lean(false), lean(true)]
+  assert.ok(lived > 1000)
+  near(jumped, lived, lived * 0.08, 'joules')
+})
+
+// ---------- rock is rock ----------
+
+test('the rocks of the valley, a rock that is leaned on and a shell of rock have the same numbers', () => {
+  const area = 0.05
+  const { parts } = newRock(cool, area).heat.plan
+  near(parts.reduce((a, p) => a + p.holds, 0), area * SURFACES.rock.capacity, 1e-6, 'a rock')
+  near(shellHeat(area, 10).plan.parts[0].holds, area * SURFACES.rock.capacity, 1e-6, 'a shell')
+})
+
+test('at every hour a shell that stands in the open is as warm as the rocks round it: a moth on it, and the lens on them, agree', () => {
+  const clock = { minute: 0, sim: 0 }
+  const place = { x: -100, y: 40 }
+  let most = 0
+  let warmDusks = 0
+  // And so it is under a tree, where both get only the light of the sky.
+  for (const [day, shade] of [[100, 1], [149, 1], [172, 1], [230, 1], [280, 1], [172, 0], [230, 0.5]]) {
+    const world = { ...valleyWorld(7, clock), sunAt: () => shade, minute: 0 }
+    Object.defineProperty(world, 'minute', { get: () => clock.minute })
+    clock.minute = day * 1440 + 600
+    const shell = shellHeat(0.04, senseOf(world, place).ground.rockC)
+    for (let m = 600; m < 1380; m += 0.5) {
+      clock.minute = day * 1440 + m
+      clock.sim = m * 7
+      const s = senseOf(world, place)
+      const off = shell.t[0] - s.ground.rockC
+      most = Math.max(most, Math.abs(off))
+      if (m % 60 === 0) assert.equal(s.ground.rockC, surfaceC('rock', clock.minute, 7, s.airC, skyAt(clock.minute, 7).sunny ? shade : 1))
+      // Whichever of the two is warmer than the air by a degree or more, so is the other.
+      const [a, b] = [shell.t[0] - s.airC, s.ground.rockC - s.airC]
+      assert.ok(!(a > 2.5 && b < 0) && !(b > 2.5 && a < 0), `day ${day}, ${(m / 60).toFixed(1)} h: shell ${a.toFixed(1)}, rocks ${b.toFixed(1)} over the air`)
+      if (m === 1110 && a > 1) warmDusks++
+      stepShell(shell, s, 0.5)
+    }
+  }
+  assert.ok(most < 2.5, `at most ${most.toFixed(1)} C apart`)
+  assert.ok(warmDusks >= 2, 'and some evenings it is warmer than the air')
+})
+
+test('a shell that is carried from the Sun into the shade stays warm for a while, and is as cool as the rocks there in the end', () => {
+  const sunny = calmSense({ ground: { rockC: 32, rockWas: 32 } })
+  const shady = calmSense({ sun: { lit: 0, beam: 0, flat: 130 }, ground: { rockC: 17, rockWas: 17 } })
+  const shell = shellHeat(0.04, 32)
+  for (let i = 0; i < 100; i++) stepShell(shell, sunny, 0.5)
+  near(shell.t[0], 32, 1e-9, 'in the Sun')
+  stepShell(shell, shady, 10)
+  assert.ok(shell.t[0] > 29 && shell.t[0] < 31.8, `ten minutes later ${shell.t[0]}`)
+  stepShell(shell, shady, 1440)
+  near(shell.t[0], 17, 0.01, 'a day later')
+  near(heatIn(shell), heatOf(shell) - 32 * shell.plan.parts[0].holds, 1e-6, 'every joule')
 })

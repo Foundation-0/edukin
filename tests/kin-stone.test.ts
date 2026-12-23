@@ -232,25 +232,26 @@ test('stone: what lies loose on its back tells of the last seven days, not of to
 })
 
 test('stone: its rock is slow to warm and slow to cool', () => {
-  const day = (c: number) => calmSense({ airC: c, dewPointC: c - 12, ground: { surfaceC: c }, sun: { lit: 0, beam: 0 } })
+  // It goes by the budget of the rocks of the valley (src/kin/touch.ts). `c`: the air and the rocks at one place.
+  const day = (c: number) => calmSense({ airC: c, dewPointC: c - 12, ground: { surfaceC: c, rockC: c, rockWas: c }, sun: { lit: 0, beam: 0, flat: 0 } })
   for (const stage of STAGES) {
-    // One hour of the valley clock (a minute there is a second here) after a jump of 14 degrees.
+    // One hour of the valley clock (a minute there is a second here) after it was carried to a place 14 degrees warmer.
     const k = live(stage, 60, {}, (t) => (t === 0 ? day(10) : day(24)))
-    const [, inside, crust] = rock(k).heat.t
-    assert.ok(inside < crust && crust < 17 && inside < 13, `inside ${inside.toFixed(1)}, crust ${crust.toFixed(1)}`)
-    assert.ok(crust > 10.5, 'but it does warm')
+    const [crust] = rock(k).heat.t
+    assert.ok(crust < 17.5, `it is slow: ${crust.toFixed(1)}`)
+    assert.ok(crust > 12, 'but it does warm')
     const down = live(stage, 60, {}, (t) => (t === 0 ? day(24) : day(10)))
-    assert.ok(rock(down).heat.t[1] > 20, 'and is warm long after the air is not')
+    assert.ok(rock(down).heat.t[0] > 16.5, `and is warm long after the air is not: ${rock(down).heat.t[0].toFixed(1)}`)
   }
 })
 
 test('stone: rain and dew darken the rock, and there is frost only where it freezes', () => {
-  const night = (c: number) => calmSense({ airC: c, dewPointC: c - 0.2, humidity: 99, rate: 10, wind: () => ({ x: 0.3, y: 0 }), ground: { kind: 'grass', bed: 'soil', surfaceC: c, touchK: TOUCH_K.grass }, sun: { height: -20, lit: 0, beam: 0, day: 0 } })
+  const night = (c: number) => calmSense({ airC: c, dewPointC: c - 0.2, humidity: 99, rate: 10, wind: () => ({ x: 0.3, y: 0 }), ground: { kind: 'grass', bed: 'soil', surfaceC: c, touchK: TOUCH_K.grass, rockC: c - 2, rockWas: c - 2 }, sun: { height: -20, lit: 0, beam: 0, day: 0 } })
   const cold = live('young', 60, { mood: 'shut' }, night(-4), BEDS)
   assert.ok(rock(cold).frost > 0.5 && rock(cold).wet === 0, `frost ${rock(cold).frost}`)
   const mild = live('young', 60, { mood: 'shut' }, night(6), BEDS)
   assert.equal(rock(mild).frost, 0)
-  const dry = live('young', 60, { mood: 'shut' }, calmSense({ airC: -4, dewPointC: -14, humidity: 45, ground: { surfaceC: -4 } }), BEDS)
+  const dry = live('young', 60, { mood: 'shut' }, calmSense({ airC: -4, dewPointC: -14, humidity: 45, ground: { surfaceC: -4, rockC: -4, rockWas: -4 } }), BEDS)
   assert.equal(rock(dry).frost, 0, 'dry air brings no frost, however cold')
   assert.ok(bright(cold) > bright(dry) + 2, 'frost is white')
   const rain = live('young', 2, { soak: 1 }, calmSense(), BEDS)
@@ -359,17 +360,16 @@ test('stone: the book says no more than what is so', () => {
 })
 
 test('stone: in the evening a moth comes to the shell only while the rock is warmer than the air', () => {
-  const evening = (airC: number, rock = airC) => calmSense({ hour: 21, airC, dewPointC: airC - 9, humidity: 55, ground: { surfaceC: rock }, sun: { height: -8, lit: 0, beam: 0, day: 0 } })
+  const evening = (airC: number, rockC: number) => calmSense({ hour: 21, airC, dewPointC: airC - 9, humidity: 55, ground: { surfaceC: airC, rockC, rockWas: rockC }, sun: { height: -8, lit: 0, beam: 0, flat: 0, day: 0 } })
   const moth = (k: Kin) => (k.o as { moth: number }).moth
-  // It was a warm day, and now the air has cooled.
-  const warm = live('young', 12, {}, (t) => (t === 0 ? evening(24) : evening(15)), BEDS)
-  assert.ok(rock(warm).heat.t[2] > 17.5 && moth(warm) === 1, 'it sits there')
-  const calm = live('young', 12, {}, evening(15), BEDS)
+  const warm = live('young', 12, {}, evening(15, 18), BEDS)
+  assert.ok(rock(warm).heat.t[0] > 17.5 && moth(warm) === 1, 'it sits there')
+  const calm = live('young', 12, {}, evening(15, 15), BEDS)
   assert.equal(moth(calm), 0, 'a shell as cool as the air has none')
   assert.ok(kinPixels(warm, true).px.some((c, i) => c !== kinPixels(calm, true).px[i]), 'and one can see it')
   // It is the rock that it comes for: by day, or when the rock has cooled, it is gone.
-  const later = live('young', 400, { still: true }, (t) => (t === 0 ? evening(24) : evening(15)), BEDS)
-  assert.ok(rock(later).heat.t[2] < 17.5 && moth(later) === 0)
+  const later = live('young', 400, { still: true }, (t) => (t === 0 ? evening(15, 18) : evening(15, 15)), BEDS)
+  assert.ok(rock(later).heat.t[0] < 15.5 && moth(later) === 0)
 })
 
 test('stone: the crack opens on crystals when it is glad, and is shut else; larger ones when it is grown', () => {
@@ -399,4 +399,263 @@ test('stone: left to itself it turns its flank to us, where the beds can be read
   assert.ok(Math.abs(Math.cos(k.yaw)) > 0.85, `it stands at ${k.yaw.toFixed(2)}`)
   const told = live('young', 9, { facing: HALF })
   assert.ok(free && Math.abs(told.yaw - HALF) < 0.05)
+})
+
+/** Lives in the valley through some hours, a call every two game minutes. `rock`: more on what it senses. */
+function lives(stage: Stage, day: number, from: number, hours: number, at: { x: number; y: number }, see: (k: Kin, s: KinSense) => void) {
+  const clock = { minute: day * 1440 + from * 60, sim: 0 }
+  const world = valleyWorld(7, clock)
+  const k = newKin('stone', stage, 2, undefined, { facing: 0 }, senseOf(world, at))
+  for (let t = 2; t <= hours * 60; t += 2) {
+    clock.minute = day * 1440 + from * 60 + t
+    clock.sim = t * 60
+    const s = { ...senseOf(world, at), rate: 15 }
+    for (let i = 0; i < 8; i++) stepKin(k, DT, { x: 0, y: 0, vx: 0, vy: 0, facing: 0, still: true }, s)
+    see(k, s)
+  }
+}
+const mothOf = (k: Kin) => (k.o as { moth: number }).moth
+
+test('stone: its shell and the rocks of the valley never disagree: the moth sits at dusk, when real rock is warmer than the air', () => {
+  let came = 0
+  let dusks = 0
+  let far = 0
+  for (const day of [100, 128, 150, 172, 190, 205, 230, 250, 270, 285]) {
+    let sat = false
+    dusks++
+    lives('young', day, 12, 12, { x: -100, y: 40 }, (k, s) => {
+      const [t] = rock(k).heat.t
+      far = Math.max(far, Math.abs(t - s.ground.rockC))
+      if (mothOf(k) < 0.5) return
+      sat = true
+      assert.ok(s.ground.rockC > s.airC, `day ${day} at ${s.hour.toFixed(1)}: it sits on warm rock, and the lens says ${s.ground.rockC.toFixed(1)} in air of ${s.airC.toFixed(1)}`)
+      assert.ok(s.sun.day < 0.75 && s.hour > 14, `at dusk, not at ${s.hour.toFixed(1)}`)
+    })
+    if (sat) came++
+  }
+  console.log(`# the moth came on ${came} of ${dusks} evenings; shell and rocks at most ${far.toFixed(1)} C apart`)
+  assert.ok(far < 2.5, `${far.toFixed(1)} C`)
+  assert.ok(came >= 4, `only on ${came} of ${dusks}`)
+})
+
+test('stone: cloud and shade are counted once: it warms as the open rock does, by day and under cloud', () => {
+  // Two noons that differ only in the light. The world has worked out how warm rock is in each: the shell says the same.
+  for (const [lit, rockC] of [[1, 34], [0.4, 27], [0, 21]] as const) {
+    const s = calmSense({ airC: 20, ground: { rockC, rockWas: rockC }, sun: { lit, beam: 900 * lit, flat: 700 * lit }, rate: 30 })
+    const k = live('young', 20, {}, (t) => (t === 0 ? calmSense({ airC: 20, ground: { rockC: 20, rockWas: 20 } }) : s))
+    assert.ok(Math.abs(rock(k).heat.t[0] - rockC) < 0.5, `light ${lit}: the shell ${rock(k).heat.t[0].toFixed(1)}, the rocks ${rockC}`)
+  }
+})
+
+test('stone: warmer rock never gives a cooler shell, more rain never a lighter one, and a river cools it', () => {
+  let last = -1e9
+  for (const rockC of [0, 8, 15, 22, 30]) {
+    const [t] = rock(live('small', 5, {}, calmSense({ airC: 15, ground: { rockC, rockWas: rockC } }))).heat.t
+    assert.ok(t >= last)
+    last = t
+  }
+  let light = 1e9
+  for (const soak of [0, 0.3, 0.6, 1]) {
+    const now = bright(live('grown', 1, { soak, facing: 0.4 }, calmSense(), BEDS))
+    assert.ok(now <= light + 0.01, `soaked ${soak}: ${now.toFixed(1)}, less wet it was ${light.toFixed(1)}`)
+    light = now
+  }
+  const hot = { airC: 25, rate: 10, ground: { rockC: 34, rockWas: 34 } }
+  const dry = live('young', 10, {}, calmSense(hot))
+  const wet = live('young', 10, {}, calmSense({ ...hot, water: { depth: 2, tempC: 12 } } as Partial<KinSense>))
+  assert.ok(rock(wet).heat.t[0] < rock(dry).heat.t[0] - 2, `${rock(wet).heat.t[0].toFixed(1)} in the river, ${rock(dry).heat.t[0].toFixed(1)} beside it`)
+})
+
+test('stone: one more bed never makes it lower, and an old hill is plainly taller in black alone', () => {
+  const tall = (n: number) => {
+    const k = live('grown', 1, { facing: 0 }, calmSense(), { beds: Array.from({ length: n }, (_, i) => ({ kind: (['red', 'lime', 'mud', 'sand', 'leaf', 'lime', 'sand'] as BedKind[])[i] })) })
+    const { px, w, h, oy } = kinPixels(k, true)
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (px[y * w + x]) return oy - y
+    return 0
+  }
+  let last = 0
+  const all: number[] = []
+  for (let n = 1; n <= ROOM.grown; n++) {
+    const now = tall(n)
+    assert.ok(now >= last, `${n} beds: ${now} px, and it was ${last}`)
+    all.push((last = now))
+  }
+  assert.ok(all[all.length - 1] > all[0] + 14, all.join())
+})
+
+test('stone: on the grown one too one can see what this week brought: its grass leaves the front bare', () => {
+  for (const facing of [0.4, HALF, 2.7]) {
+    const see = (rainWeek: number, kind: BedKind) => count(live('grown', 1, { facing }, calmSense({ rainWeek, season: 'spring' }), { beds: [{ kind: 'red' }, { kind: 'lime' }, { kind: 'leaf' }] }), kind)
+    assert.ok(see(40, 'mud') > 20, `facing ${facing.toFixed(1)}: ${see(40, 'mud')} px of mud after a wet week`)
+    assert.ok(see(5, 'sand') > 20, `${see(5, 'sand')} px of sand after a dry one`)
+  }
+})
+
+// ---- how it is held ----
+
+const face = (k: Kin) => {
+  const { fur, muzzle } = { fur: ['#b98560', '#dcb084', '#f3d8ae'], muzzle: ['#e6cfb0', '#f6e8cf', '#fdf4e2'] }
+  const { words, hex } = k.design.pal as unknown as { words: Uint32Array; hex: string[] }
+  const own = new Set([...fur, ...muzzle].map((h) => words[hex.indexOf(h)] >>> 0))
+  const { px, w, ox, oy } = kinPixels(k, true)
+  const { o, F } = k.frames.head
+  const wide = k.stage === 'small' ? 6 : k.stage === 'young' ? 8 : 10
+  let n = 0
+  // Its face, on the side that looks away from the shell, under the brow.
+  for (let y = Math.round(o[1]) - 1; y < o[1] + wide * 0.8; y++) for (let x = 0; x <= wide; x++) if (own.has(px[(y + oy) * w + Math.round(o[0]) + ox + (F[0] > 0 ? x : -x)] >>> 0)) n++
+  return n
+}
+test('stone: asleep its face lies out in the light on either side, with its lids drawn', () => {
+  for (const stage of STAGES) {
+    const [right, left] = [0.4, Math.PI - 0.4].map((facing) => live(stage, 5, { act: 'sleep', mood: 'shut', facing }))
+    assert.ok(right.frames.head.F[0] > 0 && left.frames.head.F[0] < 0)
+    const [r, l] = [face(right), face(left)]
+    const least = { small: 12, young: 26, grown: 44 }[stage]
+    assert.ok(r >= least && l >= least, `${stage}: ${r} light px of face to the right, ${l} to the left`)
+    for (const k of [right, left]) {
+      const { seen } = k.o as { seen: { x: number; y: number; w: number; h: number }[] }
+      assert.ok(seen.length > 0, `${stage}: a shut eye is seen`)
+      // The lid is a dark line in the light of its face.
+      const { px, w, ox, oy } = kinPixels(k, true)
+      const ink = k.design.pal.words[k.design.pal.hex.indexOf('#241c2c')] >>> 0
+      let line = 0
+      for (const e of seen) for (let y = e.y; y < e.y + e.h; y++) for (let x = e.x; x < e.x + e.w; x++) if (px[(y + oy) * w + x + ox] >>> 0 === ink) line++
+      assert.ok(line >= 2, `${stage}: ${line} px of lid`)
+    }
+  }
+})
+
+test('stone: in the joke both eyes peep out from under the rim, not a dark lump', () => {
+  for (const stage of ['young', 'grown'] as Stage[])
+    for (const facing of [0.3, HALF]) {
+      let violet = 0
+      let away = 0
+      let light = 0
+      live(stage, 22, { facing }, calmSense(), undefined, (k) => {
+        const p = body(k)
+        if (p.joke < 4.05 || p.joke > 5.2) return
+        if (k.frames.head.F[2] < -0.1) away++
+        if (p.joke < 4.75) return
+        const { words, hex } = k.design.pal as unknown as { words: Uint32Array; hex: string[] }
+        const own = words[hex.indexOf('#5a3a98')] >>> 0
+        light = Math.max(light, face(k))
+        violet = Math.max(violet, kinPixels(k, true).px.reduce((a, c) => a + (c >>> 0 === own ? 1 : 0), 0))
+      })
+      assert.ok(violet >= 3, `${stage} facing ${facing.toFixed(1)}: ${violet} px of its eyes`)
+      assert.equal(away, 0, `${stage} facing ${facing.toFixed(1)}: for ${away} steps it shows us only the back of its head`)
+      assert.ok(light >= (stage === 'young' ? 24 : 28), `${stage} facing ${facing.toFixed(1)}: only ${light} light px of its face`)
+    }
+})
+
+test('stone: glad, seen from the front, it rears up with both paws beside its face, and its shell lands after them', () => {
+  for (const stage of STAGES) {
+    let paws = 0
+    let hind = 0
+    let down = -1
+    let low = -1
+    let bob = 0
+    let shook = false
+    live(stage, 1.45, { act: 'glad', facing: HALF }, calmSense(), undefined, (k, t) => {
+      const p = body(k)
+      const i = Math.round(t * 60)
+      if (t < 0.46) {
+        paws = Math.max(paws, Math.min(p.feet[1].h, p.feet[3].h))
+        hind = Math.max(hind, t > 0.2 ? Math.max(p.feet[0].h, p.feet[2].h) : 0)
+      }
+      if (p.thump === 1 && down < 0) down = i
+      if (down >= 0 && low < 0 && p.bob.v < -20) low = i
+      if ((k.o as { rattle: number }).rattle > 0) shook = true
+      bob = Math.min(bob, p.bob.x)
+    })
+    assert.ok(paws >= 3, `${stage}: its paws leave the ground by ${paws.toFixed(1)} px`)
+    assert.ok(hind < 1, `${stage}: it stands on its hind feet: ${hind.toFixed(1)}`)
+    assert.ok(down > 0 && low > down && low <= down + 6, `${stage}: paws at step ${down}, shell at ${low}`)
+    assert.ok(bob < -0.4 && shook, `${stage}: the shell gives by ${bob.toFixed(1)} px and its highest bed rattles`)
+  }
+  // And one can see it: the paws are drawn beside its cheeks, well over the hind feet.
+  const k = live('grown', 0.4, { act: 'glad', facing: HALF })
+  const claw = k.design.pal.words[k.design.pal.hex.indexOf('#f6e6c8')] >>> 0
+  const { px, w, h } = kinPixels(k, true)
+  const rows = new Set<number>()
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (px[y * w + x] >>> 0 === claw) rows.add(y)
+  assert.ok(Math.max(...rows) - Math.min(...rows) >= 3, `claws on rows ${[...rows]}`)
+})
+
+test('stone: its cap is a broken chip: a crack, a step, and no even band of granite round its brow', () => {
+  for (const stage of ['young', 'grown'] as Stage[])
+    for (const facing of [0, 0.6, HALF, 2.5, Math.PI]) {
+      const k = live(stage, 1, { facing }, calmSense(), { beds: [{ kind: 'red' }, { kind: 'mud' }] })
+      const { px, w, ox, oy } = kinPixels(k, true)
+      const grey = inks(k, 'floor')
+      const red = inks(k, 'red')
+      const { o } = k.frames.head
+      const [hl, hu] = stage === 'young' ? [9.4, 7.6] : [11.4, 9.2]
+      // Down each column over its brow: how thick the granite is.
+      const thick: number[] = []
+      let crown = 0
+      for (let x = Math.round(o[0] - hl * 0.7); x <= o[0] + hl * 0.7; x++) {
+        let n = 0
+        for (let y = Math.round(o[1] - hu * 1.5); y < o[1] - hu * 0.1; y++) {
+          const c = px[(y + oy) * w + x + ox] >>> 0
+          if (grey.has(c)) n++
+          if (red.has(c)) crown++
+        }
+        thick.push(n)
+      }
+      assert.ok(crown > 14, `${stage} facing ${facing.toFixed(1)}: ${crown} px of the first bed`)
+      const most = Math.max(...thick)
+      const bare = thick.filter((n) => n <= most / 2).length
+      assert.ok(bare >= thick.length * 0.25, `${stage} facing ${facing.toFixed(1)}: an even band: ${thick.join('')}`)
+    }
+})
+
+test('stone: aslant too its cap is a slab with a flat top, a step where it broke, and granite only under single corners', () => {
+  for (const stage of ['young', 'grown'] as Stage[])
+    for (const facing of [0, 0.4, 0.7, 1.1, HALF, 2.1, 2.6, Math.PI]) {
+      const k = live(stage, 1, { facing }, calmSense(), { beds: [{ kind: 'red' }, { kind: 'mud' }] })
+      const { px, w, ox, oy } = kinPixels(k, true)
+      const grey = inks(k, 'floor')
+      const red = inks(k, 'red')
+      const { o } = k.frames.head
+      const [hl, hu] = stage === 'young' ? [9.4, 7.6] : [11.4, 9.2]
+      const top: number[] = []
+      const brow: boolean[] = []
+      for (let x = Math.round(o[0] - hl); x <= o[0] + hl; x++) {
+        let first = 99
+        let stone = false
+        for (let y = Math.round(o[1] - hu * 2); y < o[1] - hu * 0.1; y++) {
+          const c = px[(y + oy) * w + x + ox] >>> 0
+          if (red.has(c)) first = Math.min(first, y)
+          if (grey.has(c) && y > o[1] - hu * 1.2) stone = true
+        }
+        if (first === 99) continue
+        top.push(first)
+        brow.push(stone)
+      }
+      const what = `${stage} facing ${facing.toFixed(1)}`
+      // The longest piece of the brow with granite over it: no strip goes along it.
+      let [run, most] = [0, 0]
+      for (const b of brow) most = Math.max(most, (run = b ? run + 1 : 0))
+assert.ok(most < brow.length * 0.62, `${what}: granite over ${most} of ${brow.length} px of its brow in one piece`)
+      // Where the crack goes through the outline drops by two px at least within two columns, inside the slab and not at its end.
+      let step = 0
+      for (let i = 4; i < top.length - 2; i++) step = Math.max(step, Math.abs(top[i] - top[i - 2]))
+      assert.ok(step >= 2, `${what}: its outline has no step: ${top.map((v) => v - Math.min(...top)).join(' ')}`)
+      // And it is level for a while: no dome.
+      let [flat, level] = [1, 1]
+      for (let i = 1; i < top.length; i++) flat = Math.max(flat, (level = top[i] === top[i - 1] ? level + 1 : 1))
+      assert.ok(flat >= 3, `${what}: no flat piece of its top: ${top.join(' ')}`)
+    }
+})
+
+test('stone: afloat its chin is over the water and the foot of its shell is under it', () => {
+  const lake = calmSense({ water: { depth: 2 } } as Partial<KinSense>)
+  for (const stage of STAGES)
+    for (const facing of [0, HALF, Math.PI]) {
+      const k = live(stage, 3, { facing }, lake)
+      const chin = -(k.frames.head.o[1] + { small: 5.2, young: 7, grown: 8.8 }[stage] * 0.893)
+      const top = k.wade * 0.893
+      assert.ok(body(k).rise.x < k.wade - 1, `${stage}: the rim ${body(k).rise.x.toFixed(1)}, the water ${k.wade.toFixed(1)}`)
+      assert.ok(chin > top - (facing === HALF ? 5 : 2.5), `${stage} facing ${facing.toFixed(1)}: its chin ${chin.toFixed(1)}, the water ${top.toFixed(1)}`)
+    }
 })
