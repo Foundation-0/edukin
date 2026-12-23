@@ -169,7 +169,7 @@ export const WONDERS: Record<WonderId, Wonder> = {
     id: 'downhill',
     kin: 'ember',
     title: 'It went the other way',
-    noticed: 'That stone took my warm away! Last time the rock gave me warm. Why the other way?',
+    noticed: 'That stone took my warm away! A rock gave me warm before. Why the other way?',
     steps: [
       {
         ask: 'One rock warmed me and another one cooled me. How does the warm know which way to go?',

@@ -1260,12 +1260,13 @@ async function begin() {
       const { kin: who, say: words } = REMARKS.spring
       if (hud.saying && spoken === words) {
         springFor += dt
-        if (springFor > 5) said.add('spring')
+        if (springFor > 8) said.add('spring')
       } else {
-        springFor = 0
+        // On a slow machine the words are gone before the valley has counted that far: what was heard adds up.
+        if (spoken !== words) springFor = 0
         if (hero.grounded && !talking && !acting && !hud.saying && !hud.reading && clock > quietFrom && Math.hypot(hero.x - spring.x, hero.z - spring.z) < 120) {
-          speak(who, words, 9)
-          curious = Math.max(curious, clock + 11)
+          speak(who, words, 10)
+          curious = Math.max(curious, clock + 12)
         }
       }
     }
@@ -1829,6 +1830,7 @@ async function begin() {
         step,
         save,
         talk,
+        speak,
         swap,
         pause: (yes: boolean) => (paused = yes),
         sky: () => sky,

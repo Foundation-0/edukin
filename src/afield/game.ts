@@ -94,9 +94,8 @@ export interface Game {
   knacks: KnackId[]
   /** The hug going on now: who with, and the pots gained and lost so far. */
   hug: { body?: Body; gained: number; lost: number; held: number }
-  /** Over all the hugs of this visit: what the kin has got from others, and what it has given to stones. */
-  got: number
-  gave: number
+  /** The stone Cindrift hugged last, and over all its hugs of that one: what it got from it, and what it gave it. */
+  stone: { body?: Body; got: number; gave: number }
   /** Sunlit rocks felt lately: how warm the last dark one and the last pale one were, and how many seconds ago. */
   felt: Partial<Record<Shade, { temp: number; ago: number }>>
   /** Two rocks in one Sun that Cindrift has asked about, and whether it has asked on this visit. */
@@ -176,7 +175,7 @@ export interface RockSource {
  */
 export const newSpring = (x: number, y: number, z: number, fed = 42): Rock => ({
   id: 'spring',
-  name: 'warm stones',
+  name: 'spring stones',
   x,
   y,
   z,
@@ -218,8 +217,7 @@ export const newGame = (kin: Kin[], rocks: Rock[]): Game => ({
   wonders: {},
   knacks: [],
   hug: { gained: 0, lost: 0, held: 0 },
-  got: 0,
-  gave: 0,
+  stone: { got: 0, gave: 0 },
   felt: {},
   asked: false,
   soared: 0,
@@ -528,13 +526,14 @@ export function stepGame(
             ? { kind: 'flow', from: target.at, to: chest(lead), pots: moved }
             : { kind: 'flow', from: chest(lead), to: target.at, pots: -moved },
         )
-      // Short hugs count together, so a child who taps comes to the same question as one who holds.
-      if (moved > 0) {
-        g.got += moved
-        if (g.got > 45) open(g, 'warmth-moves', out)
-      } else if (g.wonders['warmth-moves'] && target.kind === 'rock') {
-        g.gave -= moved
-        if (g.gave > 35) open(g, 'downhill', out)
+      // Short hugs of one stone count together, so a child who taps comes to the same question as one who holds. A
+      // little from each of many does not: none of them would have grown cooler that anyone could see.
+      if (target.kind === 'rock') {
+        if (g.stone.body !== target.body) g.stone = { body: target.body, got: 0, gave: 0 }
+        if (moved > 0) g.stone.got += moved
+        else g.stone.gave -= moved
+        if (g.stone.got > 45) open(g, 'warmth-moves', out)
+        if (g.stone.gave > 35 && g.wonders['warmth-moves']) open(g, 'downhill', out)
       }
     } else if (has(g, 'updraft') && lead.body.temp > air.air + 2) {
       // Breathing warmth into the ground: the same rule as a hug, with the ground as the cooler thing.
@@ -562,9 +561,11 @@ export function stepGame(
   if (target) {
     if (Math.hypot(lead.x - target.at[0], lead.z - target.at[2]) > 30) return out
     const gave = Math.min(lead.cups, POUR * dt),
-      hot = target.body.temp - air.air > 10
+      over = target.body.temp - air.air,
+      hot = over > 10
     pour(target.body, gave, lead.body.temp)
-    if (target.kind === 'rock') target.rock.poured = target.body.temp
+    // Only a rock that was warm to begin with can go cold: the others are wetted and nothing is made of it.
+    if (target.kind === 'rock' && (over > 5 || target.rock.poured !== undefined)) target.rock.poured = target.body.temp
     lead.cups -= gave
     if (target.kind === 'rock' && hot && target.rock.dried === 0) target.rock.dried = 0.001
     out.push({ kind: 'pour', at: target.at, steam: target.body.temp - air.air > 14 })

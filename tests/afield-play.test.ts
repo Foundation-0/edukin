@@ -420,6 +420,64 @@ test('a child who taps comes to the first question, and to the second, as one wh
   assert.ok(taps(cold, 'downhill') <= 4, 'nor were four at a cold stone')
 })
 
+test('a little warmth from each of many stones opens no question, for none of them went cooler to be seen', () => {
+  const { hero, g, ember } = setup([]),
+    // Each of these gives less than what the question is about, and all of them together give more.
+    warm = [30, 30, 30, 30, 30].map((temp) => stone(0, -30, temp)),
+    cold = [10, 10, 10, 10, 10].map((temp) => stone(0, -30, temp))
+  const round = (stones: Rock[], temp: number) => {
+    let sum = 0,
+      most = 0
+    for (const s of stones) {
+      ember.body.temp = temp
+      g.rocks = [s]
+      const before = pots(s.body)
+      act(g, hero, 1.2)
+      const passed = Math.abs(pots(s.body) - before)
+      sum += passed
+      most = Math.max(most, passed)
+    }
+    assert.ok(most < 30, `one stone alone passed ${most}`)
+    return sum
+  }
+  assert.ok(round(warm, 13) > 45, 'too little passed to tell')
+  assert.equal(g.wonders['warmth-moves'], undefined)
+  g.wonders['warmth-moves'] = 'told'
+  assert.ok(round(cold, 25) > 35, 'too little passed to tell')
+  assert.equal(g.wonders.downhill, undefined)
+})
+
+test('a wisp is seen off warm wet stones in cool air, and not off cool ones', () => {
+  const wisps = (temp: number) => {
+    const rock = stone(0, -30, temp),
+      { hero, g } = setup([rock])
+    rock.body.wet = 3
+    let n = 0
+    for (let i = 0; i < 60; i++)
+      n += stepGame(g, hero, undefined, { act: false, soaring: false, bow: 0 }, calm, 1 / 30, () => 0).filter((h) => h.kind === 'wisp').length
+    return n
+  }
+  assert.ok(wisps(calm.air + 25) > 0)
+  assert.equal(wisps(calm.air + 3), 0)
+})
+
+test('a rock that was never warm is only wetted: nobody says it went cold', () => {
+  const after = (temp: number) => {
+    const rock = stone(0, -30, temp),
+      { hero, g, dew } = setup([rock], true)
+    nextLead(g)
+    dew.body.temp = calm.water
+    dew.cups = 3
+    act(g, hero, 3)
+    assert.ok(rock.body.wet > 0.5)
+    for (let i = 0; i < 6000 && !g.wonders['wet-cools']; i++)
+      stepGame(g, hero, undefined, { act: false, soaring: false, bow: 0 }, calm, 1 / 30, () => 0)
+    return g.wonders['wet-cools']
+  }
+  assert.equal(after(calm.air), undefined)
+  assert.equal(after(calm.air + 20), 'open')
+})
+
 test('air rises over what is warm, and where the wind meets a slope', () => {
   const hot = stone(0, 0, 45),
     cold = stone(200, 0, 15)

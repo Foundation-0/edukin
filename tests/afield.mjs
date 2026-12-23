@@ -224,7 +224,7 @@ try {
   await face(H.x + 28, H.z + 14, H.x, H.z)
   // (The hero was set down from another hillside: a moment to land.)
   await run(2.5)
-  assert.equal(await page.locator('.prompt').textContent(), 'Warm stones')
+  assert.equal(await page.locator('.prompt').textContent(), 'Spring stones')
   const cold = await state(),
     places = async () => {
       const at = {}
@@ -249,7 +249,7 @@ try {
   assert.ok(warm.spring.temp < cold.spring.temp - 1, 'the stones gave warmth and did not cool')
   // Both halves of the exchange are shown: what the stones were and what they are now.
   const both = await page.locator('.prompt').textContent()
-  assert.match(both, /^Warm stones \d+° to \d+°$/, both)
+  assert.match(both, /^Spring stones \d+° to \d+°$/, both)
   const [from, to] = both.match(/\d+/g).map(Number)
   assert.ok(from > to, 'the stones should show cooling')
   assert.equal(warm.wonders['warmth-moves'], 'open')
@@ -331,8 +331,18 @@ try {
   // Still by the spring, the next thing to wonder about: where its warmth comes from, and what to do at a real one.
   await run(2)
   assert.match(await page.locator('.say').textContent(), /^Cindrift.*deep underground.*ask a grown-up/)
-  // Heard to the end, it is said once and no more.
-  await run(4)
+  // Said over by something else, it has not been heard, and comes again once that is gone.
+  await ev(() => window.afieldDev.speak('ember', 'Look, over there!', 0.5))
+  await run(1)
+  await page.locator('.say').waitFor({ state: 'hidden', timeout: 15000 })
+  await run(1.5)
+  assert.match(await page.locator('.say').textContent(), /deep underground/, 'what is worth knowing about springs was lost')
+  // On a slow machine the words go before the valley has counted them as heard. What was heard adds up, so that they
+  // come once more and not for ever.
+  await run(5)
+  await page.locator('.say').waitFor({ state: 'hidden', timeout: 15000 })
+  await run(5)
+  assert.match(await page.locator('.say').textContent(), /deep underground/)
   // The notebook keeps the kin's own telling, and the knack that came of it.
   const notes = page.locator('.notes')
   assert.ok(await notes.isHidden())
@@ -408,7 +418,7 @@ try {
   await run(4, ['KeyE'])
   const wet = await state()
   // What the water is doing is said at the stones: how hot they were, how warm they are, and that they are drying.
-  assert.match(await page.locator('.prompt').textContent(), /^Warm stones \d+° to \d+° · drying$/)
+  assert.match(await page.locator('.prompt').textContent(), /^Spring stones \d+° to \d+° · drying$/)
   assert.ok(wet.spring.wet > 0 && wet.spring.temp < dry.spring.temp - 3 && wet.dew.cups < dry.dew.cups - 3)
   await run(20)
   assert.equal((await state()).wonders['wet-cools'], 'open', 'the wet stones drying cold went unnoticed')

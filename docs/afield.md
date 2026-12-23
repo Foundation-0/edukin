@@ -66,9 +66,9 @@ There is no quest list. The loop is short and the player sets its order:
    one hides the other it turns round, from rest and back to rest, to a side three-quarter view, and stays there when
    the button is let go, so what follows can be watched and the next hug does not swing it again. A stream of warm specks runs from the
    warmer thing to the cooler one, thicker and bigger when the rules move more warmth that moment. The prompt names
-   both halves: "Warm stones 39° to 36°" beside Cindrift's own gauge. It stands at the foot of the stones, not in
+   both halves: "Spring stones 39° to 36°" beside Cindrift's own gauge. It stands at the foot of the stones, not in
    a corner. Water lies as a dark patch that shrinks as it dries, and the words go on counting:
-   "Warm stones 38° to 23° · drying". The gauges move.
+   "Spring stones 38° to 23° · drying". The gauges move.
 4. **A kin wonders.** The first time something surprising happens, the kin that saw it says so, in a bubble over its own
    head, and a "?" hangs over it. Nothing stops. The question waits as long as the player likes.
 5. **Look close.** The lens shows the bits: fast ones knocking slow ones, water bits leaving and taking the fastest
