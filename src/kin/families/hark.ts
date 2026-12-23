@@ -12,8 +12,8 @@
  *
  * It grows strings with each stage: two, three, four. Everything is there to see with the sound turned off.
  */
-import { CP, DT, SP, clamp, follow, joint, mix, s0, type S } from '../math'
-import { aimFrame, frame } from '../body'
+import { CP, DT, SP, clamp, follow, joint, mix, ramp01, s0, wrap, type S } from '../math'
+import { aimFrame, frame, paddle } from '../body'
 import { cheeks, eyes, faceView, type EyeSpec, type Seen } from '../faces'
 import { Palette } from '../palette'
 import type { Frame, Paper, Spot } from '../paper'
@@ -21,7 +21,7 @@ import { LEGS, bird, noteOf, type Bird, type BirdBuild } from '../plans/bird'
 import { GUST, place } from '../strand'
 import { blurAt, newString, ringing, shapeAt, stringLengths, stringStep, type Strung } from '../../physics/strings'
 import { tonesOf } from '../../physics/sound'
-import type { Design, Family, Kin, Stage } from '../types'
+import type { Design, Family, Kin, Plan, Stage } from '../types'
 
 const pal = () => {
   const p = new Palette()
@@ -69,7 +69,10 @@ interface Look {
    * and how thick its feathers are.
    */
   lyre: { f: number; u: number; h: number; w: number; r: number }
-  /** Its strings from left to right: the note, and how far from the middle, px. */
+  /**
+   * Its strings from left to right: the note, and how far from the middle, px. Its head can hide an outer one, so G, which
+   * the music of the valley plays most, is always one of the inner ones.
+   */
   strings: { hz: number; at: number }[]
 }
 
@@ -82,7 +85,7 @@ const A4 = 440
 const LOOKS: Record<Stage, Look> = {
   small: {
     build: { stand: 6.6, low: 4.8, hipL: 2.4, hipF: 0.6, headF: 1.4, headU: 5.4, peck: { f: 6.4, u: 0.4, tip: 0.4 }, nest: { f: -0.6, u: 4.2 }, back: { f: -1.4, u: 6.8 }, stride: 0.72, runAt: 30, flyAt: 88, lean: 0.06, song: [G4, D4, G4, G4, D4] },
-    size: { w: 30, h: 28 },
+    size: { w: 32, h: 28 },
     body: [5.6, 6, 5],
     head: [6.2, 7, 5.8],
     eye: { at: [4.4, 3.8, 0.9], out: 0.6, w: 4, h: 6 },
@@ -96,7 +99,7 @@ const LOOKS: Record<Stage, Look> = {
   },
   young: {
     build: { stand: 11.8, low: 6.8, hipL: 3.2, hipF: 0.8, headF: 2.4, headU: 8, peck: { f: 10.6, u: -1.6, tip: 0.5 }, nest: { f: -1.2, u: 5.6 }, back: { f: -2, u: 11 }, stride: 1, runAt: 42, flyAt: 116, lean: 0.06, song: [G4, D4, A4, G4, D4] },
-    size: { w: 41, h: 42 },
+    size: { w: 44, h: 42 },
     body: [8, 8.2, 7],
     head: [8.3, 9.2, 7.8],
     eye: { at: [5.8, 4.9, 1.1], out: 0.6, w: 5, h: 7 },
@@ -106,11 +109,11 @@ const LOOKS: Record<Stage, Look> = {
     leg: 0.85,
     toe: 3.5,
     lyre: { f: -8.4, u: 0, h: 25.6, w: 11.4, r: 1.5 },
-    strings: [{ hz: G4, at: -5 }, { hz: D4, at: 0 }, { hz: A4, at: 5 }],
+    strings: [{ hz: D4, at: -5 }, { hz: G4, at: 0 }, { hz: A4, at: 5 }],
   },
   grown: {
     build: { stand: 15.8, low: 9, hipL: 4, hipF: 1, headF: 3.8, headU: 11, peck: { f: 15, u: -4.6, tip: 0.6 }, nest: { f: -2, u: 7.6 }, back: { f: -3, u: 15.6 }, stride: 1.35, runAt: 48, flyAt: 126, lean: 0.06, song: [G4, C4, A4, D4, C4] },
-    size: { w: 50, h: 57 },
+    size: { w: 54, h: 57 },
     body: [10.4, 10.2, 9],
     head: [9.4, 10.3, 8.8],
     eye: { at: [6.8, 5.7, 1.3], out: 0.6, w: 6, h: 8 },
@@ -120,7 +123,7 @@ const LOOKS: Record<Stage, Look> = {
     leg: 1,
     toe: 4.5,
     lyre: { f: -10.8, u: 1, h: 33.8, w: 14.6, r: 1.9 },
-    strings: [{ hz: G4, at: -7.5 }, { hz: C4, at: -2.5 }, { hz: D4, at: 2.5 }, { hz: A4, at: 7.5 }],
+    strings: [{ hz: C4, at: -7.5 }, { hz: G4, at: -2.5 }, { hz: D4, at: 2.5 }, { hz: A4, at: 7.5 }],
   },
 }
 
@@ -147,6 +150,8 @@ interface Living {
   shake: number
   /** How many of its own strings it has plucked, as far as the strings know. */
   struck: number
+  /** Which way it looks aside when it has its back to us, eased as that changes over: 1 to the right of the picture. */
+  way: S
   lyre: Frame
   up: Frame
   /** The crest in the wind. */
@@ -155,6 +160,50 @@ interface Living {
   seen: Seen[]
   p: Float64Array
 }
+
+/** How much it has its back to us, 0 to 1. */
+const backOf = (yaw: number, from = 0.3, to = 0.9) => ramp01(-Math.sin(yaw), from, to)
+
+/**
+ * The bird, but one that goes away holds its head up and to one side, and its lyre to the other: a bird looks ahead with
+ * one eye at a time. So there is a cheek and a beak beside the lyre, and not only a lyre on two legs. What it is asked to
+ * look at, what it hears and what it does with its beak come first.
+ */
+const plan = (build: BirdBuild): Plan<Bird> => {
+  const base = bird(build)
+  return {
+    make: base.make,
+    feet: base.feet,
+    step(k) {
+      base.step(k)
+      const { aim, p } = k
+      // Out of its depth it paddles with both feet in turn, as a duck does.
+      if (k.swim > 0.01) {
+        const c = Math.cos(k.yaw)
+        const s = Math.sin(k.yaw)
+        for (const n of [0, 1] as const) {
+          const l = build.hipL * LEGS[n]
+          paddle(k, p.feet[n], n * 2, k.x + build.hipF * c - l * s, k.y + (build.hipF * s + l * c) * SP, 4.4 * build.stride, build.stand * 0.3)
+        }
+      }
+      if (k.act === 'sleep' || k.act === 'eat') return
+      // It holds one ear to what it hears, and the side of its head that it turns to us is the one with its face.
+      if (k.act === 'listen') aim.yaw += 1.1 * k.near * ramp01(-Math.sin(k.yaw), -0.5, 0)
+      const b = backOf(k.yaw, 0.1, 0.6)
+      if (!b) return
+      aim.u += b * 2.6 * build.stride
+      aim.l += b * k.near * 4 * build.stride
+      if (k.intent.gaze || p.joke >= 0 || (k.act === 'glad' && turning(k.at))) return
+      const to = clamp(wrap((k.near > 0 ? 0 : Math.PI) - ASIDE * k.near - k.yaw), -1.95, 1.95)
+      aim.yaw += (to - aim.yaw) * b * (1 - ramp01(p.earFor, 0, 0.3))
+    },
+  }
+}
+/** How far it looks past quite side on, toward us, radians. */
+const ASIDE = -0.2
+
+/** Whether its dance has come to the turn on one spot (`dance` of the plan). */
+const turning = (at: number) => at % 3.6 > 1.3 && at % 3.6 < 2.3
 
 /** How much of a sound that is nowhere in particular is its own: nearer than this, metres. */
 const OWN = 0.4
@@ -185,11 +234,12 @@ const step = (look: Look) => (k: Kin<Bird, Living>) => {
   }
   o.shake = still ? 0 : clamp(push * 1.8, -1.3, 1.3)
   // The lyre is light and stiff. The wind and its own way move it a little.
-  const w = sense.wind((look.build.stand + look.lyre.h * 0.7) / 60)
+  const w = sense.wind((k.h + look.build.stand + look.lyre.h * 0.7) / 60)
   const wx = w.x * GUST - (still ? 0 : k.vx)
   const wy = w.y * GUST - (still ? 0 : k.vy)
   const flap = still ? 0 : Math.sin(k.t * 10 + k.seed) * Math.min(0.5, Math.hypot(wx, wy) * 0.0022)
   const soft = look.lyre.h / 30
+  follow(o.way, k.near, 9, 1)
   follow(o.sx, clamp((wx * 0.013 - k.ax * 0.006 - p.side.v * 0.05) * soft, -4 * soft, 4 * soft) + flap, 15, still ? 1 : 0.2)
   // It comes a little after the body, up and down, as all that is long and light does.
   follow(o.sy, clamp((wy * SP * 0.01 + (still ? 0 : (k.vh + p.u.v) * 0.014) - k.ay * 0.003) * soft, -3 * soft, 3 * soft), 17, still ? 1 : 0.24)
@@ -205,7 +255,15 @@ function hang(look: Look, k: Kin<Bird, Living>) {
   const yaw = Math.atan2(chest.F[1] * SP + chest.F[2] * CP, chest.F[0])
   const a = yaw - Math.PI / 2
   aimFrame(lyre, Math.PI / 2 + 0.6 * Math.sin(a), 0, 0)
-  aimFrame(up, yaw, Math.round(k.p.lean.x / 0.05) * 0.05, 0)
+  // One that goes away has it laid back a little, toward us, so that its head is seen over it. It runs with it no lower,
+  // or its strings would be too short to read.
+  const s = Math.max(0, Math.sin(yaw))
+  const b = Math.max(0, -Math.sin(yaw))
+  const away = backOf(yaw)
+  const off = b * Math.abs(Math.cos(yaw))
+  const back = away * (1 - off) ** 2
+  const lean = k.p.lean.x
+  aimFrame(up, yaw, Math.round(mix(lean, 0.3 + lean * 0.15, back) / 0.05) * 0.05, 0)
   lyre.U = [...up.U]
   // It leans back as one stiff thing: its two sides stay square to its height.
   const { L, U: H } = lyre
@@ -215,15 +273,12 @@ function hang(look: Look, k: Kin<Bird, Living>) {
   for (let n = 0; n < 3; n++) L[n] /= m
   // Facing us it holds it higher, so that the strings are seen over its head.
   // Aslant it holds it out to the side that is free, so that its head hides as few of them as can be.
-  const s = Math.max(0, Math.sin(yaw))
   // Seen from behind it hangs lower, so that there is a head above it and not only a lyre on legs.
-  const b = Math.max(0, -Math.sin(yaw))
   // Turned half away it holds it farther off, or its own tail would hide its face.
-  const off = b * Math.abs(Math.cos(yaw))
   // Laid back for sleep it lies close.
   const laid = clamp((k.p.lean.x - 0.35) / 0.6, 0, 1)
-  place(chest, look.lyre.f * (1 - 0.45 * laid + 0.8 * off), Math.cos(yaw) * (Math.min(1, s * 1.6) * 0.8 - 0.5 * b) * look.head[1], look.lyre.u + (s * 0.1 - b * 0.09) * look.lyre.h, lyre.o)
-  lyre.o[0] = Math.round(lyre.o[0])
+  place(chest, look.lyre.f * (1 - 0.45 * laid + 0.3 * off), Math.cos(yaw) * (Math.min(1, s * 1.6) * 0.8 - 0.5 * b) * look.head[1], look.lyre.u + (s * 0.1 - b * 0.09 - back * 0.12) * look.lyre.h, lyre.o)
+  lyre.o[0] = Math.round(lyre.o[0] - k.o.way.x * back * 1.35 * look.head[1])
   lyre.o[1] = Math.round(lyre.o[1])
 }
 
@@ -299,7 +354,8 @@ function draw(ink: Ink, look: Look, k: Kin<Bird, Living>, paper: Paper) {
 
   // ---- head ----
   const back = head.F[2] < -0.45
-  const hz = Math.max(Math.round(head.o[2] * 8) / 8, z - 30) + (k.act === 'sleep' || (!back && !away) ? 40 : 8)
+  // It is held beside the lyre and over it, so from every side it is before the lyre.
+  const hz = Math.max(Math.round(head.o[2] * 8) / 8, z - 30) + (k.act === 'sleep' || (!back && !away) ? 40 : away ? 32 : 8)
   const [hf, hl, hu] = look.head
   crest(ink, look, k, paper, hz)
   const mask = (s: Spot) => {
@@ -389,7 +445,7 @@ function crest(ink: Ink, look: Look, k: Kin<Bird, Living>, paper: Paper, hz: num
   const q = o.p
   const [hf, hl, hu] = look.head
   const c = look.crest
-  const up = clamp(k.p.crest.x, -1, 1.4)
+  const up = clamp(k.p.crest.x + 0.4 * k.p.voice, -1, 1.4)
   paper.part({ z: hz + (head.F[2] < -0.2 ? 1 : -0.8), ramp: ink.coat, k: 0.4, bias: 0.02, shade: 1, thin: true, group: 1 })
   for (let i = 0; i < c.n; i++) {
     const t = c.n > 1 ? i / (c.n - 1) : 0.5
@@ -417,7 +473,7 @@ function beak(ink: Ink, look: Look, k: Kin<Bird, Living>, paper: Paper, hz: numb
   const b = look.beak
   const q = k.o.p
   const m = k.face.mouth
-  const gape = m === 'open' ? 1 : m === 'o' || m === 'chew' ? 0.55 : 0
+  const gape = m === 'open' ? (k.p.voice > 0.4 ? 1.4 : 1) : m === 'o' || m === 'chew' ? 0.55 : 0
   paper.key(gape + 5)
   place(head, b.f, 0, b.u, q)
   place(head, b.f + b.long, 0, b.u - 0.5 + gape * 0.9, q, 3)
@@ -476,7 +532,9 @@ function at(look: Look, k: Kin<Bird, Living>, x: number, y: number, out: number[
 
 /** How wide a string is shown to swing: up to this many px to each side of its rest. */
 const WIDE = { small: 2, young: 2.4, grown: 2.4 } as const
-const GAIN = 1.5
+const GAIN = 1.4
+/** The same for a swing of `v` (-1 to 1): a soft one is made larger than a loud one, so that it is small and yet seen. */
+const shown = (v: number) => Math.sign(v) * Math.min(1, Math.abs(v) ** 0.7 * GAIN)
 
 function lyre(ink: Ink, look: Look, k: Kin<Bird, Living>, paper: Paper, z: number) {
   const o = k.o
@@ -566,32 +624,46 @@ function strings(ink: Ink, look: Look, k: Kin<Bird, Living>, paper: Paper, z: nu
     at(look, k, x, foot[i], q, 3)
     // A string that stands nearly upright stands quite upright, so that it is one clean line.
     if (Math.abs(q[0] - q[3]) < 2) q[0] = q[3] = (q[0] + q[3]) / 2
-    const slant = Math.abs(q[0] - q[3]) > 3
-    const y0 = Math.round(q[1])
-    const y1 = Math.max(y0 + 2, Math.round(q[4]))
+    // It begins under the quill, that is painted over it, so that there is never air between the two.
+    const y0 = Math.round(q[1]) - 1
+    const y1 = Math.max(y0 + 3, Math.round(q[4]))
     const on = ringing(s) > 0.07
     // Held in its beak it is pulled aside to a corner.
     const pull = k.p.string % look.strings.length === i ? k.p.pull : 0
     // To the side where its head is.
     const way = k.frames.head.o[0] < q[0] ? -3 : 3
     const rows: number[] = []
-    const line: number[] = []
+    // In each row the string runs from here to there: never a gap, however far it leans.
+    const from: number[] = []
+    const to: number[] = []
+    const mids: number[] = []
+    const nows: number[] = []
+    const wides: number[] = []
     const pts: number[] = []
     for (let y = y0; y < y1; y++) {
       const t = (y + 0.5 - y0) / (y1 - y0)
       const mid = mix(q[0], q[3], t) + pull * way * (t < 0.6 ? t / 0.6 : (1 - t) / 0.4)
       const c = Math.round(mid - 0.5)
-      const e = on ? Math.round(Math.min(1, blurAt(s, t) * GAIN) * wide) : 0
+      const e = on ? Math.round(shown(blurAt(s, t)) * wide) : 0
       // It stays between the two edges where there is room for that, so that both are always seen.
       const most = e > 1 ? e - 1 : e
-      const now = c + (on && !still ? clamp(Math.round(shapeAt(s, t) * GAIN * wide), -most, most) : 0)
-      rows.push(c - e, c + e + (e || slant ? 1 : 2))
-      line.push(now)
-      paper.key(now)
+      mids.push(c)
+      nows.push(c + (on && !still ? clamp(Math.round(shown(shapeAt(s, t)) * wide), -most, most) : 0))
+      wides.push(e)
+      paper.key(nows[y - y0])
       paper.key(e)
     }
+    for (let y = 0; y < mids.length; y++) {
+      const e = wides[y]
+      const [a, b] = reach(mids, y)
+      // At rest it has its dark side line beside it, on every row.
+      rows.push(a - e, b + e + (e ? 1 : 2))
+      const [c, d] = reach(nows, y)
+      from.push(c)
+      to.push(d)
+    }
     // Its outline, with a corner only where a row is another one than the last.
-    const n = line.length
+    const n = mids.length
     for (let y = 0; y < n; y++) {
       if (!y || rows[y * 2] !== rows[y * 2 - 2]) pts.push(rows[y * 2], y0 + y)
       if (y === n - 1 || rows[y * 2] !== rows[y * 2 + 2]) pts.push(rows[y * 2], y0 + y + 1)
@@ -606,11 +678,18 @@ function strings(ink: Ink, look: Look, k: Kin<Bird, Living>, paper: Paper, z: nu
       const y = s.y - y0
       const a = rows[y * 2]
       const b = rows[y * 2 + 1] - 1
-      const slim = b - a < 2
-      s.fix = s.x === line[y] && !(still && !slim) ? ink.string : slim ? ink.stringLo : s.x === a || s.x === b ? ink.edge : ink.blur
+      const slim = !wides[y]
+      s.fix = s.x >= from[y] && s.x <= to[y] && !(still && !slim) ? ink.string : slim ? ink.stringLo : s.x === a || s.x === b ? ink.edge : ink.blur
     } })
     paper.flat(pts, pts.length / 2, z, 1)
   })
+}
+
+/** From where to where a line goes in row `y`, so that it meets the next row at a corner at least. */
+const reach = (x: number[], y: number): [number, number] => {
+  const a = x[y]
+  const b = y + 1 < x.length ? x[y + 1] : a
+  return b > a + 1 ? [a, b - 1] : b < a - 1 ? [b + 1, a] : [a, a]
 }
 
 function design(stage: Stage): Design<Bird, Living> {
@@ -620,8 +699,9 @@ function design(stage: Stage): Design<Bird, Living> {
   return {
     pal: ink.p,
     size: look.size,
-    plan: bird(look.build),
-    make: () => ({
+    plan: plan(look.build),
+    make: (k) => ({
+      way: s0(k.near),
       strings: look.strings.map((s) => newString(s.hz)),
       long: stringLengths(look.strings.map((s) => s.hz), LONGEST),
       sx: s0(), sy: s0(), shake: 0, struck: 0, lyre: frame(), up: frame(), cx: s0(), cy: s0(), seen: [], p: new Float64Array(12),
@@ -639,7 +719,7 @@ export const hark: Family = {
   reading: 'Each string on its tail swings to its own note, wide for a loud sound and in two loops for the same note one octave higher.',
   late: [
     'Long strings have low notes and short strings have high ones. That is so for all strings that are equally thick and equally tight.',
-    'If nothing moves, try other notes. Each string knows only its own: another note pushes it out of step, and it stays nearly still.',
+    'If nothing moves, try another note, such as G or D. Each string knows only its own: any other note pushes it out of step, and it stays nearly still.',
     'It plucks its own strings with its beak and sings as it dances. Its strings swing to its own voice too.',
     'When a string swings in two halves, it sounds one octave higher.',
     'Sound takes time. It goes 343 metres in a second. If a rock is about 170 metres away, your call is back after one second.',

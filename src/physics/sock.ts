@@ -32,7 +32,9 @@ export interface Sock {
   bands: SockBand[]
   /** Length of the whole ear, metres. */
   long: number
-  /** The hoop's speed a step ago, for what hangs. NaN before the first step. */
+  /** Nothing is known yet of how the hoop moved: before the first step, and after it was put in place. */
+  fresh: boolean
+  /** The hoop's speed a step ago, for what hangs. */
   hx: number
   hy: number
   hz: number
@@ -43,7 +45,8 @@ export interface Sock {
 export const newSock = (bands: number, long: number): Sock => ({
   bands: Array.from({ length: bands }, () => ({ full: 0, x: 0, y: 0, z: -1, vx: 0, vy: 0, vz: 0 })),
   long,
-  hx: NaN,
+  fresh: true,
+  hx: 0,
   hy: 0,
   hz: 0,
   phase: 0,
@@ -66,7 +69,7 @@ export function sockStep(s: Sock, air: SockAir, own: SockAir, h: number): void {
     wz = air.z - own.z,
     flat = Math.hypot(wx, wy),
     speed = Math.hypot(flat, wz),
-    first = Number.isNaN(s.hx),
+    first = s.fresh,
     lim = 3 * G,
     // What hangs, hangs away from the hoop's own speeding up.
     ax = first ? 0 : clamp((own.x - s.hx) / h, -lim, lim),
@@ -76,6 +79,7 @@ export function sockStep(s: Sock, air: SockAir, own: SockAir, h: number): void {
     gm = Math.max(0.05 * G, Math.hypot(ax, ay, gz)),
     n = s.bands.length,
     lift = speed / BAND
+  s.fresh = false
   s.hx = own.x
   s.hy = own.y
   s.hz = own.z

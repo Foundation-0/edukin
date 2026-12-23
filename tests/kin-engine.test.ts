@@ -4,9 +4,12 @@
  */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { FAMILIES, STAGES, calmSense, intentOf, kinPixels, kinSize, newKin, onKin, paintKin, senseOf, stepKin, stillKin, stillPixels, type Intent, type Kin, type KinId, type KinSense, type Pixels, type Stage } from '../src/kin/index'
+import { FAMILIES, STAGES, calmSense, intentOf, kinPixels, kinSize, newKin, newTurns, onKin, ownOf, paintKin, paintKins, regrow, senseOf, stepKin, stillKin, stillPixels, stillReady, type Intent, type Kin, type KinId, type KinSense, type Pixels, type Stage } from '../src/kin/index'
+import { aimFrame, frame, setFrame } from '../src/kin/body'
+import { eyes, type EyeSpec } from '../src/kin/faces'
 import { joint } from '../src/kin/math'
 import { Paper } from '../src/kin/paper'
+import type { Quad } from '../src/kin/plans/quad'
 import { Palette } from '../src/kin/palette'
 import { valleyWorld } from '../src/kin/sense-valley'
 import { skyAt } from '../src/living/almanac'
@@ -544,4 +547,689 @@ test('a limb of two bones reaches its end, keeps its lengths, and bends to the s
   assert.ok(Math.abs(out[0] - 3) < 1e-9 && Math.abs(out[1] + 4) < 1e-9 && out[2] === 0)
   joint([0, 0, 0], [30, 0, 0], 5, 5, [0, -1, 0], out)
   assert.ok(Math.abs(out[0] - 5) < 1e-9 && Math.abs(out[1]) < 1e-9, 'too far away: straight')
+})
+
+// ---------- on top of a rock ----------
+
+/** As src/play/life.ts does it: up in a hop, and then it lies on the rock with its height told and no speed. */
+const TOP = 14
+const warmRock = calmSense({ airC: 14, ground: { kind: 'rock', bed: 'rock', surfaceC: 34, touchK: 90 } })
+const perch = (id: KinId, stage: Stage, q: Partial<Intent>, n: number, s = warmRock) => {
+  const k = make(id, stage, { facing: 0.8 }, calmSense({ airC: 14 }))
+  // A hop of 27 px up and 13 down again.
+  const up = Math.sqrt(2 * 588.6 * 27)
+  for (let t = 1 / 60; ; t += 1 / 60) {
+    const z = up * t - 294.3 * t * t
+    if (z < TOP && t > up / 588.6) break
+    run(k, 1, { facing: 0.8, z, vz: up - 588.6 * t, floor: t > 0.1 ? TOP : 0 })
+    assert.ok(k.air, `${id}: it hops`)
+  }
+  let shut = 0
+  for (let i = 0; i < n; i++) {
+    run(k, 1, { facing: 0.8, z: TOP, vz: 0, floor: TOP, ...q }, s)
+    if (k.blink > 0.02) shut++
+  }
+  return { k, shut }
+}
+
+test('on top of a rock it stands: it is not in the air, it blinks, and it looks as it does on the ground', () => {
+  for (const id of ids) {
+    const { k, shut } = perch(id, 'young', { act: 'lie' }, 900)
+    assert.equal(k.air, false, `${id}: it floats`)
+    assert.ok(shut > 6, `${id}: fifteen seconds without a blink`)
+    const low = make(id, 'young', { facing: 0.8 })
+    const high = make(id, 'young', { facing: 0.8, floor: TOP })
+    assert.equal(high.h, TOP, `${id}: put on the rock at once`)
+    run(low, 40, { facing: 0.8 })
+    run(high, 40, { facing: 0.8, floor: TOP })
+    const a = kinPixels(low, true)
+    const b = kinPixels(high, true)
+    // Its eyes, locks and ears may feel the stronger wind up there. The rest is the same drawing, fourteen pixels higher.
+    assert.equal(b.oy, a.oy + TOP)
+    assert.ok(Math.abs(box(a).y1 - box(b).y1) <= 1, `${id}: its feet are drawn on the rock`)
+  }
+})
+
+test('its shadow lies on the rock under it, and in a hop on the rock the patch stays on the rock', () => {
+  for (const id of ids)
+    for (const s of [night, calmSense()]) {
+      const low = kinPixels(run(make(id), 30, { facing: 0.8 }, s), true).shadow!
+      const high = kinPixels(run(make(id, 'young', { floor: TOP }), 30, { facing: 0.8, floor: TOP }, s), true).shadow!
+      assert.equal(high.oy, low.oy + TOP, `${id}: its shadow lies on the ground far below it`)
+      assert.ok(Math.abs(count(high.px) - count(low.px)) < 60)
+    }
+  const k = run(make('volt', 'young', { floor: TOP }), 3, { floor: TOP, z: TOP + 26, vz: 0 }, night)
+  const p = kinPixels(k, true)
+  assert.equal(p.oy, k.paper!.oy + TOP + 26)
+  const m = middle(p.shadow!)
+  assert.ok(Math.abs(m.y + TOP) < 8, `the patch is at ${m.y.toFixed(0)}, the rock at ${-TOP}`)
+})
+
+test('on warm rock ember warms as it does on the same rock without a height', () => {
+  const heat = (k: Kin) => {
+    const { t } = (k.o as { heat: { t: Float64Array } }).heat
+    return t.reduce((a, b) => a + b, 0) / t.length
+  }
+  const { k } = perch('ember', 'young', { act: 'lie' }, 1800)
+  const flat = run(run(make('ember', 'young', { facing: 0.8 }, calmSense({ airC: 14 })), 36, { facing: 0.8 }), 1800, { facing: 0.8, act: 'lie' }, warmRock)
+  assert.ok(Math.abs(heat(k) - heat(flat)) < 1, `${heat(k).toFixed(1)} C on the rock, ${heat(flat).toFixed(1)} on the ground`)
+  assert.ok(heat(k) > 20)
+})
+
+test('it hops on the rock from the rock, falls when there is no rock under it any more, and the old game says where it rests', () => {
+  for (const id of ids) {
+    const k = run(make(id, 'young', { floor: TOP }), 30, { floor: TOP })
+    const low = run(make(id, 'young'), 30)
+    for (let i = 0; i < 120; i++) {
+      run(k, 1, { floor: TOP, act: 'glad' })
+      run(low, 1, { act: 'glad' })
+      assert.ok(Math.abs(k.h - TOP - low.h) < 1e-9 && k.air === low.air, `${id}: glad on the rock, it hops from the rock and not from the ground (${k.h.toFixed(1)}, ${low.h.toFixed(1)})`)
+    }
+    run(k, 90, { floor: TOP })
+    const was = k.h
+    run(k, 1)
+    assert.ok(k.air && k.h > was - 3, `${id}: it does not drop like a picture`)
+    run(k, 30)
+    assert.ok(!k.air && k.h === 0, `${id}: and comes down`)
+  }
+  assert.equal(intentOf({ x: 0, y: 0, z: 14, vz: 0, doing: 'bask' }).floor, 14)
+  assert.equal(intentOf({ x: 0, y: 0, z: 14, vz: 30 }).floor, undefined)
+  assert.equal(intentOf({ x: 0, y: 0, z: 20, vz: -30, floor: 14 }).floor, 14)
+})
+
+// ---------- the wish and the body ----------
+
+const odd: Partial<Intent>[] = [
+  { peek: { rail: 14, up: 0.6 } }, { act: 'sleep' }, { act: 'glad' }, { act: 'ask' }, { z: 30, vz: 0 }, { floor: 12 }, { still: true }, { act: 'lie', child: { x: 12, y: 4 } },
+  { gaze: { x: 50, y: 20, h: 20 } }, { tuck: true }, { vx: 90 }, { hand: true, stroke: 1 }, { mood: 'shy' },
+]
+
+test('no wish is newer than the body: on quick screens, in a standstill and as the clock jumps', () => {
+  for (const id of ids)
+    for (const [i, q] of odd.entries())
+      for (const next of [{}, odd[(i + 5) % odd.length]]) {
+        const s = calmSense()
+        const k = run(make(id, 'young', q), 50, q)
+        const was = k.intent
+        const before = kinPixels(k, true).px.slice()
+        for (const dt of [0, 1 / 144, 1 / 240]) {
+          stepKin(k, dt, { ...still, ...next }, s)
+          assert.equal(k.intent, was, `${id}: a new wish in a body that has not moved`)
+          assert.equal(differ(before, kinPixels(k).px), 0)
+        }
+        const step = k.t
+        stepKin(k, 1 / 120, { ...still, ...next }, s)
+        assert.ok(k.t > step && k.intent !== was, `${id}: and with the next step it has it`)
+        kinPixels(k)
+        // The clock jumps in the very call in which the wish changes, and once more in a call without a step.
+        run(k, 20, q)
+        stepKin(k, 1 / 60, { ...still, ...next }, calmSense({ minute: s.minute + 60 }))
+        kinPixels(k)
+        run(k, 20, q, calmSense({ minute: s.minute + 60 }))
+        stepKin(k, 1 / 240, { ...still, ...next }, calmSense({ minute: s.minute + 300 }))
+        kinPixels(k)
+        stepKin(k, 1 / 60, { ...still, ...next }, calmSense({ minute: s.minute + 300 }))
+        kinPixels(k)
+      }
+})
+
+test('one wish that is changed and handed over again does not change a body between its steps', () => {
+  const k = make('gale')
+  const q: Intent = { ...still, peek: { rail: 14, up: 0.6 } }
+  for (let i = 0; i < 40; i++) stepKin(k, 1 / 60, q, calmSense())
+  q.peek!.rail = 3
+  delete q.peek
+  assert.equal(k.intent.peek?.rail, 14)
+  kinPixels(k, true)
+})
+
+// ---------- the hours it missed ----------
+
+/** All numbers in what the living part keeps, by name. */
+const numbers = (o: unknown, name = '', out = new Map<string, number>(), seen = new Set<unknown>()) => {
+  if (typeof o === 'number') out.set(name, o)
+  else if (o && typeof o === 'object' && !seen.has(o)) {
+    seen.add(o)
+    if (ArrayBuffer.isView(o)) (o as unknown as number[]).forEach((v, i) => out.set(`${name}.${i}`, v))
+    else for (const [key, v] of Object.entries(o)) numbers(v, `${name}.${key}`, out, seen)
+  }
+  return out
+}
+
+const dryNoon = calmSense({ airC: 31, dewPointC: 8, humidity: 24, ground: { soil: 0.07, surfaceC: 32 }, sun: { lit: 1, beam: 900, height: 60 } })
+
+test('a clock that jumps by ten minutes does what ten minutes do', () => {
+  for (const id of ids) {
+    // With something to look at it plays no tricks of its own, which run on real seconds.
+    const q = { facing: 0.8, gaze: { x: 60, y: 70, h: 12 } }
+    const lives = (jump: boolean) => {
+      const k = run(make(id, 'grown', q, calmSense({ airC: 12 })), 60, q, calmSense({ airC: 12, rate: 0 }))
+      const from = dryNoon.minute
+      k.minute = from
+      for (let i = 1; i <= 600; i++) stepKin(k, 1 / 60, { ...still, ...q }, { ...dryNoon, minute: from + (jump ? 0 : i / 60), rate: jump ? 0 : 1 })
+      if (jump) stepKin(k, 1 / 60, { ...still, ...q }, { ...dryNoon, minute: from + 10, rate: 0 })
+      else run(k, 1, q, { ...dryNoon, minute: from + 10, rate: 0 })
+      k.blink = 0
+      return k
+    }
+    const a = lives(false)
+    const b = lives(true)
+    if (id === 'ember' || id === 'stone') {
+      const heat = (k: Kin) => (k.o as { heat: { t: Float64Array } }).heat.t
+      // The thin sail also goes by how it was held on the way, and one that has slept did not move it.
+      heat(a).forEach((t, i) => assert.ok(Math.abs(t - heat(b)[i]) < (id === 'ember' && i > 10 ? 1.2 : 0.3), `${id}, part ${i}: ${t.toFixed(2)} C lived, ${heat(b)[i].toFixed(2)} jumped`))
+    }
+    // What each of them reads on the clock of the valley. The rest goes on real seconds: it swings, looks about and plays.
+    for (const name of ['.limp', '.water', '.lx', '.lz', '.sunX', '.drunk', '.share', '.dew', '.charge', '.wet', '.frost']) {
+      const [x, y] = [numbers(a.o).get(name), numbers(b.o).get(name)]
+      if (x !== undefined) assert.ok(Math.abs(x - y!) < 0.03, `${id}${name}: ${x.toFixed(3)} lived, ${y!.toFixed(3)} jumped`)
+    }
+  }
+  // A leaf sinks in about an hour: after ten minutes it is on its way, and not there.
+  const q = { facing: 0.8 }
+  const k = run(make('pip', 'grown', q), 30, q)
+  const from = numbers(k.o).get('.limp')!
+  run(k, 1, q, { ...dryNoon, minute: k.minute + 10 })
+  const now = numbers(k.o).get('.limp')!
+  run(k, 1, q, { ...dryNoon, minute: k.minute + 300 })
+  const end = numbers(k.o).get('.limp')!
+  assert.ok(now > from + 0.02 && now < from + (end - from) * 0.35, `${from.toFixed(2)}, ${now.toFixed(2)} after ten minutes, ${end.toFixed(2)} after five hours`)
+})
+
+test('on a slow machine its body still lives as fast as the clock', () => {
+  const warm = (fps: number) => {
+    const k = make('ember', 'young', { act: 'lie' }, calmSense({ airC: 12 }))
+    for (let i = 1; i <= 40 * fps; i++) stepKin(k, 1 / fps, { ...still, act: 'lie' }, { ...warmRock, minute: warmRock.minute + i / fps })
+    const { t } = (k.o as { heat: { t: Float64Array } }).heat
+    return t.reduce((a, b) => a + b, 0) / t.length
+  }
+  assert.ok(Math.abs(warm(60) - warm(6)) < 0.7, `${warm(60).toFixed(1)} C at 60 pictures a second, ${warm(6).toFixed(1)} at 6`)
+})
+
+test('and at eight pictures a second it walks as fast as it goes, and not faster', () => {
+  for (const id of ids) {
+    const k = make(id)
+    let x = 0
+    for (let i = 0; i < 40; i++) stepKin(k, 1 / 8, { ...still, x: (x += 104 / 8), vx: 104 }, calmSense())
+    assert.ok(Math.abs(k.speed - 104) < 8, `${id}: it thinks it goes ${k.speed.toFixed(0)} px/s`)
+  }
+})
+
+test('a child who asks for less motion lives in the same time: ten minutes are ten minutes', () => {
+  for (const id of ids) {
+    const lives = (less: boolean) => {
+      const q = { facing: 0.8 }
+      const k = run(make(id, 'grown', q, calmSense({ airC: 12 })), 60, q, calmSense({ airC: 12, rate: 0 }))
+      k.minute = dryNoon.minute
+      for (let i = 1; i <= 300; i++) stepKin(k, 1 / 60, { ...still, ...q, still: less }, { ...dryNoon, minute: dryNoon.minute + i / 60 })
+      return numbers(k.o)
+    }
+    const a = lives(false)
+    const b = lives(true)
+    const off: string[] = []
+    for (const [name, x] of a)
+      if (/^\.(limp|lx|lz|sunX|drunk|charge|wet|frost)$/.test(name) || name.startsWith('.heat.t.')) if (Math.abs(x - b.get(name)!) > (name.startsWith('.heat') ? 1.5 : 0.06)) off.push(`${name}: ${x.toFixed(2)} lived, ${b.get(name)!.toFixed(2)} with less motion`)
+    assert.deepEqual(off, [], id)
+  }
+})
+
+// ---------- who is painted when ----------
+
+const tick = (k: Kin, i: number, q: Partial<Intent> = {}) => run(k, 1, { facing: 0.8 + (k.seed % 3), ...q }, calmSense({ wind: () => ({ x: 2 + Math.sin(i / 9), y: 0 }) }))
+const crowd = () => ids.concat(ids).map((id, i) => newKin(id, 'young', 6 * i, undefined, { facing: 0.8 }))
+
+test('of many on the page the watched one is painted at every step and the others in turns, never many at once', () => {
+  const kin = crowd()
+  const turns = newTurns()
+  const [w, ...others] = kin
+  paintKins(turns, kin, w, 16.7)
+  // How a picture was painted is seen from its feet: only a new one is put where the kin is now.
+  let x = 0
+  const left = new Map<Kin, number>()
+  const painted = new Map<Kin, number>(kin.map((k) => [k, 0]))
+  let most = 0
+  for (let i = 0; i < 240; i++) {
+    x += 1.5
+    for (const k of kin) run(k, 1, { x, vx: 90 })
+    let now = 0
+    paintKins(turns, kin, w, 16.7).forEach((p, j) => {
+      const k = kin[j]
+      const at = Math.round(k.x) - p.ox
+      if (at !== left.get(k)) {
+        painted.set(k, painted.get(k)! + 1)
+        if (k !== w) now++
+      }
+      left.set(k, at)
+    })
+    if (i > 5) most = Math.max(most, now)
+  }
+  assert.ok(painted.get(w)! >= 238, `the watched one ${painted.get(w)} times in 240 steps`)
+  for (const k of others) assert.ok(painted.get(k)! > 90 && painted.get(k)! <= 125, `${k.id}: ${painted.get(k)} times in 240 steps`)
+  assert.ok(most <= 9, `${most} of ${others.length} in one frame`)
+})
+
+test('a slow page paints the others seldomer until it is quick again, and gives them back their turns if that does not help', () => {
+  const kin = crowd()
+  const film = (ms: (pace: number) => number, n: number, t = newTurns()) => {
+    for (let i = 0; i < n; i++) paintKins(t, [], undefined, ms(t.pace))
+    return t
+  }
+  const t = film(() => 16.7, 600)
+  assert.equal(t.pace, 0, 'a quick page')
+  film(() => 400, 60, t)
+  assert.equal(t.pace, 0, 'a tab that slept')
+  // A machine on which the pictures take the time: at the third pace it is quick enough.
+  film((p) => (p < 2 ? 26 : 16.8), 400, t)
+  assert.equal(t.pace, 2)
+  // It tries again now and then, and seldomer each time.
+  let tries = 0
+  for (let i = 0, was = t.pace; i < 9000; i++) {
+    film((p) => (p < 2 ? 26 : 16.8), 1, t)
+    if (t.pace < was) tries++
+    was = t.pace
+  }
+  assert.ok(tries >= 2 && tries < 9, `${tries} tries in two and a half minutes`)
+  film(() => 16.7, 20000, t)
+  assert.equal(t.pace, 0, 'quick again')
+  // Another tab eats the machine: painting less does not make it quicker.
+  const u = newTurns()
+  let slow = 0
+  for (let i = 0; i < 4000; i++) if (film(() => 40, 1, u).pace > 0) slow++
+  assert.ok(slow < 2000, `${slow} of 4000 frames painted seldom for nothing`)
+  // And at the slowest pace nobody is forgotten.
+  const v = newTurns()
+  v.pace = 3
+  const last = new Map<Kin, number>()
+  for (let i = 0; i < 90; i++) {
+    for (const k of kin) tick(k, i, { x: i * 1.5, vx: 90 })
+    paintKins(v, kin, kin[0], 16.7).forEach((p, j) => {
+      const late = Math.round(kin[j].x) - p.pixels.ox - (Math.round(kin[j].x) - p.ox)
+      last.set(kin[j], Math.max(last.get(kin[j]) ?? 0, late))
+    })
+  }
+  for (const [k, late] of last) assert.ok(late <= 20, `${k.id} stood ${late} px behind`)
+})
+
+test('with little to see a kin is painted seldomer, but a new face is seen at once', () => {
+  for (const id of ids) {
+    const k = make(id, 'young', { facing: 0.8 })
+    const paints = (n: number, q: Partial<Intent>) => {
+      let drawn = 0
+      for (let i = 0; i < n; i++) {
+        tick(k, i, q)
+        const draw = k.design.draw
+        ;(k.design as { draw: typeof draw }).draw = (p, q) => (drawn++, draw(p, q))
+        paintKin(k, 0)
+        ;(k.design as { draw: typeof draw }).draw = draw
+      }
+      return drawn
+    }
+    paints(30, {})
+    const calm = paints(180, { act: 'sleep' })
+    assert.ok(calm <= 62, `${id}: asleep it is painted ${calm} times in 180 steps`)
+    // Its lids start to fall: the picture is there within the next steps, whatever turn it had.
+    let i = 0
+    const was = shapeOf(k)
+    for (; i < 40 && shapeOf(k) === was; i++) paints(1, { mood: 'shut', act: 'glad' })
+    assert.ok(paintKin(k, 0).pixels === kinPixels(k) && differ(paintKin(k, 0).pixels.px.slice(), kinPixels(k, true).px) < 400)
+  }
+})
+const shapeOf = (k: Kin) => `${k.act}${k.face.mouth}${k.face.glad}`
+
+test('on a screen of 144 Hz it is painted once for each step and not more', () => {
+  const k = make('volt', 'young', { facing: 0.8 })
+  const draw = k.design.draw
+  let drawn = 0
+  ;(k.design as { draw: typeof draw }).draw = (p, q) => (drawn++, draw(p, q))
+  for (let i = 0; i < 288; i++) {
+    stepKin(k, 1 / 144, { ...still, facing: 0.8 }, calmSense())
+    paintKin(k)
+  }
+  assert.ok(drawn >= 118 && drawn <= 122, `${drawn} times in two seconds`)
+})
+
+// ---------- what stays with it ----------
+
+test('what belongs to it is plain numbers, and with them it goes on where it was', () => {
+  const river = calmSense({ water: { depth: 0.4 } })
+  const cold = calmSense({ airC: 9, ground: { surfaceC: 8 }, sun: { lit: 0, beam: 0 } })
+  const mean = (k: Kin) => {
+    const { t } = (k.o as { heat: { t: Float64Array } }).heat
+    return t.reduce((a, b) => a + b, 0) / t.length
+  }
+  const e = run(newKin('ember', 'young', 5, { warm: new Array(14).fill(31) }, { x: 40, y: 7, facing: 2 }, cold), 60, { x: 40, y: 7, facing: 2 }, cold)
+  const own = ownOf(e) as { warm: number[] }
+  assert.deepEqual(JSON.parse(JSON.stringify(own)), own)
+  assert.equal(own.warm.length, 14)
+  const saved = newKin('ember', 'young', 5, own, {}, cold)
+  assert.ok(Math.abs(mean(saved) - mean(e)) < 0.3, `${mean(e)} C, and from the save ${mean(saved)}`)
+  // It grows up: as warm as before, in the same place, turned the same way.
+  const g = regrow(e, 'grown')
+  assert.ok(Math.abs(mean(g) - mean(e)) < 1e-9 && g.stage === 'grown')
+  assert.deepEqual([g.x, g.y, g.seed, g.minute], [e.x, e.y, e.seed, e.minute])
+  assert.ok(Math.abs(g.yaw - e.yaw) < 0.05)
+  run(g, 5, { x: 40, y: 7, facing: 2 }, cold)
+  assert.ok(Math.abs(mean(g) - mean(e)) < 0.5, 'and it does not jump in its first steps')
+
+  const d = run(newKin('dew', 'young', 5, undefined, {}, river), 300, {}, river)
+  const drunk = (k: Kin) => (k.o as { drunk: number }).drunk
+  assert.ok(drunk(d) > 0.05)
+  assert.ok(Math.abs((ownOf(d) as { drunk: number }).drunk - drunk(d)) < 1e-3)
+  assert.ok(drunk(regrow(d, 'grown')) === drunk(d))
+
+  // The rock of a shell goes on as warm as it was too, from a save and grown up. And here it gets one bed more.
+  const beds = [{ kind: 'sand' }, { kind: 'mud' }]
+  const s = run(newKin('stone', 'young', 5, { beds }, {}, cold), 60, {}, cold)
+  ;(s.o as { heat: { t: Float64Array } }).heat.t.fill(27)
+  const more = regrow(s, 'grown', { beds: [...beds, { kind: 'red' }] })
+  assert.ok(Math.abs(mean(more) - 27) < 1e-9)
+  const again = newKin('stone', 'young', 5, ownOf(s), {}, cold)
+  assert.ok(Math.abs(mean(again) - 27) < 0.3, `from the save the shell has ${mean(again).toFixed(1)} C`)
+  assert.ok(Math.abs(mean(newKin('stone', 'young', 5, { beds }, {}, cold)) - cold.ground.rockC) < 0.3, 'without one it is as warm as the rocks here')
+  assert.equal((ownOf(more) as { beds: unknown[] }).beds.length, 3)
+  assert.equal((ownOf(s) as { beds: unknown[] }).beds.length, 2)
+
+  // The list of acorns belongs to the page. It goes on being the same list.
+  const mine = { planted: [{ x: 3, y: 4, minute: 9 }] }
+  const p = regrow(newKin('pip', 'small', 5, mine), 'grown')
+  assert.equal((p.own as typeof mine).planted, mine.planted)
+  assert.notEqual((ownOf(p) as typeof mine).planted, mine.planted)
+  assert.deepEqual(ownOf(p), mine)
+})
+
+test('a page can ask whether a portrait is there already, so that it paints one in a frame', () => {
+  const own = { beds: [{ kind: 'sand' }] }
+  const o = { seed: 77, own }
+  assert.equal(stillReady('stone', 'young', o), false)
+  const p = stillKin('stone', 'young', o)
+  assert.equal(stillReady('stone', 'young', o), true)
+  assert.equal(stillReady('stone', 'grown', o), false)
+  assert.equal(stillReady('stone', 'young', { ...o, own: { beds: [] } }), false)
+  // Another diary is another portrait.
+  assert.ok(differ(stillKin('stone', 'young', { seed: 77, own: { beds: [{ kind: 'sand' }, { kind: 'mud' }, { kind: 'red' }] } }).pixels.px.slice(0, 900), p.pixels.px.slice(0, 900)) > 0)
+  // They are not all kept for ever, and the one used last stays longest.
+  for (let i = 0; i < 100; i++) {
+    stillKin('dew', 'small', { heading: i / 50 })
+    if (i === 50) stillKin('stone', 'young', o)
+  }
+  assert.equal(stillReady('dew', 'small', { heading: 0 }), false, 'the first of a hundred')
+  assert.equal(stillReady('stone', 'young', o), true)
+})
+
+// ---------- things that nobody noticed when they were broken ----------
+
+test('what hangs loose goes with the wind, up with rising air, and back as it runs', () => {
+  const air = (x: number, y: number, up = 0) => calmSense({ wind: () => ({ x, y }), rise: () => up })
+  for (const id of ids) {
+    const loose = make(id).strands.length
+    if (!loose) continue
+    const tips = (s: KinSense, q: Partial<Intent> = {}) => {
+      const k = run(make(id, 'young', { facing: H }), 60, { facing: H, ...q }, s)
+      const sum = [0, 0]
+      let x = q.vx ? k.x : 0
+      for (let i = 0; i < 60; i++) {
+        run(k, 1, { facing: H, ...q, x: (x += (q.vx ?? 0) / 60) }, s)
+        for (const t of k.strands) (sum[0] += t.p[t.p.length - 3] / 60), (sum[1] += t.p[t.p.length - 2] / 60)
+      }
+      return sum
+    }
+    const [east, west, rising, falling] = [tips(air(9, 0)), tips(air(-9, 0)), tips(air(0, 0, 6)), tips(air(0, 0, -6))]
+    assert.ok(east[0] > west[0] + 0.8, `${id}: in a west wind its loose ends are at ${east[0].toFixed(1)}, in an east wind at ${west[0].toFixed(1)}`)
+    assert.ok(rising[1] < falling[1] - 0.3, `${id}: in rising air at ${rising[1].toFixed(1)}, in sinking air at ${falling[1].toFixed(1)}`)
+  }
+})
+
+test('against a strong wind it turns its head into it, and ducks', () => {
+  for (const id of ids) {
+    const at = (brace: number, x: number) => {
+      const s = calmSense({ wind: () => ({ x, y: 0 }) })
+      const k = run(make(id, 'young', { facing: H }), 90, { facing: H, brace }, s)
+      return { yaw: k.head.yaw.x, high: k.head.u.x, body: k.squash.x }
+    }
+    // It looks to the viewer: more than that is to the west, less to the east.
+    const [west, east, none] = [at(1, 12), at(1, -12), at(0, 12)]
+    assert.ok(west.yaw > none.yaw + 0.2 && east.yaw < at(0, -12).yaw - 0.2, `${id}: ${west.yaw.toFixed(2)} in a wind from the west, ${east.yaw.toFixed(2)} from the east, ${none.yaw.toFixed(2)} if it does not mind`)
+    assert.ok(west.high < none.high - 0.8 && west.body < none.body - 0.05, `${id}: it does not duck`)
+  }
+})
+
+test('out of breath it breathes faster, and asleep slower', () => {
+  for (const id of ids) {
+    const breaths = (q: Partial<Intent>) => {
+      const k = run(make(id, 'young', q), 240, q)
+      let n = 0
+      for (let i = 0, was = k.breath; i < 1200; i++, was = k.breath) if (run(k, 1, q).breath < was) n++
+      return n
+    }
+    const [calm, tired, asleep] = [breaths({}), breaths({ breath: 0 }), breaths({ act: 'sleep' })]
+    assert.ok(tired > calm * 2 && asleep < calm * 0.75, `${id}: ${calm} breaths in 20 s, ${tired} tired, ${asleep} asleep`)
+  }
+})
+
+test('two of one kind are not one: each blinks and looks about in its own time, and the same seed does the same', () => {
+  for (const id of ids) {
+    const film = (seed: number) => {
+      const k = newKin(id, 'young', seed)
+      let out = ''
+      for (let i = 0; i < 900; i++) out += run(k, 1).blink > 0.02 ? 1 : 0
+      return out
+    }
+    assert.notEqual(film(1), film(2), id)
+    assert.equal(film(1), film(1), id)
+  }
+})
+
+test('after a standstill of the page its legs do not run on', () => {
+  const k = make('volt')
+  stepKin(k, 5, still, calmSense())
+  assert.ok(k.t <= 4 / 60 + 1e-9, `${k.t} s in one call`)
+  stepKin(k, 1 / 60, still, calmSense())
+  assert.ok(k.t <= 5 / 60 + 1e-9, 'and not in the next one either')
+  for (const dt of [NaN, -3]) stepKin(k, dt, still, calmSense())
+  assert.ok(k.t <= 5 / 60 + 1e-9)
+  run(k, 3, { x: NaN, y: NaN })
+  assert.ok(Number.isFinite(k.x) && count(kinPixels(k, true).px) > 100, 'a broken place is no place')
+})
+
+test('while a picture waits for its turn it is touched where it is drawn', () => {
+  const k = make('volt', 'young', { facing: 0 })
+  let x = 0
+  let tried = 0
+  for (let i = 0; i < 60; i++) {
+    run(k, 1, { x: (x += 2.6), vx: 156 })
+    const p = paintKin(k, 6)
+    const by = p.ox - p.pixels.ox
+    if (by < 5) continue
+    tried++
+    const b = box(p.pixels)
+    // The last pixel at its nose. `x` counts from where the kin is now.
+    const row = [...Array(p.pixels.h).keys()].find((j) => p.pixels.px[j * p.pixels.w + b.x1 - 1])!
+    assert.ok(onKin(p, b.x1 - 1 - p.ox, row - p.oy))
+    assert.ok(!onKin(p, b.x1 - 1 - p.pixels.ox, row - p.oy), 'where it will be there is nothing yet')
+  }
+  assert.ok(tried > 9)
+})
+
+test('the box to touch it holds its picture, but for the tips', () => {
+  for (const id of ids)
+    for (const stage of STAGES) {
+      const { tap } = kinSize(id, stage)
+      const k = run(make(id, stage, { facing: 0.8 }), 40, { facing: 0.8 })
+      const p = kinPixels(k)
+      let out = 0
+      const all = count(p.px)
+      for (let y = 0; y < p.h; y++) for (let x = 0; x < p.w; x++) if (p.px[y * p.w + x] && (x - p.ox < tap.x || x - p.ox >= tap.x + tap.w || y - p.oy < tap.y)) out++
+      assert.ok(out < all * 0.1, `${id} ${stage}: ${out} of ${all} pixels are outside of it`)
+      assert.ok(tap.w >= 30 && tap.h >= 30, 'and is large enough for a finger')
+    }
+})
+
+test('the painter is told of a new ramp', () => {
+  const pal = new Palette()
+  const [a, b] = [pal.ramp('#200000', '#400000', '#800000', '#a00000', '#c00000', '#ff0000'), pal.ramp('#000020', '#000040', '#000080', '#0000a0', '#0000c0', '#0000ff')]
+  const paper = new Paper(pal)
+  const ball = (ramp: number) => {
+    paper.begin()
+    paper.part({ z: 0, ramp })
+    paper.limb(0, -20, 0, 8, 0, -12, 0, 8)
+    const done = paper.finish()
+    return [done, paper.col.slice()] as const
+  }
+  const [, red] = ball(a)
+  assert.equal(ball(a)[0], false, 'the same is not painted again')
+  const [done, blue] = ball(b)
+  assert.ok(done && blue.some((c, i) => c !== red[i]))
+})
+
+// ---------- lids ----------
+
+test('closed eyes are always seen: over hair, in shade and on dark skin, from every side from which there is a face', () => {
+  const grey = (c: number) => (c & 255) * 0.3 + ((c >> 8) & 255) * 0.59 + ((c >> 16) & 255) * 0.11
+  const weak: string[] = []
+  for (const id of ids)
+    for (const stage of STAGES)
+      for (const [name, q] of [['shut', { mood: 'shut' }], ['glad', { mood: 'glad' }], ['asleep', { act: 'sleep' }]] as [string, Partial<Intent>][])
+        for (const facing of [0.5, 1, H, 2.1, 2.7]) {
+          const k = run(make(id, stage, { facing, ...q }), 90, { facing, ...q })
+          k.blink = 0
+          const p = kinPixels(k, true)
+          const seen = (k.o as { seen: { x: number; y: number; w: number; h: number }[] }).seen
+          if (name !== 'asleep') assert.ok(seen.length > 0, `${id} ${stage} ${name} ${facing}: no eye at all`)
+          for (const e of seen) {
+            const at = (x: number, y: number) => grey(p.px[(y + k.paper!.oy) * p.w + x + k.paper!.ox])
+            // In how many of its columns there is a dark pixel with a clearly lighter one over or under it.
+            let line = 0
+            for (let x = e.x; x < e.x + e.w; x++) {
+              let best = 0
+              for (let y = e.y + (e.h >> 1) - 1; y < e.y + (e.h >> 1) + 2; y++) best = Math.max(best, Math.max(at(x, y - 1), at(x, y + 1), at(x, y - 2)) - at(x, y))
+              if (best > 45) line++
+            }
+            if (line < e.w - 1) weak.push(`${id} ${stage} ${name} ${facing}: ${line} of ${e.w}`)
+          }
+        }
+  assert.equal(weak.length, 0, weak.join('\n'))
+})
+
+// ---------- form ----------
+
+test('in a leap there is one shadow: a round patch, whole, under the kin', () => {
+  for (const id of ids)
+    for (const facing of [0.3, H, 2.4])
+      for (const z of [18, 26, 40]) {
+        const k = run(make(id, 'young', { facing }), 6, { facing, z, vz: 0 }, calmSense({ sun: { bearing: 230, height: 28 } }))
+        const s = kinPixels(k, true).shadow!
+        // Every row of it is one piece, and it lies about the root.
+        for (let y = 0; y < s.h; y++) {
+          let n = 0
+          for (let x = 0; x < s.w; x++) if (s.px[y * s.w + x] && !(x && s.px[y * s.w + x - 1])) n++
+          assert.ok(n <= 1, `${id}, ${z} px up: ${n} pieces in one row`)
+        }
+        const m = middle(s)
+        assert.ok(Math.abs(m.x) < 4 && Math.abs(m.y) < 4 && s.w < 32, `${id}, ${z} px up: at ${m.x.toFixed(0)}, ${m.y.toFixed(0)}, ${s.w} wide`)
+      }
+})
+
+/** The pixels at and under the ground row that are not of the head and what grows on it, near the middle. */
+const under = (k: Kin) => {
+  kinPixels(k, true)
+  const p = k.paper as unknown as { who: Uint8Array; order: { group?: number }[]; w: number; ox: number; oy: number; y1: number }
+  const e = (k.o as { seen: { x: number; y: number; w: number; h: number }[] }).seen[0]
+  if (!e) return NaN
+  const head = p.who[(e.y + (e.h >> 1) + p.oy) * p.w + e.x + 1 + p.ox]
+  const group = p.order[head - 1]?.group
+  let n = 0
+  for (let y = p.oy - 5; y < p.y1; y++)
+    for (let x = p.ox - 14; x < p.ox + 14; x++) {
+      const w = p.who[y * p.w + x]
+      if (w && w !== head && !(group && p.order[w - 1].group === group)) n++
+    }
+  return n
+}
+
+test('coming straight to us it has feet and a chest under its chin, in every step of every gait', () => {
+  const few: string[] = []
+  for (const id of ids)
+    for (const stage of STAGES)
+      for (const v of [30, 70, 150]) {
+        const k = make(id, stage, { facing: H })
+        let y = 0
+        for (let i = 0; i < 150; i++) {
+          run(k, 1, { y: (y += v / 60), vy: v, facing: H })
+          if (i < 60 || k.air || i % 2) continue
+          k.blink = 0
+          const n = under(k)
+          if (!(n >= 6)) few.push(`${id} ${stage} at ${v} px/s, step ${i}: ${n} pixels`)
+        }
+      }
+  assert.equal(few.length, 0, few.slice(0, 12).join('\n'))
+})
+
+test('it sits with its rump on the ground and its hind feet before it', () => {
+  for (const id of ['volt', 'luna'] as KinId[])
+    for (const stage of STAGES) {
+      const k = run(make(id, stage, { facing: 0 }), 90, { act: 'sit', facing: 0 })
+      const p = k.p as Quad
+      const { build } = p
+      assert.ok(p.rumpU.x < build.rump * 0.95, `${id} ${stage}: its rump is ${(p.rumpU.x - build.rump).toFixed(1)} px off the ground`)
+      assert.ok(p.chestU.x > p.rumpU.x + build.rump * 0.8, 'its chest is high')
+      for (const i of [0, 2]) assert.ok(p.feet[i].x - k.x > p.rumpF.x + build.rump * 0.5 && !p.feet[i].swing, `${id} ${stage}: a hind foot is under it`)
+      // The fore feet stay ahead of them.
+      assert.ok(p.feet[1].x > p.feet[0].x + 1)
+    }
+})
+
+test('out of its depth it swims: no foot stands, each goes round in a stroke, and its chin is up', () => {
+  const deep = calmSense({ water: { depth: 1.4 } })
+  const ford = calmSense({ water: { depth: 0.08 } })
+  for (const id of ['volt', 'luna', 'ember', 'stone'] as KinId[])
+    for (const stage of STAGES) {
+      const go = (s: KinSense, v: number) => {
+        const k = run(make(id, stage, { facing: 0 }), 40, { facing: 0 }, s)
+        const path: [number, number][] = []
+        let x = 0
+        let stood = 0
+        for (let i = 0; i < 120; i++) {
+          run(k, 1, { x: (x += v / 60), vx: v, facing: 0 }, s)
+          const f = (k.p as Quad).feet[1]
+          if (i > 50) path.push([f.x - k.x, f.h])
+          if (i > 50 && (k.p as Quad).feet.some((f) => !f.swing)) stood++
+        }
+        // Which way round it goes: forward high, back low. The area it goes round is then of one sign.
+        let area = 0
+        for (let i = 1; i < path.length; i++) area += (path[i][0] - path[i - 1][0]) * (path[i][1] + path[i - 1][1])
+        return { area, stood, high: k.head.u.x, wide: Math.max(...path.map((q) => q[0])) - Math.min(...path.map((q) => q[0])), swim: k.swim }
+      }
+      const [swims, walks, floats] = [go(deep, 50), go(ford, 50), go(deep, 0)]
+      assert.equal(swims.stood, 0, `${id} ${stage}: a foot stands on nothing`)
+      assert.ok(swims.area > 8, `${id} ${stage}: its paw goes round ${swims.area.toFixed(1)}`)
+      assert.ok(swims.high > walks.high + 0.4, `${id} ${stage}: its chin is not up`)
+      assert.ok(walks.stood > 60 && walks.swim === 0, `${id} ${stage}: in the ford it walks`)
+      assert.ok(floats.stood === 0 && floats.wide > 1 && floats.wide < swims.wide, `${id} ${stage}: it treads water with small strokes`)
+    }
+})
+
+test('a closed eye is painted over the hair that hangs into the face, and not over a paw in front of it', () => {
+  const pal = new Palette()
+  const skin = pal.ramp('#201010', '#604030', '#906050', '#b08060', '#d0a080', '#f0d0b0')
+  const hair = pal.ramp('#101020', '#202050', '#303070', '#404090', '#5050b0', '#6060d0')
+  const ink = { K: pal.color('#000000'), W: pal.color('#ffffff'), w: pal.color('#ffffff'), c: pal.color('#002020'), C: pal.color('#00ffff'), white: pal.color('#eeeeee'), lid: pal.of(skin, 3) }
+  const fr = frame()
+  aimFrame(fr, H, 0, 0)
+  setFrame(fr, 0, 16, 0)
+  const line = (over: number) => {
+    const paper = new Paper(pal)
+    paper.begin()
+    const k = { blink: 1, open: { x: 1 }, face: { glad: false, mouth: 'smile' }, gazeX: 0, gazeY: 0 } as unknown as Kin
+    const spec: EyeSpec = { at: [6, 4, 1], out: 0.3, w: 5, h: 7, ink }
+    paper.part({ z: 0, ramp: skin, frame: fr, after: (p) => void eyes(p, k, fr, spec) })
+    paper.ball(fr, 0, 0, 0, 9)
+    // It hangs over all of the face.
+    const z = fr.o[2] + 9 + over
+    paper.part({ z: 40, ramp: hair })
+    paper.limb(-9, fr.o[1], z, 4, 9, fr.o[1], z, 4)
+    paper.finish()
+    return paper.col.reduce((n, c) => n + (c === ink.K ? 1 : 0), 0)
+  }
+  assert.ok(line(-3) >= 8, `${line(-3)} pixels of two lids`)
+  assert.equal(line(16), 0, 'a paw is a paw')
 })

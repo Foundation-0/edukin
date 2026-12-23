@@ -8,7 +8,7 @@
  * Frames it fills: 'shell' (the middle of its rim, tilted with it), 'chest' (under its front rim, upright), 'head'.
  */
 import { DT, SP, TAU, TURN, clamp, follow, mix, ramp01, s0, smooth, snap, type S } from '../math'
-import { aimFrame, frame, hop, setFrame, wholeFrame } from '../body'
+import { aimFrame, frame, hop, paddle, setFrame, wholeFrame } from '../body'
 import type { Foot, Kin, Plan } from '../types'
 
 export interface ShellBuild {
@@ -443,6 +443,12 @@ function step(k: Kin<Shell>) {
     p.bob.v -= 46
   }
   p.wasAir = k.air
+  if (k.swim > 0.02 && !k.air) {
+    // Its chin out of the water, and it rocks with each pull of its legs.
+    hu += k.swim * 1.6 * (1 - tuck)
+    nose += k.swim * 0.12
+    if (!calm) pitch += k.swim * 0.035 * Math.cos(k.stroke * TAU * 2)
+  }
   if (!calm) hu += k.chest * 0.4 * (1 - p.run) * (1 - tuck)
   // The weight of the shell goes on when the feet stop.
   const c = Math.cos(k.yaw)
@@ -514,6 +520,10 @@ function stepFeet(k: Kin<Shell>, p: Shell, g: Going) {
       f.h += ((k.air ? 0.4 : 0) - f.h) * 0.4
       f.swing = true
       f.t = 0
+      continue
+    }
+    if (k.swim > 0.5) {
+      paddle(k, f, i, hx, hy, (fore ? 4.6 : 3.8) * b.stride, (fore ? 3.4 : 2.8) * b.stride)
       continue
     }
     if (f.swing && f.t === 0) {

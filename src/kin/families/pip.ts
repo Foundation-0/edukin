@@ -160,7 +160,9 @@ interface Living {
   lz: number
   /** Which side of the picture its tail is on, eased: -1 left to 1 right. */
   side: number
-  /** The coil unrolls when it is glad, like a paper trumpet, and rolls up again: 0 rolled up to 1 straight. */
+  /** 1 when it comes straight at us on four feet. */
+  front: number
+  /** The coil opens a little when it is glad, and springs back: 0 rolled up to 1 straight. It stays a coil: only growing up unrolls it. */
   pop: S
   /** East or west of the Sun now, -1 to 1: leaflets turn with it. */
   sunX: number
@@ -169,7 +171,6 @@ interface Living {
   over: number
   /** Drops that hang on it after rain, dew or a bath, 0 to 1. */
   wet: number
-  minute: number
   /** How far a drop of water has climbed. */
   drop: number
   dropIn: number
@@ -226,7 +227,9 @@ function grows(k: Kin<Squirrel, Living>, look: Look, t: number, go: number) {
   const side = o.side
   const deep = Math.sin(k.yaw)
   const young = !look.leaves
-  const limp = clamp(o.limp - 0.02, 0, 1)
+  // On an ordinary dry day a grown one sags, and it lies down only in a drought.
+  const dry = clamp(o.limp - 0.02, 0, 1)
+  const limp = young ? dry : Math.pow(dry, 1.3)
   const bow = ramp01(t, 0.1, 1) * (1 - limp * 0.75)
   let a = bend(sit, t)
   if (o.roof > 0.01) {
@@ -240,12 +243,29 @@ function grows(k: Kin<Squirrel, Living>, look: Look, t: number, go: number) {
     const flat = Math.abs(deep)
     a = mix(a, bend(run, t) - wave - flat * (young ? 0.8 - t * 0.4 : mix(0.8 - t * 0.4, 1.15 - t * 2.1, ramp01(deep, -0.5, 0.4))), go)
   }
-  // Without water it cannot hold itself up: it sinks to the outside until its tip is on the ground.
-  if (limp > 0) a = mix(a, mix(young ? 0.75 : 1.25 - 0.3 * limp, -1.4, ramp01(t, young ? 0.1 : 0.16, young ? 0.75 : 0.6)), Math.pow(young ? Math.min(1, limp * 1.1) : ramp01(limp, 0.09, 0.8), young ? 1.1 : 0.27) * ramp01(t, 0.42 * (1 - limp) - 0.15, mix(1.05, 0.3, limp)))
-  // To the Sun; less when that is behind its head, where the leaf would be hidden.
-  let x = side * Math.cos(a) + o.lx * bow * (young ? (o.lx * side < 0 ? 0.6 : 1.15) : 1.1)
+  // Without water it cannot hold itself up: the thirstier it is, the lower it hangs, and never higher.
+  let x = Math.cos(a)
   let u = Math.sin(a)
-  let z = -deep * 0.5 * (1 - ramp01(t, 0, 0.6)) * (1 - go * 0.6) + deep * bow * 0.2 + o.lz * bow * 0.45
+  let fore = 0
+  if (limp > 0 && young) {
+    const w = 1 - Math.pow(1 - limp, 2)
+    const b = mix(0.2, -0.4, ramp01(t, 0.1, 0.8)) - 0.25 * ramp01(limp, 0.4, 1)
+    x = mix(x, Math.cos(b), w)
+    u = mix(u, Math.min(u, Math.sin(b)), w)
+  } else if (limp > 0) {
+    // The water draws back from the tip downward, and what is above it sags on the way that it bends already.
+    a = mix(a, 4.75, ramp01(limp, 0.5 * (1 - t) - 0.06, 0.62 * (1 - t) + 0.2) * ramp01(t, 0.26, 0.5))
+    // With still less it falls over to the outside. In the plane of the picture it would first have to stand up straight for
+    // that, so its middle comes down before us.
+    const m = ramp01(limp, 0.15, 0.36)
+    const b = mix(0.88 - 0.2 * ramp01(limp, 0.2, 0.5) - 0.1 * limp, -1.4, ramp01(t, mix(0.24, 0.12, limp), 0.66 + 0.15 * ramp01(limp, 0.25, 0.42) - 0.1 * limp))
+    x = mix(Math.cos(a), Math.cos(b), m)
+    u = mix(Math.sin(a), Math.sin(b), m)
+    fore = 0.4 * Math.sqrt(Math.max(0, 1 - x * x - u * u))
+  }
+  // To the Sun; less when that is behind its head, where the leaf would be hidden.
+  x = side * x + o.lx * bow * (young ? (o.lx * side < 0 ? 0.6 : 1.15) : 1.1)
+  let z = -deep * 0.5 * (1 - ramp01(t, 0, 0.6)) * (1 - go * 0.6) + deep * bow * 0.2 + o.lz * bow * 0.45 + fore
   if (k.act === 'sleep' && young) {
     // Round behind its haunch and up, so that the coil lies on it like the house of a snail.
     const w = asleepBy(k)
@@ -327,12 +347,12 @@ function step(look: Look, k: Kin<Squirrel, Living>) {
   const still = k.intent.still
   const p = k.p
   // ---- water and light: they run on the clock of the valley ----
-  const gone = sense.minute - o.minute
-  o.minute = sense.minute
-  const minutes = DT * sense.rate + (gone > 3 ? gone : 0)
+  // A jump of the clock is made up for by `stepKin`. Only a portrait shows at once where all this ends.
+  const settle = k.intent.settle === true
+  const minutes = DT * sense.rate
   const goal = limpHere(sense)
   const [lx, lz] = lightFrom(sense)
-  if (still) {
+  if (settle) {
     o.limp = goal
     if (look.turns < 1000) {
       o.lx = lx
@@ -350,7 +370,7 @@ function step(look: Look, k: Kin<Squirrel, Living>) {
       o.lz += (lz - o.lz) * go * 0.5
     }
   }
-  o.sunX = still ? lx : o.sunX + (lx - o.sunX) * (1 - Math.exp(-minutes / 40))
+  o.sunX = settle ? lx : o.sunX + (lx - o.sunX) * (1 - Math.exp(-minutes / 40))
   o.water = waterAt(o.limp)
   // Drops climb by day, quicker the more light there is, slowly under cloud. In the dark none is seen to.
   if (still || sense.sun.day < 0.05) o.drop = 0
@@ -375,7 +395,7 @@ function step(look: Look, k: Kin<Squirrel, Living>) {
   o.over += (beside - o.over) * (still ? 1 : 0.08)
   // Drops stay on it for a while, and a good shake throws them off.
   const wet = Math.max(ramp01(sense.rain, 0.02, 0.3), ramp01(sense.dew, 0.15, 0.6), k.intent.soak ?? 0, sense.water.depth > 0.4 ? 1 : 0)
-  o.wet = still ? wet : k.act === 'shake' && k.at > 0.25 ? o.wet * 0.93 : o.wet + (wet - o.wet) * (wet > o.wet ? 0.03 : 0.004)
+  o.wet = settle ? wet : k.act === 'shake' && k.at > 0.25 ? o.wet * 0.93 : o.wet + (wet - o.wet) * (wet > o.wet ? 0.03 : 0.004)
   if (o.wet < 0.01) o.wet = 0
 
   if (look.leaves) guest(k)
@@ -435,6 +455,12 @@ function step(look: Look, k: Kin<Squirrel, Living>) {
   }
   // ---- ears: leaves too ----
   const head = k.frames.head
+  // When it comes at us on four feet its head would hide all that carries it. So it holds it higher, and its chest is seen.
+  const front = p.nut === 'mouth' && (go > 0.1 || k.air) ? (1 - clamp(p.up.x, 0, 1)) * smooth(clamp((Math.sin(k.yaw) - 0.55) / 0.3, 0, 1)) : 0
+  o.front += (front - o.front) * (still ? 1 : 0.15)
+  // Swimming it keeps its nose out of the water.
+  const nose = k.swim * go * (1 - clamp(p.up.x, 0, 1)) * mix(0.45, 0, clamp(-Math.sin(k.yaw), 0, 1))
+  head.o[1] -= Math.round(Math.max(o.front * 0.36, nose) * look.build.headU)
   const e = k.frames.ears
   const a = Math.atan2(head.F[1] * SP + head.F[2] * CP, head.F[0]) - Math.PI / 2
   // They turn less than the head does, so that from the side there are still two. One is always on the left of the picture.
@@ -456,12 +482,15 @@ function step(look: Look, k: Kin<Squirrel, Living>) {
     const toward = o.lx * -0.5
     let out = 0.5 * l + toward - 0.2 * l * listen + 0.4 * l * back
     let up = 1
-    const hang = lim * 1.25 + back * 0.35
+    // What lies farther off stands higher in the picture. So an ear on the far side that the light bends inward would rise as
+    // it gets limp and falls outward. It never stands higher, as it is seen, than when it is firm.
+    const firm = (CP - out * e.L[1]) / Math.hypot(out, up)
+    const hang = lim * (look.eye.w < 5 ? 1.7 : 1.25) + back * 0.35
     out += l * hang * 0.7
     up -= hang * 1.25
     const n = Math.hypot(out, up)
     out /= n
-    up /= n
+    up = lim > 0 ? Math.min(up / n, (firm + out * e.L[1]) / CP) : up / n
     const root = [-0.6, look.ear.l * l, look.ear.u]
     r[0] = root[0]
     r[1] = root[1]
@@ -475,7 +504,7 @@ function step(look: Look, k: Kin<Squirrel, Living>) {
     r[7] = r[4] + out * long * 0.5
     r[8] = r[5] + (up - 0.35 * lim) * long * 0.5
   }
-  follow(o.pop, k.act === 'glad' && !still ? (k.air ? 0.82 : 0.12) : 0, k.air ? 19 : 12, still ? 1 : 0.42)
+  follow(o.pop, k.act === 'glad' && !still ? (k.air ? 0.24 : 0.04) : 0, k.air ? 19 : 12, still ? 1 : 0.5)
 
   // ---- the acorn ----
   const nut = o.nut
@@ -490,8 +519,9 @@ function step(look: Look, k: Kin<Squirrel, Living>) {
   if (p.nut === 'mouth') {
     // It hangs by its stalk under the chin, so that nose and smile stay free, and swings as it runs.
     place(head, look.muzzle[0] + look.muzzle[2] * 0.35, 0, look.muzzle[1] - look.muzzle[4] * 0.8, o.q)
-    const long = look.nut * 0.8 * 1.5
-    const lie = clamp((long + look.nut - (o.q[2] * SP - o.q[1] * CP)) / look.nut, 0, 1)
+    // Seen from the front it is held close, before its chest, so that it is never lower than the feet.
+    const long = look.nut * mix(0.8, 0.62, o.front) * mix(1.5, 1.2, o.front)
+    const lie = (1 - o.front) * clamp((long + look.nut - (o.q[2] * SP - o.q[1] * CP)) / look.nut, 0, 1)
     turn = Math.PI / 2 - ahead * (0.22 + 1.1 * lie) + (still ? 0 : 0.34 * p.going * Math.sin(p.phase * TAU - 0.8))
     ;[nx, ny, nz] = [o.q[0] + Math.cos(turn) * long, o.q[1] + Math.sin(turn) * long, o.q[2] + 3]
   } else if (p.nut === 'ground') {
@@ -507,7 +537,7 @@ function step(look: Look, k: Kin<Squirrel, Living>) {
     ;[nx, ny, nz] = [o.q[0], o.q[1], o.q[2]]
   } else if (p.nut === 'tossed') {
     // Well over its head, and higher the higher it leaps itself. It turns over once in the air.
-    place(head, 0, 0, look.head[2] + look.nut * 1.6 + 4 + k.h * 0.8, o.q)
+    place(head, 0, 0, look.head[2] + look.nut * 1.6 + 4 + (k.h - k.floor) * 0.8, o.q)
     ;[nx, ny, nz] = [o.q[0], o.q[1], o.q[2]]
     turn += clamp(-k.vh / 110, -1, 1) * 1.4 * ahead
   } else {
@@ -616,7 +646,14 @@ function draw(ink: Ink, look: Look, k: Kin<Squirrel, Living>, paper: Paper) {
   }
 
   // ---- body ----
+  const front = Math.round(o.front * 8) / 8
+  paper.key(front)
   const belly = (sp: Spot) => {
+    // Coming at us it shows a pale chest between its arms.
+    if (front > 0.5 && sp.nf > 0.2 && Math.abs(sp.l) < build.chest * 0.62) {
+      sp.ramp = ink.cream
+      return
+    }
     // Its belly is pale: what looks away from its back.
     if (sp.nu < -0.2 && Math.abs(sp.l) < build.chest * 0.86 && sp.nf > -0.5) {
       sp.ramp = ink.cream
@@ -1041,7 +1078,7 @@ function acorn(ink: Ink, look: Look, k: Kin<Squirrel, Living>, paper: Paper, bod
   const mouth = p.nut === 'mouth'
   const z = raised && held ? bodyZ + 47 : p.nut === 'tossed' ? bodyZ + 60 : mouth ? bodyZ + (head.F[2] > -0.3 ? 44 : -10) : held ? bodyZ + (torso.F[2] < -0.3 ? -6 : 9) : p.nut === 'ground' && s < -0.3 ? bodyZ - 20 : bodyZ + 6.5
   // In its mouth it is a smaller thing, or nothing would be left of its face.
-  const R = r * (mouth ? 0.8 : 1)
+  const R = r * (mouth ? mix(0.8, 0.62, o.front) : 1)
   const a = Math.round(o.turn * 8) / 8
   const dx = Math.cos(a)
   const dy = Math.sin(a)
@@ -1109,7 +1146,7 @@ function face(ink: Ink, look: Look, k: Kin<Squirrel, Living>, p: Paper) {
 const scratch = [0, 0, 0]
 const specs = new WeakMap<Ink, Pick<EyeSpec, 'ink' | 'nape'>>()
 
-/** What a page keeps for this one: the acorns it buried and forgot. Places on the map, and the game minute. */
+/** What a page keeps for this one, and what it writes into by itself, oldest first and PLANTED at most: the acorns it buried and forgot. Places on the map, and the game minute. */
 export interface PipOwn {
   planted: { x: number; y: number; minute: number }[]
 }
@@ -1139,7 +1176,7 @@ function design(stage: Stage, _seed = 0, own?: unknown): Design<Squirrel, Living
       const [lx, lz] = lightFrom(k.sense)
       const limp = limpHere(k.sense)
       return {
-        limp, water: waterAt(limp), lx: stage === 'grown' ? 0 : lx, lz: stage === 'grown' ? SOUTH : lz, side: -k.near, pop: s0(), minute: k.sense.minute,
+        limp, water: waterAt(limp), lx: stage === 'grown' ? 0 : lx, lz: stage === 'grown' ? SOUTH : lz, side: -k.near, front: 0, pop: s0(),
         drop: 0, dropIn: 2, guest: 0, gt: 0.5, gway: 1, gwait: 14, sunX: lx, roof: 0, over: 0, wet: 0, nut: [0, -10, 0], turn: 1.4, seen: [], q: new Float64Array(12), held: [],
       }
     },
@@ -1162,12 +1199,12 @@ export const pip: Family = {
   small: 'Fernip',
   young: 'Fernip',
   grown: 'Frondolin',
-  reading: 'Its fern stands up while water reaches the leaves, and hangs when they get too little.',
+  reading: 'Its fern leans to the light, and hangs when its leaves get too little water.',
   late: [
     'A pale line of water climbs in the stem. Leaflets stand up one after another as it reaches them.',
     'It is the water inside that holds a soft leaf up. A leaf that hangs can stand again after rain.',
     'The young fern leans to the Sun from morning to evening. The grown one takes many days, so it leans to the south, where most light comes from. Only its leaflets turn a little each day.',
-    'A new fern leaf is rolled up like a snail shell and takes days to unroll. Only Fernip can roll it up again.',
+    'A new fern leaf is rolled up like a snail shell and takes days to unroll. When Fernip is glad its coil opens a little and springs back.',
     'Ferns have no seeds. The brown dots under the leaves hold spores, which are as fine as dust.',
     'Squirrels bury more acorns than they find again. Some of those grow into oak trees.',
     'A ladybird may walk on the leaf of Frondolin on a mild, quiet day. It is looking for smaller insects to eat.',

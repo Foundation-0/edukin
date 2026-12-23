@@ -8,7 +8,7 @@
  * Frames it fills: 'chest', 'mid', 'rump', 'tail' (at the rump, but always upright) and 'head'.
  */
 import { DT, SP, TAU, TURN, clamp, follow, mix, s0, smooth, snap, wrap, type S } from '../math'
-import { aimFrame, frame, hop, setFrame, wholeFrame } from '../body'
+import { aimFrame, frame, hop, paddle, setFrame, wholeFrame } from '../body'
 import type { Foot, Kin, Plan } from '../types'
 
 export interface QuadBuild {
@@ -137,7 +137,10 @@ function step(k: Kin<Quad>) {
   let fl = b.hipL
   let rl = b.hipL
   let paw = 0
-  const go = p.moving
+  const go = p.moving * (1 - k.swim)
+  // Straight to us the head lies over all that is under and behind it, so there it is carried higher, and the feet are
+  // lifted less: else a head would float over its shadow, with no feet.
+  const front = smooth((Math.sin(k.yaw) - 0.5) / 0.35)
   if (go > 0.01 && !calm) {
     const walk = (1 - p.run - p.trot) * go
     const trot = p.trot * go
@@ -166,6 +169,9 @@ function step(k: Kin<Quad>) {
     hf += run * (2.2 + 1.2 * long)
     hu += run * (-2 - 1.6 * nose)
     pitch += run * (-0.06 + 0.14 * nose)
+    hf -= front * run * (2.6 + 1.2 * long) * b.stride
+    hu += front * (run * (3.4 + 1.6 * nose) + trot * 0.8 + walk * 0.6)
+    cu += front * run * 1.6 * b.stride
     w = mix(w, 32, Math.max(run, trot))
   } else if (act === 'stand' && !calm) {
     // Standing is never quite still: now and then its weight goes over to the other side.
@@ -181,9 +187,10 @@ function step(k: Kin<Quad>) {
       cf = b.spine / 2 - b.spine * 0.3
       hf = b.headF * 0.86
       hu = b.headU + 0.5
-      fr = -b.hipR + b.spine * 0.34
-      rl = b.hipL * 1.45
+      // The hind feet come out before the haunches, and lie at their sides.
       ff = b.hipF - 0.5
+      fr = Math.min(rf + b.rump * 0.86, ff - 1.8)
+      rl = Math.max(b.hipL * 1.45, b.rump * 0.92)
       w = 12
       break
     case 'lie':
@@ -324,6 +331,18 @@ function step(k: Kin<Quad>) {
     pitch += 0.14 * q
     w = 24
   }
+  if (k.swim > 0.02 && !k.air) {
+    // Long and flat in the water with the chin up. Each pull of a pair of legs lifts it a little.
+    const s = k.swim
+    const on = clamp(speed / 40, 0, 1)
+    const pull = calm ? 0 : Math.cos(k.stroke * TAU * 2)
+    ru += s * (-1.6 * on * b.stride + 0.35 * pull)
+    cu += s * (0.4 * on - 0.35 * pull)
+    hu += s * (1.1 + 0.5 * on)
+    hf += s * 0.8 * on
+    pitch += s * 0.16
+    twist += s * (calm ? 0 : 0.05 * Math.sin(k.stroke * TAU))
+  }
   if (!calm) hu += k.chest * 0.45 * (1 - p.run)
   // Its weight goes back as it pushes off, and forward as it stops.
   const c = Math.cos(k.yaw)
@@ -352,7 +371,7 @@ function step(k: Kin<Quad>) {
   aim.w = Math.max(8, w * 0.85)
   aim.free = free
 
-  stepFeet(k, p, { ff, fr, fl, rl, moving, gait, stride, rate, duty, off, paw })
+  stepFeet(k, p, { ff, fr, fl, rl, moving, gait, stride, rate, duty, off, paw, low: 1 - 0.6 * front })
   frames(k, p)
 }
 
@@ -399,6 +418,8 @@ interface Going {
   duty: number
   off: readonly number[]
   paw: number
+  /** So much of its lift a foot has. */
+  low: number
 }
 
 function stepFeet(k: Kin<Quad>, p: Quad, g: Going) {
@@ -425,6 +446,10 @@ function stepFeet(k: Kin<Quad>, p: Quad, g: Going) {
       f.h += (lift - f.h) * 0.4
       f.swing = true
       f.t = 0
+      continue
+    }
+    if (k.swim > 0.5) {
+      paddle(k, f, i, hx, hy, (fore ? 5.4 : 4.6) * b.stride, (fore ? 5.6 : 4.4) * b.stride)
       continue
     }
     if (f.swing && f.t === 0 && f.h > 0) {
@@ -459,7 +484,7 @@ function stepFeet(k: Kin<Quad>, p: Quad, g: Going) {
         if (ph >= g.duty && over < 4) {
           go = true
           f.dur = Math.max(0.06, (1 - ph) / g.rate)
-          f.lift = (g.gait === 2 ? 6 : g.gait === 1 ? 4.6 : 3.4) * b.stride
+          f.lift = (g.gait === 2 ? 6 : g.gait === 1 ? 4.6 : 3.4) * b.stride * g.low
         } else if (far > 15 * b.stride) {
           go = true
           f.dur = 0.09
@@ -521,9 +546,11 @@ function frames(k: Kin<Quad>, p: Quad) {
   const arc = Math.sin(bend) * 0.5
   const near = Math.cos(bend * 0.7)
   setFrame(mid, ((cf + rf) / 2) * c - l * 0.6 * s, (cu + ru) / 2, ((cf + rf) / 2) * s + l * 0.6 * c)
+  // The ends go on smoothly: a thread may hang from one of them.
+  const deep = mid.o[2]
   wholeFrame(mid)
   const ox = mid.o[0]
-  const oz = (mid.o[1] * SP + mid.o[2] * Math.sqrt(1 - SP * SP)) as number
+  const oz = mid.o[1] * SP + deep * Math.sqrt(1 - SP * SP)
   const half = (cf - rf) / 2
   const du = (cu - ru) / 2
   const cl = half * arc

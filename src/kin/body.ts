@@ -2,10 +2,11 @@
  * What every kin does in the same way, whatever its body: it goes where it is asked, turns, leaves the ground and lands,
  * breathes, blinks, looks at things and holds its head. The plan of its body (src/kin/plans) does the rest.
  */
-import { CP, DT, SP, TURN, clamp, follow, followAngle, mix, roll, s0, snap, wrap } from './math'
+import { TAU, CP, DT, SP, TURN, clamp, follow, followAngle, mix, roll, s0, snap, wrap } from './math'
 import type { Frame } from './paper'
 import { makeStrand, stepStrand } from './strand'
 import type { KinSense } from './sense'
+import { stepTouch } from './touch'
 import type { Act, Design, Foot, Intent, Kin, Stage } from './types'
 
 /** Drawn px/s2: the same as the hops of the game. */
@@ -53,32 +54,45 @@ const HOLDS = 0.72
  * breathes about the middle between two pixels does not flicker. For frames that are set in every step.
  */
 export function wholeFrame(fr: Frame) {
-  const at = (fr.at ??= [Math.round(fr.o[0]), Math.round(fr.o[1])])
-  for (let i = 0; i < 2; i++) {
+  const at = (fr.at ??= [Math.round(fr.o[0]), Math.round(fr.o[1]), Math.round(fr.o[2])])
+  // How near it is counts as well: where two things meet, the seam between them runs by it.
+  for (let i = 0; i < 3; i++) {
     if (Math.abs(fr.o[i] - at[i]) > HOLDS) at[i] = Math.round(fr.o[i])
     fr.o[i] = at[i]
   }
 }
 
+let births = 0
 const nowhere: Intent = { x: 0, y: 0, vx: 0, vy: 0 }
 
-export function makeKin(id: string, stage: Stage, seed: number, design: Design, sense: KinSense, at: Partial<Intent> = {}): Kin {
-  const intent: Intent = { ...nowhere, ...at }
+/** A copy that stays as it is, whatever the caller does with his own. */
+export const wish = (q: Intent): Intent => {
+  const out = { ...q }
+  if (q.gaze) out.gaze = { ...q.gaze }
+  if (q.peek) out.peek = { ...q.peek }
+  if (q.child) out.child = { ...q.child }
+  if (q.touch) out.touch = q.touch.map((t) => ({ ...t }))
+  return out
+}
+
+export function makeKin(id: string, stage: Stage, seed: number, design: Design, sense: KinSense, at: Partial<Intent> = {}, own?: unknown): Kin {
+  const intent: Intent = wish({ ...nowhere, ...at })
   const yaw = typeof intent.facing === 'number' ? intent.facing : 0
   const k: Kin = {
-    id, stage, seed, design, dice: { n: (Math.imul(seed | 0, 7919) + 12345) >>> 0 }, t: 0, over: 0, intent, sense,
-    x: intent.x, y: intent.y, z: 0, vx: 0, vy: 0, vz: 0, ax: 0, ay: 0, speed: 0, h: 0, vh: 0, air: false, yaw, vyaw: 0,
+    id, stage, seed, born: births++, design, dice: { n: (Math.imul(seed | 0, 7919) + 12345) >>> 0 }, own, t: 0, over: 0, lost: 0, intent: { ...intent, settle: true }, sense,
+    x: intent.x, y: intent.y, z: 0, vx: 0, vy: 0, vz: 0, ax: 0, ay: 0, speed: 0, h: 0, floor: 0, vh: 0, air: false, yaw, vyaw: 0,
     act: 'stand', at: 0, step: 0,
     aim: { f: 0, l: 0, u: 0, yaw: 0, pitch: 0, roll: 0, w: 14, free: 1 },
     face: { open: 1, glad: 0, mouth: 'smile' },
     head: { f: s0(), l: s0(), u: s0(), yaw: s0(yaw), pitch: s0(), roll: s0() },
     squash: s0(), breath: 0, breathRate: s0(1), chest: 0, open: s0(1), blink: 0, blinkIn: 2.2, gazeX: 0, gazeY: 0,
     near: Math.cos(yaw) >= -0.01 ? 1 : -1, frames: { head: frame() }, strands: [], p: undefined, o: undefined,
-    minute: sense.minute, placing: true, trail: new Float64Array(TRAIL * 2), trailAt: 0, astray: 0, wade: 0, bed: 0, float: design.float ?? 0,
+    minute: sense.minute, owed: 0, placing: true, trail: new Float64Array(TRAIL * 2), trailT: new Float64Array(TRAIL), trailAt: 0, astray: 0, wade: 0, swim: 0, stroke: 0, bed: 0, float: design.float ?? 0,
   }
   for (let i = 0; i < TRAIL; i++) {
     k.trail[i * 2] = k.x
     k.trail[i * 2 + 1] = k.y
+    k.trailT[i] = (i - TRAIL) * DT
   }
   k.blinkIn = 1.4 + roll(k.dice) * 2
   k.breath = roll(k.dice)
@@ -110,9 +124,11 @@ export function makeKin(id: string, stage: Stage, seed: number, design: Design, 
     const { o } = k.frames.head
     k.float = Math.max(5, Math.round((o[2] * SP - o[1] * CP) * 0.62))
   }
+  for (let i = 0; i < TRAIL; i++) k.trailT[i] -= k.t
   k.t = 0
   k.at = 0
   k.placing = false
+  k.intent = intent
   // From here on each frame holds on to the pixel nearest to where it came to rest, not to one it fell past.
   for (const name in k.frames) k.frames[name].at = undefined
   return k
@@ -125,6 +141,7 @@ export function stepOnce(k: Kin) {
   lids(k)
   holdHead(k)
   k.design.step?.(k, k.sense)
+  stepTouch(k)
   const d = k.design.strands
   if (d) for (let i = 0; i < d.length; i++) stepStrand(k, d[i], k.strands[i], i)
 }
@@ -135,6 +152,8 @@ const BED = 0.14
 /** Those that hold it to one place. */
 const HELD: Partial<Record<Act, true>> = { sit: true, lie: true, sleep: true, glad: true, eat: true, stretch: true, hold: true, crouch: true, shake: true }
 
+/** It walks down from less than this, px. From more it falls. */
+const STEP_DOWN = 5
 /** Over how many steps its own way is measured, and how far off the told speed may be before that is believed instead. */
 const TRAIL = 9
 const FITS = 14
@@ -146,16 +165,20 @@ const PUT = 16
  * the told speed does not fit the way it made, the way is right (it is led by the hand, or walks against a wall). If it
  * is put somewhere else, its feet come along.
  */
-function travel(k: Kin, q: Intent) {
-  const dx = q.x - k.x
-  const dy = q.y - k.y
+function travel(k: Kin, q: Intent): boolean {
+  // A broken number is no place: it stays where it is.
+  const x = Number.isFinite(q.x) ? q.x : k.x
+  const y = Number.isFinite(q.y) ? q.y : k.y
+  const dx = x - k.x
+  const dy = y - k.y
   const { trail } = k
   let vx = Number.isFinite(q.vx) ? q.vx : 0
   let vy = Number.isFinite(q.vy) ? q.vy : 0
-  if (Math.hypot(dx, dy) > PUT + Math.hypot(vx, vy) * DT * 6) {
+  const put = Math.hypot(dx, dy) > PUT + Math.hypot(vx, vy) * Math.max(DT * 6, (k.t + k.lost - k.trailT[(k.trailAt + TRAIL - 1) % TRAIL]) * 1.5)
+  if (put) {
     // By whole pixels, so that a foot that stands still stands on one.
-    const X = Math.round(q.x) - Math.round(k.x)
-    const Y = Math.round(q.y) - Math.round(k.y)
+    const X = Math.round(x) - Math.round(k.x)
+    const Y = Math.round(y) - Math.round(k.y)
     for (const f of k.design.plan.feet(k) as readonly Foot[]) {
       f.x += X
       f.y += Y
@@ -167,13 +190,17 @@ function travel(k: Kin, q: Intent) {
       trail[i * 2 + 1] += dy
     }
   }
-  k.x = q.x
-  k.y = q.y
+  k.x = x
+  k.y = y
+  // How long that took: on a slow machine there were fewer steps than there was time.
+  const now = k.t + k.lost
   // The way it made in the last steps. Told that it stands, only the last few: a stop is no riddle.
   const back = vx || vy ? TRAIL : 4
   const at = ((k.trailAt + TRAIL - back) % TRAIL) * 2
-  const mx = (k.x - trail[at]) / (back * DT)
-  const my = (k.y - trail[at + 1]) / (back * DT)
+  const long = Math.max(back * DT, now - k.trailT[at / 2])
+  const mx = (k.x - trail[at]) / long
+  const my = (k.y - trail[at + 1]) / long
+  k.trailT[k.trailAt] = now
   trail[k.trailAt * 2] = k.x
   trail[k.trailAt * 2 + 1] = k.y
   k.trailAt = (k.trailAt + 1) % TRAIL
@@ -186,6 +213,7 @@ function travel(k: Kin, q: Intent) {
   }
   k.vx = vx
   k.vy = vy
+  return put
 }
 
 /** The eyelids go where the plan and the mood want them, and they do it after both have spoken. */
@@ -203,7 +231,7 @@ function common(k: Kin) {
   k.at += DT
   const ox = k.vx
   const oy = k.vy
-  travel(k, q)
+  const put = travel(k, q)
   k.speed = Math.hypot(k.vx, k.vy)
   k.ax = mix(k.ax, (k.vx - ox) / DT, 0.25)
   k.ay = mix(k.ay, (k.vy - oy) / DT, 0.25)
@@ -222,28 +250,44 @@ function common(k: Kin) {
   if (c > 0.12) k.near = 1
   else if (c < -0.12) k.near = -1
 
-  // Off the ground: lifted by the behaviour code, or by a small hop of its own (`hop`).
-  const z = Math.max(0, q.z ?? 0)
+  // Off its feet: lifted by the behaviour code, or by a small hop of its own (`hop`). It stands on the ground or on top
+  // of something, and flies only while it is higher than that.
+  const floor = Math.max(0, q.floor || 0)
+  const z = Math.max(floor, q.z || 0)
   // In deep water it floats: the water never comes higher than that. Less than 0 is a dive, by so many px more.
   const deep = k.sense.water.depth * 60 - z
   k.wade = deep > 0.5 ? Math.min(deep, k.float + Math.max(0, -(q.z ?? 0))) : 0
+  // Where it is deeper than that no foot reaches the ground: it swims.
+  const carried = !q.floor && z === 0 && k.float > 0 && k.sense.water.depth * 60 > k.float + (k.swim > 0.5 ? 0.5 : 2.5)
+  k.swim += ((carried ? 1 : 0) - k.swim) * 0.12
+  if (k.swim < 0.01) k.swim = 0
+  else if (!q.still) k.stroke = (k.stroke + (0.75 + clamp(k.speed / 60, 0, 1) * 0.95) * DT) % 1
   const was = k.air
-  if (z > 0.4) {
+  const lifted = k.air && k.z > k.floor + 0.4
+  if (z > floor + 0.4) {
     k.h = z
     k.vh = q.vz ?? (z - k.z) / DT
     k.air = true
-  } else if (k.z > 0.4) {
+  } else if (lifted) {
     k.air = false
-    k.h = 0
-  } else if (k.air) {
-    k.vh -= GRAVITY * DT
-    k.h += k.vh * DT
-    if (k.h <= 0) {
-      k.h = 0
+    k.h = floor
+  } else {
+    // What it stood on is not there any more: it falls.
+    if (!k.air && k.h > floor + STEP_DOWN && !k.placing && !put) {
+      k.air = true
+      k.vh = 0
+    }
+    if (k.air) {
+      k.vh -= GRAVITY * DT
+      k.h += k.vh * DT
+    }
+    if (!k.air || k.h <= floor) {
+      k.h = floor
       k.air = false
     }
   }
   k.z = z
+  k.floor = floor
   if (k.air && !was) k.squash.v += 2.4
   if (was && !k.air) {
     // It comes down with the speed it had, and its legs take that up.
@@ -280,7 +324,7 @@ function common(k: Kin) {
 export function hop(k: Kin, high: number) {
   if (k.air || k.intent.still) return
   k.vh = Math.sqrt(2 * GRAVITY * high)
-  k.h = 0.01
+  k.h = k.floor + 0.01
   k.air = true
   k.squash.v += 2.4
 }
@@ -294,6 +338,24 @@ const CHEAT = 0.24
 export const drawnYaw = (yaw: number) => {
   const a = wrap(yaw - Math.PI / 2)
   return snap(a - CHEAT * Math.sin(2 * a), TURN) + Math.PI / 2
+}
+
+/**
+ * One leg of a swimmer: drawn back low and wide, pushing the water behind it, and brought forward high and close. Slowly
+ * and small while it only keeps afloat. `i`: left hind, left fore, right hind, right fore. `hx`, `hy`: where the foot would stand,
+ * `far` and `high` how far it swings to and fro and up, px.
+ */
+export function paddle(k: Kin, f: Foot, i: number, hx: number, hy: number, far: number, high: number) {
+  // One fore leg goes with the hind leg of the other side, which is a little later.
+  const a = (k.stroke + (i === 0 || i === 3 ? 0 : 0.5) + (i % 2 ? 0 : 0.12)) * TAU
+  const on = 0.45 + 0.55 * clamp(k.speed / 40, 0, 1)
+  const go = Math.cos(a) * far * on
+  f.x += (hx + go * Math.cos(k.yaw) - f.x) * 0.45
+  f.y += (hy + go * Math.sin(k.yaw) * SP - f.y) * 0.45
+  // Going forward (the sine is less than 0) it is lifted; pushing it hangs down, and never quite straight.
+  f.h += (Math.max(0.5, high * (0.42 - 0.58 * Math.sin(a) * on)) - f.h) * 0.45
+  f.swing = true
+  f.t = 0
 }
 
 /** How large the signs are that it gives with its head, px, and how much longer or shorter a feeling makes it. */

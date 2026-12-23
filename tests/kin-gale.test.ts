@@ -265,7 +265,7 @@ test('gale: no ear hangs before an eye, whichever way it faces and wherever the 
   assert.ok(hidden / looks < 0.04, `${hidden} of ${looks}`)
 })
 
-test('gale: when it asks, its ears are tied under its chin and no down flies: the wind is a riddle', () => {
+test('gale: when it asks, its ears are folded away and no down flies: the wind is a riddle', () => {
   const k = born('grown', 0.8, meadow(7))
   stand(k, meadow(7), 2, 0.8)
   assert.ok(bandsUp(ears(k)[0].sock) > 2)
@@ -339,5 +339,330 @@ test('gale: grown, set down turned another way, all its feet come along', () => 
   for (const i of [0, 2]) {
     const ahead = (f[i].x - k.x) * Math.cos(2.6) + ((f[i].y - k.y) / 0.45) * Math.sin(2.6)
     assert.ok(Math.abs(ahead) < 6, `hind foot ${ahead.toFixed(1)} px ahead`)
+  }
+})
+
+// ---- what a child reads from the picture ----
+
+/** Honey or cream, or neither, for each pixel, as the palette of the ears has them. */
+const cloth = (k: Kin) => {
+  const { words, hex } = k.design.pal as unknown as { words: Uint32Array; hex: string[] }
+  const set = (l: string[]) => new Set(l.map((h) => words[hex.indexOf(h)] >>> 0))
+  const honey = set(['#b4671c', '#d98a24', '#f0a92f', '#fbc245', '#ffdb74'])
+  const cream = set(['#d0b390', '#efdcb6', '#fff4d8', '#fffcee'])
+  return (c: number) => (honey.has(c >>> 0) ? 'h' : cream.has(c >>> 0) ? 'c' : '')
+}
+/** How many bands a child counts on one ear: the stripes from its mouth on, the way the wind goes. */
+const counted = (k: Kin, a: number) => {
+  const p = kinPixels(k, true)
+  const of = cloth(k)
+  const dx = Math.cos(a)
+  const dy = Math.sin(a) * 0.5
+  const d = Math.hypot(dx, dy)
+  return ears(k).map((e) => {
+    let most = 0
+    for (let side = -1.5; side <= 1.5; side++) {
+      let runs = 0
+      let last = ''
+      for (let q = -2; q < 60; q += 0.5) {
+        const x = Math.floor(e.hoop[0] + (dx * q - dy * side) / d) + p.ox
+        const y = Math.floor(e.hoop[1] + (dy * q + dx * side) / d) + p.oy
+        const c = p.px[y * p.w + x]
+        if (runs && q > 4 && !c) break
+        const b = of(c)
+        if (b && b !== last) runs++
+        if (b) last = b
+      }
+      most = Math.max(most, runs)
+    }
+    return most
+  })
+}
+
+test('gale: wind to any side, also straight away from us: as many stripes stand out as the wind has filled', () => {
+  const away: string[] = []
+  let short = 0
+  let n = 0
+  for (const stage of STAGES)
+    for (const facing of [0.8, Math.PI / 2, 2.6, -1.2])
+      for (let i = 0; i < 8; i++)
+        for (const v of [3, 5, 6.5, 8, 11]) {
+          const a = (i * Math.PI) / 4
+          const k = born(stage, facing, meadow(v, a), { still: true })
+          stand(k, meadow(v, a), 2.5, facing, { still: true })
+          k.blink = 0
+          counted(k, a).forEach((c, j) => {
+            n++
+            if (c >= Math.floor(bandsUp(ears(k)[j].sock) + 0.12)) return
+            short++
+            if (i === 6) away.push(`${stage} facing ${facing.toFixed(1)} at ${v} m/s: ${c}`)
+          })
+        }
+  console.log(`# ${short} of ${n} ears show fewer stripes than are full`)
+  assert.deepEqual(away, [], 'the commonest wind goes away from us')
+  assert.ok(short / n < 0.004, `${short} of ${n}`)
+})
+
+test('gale: more wind never lifts fewer bands, and never lets an ear hang lower', () => {
+  for (const stage of STAGES)
+    for (const a of [0, 1.2, Math.PI, -Math.PI / 2]) {
+      let up = -1
+      let sag = 1e9
+      for (const v of [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 15]) {
+        const k = born(stage, 0.8, meadow(v, a), { still: true })
+        stand(k, meadow(v, a), 1, 0.8, { still: true })
+        const e = ears(k)[0]
+        const now = bandsUp(e.sock)
+        // How far its end hangs under its mouth, in its own px: what lies in the wind is up.
+        const low = e.sock.bands.reduce((t, b) => t - b.z, 0)
+        assert.ok(now >= up - 0.02, `${stage}: ${v} m/s lifts ${now.toFixed(2)}, less wind lifted ${up.toFixed(2)}`)
+        assert.ok(low <= sag + 0.02, `${stage}: at ${v} m/s it hangs lower than before`)
+        up = now
+        sag = low
+      }
+      assert.ok(up > BANDS[stage] - 0.05)
+    }
+})
+
+/** Its shape alone, black: where a pixel is, around its feet. */
+const black = (k: Kin) => {
+  const p = kinPixels(k, true)
+  const out = new Set<number>()
+  for (let y = 0; y < p.h; y++) for (let x = 0; x < p.w; x++) if (p.px[y * p.w + x]) out.add((y - p.oy + 200) * 400 + x - p.ox + 200)
+  return out
+}
+test('gale: in black alone a storm looks nothing like a still day, wherever the wind goes', () => {
+  for (const stage of ['young', 'grown'] as const)
+    for (const a of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+      const see = (v: number) => {
+        const k = born(stage, Math.PI / 2, meadow(v, a), { still: true })
+        stand(k, meadow(v, a), 2, Math.PI / 2, { still: true })
+        return black(k)
+      }
+      const [calm, storm] = [see(0), see(12)]
+      let other = 0
+      for (const q of calm) if (!storm.has(q)) other++
+      for (const q of storm) if (!calm.has(q)) other++
+      // Towards us the ears look short, as a flag does: there it is their fatness that tells.
+      assert.ok(other / calm.size > (a === Math.PI / 2 ? 0.14 : 0.24), `${stage}, wind to ${a.toFixed(1)}: only ${((100 * other) / calm.size).toFixed(0)} in 100 differ`)
+    }
+})
+
+test('gale: a full band is fatter than an empty one, so wind to us is not still air', () => {
+  const fat = (v: number) => {
+    const k = born('grown', Math.PI / 2, meadow(v, Math.PI / 2), { still: true })
+    stand(k, meadow(v, Math.PI / 2), 2, Math.PI / 2, { still: true })
+    const p = kinPixels(k, true)
+    const warm = (c: number) => (c & 255) > 200 && (c & 255) > ((c >> 16) & 255)
+    const [x0, y0] = ears(k)[0].hoop
+    // How wide the cloth is under the mouth, over eight rows.
+    let n = 0
+    for (let y = Math.round(y0) + 6; y < Math.round(y0) + 14; y++) for (let x = Math.round(x0) - 8; x <= x0 + 8; x++) if (warm(p.px[(y + p.oy) * p.w + x + p.ox])) n++
+    return n / 8
+  }
+  assert.ok(fat(11) > fat(0) + 1, `${fat(11)} px and ${fat(0)} px wide`)
+})
+
+// ---- where its ears are kept ----
+
+test('gale: folded away they go down its back: a hare from the front, with both ends below its cheeks', () => {
+  for (const stage of ['young', 'grown'] as const) {
+    const k = born(stage, Math.PI / 2, meadow(6), { tuck: true })
+    stand(k, meadow(6), 2, Math.PI / 2, { tuck: true })
+    k.blink = 0
+    const p = kinPixels(k, true)
+    const of = cloth(k)
+    const { head } = k.frames
+    // Beside its cheeks and before its face there is no stripe: they are no headphones.
+    const [, y] = head.o
+    let beside = 0
+    for (let j = Math.round(y) - 1; j <= y + 2; j++) for (let x = 0; x < p.w; x++) if (of(p.px[(j + p.oy) * p.w + x]) === 'h') beside++
+    assert.ok(beside <= 2, `${stage}: ${beside} px of honey beside its eyes`)
+    // Its stalks still stand up over its head.
+    const top = Math.min(...ears(k).map((e) => e.hoop[1]))
+    assert.ok(top < y - 6, `${stage}: its ears stand ${(y - top).toFixed(1)} px over the middle of its head`)
+    for (const e of ears(k)) {
+      const n = e.line.length
+      assert.ok(e.line[n - 2] > y + 5.5, `${stage}: an end hangs ${(e.line[n - 2] - y).toFixed(1)} px below the middle of its head`)
+      assert.ok(Math.abs(e.line[n - 3] - head.o[0]) > 7, 'and looks out beside it')
+    }
+  }
+  // From behind they are seen whole.
+  const k = born('grown', -Math.PI / 2, meadow(6), { tuck: true })
+  stand(k, meadow(6), 2, -Math.PI / 2, { tuck: true })
+  const of = cloth(k)
+  let seen = 0
+  for (const c of kinPixels(k, true).px) if (of(c) === 'h') seen++
+  assert.ok(seen > 60, `${seen} px of honey on its back`)
+})
+
+test('gale: asking, or folded away, it is a hare from every side that shows its face: two tall ears, and striped ends under its cheeks', () => {
+  const half = { small: 5.6, young: 7, grown: 7.9 }
+  for (const stage of STAGES)
+    for (const facing of [0.4, 0.7, 1.1, Math.PI / 2, 2.1, 2.6])
+      for (const more of [{ act: 'ask' }, { tuck: true }] as Partial<Intent>[]) {
+        const what = `${stage} facing ${facing}, ${more.act ?? 'folded'}`
+        const k = born(stage, facing, meadow(6), more)
+        stand(k, meadow(6), 2, facing, more)
+        k.blink = 0
+        const p = kinPixels(k, true)
+        const of = cloth(k)
+        const { o } = k.frames.head
+        const hu = half[stage]
+        const rows = new Set<number>()
+        for (const e of ears(k)) {
+          // Tall: no round stub like that of a mouse.
+          assert.ok(o[1] - hu - e.hoop[1] > hu * 0.42, `${what}: an ear stands ${(o[1] - hu - e.hoop[1]).toFixed(1)} px over its head`)
+        }
+        // Between them one sees the sky, from the front and a little aslant.
+        if (Math.abs(facing - Math.PI / 2) < 0.6) {
+          for (let y = Math.round(o[1] - hu * 1.9); y < o[1] - hu * 1.1; y++) {
+            let runs = 0
+            for (let x = 1; x < p.w; x++) if (p.px[(y + p.oy) * p.w + x] && !p.px[(y + p.oy) * p.w + x - 1]) runs++
+            if (runs >= 2) rows.add(y)
+          }
+          assert.ok(rows.size >= (stage === 'small' ? 2 : 3), `${what}: two ears apart from one another in ${rows.size} rows`)
+        }
+        // Under its cheeks, beside its body: how much honey and how much cream of each ear.
+        const seen = ears(k).map((e) => {
+          let [h, c] = [0, 0]
+          for (let y = Math.round(o[1] + hu * 0.4); y < 4; y++)
+            for (let x = -30; x < 30; x++) {
+              const b = of(p.px[(y + p.oy) * p.w + x + p.ox])
+              if (!b) continue
+              let near = 99
+              for (let i = 0; i < e.line.length; i += 3) near = Math.min(near, Math.hypot(e.line[i] - x - 0.5, e.line[i + 1] - y - 0.5))
+              if (near > 4) continue
+              if (b === 'h') h++
+              else c++
+            }
+          return [h, c]
+        })
+        const good = seen.filter(([h, c]) => h >= 4 && c >= (stage === 'small' ? 3 : 4)).length
+        const need = facing === Math.PI / 2 ? 2 : 1
+        assert.ok(good >= need, `${what}: honey and cream of the two ends: ${seen.join(' and ')} px`)
+      }
+})
+
+test('gale: asleep its ears lie back over its body, and nothing of them is before its face or beside its chin', () => {
+  for (const stage of STAGES)
+    for (let i = 0; i < 8; i++) {
+      const facing = Math.PI / 2 + (i * Math.PI) / 4
+      const k = born(stage, facing)
+      stand(k, meadow(0), 4, facing, { act: 'sleep', mood: 'shut' })
+      const { head, mid } = k.frames
+      const tail = Math.sign(-mid.F[0])
+      const half = Math.abs(head.L[0]) * (stage === 'small' ? 6.5 : stage === 'young' ? 8.1 : 9.1)
+      for (const e of ears(k))
+        for (let j = 6; j < e.line.length; j += 3) {
+          const x = (e.line[j] - head.o[0]) * tail
+          const over = e.line[j + 1] < head.o[1] - 4
+          assert.ok(x > half * 0.72 || over, `${stage} facing ${facing.toFixed(1)}: a band lies ${x.toFixed(1)} px beside its face`)
+        }
+      const ends = ears(k).map((e) => (e.line[e.line.length - 3] - head.o[0]) * tail)
+      assert.ok(Math.min(...ends) > half * 0.6, `${stage}: both ends lie on the side of its tail: ${ends.map((v) => v.toFixed(1))}`)
+    }
+})
+
+test('gale: the near ear streams over its brow, and hangs behind its eye', () => {
+  for (const stage of ['young', 'grown'] as const)
+    for (const facing of [0, Math.PI])
+      for (const v of [0, 2.5, 9]) {
+        const a = facing
+        const k = born(stage, facing, meadow(v, a), { still: true })
+        stand(k, meadow(v, a), 3, facing, { still: true })
+        k.blink = 0
+        const p = kinPixels(k, true)
+        const of = cloth(k)
+        const [e] = (k.o as { seen: { x: number; y: number; w: number; h: number }[] }).seen
+        const ahead = Math.cos(facing)
+        let on = 0
+        for (let y = e.y - 1; y < e.y + e.h; y++)
+          for (let x = e.x; x < e.x + e.w; x++) if (of(p.px[(y + p.oy) * p.w + x + p.ox]) === 'h') on++
+        assert.equal(on, 0, `${stage} facing ${ahead > 0 ? 'east' : 'west'} at ${v} m/s: ${on} px of an ear on its eye or its lid`)
+      }
+})
+
+test('gale: in a storm that blows slantwise to us across its face the near ear streams over its brow', () => {
+  for (const stage of ['small', 'young', 'grown'] as const)
+    for (const facing of [0, 0.4, 0.8, Math.PI - 0.8, Math.PI - 0.4, Math.PI]) {
+      const s = meadow(9, facing < 1.5 ? Math.PI / 4 : (Math.PI * 3) / 4)
+      const k = born(stage, facing, s)
+      stand(k, s, 2.5, facing)
+      k.blink = 0
+      const p = kinPixels(k, true)
+      const of = cloth(k)
+      for (const e of (k.o as { seen: { x: number; y: number; w: number; h: number }[] }).seen) {
+        let on = 0
+        for (let y = e.y; y < e.y + e.h; y++) for (let x = e.x; x < e.x + e.w; x++) if (of(p.px[(y + p.oy) * p.w + x + p.ox]) === 'h') on++
+        assert.ok(on <= e.w * e.h * 0.3, `${stage} facing ${facing.toFixed(1)}: ${on} of ${e.w * e.h} px of an eye behind an ear`)
+      }
+    }
+})
+
+test('gale: its ears go up together when it leaps for joy', () => {
+  const k = born('grown', Math.PI / 2)
+  let apart = 0
+  let high = 0
+  for (let i = 0; i < 60; i++) {
+    stand(k, meadow(0), 1 / 60, Math.PI / 2, { act: 'glad' })
+    if (k.h - k.floor < 4) continue
+    high++
+    const [l, r] = ears(k).map((e) => e.hoop[1])
+    apart = Math.max(apart, Math.abs(l - r))
+  }
+  assert.ok(high > 10 && apart < 7, `${apart.toFixed(1)} px apart in ${high} frames`)
+  // Glad on a stone is not glad in the air: standing there throws up no ear.
+  const on = (z: number) => {
+    const j = born('young', Math.PI / 2)
+    for (let i = 0; i < 40; i++) stepKin(j, 1 / 60, { x: 0, y: 0, vx: 0, vy: 0, facing: Math.PI / 2, z, floor: z || undefined }, meadow(0))
+    stepKin(j, 1 / 60, { x: 0, y: 0, vx: 0, vy: 0, facing: Math.PI / 2, z, floor: z || undefined, act: 'glad' }, meadow(0))
+    return ears(j)[1].hoop[0]
+  }
+  assert.ok(Math.abs(on(16) - on(0)) < 0.7, `${on(16).toFixed(1)} on a stone, ${on(0).toFixed(1)} on the ground`)
+})
+
+// ---- the engine under it ----
+
+test('gale: the rail goes away in the middle of a frame, or over a jump of the clock, and nothing breaks', () => {
+  for (const dt of [1 / 144, 1 / 60, 1 / 30, 5]) {
+    const k = born('young', Math.PI / 2, meadow(3), { peek: { rail: 16, up: 1 } })
+    for (let i = 0; i < 60; i++) stepKin(k, 1 / 144, { x: 0, y: 0, vx: 0, vy: 0, facing: Math.PI / 2, peek: { rail: 16, up: 1 } }, meadow(3))
+    for (let i = 0; i < 40; i++) {
+      stepKin(k, dt, { x: 0, y: 0, vx: 0, vy: 0, facing: Math.PI / 2 }, meadow(3))
+      assert.ok(kinPixels(k, true).px.some((c) => c), 'it is drawn')
+    }
+    for (const e of ears(k)) for (const v of e.line) assert.ok(Number.isFinite(v))
+    // The minute jumps by a day just as the rail goes.
+    const j = born('young', Math.PI / 2, calmSense({ minute: 600 }), { peek: { rail: 16, up: 1 } })
+    stepKin(j, 1 / 60, { x: 0, y: 0, vx: 0, vy: 0, facing: Math.PI / 2, peek: { rail: 16, up: 1 } }, calmSense({ minute: 600 }))
+    stepKin(j, dt, { x: 0, y: 0, vx: 0, vy: 0, facing: Math.PI / 2 }, calmSense({ minute: 2040 }))
+    kinPixels(j, true)
+    assert.ok(!(j.p as { hidden: boolean }).hidden || dt < 1 / 60)
+  }
+})
+
+test('gale: put in place its ears are at rest, and no number of them is ever unknown', () => {
+  const k = born('grown', 0.8, meadow(4))
+  for (const e of ears(k)) assert.ok(Object.values(e.sock).every((v) => typeof v !== 'number' || Number.isFinite(v)))
+  stand(k, meadow(4), 0.1, 0.8, { settle: true })
+  for (const e of ears(k)) assert.ok(Object.values(e.sock).every((v) => typeof v !== 'number' || Number.isFinite(v)))
+})
+
+test('gale: out of its depth it lies long in the water and paddles, with its ears dry', () => {
+  const lake = calmSense({ water: { depth: 2 } } as Partial<KinSense>)
+  for (const stage of STAGES) {
+    const k = born(stage, 0, lake)
+    stand(k, lake, 3, 0)
+    const p = k.p as { chestU: { x: number }; rumpU: { x: number }; chestF: { x: number }; rumpF: { x: number } }
+    const long = p.chestF.x - p.rumpF.x
+    assert.ok(p.chestU.x - p.rumpU.x < long, `${stage}: it lies, it does not sit: ${(p.chestU.x - p.rumpU.x).toFixed(1)} up over ${long.toFixed(1)} along`)
+    const at = new Set<string>()
+    for (let i = 0; i < 90; i++) {
+      stand(k, lake, 1 / 60, 0)
+      at.add(k.design.plan.feet(k).map((f) => Math.round(f.x)).join())
+    }
+    assert.ok(at.size > 6, `${stage}: its feet go`)
+    for (const e of ears(k)) assert.ok(-e.hoop[1] > k.wade * 0.893 + 6, `${stage}: an ear is dry`)
   }
 })

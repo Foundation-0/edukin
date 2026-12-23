@@ -114,6 +114,9 @@ export const squirrel = (build: SquirrelBuild): Plan<Squirrel> => ({
   feet: (k) => k.p.feet,
 })
 
+/** How straight it comes to us, 0 to 1. */
+const front = (k: Kin) => smooth((Math.sin(k.yaw) - 0.5) / 0.35)
+
 function home(k: Kin, p: Squirrel, f: number, l: number): [number, number] {
   const c = Math.cos(k.yaw)
   const s = Math.sin(k.yaw)
@@ -429,6 +432,13 @@ function step(k: Kin<Squirrel>) {
   p.heap += (heap - p.heap) * 0.2
   if (p.heap < 0.02 && !heap) p.heap = 0
 
+  // On all fours straight to us, its head and what it carries lie over its feet: there it holds its head higher.
+  if (!up) {
+    const f = (1 - (joke >= 0 ? 1 : 0)) * front(k)
+    nu += f * 2.6 * b.stride
+    cu += f * 1.2 * b.stride
+  }
+
   // Not a leap but a hop for joy.
   const joyful = act === 'glad' || joke >= 0
   if (k.air && !joyful) {
@@ -726,7 +736,7 @@ function feet(k: Kin<Squirrel>, p: Squirrel, g: Going) {
       continue
     }
     const hx0 = fore ? b.spine / 2 + 1 : mix(-b.spine / 2 - 0.5, b.footF + g.feetF, u)
-    const wide = b.hipL * (fore ? 0.72 : mix(1, 1.2 * g.feetL, u))
+    const wide = b.hipL * (fore ? mix(0.72, 1.4, front(k)) : mix(1, 1.2 * g.feetL, u))
     // In a bound the hind feet come down ahead of the fore feet, and outside of them.
     const [hx, hy] = home(k, p, hx0 + (g.fast && g.moving ? (fore ? 1.5 : 0) * b.stride : 0), wide * l)
     if (flying) {
@@ -766,7 +776,7 @@ function feet(k: Kin<Squirrel>, p: Squirrel, g: Going) {
         if (ph >= duty && over < 3) {
           go = true
           f.dur = clamp((1 - ph) / g.rate, 0.05, 0.4)
-          f.lift = (g.fast ? 5 : 2.6) * b.stride
+          f.lift = (g.fast ? 5 : 2.6) * b.stride * (1 - 0.6 * front(k))
         } else if (far > 13 * b.stride) {
           go = true
           f.dur = 0.08

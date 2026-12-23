@@ -9,7 +9,7 @@
  * Frames it fills: 'chest', 'mid', 'rump', 'tail' (at the rump, always upright) and 'head'.
  */
 import { CP, DT, SP, TAU, TURN, clamp, follow, mix, roll, s0, smooth, snap, wrap, type S } from '../math'
-import { aimFrame, frame, hop, setFrame, wholeFrame } from '../body'
+import { aimFrame, frame, hop, paddle, setFrame, wholeFrame } from '../body'
 import type { Foot, Kin, Plan } from '../types'
 
 export interface SprawlBuild {
@@ -411,6 +411,20 @@ function step(k: Kin<Sprawl>) {
     p.foldW = 16
     w = 24
   }
+  if (k.swim > 0.02 && !k.air) {
+    // It lies flat in the water, its chin up, and the wave of its back drives it.
+    const s = k.swim
+    const on = clamp(speed / 40, 0, 1)
+    ru -= s * 1 * on * b.stride
+    cu += s * 0.3 * on
+    hu += s * (0.9 + 0.5 * on)
+    pitch += s * 0.14
+    if (!calm) {
+      const wave = Math.sin(k.stroke * TAU)
+      cy = mix(cy, 0.16 * wave, s)
+      ry = mix(ry, -0.34 * (0.4 + 0.6 * on) * Math.sin(k.stroke * TAU - 0.9), s)
+    }
+  }
   if (!calm) hu += k.chest * 0.35 * (1 - p.run)
   const c = Math.cos(k.yaw)
   const s = Math.sin(k.yaw)
@@ -632,6 +646,10 @@ function stepFeet(k: Kin<Sprawl>, p: Sprawl, g: Want, moving: boolean, gait: num
       f.h += ((fore ? 1.6 : 1) * b.stride - f.h) * 0.4
       f.swing = true
       f.t = 0
+      continue
+    }
+    if (k.swim > 0.5) {
+      paddle(k, f, i, hx, hy, (fore ? 4 : 4.4) * b.stride, (fore ? 3.6 : 3) * b.stride)
       continue
     }
     if (f.swing && f.t === 0 && f.h > 0) {

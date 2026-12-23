@@ -4,6 +4,7 @@ import type { Paper } from './paper'
 import type { Palette } from './palette'
 import type { Dice, S } from './math'
 import type { KinSense } from './sense'
+import type { HeatBody } from '../physics/bodyheat'
 
 export type Stage = 'small' | 'young' | 'grown'
 export const STAGES: readonly Stage[] = ['small', 'young', 'grown']
@@ -33,6 +34,12 @@ export interface Intent {
    */
   z?: number
   vz?: number
+  /**
+   * What it stands on is not the ground but the top of something: a rock, a step, a wall. How high that is over the
+   * ground, px. There it stands, blinks, warms and throws its shadow. It flies only while `z` is higher than this; `z` may
+   * be left out as long as it stands. Say `on: 'rock'` in `SenseAt` as well, so that it feels rock under its feet.
+   */
+  floor?: number
   /** Where to turn: radians, 0 east, PI/2 to the viewer. Left out or 'free': where it goes, or as it is. */
   facing?: number | 'free'
   /** What it looks at: a place on the map, and its height over the ground. */
@@ -42,8 +49,18 @@ export interface Intent {
   /** 1 rested to 0 out of breath. 0 dry to 1 soaked. */
   breath?: number
   soak?: number
-  /** The page asks for less motion: nothing bobs, streams to and fro or breathes. The readings stay true. */
+  /**
+   * The page asks for less motion: nothing bobs, streams to and fro or breathes. The readings stay true, and what takes
+   * hours (warmth, drying, wilting) takes them now as well: a child who asks for less motion lives in the same time.
+   */
   still?: boolean
+  /**
+   * It is only for a portrait (`stillKin`), and nobody will wait: all that is slow is at once where it would end up. True
+   * as well while a new body falls into place. Not for a kin that lives in the valley.
+   */
+  settle?: boolean
+  /** What it leans on now: a rock, or other kin. See src/kin/touch.ts. */
+  touch?: readonly Touch[]
   /** gale: ears tied under its chin like a scarf, so that they give no answer away. */
   tuck?: boolean
   /**
@@ -59,6 +76,25 @@ export interface Intent {
   stroke?: number
   /** It holds out against a gust, 0 to 1: lower on its feet, its head down and into the wind. */
   brace?: number
+}
+
+/** One thing that a kin leans on. */
+export interface Touch {
+  /** The other kin, or a rock (`newRock` in src/kin/touch.ts) that all who lean on it share. */
+  on: Kin | Rock
+  /** The way to it on the map from the middle of the kin, radians: 0 east, PI/2 to the viewer. */
+  way: number
+  /** How much of its side is pressed to it, 0 to 1. Left out: 1. */
+  press?: number
+}
+/** A rock of the valley that somebody can lean on. It remembers the warmth it was given, and loses it as rock does. */
+export interface Rock {
+  readonly rock: true
+  /** Its face, with the rock behind that warms along with it (one part). */
+  readonly heat: HeatBody
+  /** The game minute it has lived up to, and what a rock that nobody touched had then, C. */
+  minute: number
+  bare: number
 }
 
 export interface Foot {
@@ -116,11 +152,18 @@ export interface Kin<P = any, O = any> {
   readonly id: string
   readonly stage: Stage
   readonly seed: number
+  /** In which order they were made, for the one question which of a pair is asked first. */
+  readonly born: number
   readonly design: Design<P, O>
   dice: Dice
+  /** What belongs to this very one, as it was handed to `newKin`. `ownOf` gives what it has become. */
+  own: unknown
   /** Seconds it has lived, and what is left over of a step. */
   t: number
   over: number
+  /** Seconds that went by on the page and were too many for it to live through, step by step. */
+  lost: number
+  /** What the last step went by. Both are never newer than the body itself, so a design may trust that they fit it. */
   intent: Intent
   sense: KinSense
   x: number
@@ -133,8 +176,12 @@ export interface Kin<P = any, O = any> {
   ax: number
   ay: number
   speed: number
-  /** Height over the ground with its own small hops. In the air? */
+  /**
+   * Height of its feet over the ground, with its own small hops, and of what it stands on (`Intent.floor`). How high it is
+   * off its feet is `h - floor`; the wind at its ears goes by `h`. In the air?
+   */
   h: number
+  floor: number
   vh: number
   air: boolean
   yaw: number
@@ -167,12 +214,15 @@ export interface Kin<P = any, O = any> {
   p: P
   o: O
   paper?: Paper
-  /** The game minute it knows of. If the clock jumps, its body catches up (`stepKin`). */
+  /** The game minute it knows of, and how many it has not lived through yet. Its body catches up (`stepKin`). */
   minute: number
+  owed: number
   /** True while a new one falls into place, before anybody sees it. What is counted or stored should wait. */
   placing: boolean
   /** Its last places, x and y, and for how many steps the told speed has not fitted them. */
   trail: Float64Array
+  /** When it was there, s. */
+  trailT: Float64Array
   trailAt: number
   astray: number
   /** The heading in which it would lie down to sleep now, radians. */
@@ -180,7 +230,9 @@ export interface Kin<P = any, O = any> {
   /** How deep it is in the water now, px, and how deep it lies when it floats. */
   wade: number
   float: number
-  shadowAt?: ShadowPicture
+  /** How much of it swims, 0 to 1: it is out of its depth, and no foot reaches the ground. Where its legs are in their stroke, 0 to 1. */
+  swim: number
+  stroke: number
 }
 export type Mouth = 'smile' | 'open' | 'flat' | 'o' | 'chew'
 
@@ -204,7 +256,21 @@ export interface Design<P = any, O = any> {
   make?(k: Kin<P, O>): O
   /** One step of its living part, after the plan and before what hangs. */
   step?(k: Kin<P, O>, sense: KinSense): void
+  /**
+   * What belongs to this very one now, for the save and for growing up: what `newKin` takes as `own`, plain numbers and
+   * lists. Left out: what it was given, with its warmth and what it drank brought up to date.
+   */
+  own?(k: Kin<P, O>): unknown
+  /** Its warmth, and which part of it lies against a thing on that side. Left out: `k.o.heat`, by the names of its parts. */
+  warmth?(k: Kin<P, O>, touch: Touch): Contact | undefined
   draw(paper: Paper, k: Kin<P, O>): void
+}
+
+/** Where the heat goes in and out as a body leans: its warmth, a part of it, and how much of that touches, m^2. */
+export interface Contact {
+  heat: HeatBody
+  part: number
+  area: number
 }
 
 export interface Family {

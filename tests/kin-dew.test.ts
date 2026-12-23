@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { calmSense, kinPixels, newKin, stepKin, type Intent, type Kin, type KinSense, type Stage } from '../src/kin'
-import { FULL_MM, breathCloud, levelOf, readBelly } from '../src/kin/families/dew'
+import { FULL_MM, breathCloud, dew, dries, levelOf, readBelly } from '../src/kin/families/dew'
 
 const STAGES: Stage[] = ['small', 'young', 'grown']
 const H = Math.PI / 2
@@ -133,6 +133,255 @@ test('dew: rain counts once, as the millimetres that fell', () => {
   assert.equal(readBelly(k).level, a, 'rain that is not in the week yet is not in the belly')
   run(k, 6, calmSense({ rainWeek: 6.6, rain: 12 }), { facing: H })
   assert.ok(Math.abs(readBelly(k).level - levelOf('grown', 6.6 / FULL_MM)) < 0.05)
+})
+
+/** Wind of so many m/s from the west, whatever the height. */
+const windy = (s: KinSense, w: number): KinSense => ({ ...s, wind: () => ({ x: w, y: 0 }) })
+const soaked = (sense: KinSense) => at('grown', H, sense, { drunk: 0.5 })
+/** Lives so many minutes of the valley, standing. */
+const live = (k: Kin, sense: KinSense, minutes: number) => {
+  for (let i = 0; i < minutes; i++) run(k, 1, { ...sense, rate: 1, minute: sense.minute + i + 1 }, { facing: H })
+}
+const drunk = (k: Kin) => (k.o as { drunk: number }).drunk
+
+test('dew: rain never lowers its belly, not in an hour of night rain nor when old rain leaves the week', () => {
+  const night = calmSense({ rainWeek: 12, rain: 1.5, airC: 12, dewPointC: 11.8, sun: { height: -20, day: 0, lit: 0, beam: 0 } })
+  const k = soaked(night)
+  const before = readBelly(k).level
+  live(k, night, 60)
+  assert.ok(readBelly(k).level >= before - 1e-6, `${before} and after an hour of rain ${readBelly(k).level}`)
+  // And in warm air as well: what falls on it is more than what dries.
+  const shower = calmSense({ rainWeek: 12, rain: 4, airC: 24, dewPointC: 16 })
+  const warm = soaked(shower)
+  live(warm, shower, 60)
+  assert.ok(readBelly(warm).level >= before - 1e-6)
+  // A wet day of last week is no longer counted, while new rain falls.
+  let was = -1
+  const slow = soaked(night)
+  for (let mm = 12; mm >= 6; mm--) {
+    live(slow, { ...night, rainWeek: mm }, 5)
+    const { level } = readBelly(slow)
+    assert.ok(level >= was - 1e-6, `${level} after ${was}`)
+    was = level
+  }
+})
+
+test('dew: warm, dry or windy air dries it no slower, and full air not at all', () => {
+  const lost = (airC: number, dewPointC: number, wind: number) => {
+    const s = windy(calmSense({ rainWeek: 6, airC, dewPointC }), wind)
+    const k = soaked(s)
+    const a = drunk(k)
+    live(k, s, 30)
+    return a - drunk(k)
+  }
+  const rises = (name: string, all: number[]) => {
+    for (let i = 1; i < all.length; i++) assert.ok(all[i] >= all[i - 1] - 1e-9, `${name}: ${all}`)
+    assert.ok(all[all.length - 1] > all[0] * 1.3, `${name}: ${all}`)
+  }
+  rises('warmer', [10, 15, 20, 25, 30].map((t) => lost(t, 8, 1.6)))
+  rises('drier', [16, 12, 8, 4, 0].map((d) => lost(18, d, 1.6)))
+  rises('windier', [0, 1, 2, 4, 8].map((w) => lost(18, 9, w)))
+  assert.equal(lost(14, 14, 3), 0, 'in fog nothing dries')
+  assert.ok(Math.abs(dries(17, 8.5, 1.6) - 1) < 1e-9)
+  // On an ordinary dry day it goes in some hours, as it always did.
+  assert.ok(Math.abs(lost(17, 8.5, 1.6) - 0.1) < 0.005, `${lost(17, 8.5, 1.6)}`)
+})
+
+test('dew: more rain in the week is never a lower belly, whatever it drank', () => {
+  for (const stage of STAGES) {
+    let was = -1
+    for (let mm = 0; mm <= 60; mm += 3) {
+      const s = rained(mm)
+      const k = at(stage, H, s, { drunk: 0.2 })
+      run(k, 0.1, s, { facing: H, still: true })
+      const { level } = readBelly(k)
+      assert.ok(level >= was)
+      was = level
+    }
+  }
+})
+
+/** The orange of its fish as it is seen: how many pixels, and the widest row. */
+function fishSeen(k: Kin) {
+  const p = kinPixels(k)
+  let n = 0
+  let wide = 0
+  for (let y = 0; y < p.h; y++) {
+    let [a, b] = [999, -999]
+    for (let x = 0; x < p.w; x++) {
+      if (!FISH.has(p.px[y * p.w + x] >>> 0)) continue
+      n++
+      a = Math.min(a, x)
+      b = Math.max(b, x)
+    }
+    wide = Math.max(wide, b - a + 1)
+  }
+  return { n, wide }
+}
+
+test('dew: hopping or walking away its fish is seen between its thighs or not at all, never as a sliver', () => {
+  for (const stage of STAGES)
+    for (const facing of [-H, -1.1, -2.1, -0.8, -2.4])
+      for (const v of [25, 90, 160]) {
+        for (const s of [rained(14), calmSense()]) {
+          const k = at(stage, facing, s)
+          let seen = 0
+          let all = 0
+          run(k, 2.6, s, { vx: Math.cos(facing) * v, vy: Math.sin(facing) * v, facing: 'free' } as Partial<Intent>, (t) => {
+            if (t < 1 || Math.round(t * 60) % 3) return
+            const { n, wide } = fishSeen(k)
+            all++
+            if (!n) return
+            seen++
+            // Between the thighs of the small one there is no room for a whole fish: it is not seen from there at all.
+            assert.ok(stage !== 'small' && wide >= 3 && n >= { small: 3, young: 5, grown: 8 }[stage], `${stage} at ${facing}, ${v} px/s, after ${t.toFixed(2)} s: ${n} pixels, ${wide} wide`)
+          })
+          if (stage !== 'small' && facing === -H) assert.ok(seen / all > 0.9, `${stage}, ${v} px/s: seen in ${seen} of ${all}`)
+        }
+      }
+})
+
+const BOWS = ['#a77bff', '#5aa2ff', '#4fe0c0', '#c8f25a', '#ffd84a', '#ff9a4a', '#ff6a6e'].map(rgb)
+/** Its fountain at full height, with the Sun there. */
+function fountain(stage: Stage, facing: number, bearing: number, height: number) {
+  const s = calmSense({ sun: { ...calmSense().sun, bearing, height, lit: 1, beam: 700 } })
+  const k = at(stage, facing, s)
+  run(k, 1.8, s, { facing, act: 'glad' })
+  assert.ok((k.p as { spout: number }).spout > 0)
+  return k
+}
+
+test('dew: its fountain leaves its mouth clear of its eyes, whichever way it looks', () => {
+  for (const stage of STAGES)
+    for (const facing of [H, 1.2, 0.8, 0.3, 0, 2.4, 3.1, Math.PI]) {
+      const k = fountain(stage, facing, 300, 30)
+      const o = k.o as { seen: { x: number; y: number; w: number; h: number }[]; r: Float64Array }
+      kinPixels(k)
+      assert.ok(o.seen.length > 0)
+      // The whole of the jet stands over its mouth, one to three pixels wide.
+      const x = Math.round(o.r[0]) - 1
+      const mouth = Math.round(o.r[1])
+      for (const e of o.seen) {
+        const beside = e.x > x + 2 || e.x + e.w - 1 < x
+        assert.ok(beside || e.y > mouth, `${stage} at ${facing.toFixed(1)}: jet at ${x}, over ${mouth}, eye from ${e.x} to ${e.x + e.w - 1}`)
+      }
+    }
+})
+
+test('dew: in its fountain it is a frog from behind too: the two bumps of its eyes stand up beside the jet', () => {
+  for (const stage of STAGES)
+    for (const facing of [-H, -0.8, -2.35]) {
+      const k = fountain(stage, facing, 300, 30)
+      const p = kinPixels(k)
+      const { o, F } = k.frames.head
+      const wide = { small: 6, young: 9, grown: 12 }[stage]
+      // The outline of its head over each column, without the water: green is what has more green than blue in it.
+      const edge = (x: number) => {
+        for (let y = Math.round(o[1]) - 24; y < o[1] + 6; y++) {
+          const c = p.px[(y + p.oy) * p.w + x + p.ox]
+          const [r, g, b] = [c & 255, (c >> 8) & 255, (c >> 16) & 255]
+          if (c && g > b && g > r && r < 200) return y
+        }
+        return 99
+      }
+      const top = (from: number, to: number) => {
+        let y = 99
+        for (let x = Math.round(o[0] + from); x <= o[0] + to; x++) y = Math.min(y, edge(x))
+        return y
+      }
+      if (facing === -H) {
+        const [l, m, r] = [top(-wide - 2, -wide + 1), edge(Math.round(o[0]) + 4), top(wide - 1, wide + 2)]
+        assert.ok(m > l && m > r, `${stage}: a ball: its edge is at ${l}, ${m} and ${r}`)
+      } else assert.ok(Math.abs(F[0]) > 0.4 && (k.o as { seen: unknown[] }).seen.length > 0, `${stage} at ${facing}: aslant it turns its face to the side, so that an eye is seen`)
+    }
+})
+
+test('dew: the bow is an arc in the drops, with air between it and its head', () => {
+  for (const stage of STAGES)
+    for (const [bearing, height] of [[180, 20], [180, 40], [140, 35], [222, 30]]) {
+      const k = fountain(stage, H, bearing, height)
+      const p = kinPixels(k)
+      const has = (x: number, y: number) => BOWS.includes(p.px[y * p.w + x] >>> 0)
+      // Its upper edge, column by column.
+      const top: [number, number][] = []
+      let low = -Infinity
+      const bump = Math.round(k.frames.head.o[0]) + p.ox
+      for (let x = 0; x < p.w; x++) {
+        let first = -1
+        for (let y = 0; y < p.h; y++) {
+          if (!has(x, y)) continue
+          if (first < 0) first = y
+          if (Math.abs(x - bump) < 6) low = Math.max(low, y)
+        }
+        if (first >= 0) top.push([x, first])
+      }
+      const what = `${stage}, Sun at ${bearing} and ${height}`
+      const eyes = { small: 9, young: 13, grown: 18 }[stage]
+      const head = p.oy + k.frames.head.o[1] - eyes
+      assert.ok(top.length > { small: 14, young: 18, grown: 26 }[stage], `${what}: ${top.length} px wide`)
+      const crown = Math.min(...top.map((a) => a[1]))
+      const high = top.filter((a) => a[1] <= crown + 1).map((a) => a[0])
+      const middle = high[high.length >> 1]
+      // From its crown it bends down to both sides, and the farther the steeper.
+      const side = (d: number) => top.filter((a) => (a[0] - middle) * d > 0)
+      const ends = [side(-1), side(1)].map((s) => Math.max(...s.map((a) => a[1])) - crown)
+      assert.ok(Math.max(...ends) >= { small: 3, young: 4, grown: 6 }[stage] && Math.min(...ends) >= 2, `${what}: its ends are ${ends} px lower than its crown`)
+      assert.ok(head - low >= 3, `${what}: ${(head - low).toFixed(1)} px of air`)
+      assert.ok(crown >= 3, `${what}: cut at the top`)
+    }
+})
+
+test('dew: galloping with less motion it stays on its paper', () => {
+  for (let h = 0; h < 8; h++)
+    for (const v of [144, 180]) {
+      const facing = (h * Math.PI) / 4
+      const s = calmSense()
+      const k = at('grown', facing, s)
+      let low = -99
+      run(k, 2, s, { vx: Math.cos(facing) * v, vy: Math.sin(facing) * v, facing: 'free', still: true } as Partial<Intent>, (t) => {
+        if (t < 0.5) return
+        const p = kinPixels(k, true)
+        for (let i = p.px.length - 1; i >= 0; i--)
+          if (p.px[i] >>> 24) {
+            low = Math.max(low, Math.floor(i / p.w) - p.oy + Math.round(k.h))
+            break
+          }
+      })
+      assert.ok(low < 24, `heading ${h}, ${v} px/s: ${low} px under its place`)
+    }
+})
+
+test('dew: more dew is never fewer beads', () => {
+  for (const stage of STAGES) {
+    let was = 0
+    for (const d of [0, 0.1, 0.2, 0.35, 0.5, 0.7, 0.85, 1]) {
+      const s = calmSense({ dew: d })
+      const k = at(stage, 0.8, s)
+      run(k, 0.2, s, { facing: 0.8, still: true })
+      const { dew: n } = look(k)
+      assert.ok(n >= was, `${stage}, dew ${d}: ${n} after ${was}`)
+      was = n
+    }
+    assert.ok(was > 0)
+  }
+})
+
+test('dew: words and picture say where the counting begins', () => {
+  const words = dew.late.join(' ')
+  assert.match(words, /always stays, for the fish/)
+  assert.match(words, /counted from the long mark up/)
+  const MARK = rgb('#fff0b0')
+  const s = rained(FULL_MM)
+  const k = at('grown', H, s)
+  run(k, 1, s, { facing: H, still: true })
+  const p = kinPixels(k)
+  const rows: number[] = []
+  for (let y = 0; y < p.h; y++) {
+    let n = 0
+    for (let x = 0; x < p.w; x++) if (p.px[y * p.w + x] >>> 0 === MARK) n++
+    if (n) rows.push(n)
+  }
+  assert.ok(rows.length >= 3 && rows[rows.length - 1] > rows[0] + 1, `the marks from above: ${rows}`)
 })
 
 test('dew: glad, it squirts a fountain, and only the right Sun puts a bow in it', () => {

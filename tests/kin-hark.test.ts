@@ -156,7 +156,7 @@ test('hark: turns its head to where a sound came from', () => {
   // Music that is everywhere has no side.
   const k = live('young', [note(G4, 0.8, 0, 0)], 1.4, { facing: Math.PI / 2 })
   assert.ok(Math.abs(k.head.yaw.x - Math.PI / 2) < 0.1)
-  assert.ok(ringing(strings(k)[0]) > 0.5)
+  assert.ok(ringing(strings(k).find((s) => s.hz === G4)!) > 0.5)
 })
 
 test('hark: sings back what it has heard, in the same notes, when it is quiet again', () => {
@@ -310,4 +310,124 @@ test('hark: the lyre leans back by no more than 15 degrees as it runs, and is dr
   }
   assert.ok(most <= 0.275, `${most.toFixed(2)} radians`)
   assert.ok(bird(k).fan.x < -1)
+})
+
+// ---------- form ----------
+
+/** Goes with `v` px a second toward `a` for some time. */
+function goes(stage: Stage, a: number, v: number, secs = 1.5, want: Partial<Intent> = {}, sense = calmSense()) {
+  const k = newKin('hark', stage, 2, undefined, { facing: a }, sense)
+  for (let i = 0; i < secs * 60; i++) stepKin(k, DT, { x: Math.cos(a) * v * i * DT, y: Math.sin(a) * v * i * DT, vx: Math.cos(a) * v, vy: Math.sin(a) * v, facing: a, ...want }, sense)
+  k.blink = 0
+  return k
+}
+const count = (k: Kin, ...of: number[]) => kinPixels(k, true).px.reduce((n, c) => n + (of.includes(c) ? 1 : 0), 0)
+const abgr = (h: string) => { const v = parseInt(h, 16); return ((255 << 24) | ((v & 255) << 16) | (v & 0xff00) | (v >> 16)) >>> 0 }
+const BEAK = ['b45616', 'e47c1c', 'fb9f30', 'ffc25a', 'ffe29a'].map(abgr)
+const CHEEK = ['d09684', 'eebd9c', 'fddcb8', 'ffefd6', 'fffaf0'].map(abgr)
+const AWAY = [-0.8, -1.1, -1.5, -Math.PI / 2, -1.65, -2, -2.4]
+const deep = calmSense({ water: { depth: 3 } })
+
+test('hark: from behind too there is a bird, with an eye, a cheek and a beak, and not only a lyre', () => {
+  for (const stage of STAGES)
+    for (const a of AWAY)
+      for (const [what, k] of [['stands', goes(stage, a, 0)], ['walks', goes(stage, a, 28)], ['runs', goes(stage, a, 110)], ['flutters', goes(stage, a, 165)], ['swims', goes(stage, a, 40, 1.5, {}, deep)], ['sits', goes(stage, a, 0, 2, { act: 'sit' })]] as const) {
+        const say = `${stage} ${what} at ${a.toFixed(2)}`
+        assert.ok(count(k, ...BEAK) >= 3, `${say}: ${count(k, ...BEAK)} pixels of beak`)
+        assert.ok(count(k, ...CHEEK) >= 8, `${say}: ${count(k, ...CHEEK)} pixels of pale face`)
+        assert.ok((k.o as { seen: unknown[] }).seen.length >= 1, `${say}: no eye`)
+      }
+})
+
+test('hark: with its back to us it still turns to what it hears and to what it is shown', () => {
+  const north = live('young', [note(G4, 0.8, 0, -40)], 1.4, { facing: -Math.PI / 2 })
+  assert.ok(Math.abs(north.head.yaw.x + Math.PI / 2) < 0.2, `it looks to ${north.head.yaw.x.toFixed(2)}`)
+  const shown = goes('young', -Math.PI / 2, 0, 1.5, { gaze: { x: 0, y: -60, h: 12 } })
+  assert.ok(Math.abs(shown.head.yaw.x + Math.PI / 2) < 0.2, `it looks to ${shown.head.yaw.x.toFixed(2)}`)
+})
+
+/** The bright lines of the strings, each as the pixels that hang together, corner to corner. */
+function lines(k: Kin) {
+  const { px, w } = kinPixels(k, true)
+  const left = new Set<number>()
+  px.forEach((c, i) => c === BRIGHT && left.add(i))
+  // Pieces that end in the open air, held by nothing: a string has its ends at the shell and at the quill, or behind a
+  // feather of its head.
+  let loose = 0
+  let n = 0
+  const held = (i: number) => px[i] !== 0 && px[i] !== LOW && px[i] !== BRIGHT
+  while (left.size) {
+    const all = [left.values().next().value as number]
+    left.delete(all[0])
+    for (let j = 0; j < all.length; j++) for (const d of [-w - 1, -w, -w + 1, -1, 1, w - 1, w, w + 1]) if (left.delete(all[j] + d)) all.push(all[j] + d)
+    n += all.length
+    const rows = all.map((i) => Math.floor(i / w))
+    const end = (row: number, to: number) => all.some((i) => Math.floor(i / w) === row && [-1, 0, 1].some((d) => held(i + to * w + d)))
+    if (!end(Math.min(...rows), -1) || !end(Math.max(...rows), 1)) loose++
+  }
+  return { loose, n, low: px.reduce((m, c) => m + (c === LOW ? 1 : 0), 0) }
+}
+const LOW = abgr('6a2a2c')
+
+test('hark: at rest each string is one line without a gap, with a dark one beside it, however far the lyre leans', () => {
+  for (const stage of STAGES)
+    for (let h = 0; h < 8; h++) {
+      const a = (h * Math.PI) / 4 + 0.05
+      for (const [what, k] of [['sleeps', goes(stage, a, 0, 4, { act: 'sleep' })], ['runs', goes(stage, a, 110)], ['flutters', goes(stage, a, 165)], ['swims', goes(stage, a, 40, 1.8, {}, deep)], ['stands', goes(stage, a, 0)]] as const) {
+        const { loose, n, low } = lines(k)
+        assert.equal(loose, 0, `${stage} ${what} at ${a.toFixed(1)}: ${loose} pieces of string hang in the air`)
+        assert.ok(low >= n * 0.6, `${stage} ${what} at ${a.toFixed(1)}: ${low} dark pixels beside ${n} bright ones`)
+      }
+    }
+})
+
+test('hark: in deep water it paddles with one foot after the other, and none stands', () => {
+  for (const stage of STAGES) {
+    const k = newKin('hark', stage, 2, undefined, { facing: 0 }, deep)
+    let least = [99, 99]
+    let most = [-99, -99]
+    let together = 0
+    for (let i = 0; i < 300; i++) {
+      stepKin(k, DT, { x: (40 * i) / 60, y: 0, vx: 40, vy: 0 }, deep)
+      if (i < 120) continue
+      const at = bird(k).feet.map((f) => f.x - k.x)
+      assert.ok(bird(k).feet.every((f) => f.swing), `${stage}: a foot stands in deep water`)
+      least = least.map((v, j) => Math.min(v, at[j]))
+      most = most.map((v, j) => Math.max(v, at[j]))
+      together += Math.sign(at[0] - bird(k).build.hipF) === Math.sign(at[1] - bird(k).build.hipF) ? 1 : 0
+    }
+    for (const j of [0, 1]) assert.ok(most[j] - least[j] > 3, `${stage}: foot ${j} goes ${(most[j] - least[j]).toFixed(1)} px to and fro`)
+    assert.ok(together < 90, `${stage}: in turns, not both at once`)
+  }
+})
+
+// ---------- which way the reading goes ----------
+
+/** How many pixels the swing takes, with less motion: the edges of the blur. */
+const swing = (stage: Stage, facing: number, noises: Noise[]) => {
+  const k = live(stage, noises, 2.5, { facing, still: true })
+  return area(k)
+}
+
+test('hark: a louder sound never shows less, a farther one never more, a soft one is seen; from every side', () => {
+  for (const stage of STAGES)
+    for (const facing of [0, 0.8, 2.2, Math.PI, -0.8, -Math.PI / 2, -2.4]) {
+      const loud = [0, 0.12, 0.2, 0.35, 0.5, 0.75, 1].map((l) => swing(stage, facing, l ? [note(G4, l)] : []))
+      const say = `${stage} at ${facing.toFixed(1)}: ${loud.join(' ')}`
+      for (let i = 1; i < loud.length; i++) assert.ok(loud[i] >= loud[i - 1], say)
+      assert.equal(loud[0], 0, say)
+      assert.ok(loud[6] >= loud[2] * 1.25, `${say}: loud and soft look alike`)
+      assert.ok(loud[2] >= (stage === 'small' ? 5 : 12), `${say}: a soft note is not seen`)
+      const far = [20, 60, 120, 240, 700].map((d) => swing(stage, facing, [note(G4, 1, 0, d)]))
+      for (let i = 1; i < far.length; i++) assert.ok(far[i] <= far[i - 1], `${stage} at ${facing.toFixed(1)}, farther: ${far.join(' ')}`)
+    }
+})
+
+test('hark: the note that the music plays most is never behind its head', () => {
+  for (const stage of ['young', 'grown'] as Stage[])
+    for (let h = 0; h < 16; h++) {
+      const facing = (h * Math.PI) / 8
+      const g = swing(stage, facing, [note(G4, 0.8)])
+      assert.ok(g >= 24, `${stage} at ${facing.toFixed(1)}: G shows ${g} pixels`)
+    }
 })

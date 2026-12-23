@@ -165,7 +165,7 @@ test('luna: at a steady pace the swing stays within about 25 degrees', () => {
       run(3, { vx })
       let wide = 0
       run(3, { vx }, () => { wide = Math.max(wide, pendulumAngle(own(k).bob)) })
-      assert.ok(wide * DEG < 27, `${stage} at ${vx}: ${(wide * DEG).toFixed(1)} degrees`)
+      assert.ok(wide * DEG < 25.5, `${stage} at ${vx}: ${(wide * DEG).toFixed(1)} degrees`)
     }
 })
 
@@ -289,5 +289,196 @@ test('luna: no joke while it is asked for something, nor with less motion', () =
   for (const want of [{ still: true }, { gaze: { x: 60, y: 0 } }, { act: 'hold' }, { vx: 40 }, { mood: 'shy' }] as Partial<Intent>[]) {
     const { k, run } = live('young', 0.8, still)
     run(20, want, () => assert.ok(own(k).joke.t < 0, JSON.stringify(want)))
+  }
+})
+
+// ---------- form ----------
+
+/** How many pixels of its tail lie nearer to the Moon than two free pixels. The end that the thread hangs from does not count. */
+function crowd(k: Kin, stage: Stage, free = 2) {
+  const { px, w, h, ox, oy } = kinPixels(k, true)
+  const o = own(k)
+  const T = o.tail
+  const r = SIZE[stage].moon / 2
+  let n = 0
+  for (let j = -9; j <= 9; j++)
+    for (let i = -9; i <= 9; i++) {
+      const far = Math.hypot(i, j)
+      // Its own dark outline is one pixel; the two after that are to be free.
+      if (far < r + 1.4 || far > r + 1 + free) continue
+      const x = o.mx + i
+      const y = o.my + j
+      if (y + oy < 0 || y + oy >= h || !px[(y + oy) * w + x + ox]) continue
+      let on = false
+      for (let p = 1; p < 4; p++)
+        for (let s = 0; s <= 8; s++) {
+          const t = s / 8
+          const at = (c: number) => T[p * 4 + c] + (T[p * 4 + 4 + c] - T[p * 4 + c]) * t
+          if (Math.hypot(at(0) - x - 0.5, at(1) - y - 0.5) < at(3) + 0.6) on = true
+        }
+      if (on) n++
+    }
+  return n
+}
+
+test('luna: at a gallop and in a leap its tail bends out of the way of its Moon', () => {
+  for (const stage of STAGES)
+    for (let h = 0; h < 8; h++)
+      for (const [v, leaps] of [[110, false], [165, false], [0, true], [110, true]] as const) {
+        const facing = (h * Math.PI) / 4 + 0.02
+        const { k, run } = live(stage, facing, still)
+        const go = { vx: Math.cos(facing) * v, vy: Math.sin(facing) * v }
+        run(0.5)
+        let bad = 0
+        let n = 0
+        let worst = 0
+        const see = (i: number) => {
+          if (i % 3) return
+          const c = crowd(k, stage)
+          n++
+          worst = Math.max(worst, c)
+          if (c > 3) bad++
+        }
+        // It takes a tenth of a second to open its arch as it sets off.
+        run(0.1, go)
+        run(0.6, go, v ? see : undefined)
+        if (leaps) for (let i = 1; i < 43; i++) {
+          const t = i / 60
+          run(1 / 60, { ...go, z: 210 * t - 294.3 * t * t, vz: 210 - 588.6 * t }, () => see(i))
+        }
+        run(0.8, {}, see)
+        // In the one or two pictures of the landing the Moon still falls as its tail stands already.
+        assert.ok(bad <= Math.max(2, n * 0.05) && worst < 12, `${stage}, heading ${h}, ${v} px/s${leaps ? ', leaping' : ''}: crowded in ${bad} of ${n} pictures, by up to ${worst} pixels`)
+      }
+})
+
+test('luna: in a leap its Moon floats, but it never lies over its tail, not even over the tip', () => {
+  for (const stage of STAGES)
+    for (let h = 0; h < 8; h++)
+      for (const v of [0, 60, 110]) {
+        const facing = (h * Math.PI) / 4 + 0.02
+        const { k, run } = live(stage, facing, still)
+        const go = { vx: Math.cos(facing) * v, vy: Math.sin(facing) * v }
+        run(1)
+        run(0.7, go)
+        let least = 99
+        for (let i = 1; i < 43; i++) {
+          const t = i / 60
+          run(1 / 60, { ...go, z: 210 * t - 294.3 * t * t, vz: 210 - 588.6 * t })
+          const o = own(k)
+          const T = o.tail
+          for (let p = 1; p < 5; p++)
+            for (let s = 0; s <= 8; s++) {
+              const at = (c: number) => T[p * 4 + c] + ((T[p * 4 + 4 + c] - T[p * 4 + c]) * s) / 8
+              least = Math.min(least, Math.hypot(at(0) - o.mx - 0.5, at(1) - o.my - 0.5) - at(3) - SIZE[stage].moon / 2)
+            }
+        }
+        assert.ok(least > -0.5, `${stage}, heading ${h}, ${v} px/s: it lies ${(-least).toFixed(1)} px over its tail`)
+      }
+})
+
+test('luna: asleep its tail is a ring with the Moon free in the middle, and its closed eyes can be seen', () => {
+  const light = (c: number) => (c & 255) * 0.3 + ((c >> 8) & 255) * 0.59 + ((c >> 16) & 255) * 0.11
+  for (const stage of STAGES)
+    for (let h = 0; h < 8; h++) {
+      const { k, run } = live(stage, (h * Math.PI) / 4, still)
+      run(5, { act: 'sleep' })
+      const { px, w, ox, oy } = kinPixels(k, true)
+      const o = own(k)
+      const T = o.tail
+      const r = SIZE[stage].moon / 2
+      const say = `${stage}, heading ${h}`
+      // All round the Moon there is tail, but for one small gap.
+      let round = 0
+      for (let a = 0; a < 16; a++) {
+        const c = Math.cos((a * Math.PI) / 8)
+        const s = Math.sin((a * Math.PI) / 8)
+        let hit = false
+        for (let p = 1; p < 5; p++) for (let i = 0; i <= 8; i++) {
+          const x = T[p * 4] + ((T[p * 4 + 4] - T[p * 4]) * i) / 8 - o.mx
+          const y = T[p * 4 + 1] + ((T[p * 4 + 5] - T[p * 4 + 1]) * i) / 8 - o.my
+          if (Math.hypot(x, y) < r + 11 && (x * c + y * s) / Math.hypot(x, y) > 0.92) hit = true
+        }
+        if (hit) round++
+      }
+      assert.ok(round >= 13, `${say}: there is tail on ${round} of 16 sides of its Moon`)
+      assert.ok(crowd(k, stage, 1) <= 3, `${say}: ${crowd(k, stage, 1)} pixels of tail touch its Moon`)
+      // Each lid: a dark line on a skin that is much lighter.
+      assert.ok(o.seen.length >= 1, `${say}: no eye`)
+      for (const e of o.seen) {
+        let dark = 999
+        let pale = 0
+        for (let y = e.y; y < e.y + e.h; y++) for (let x = e.x; x < e.x + e.w; x++) {
+          const l = light(px[(y + oy) * w + x + ox])
+          dark = Math.min(dark, l)
+          pale = Math.max(pale, l)
+        }
+        assert.ok(pale - dark > 130, `${say}: lid ${pale.toFixed(0)}, lashes ${dark.toFixed(0)}`)
+      }
+    }
+})
+
+test('luna: on top of a rock it sleeps with its Moon on that rock', () => {
+  const { k, run } = live('grown', 0.4, still)
+  run(5, { act: 'sleep', floor: 14, z: 14 })
+  assert.ok(Math.abs(own(k).bob.z * 60 - 14 - SIZE.grown.moon / 2) < 0.4, `${(own(k).bob.z * 60).toFixed(1)} px up, the rock is 14 px high`)
+})
+
+test('luna: it lands softly: its tail gives way, and the thread does not jerk', () => {
+  for (const stage of STAGES) {
+    const { k, run } = live(stage, 0, still)
+    run(1)
+    for (let i = 1; i < 43; i++) run(1 / 60, { z: (210 * i) / 60 - 294.3 * (i / 60) ** 2, vz: 210 - (588.6 * i) / 60 })
+    let most = 0
+    run(0.5, {}, () => { most = Math.max(most, own(k).bob.pull) })
+    assert.ok(most < (stage === 'grown' ? 9 : 13), `${stage}: it pulls ${most.toFixed(1)} times the weight of the Moon in one step`)
+  }
+})
+
+// ---------- which way the reading goes ----------
+
+test('luna: more wind pushes its Moon farther, never less, always downwind and never farther than the law allows', () => {
+  for (const stage of STAGES)
+    for (const way of [1, -1]) {
+      const lean = [0, 3, 6, 9, 12].map((v) => {
+        const { k, run } = live(stage, 0, calmSense({ wind: () => ({ x: way * v, y: 0 }) }))
+        run(2)
+        let sum = 0
+        run(3, {}, () => { sum += (own(k).bob.x - own(k).bob.px) * way / 180 })
+        return Math.atan(sum / (SIZE[stage].thread / 60)) * DEG
+      })
+      const say = `${stage}: ${lean.map((d) => d.toFixed(1)).join(', ')} degrees`
+      for (let i = 1; i < lean.length; i++) assert.ok(lean[i] > lean[i - 1] - 0.7, say)
+      // Drag against weight: 0.02 v^2 / g.
+      assert.ok(Math.abs(lean[3] - Math.atan((0.02 * 81) / 9.81) * DEG) < 3, say)
+      assert.ok(lean[1] < 3, `${say}: in a light wind it hangs plumb`)
+    }
+})
+
+test('luna: a longer thread is never quicker, and a steeper slope never moves the thread off plumb', () => {
+  const [s, y, g] = STAGES.map((stage) => period(stage))
+  assert.ok(s < y && y < g, `${s.toFixed(2)}, ${y.toFixed(2)}, ${g.toFixed(2)} s`)
+  for (const stage of STAGES) {
+    let was = -1e9
+    for (const slope of [0.4, 0.2, 0, -0.2, -0.4]) {
+      const { k, run } = live(stage, 0, aslope(slope))
+      run(1, { still: true, act: 'hold' })
+      const b = own(k).bob
+      assert.ok(Math.abs(b.x - b.px) * 60 < 0.01, `${stage} at slope ${slope}: off plumb`)
+      assert.ok(b.px * 60 > was, `${stage} at slope ${slope}: the body leans downhill, more for a steeper one`)
+      was = b.px * 60
+    }
+  }
+})
+
+test('luna: a fuller Moon in the sky is never a darker Moon on the thread', () => {
+  for (const stage of STAGES) {
+    const share = [0.02, 0.1, 0.17, 0.25, 0.33, 0.4, 0.5].map((phase) => {
+      const { k, run } = live(stage, 0.7, calmSense({ hour: 0, moon: { phase } }))
+      run(0.4, { still: true })
+      return painted(k, stage).share
+    })
+    for (let i = 1; i < share.length; i++) assert.ok(share[i] >= share[i - 1], share.map((q) => q.toFixed(2)).join(' '))
+    assert.ok(share[0] < 0.1 && share[6] > 0.95, share.map((q) => q.toFixed(2)).join(' '))
   }
 })

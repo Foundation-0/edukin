@@ -15,6 +15,8 @@ export interface OldWords {
   /** Height off the ground and its speed, px. */
   z?: number
   vz?: number
+  /** How high the top is on which it stands or will land. Left out: it rests where it has a height and no speed at all. */
+  floor?: number
   /** The side it looks to: 1 east, -1 west. */
   face?: 1 | -1
   pose?: Pose
@@ -60,8 +62,11 @@ export function intentOf(o: OldWords): Intent {
   if (going) act = 'stand'
   const z = o.z ?? 0
   const vz = o.vz ?? 0
+  // On the warm rock (`perch` in src/play/life.ts) its height stays that of the rock, and its speed is nought. In the air
+  // that is never so for as long as a step.
+  const floor = o.floor ?? (z > 0 && o.vz === 0 ? z : 0)
   // How high this hop will go tells the bounce of a trot from a leap, already at its first step.
-  const top = z + (vz * vz) / (2 * GRAVITY)
+  const top = z - floor + (vz * vz) / (2 * GRAVITY)
   // Its eyes go to a thing if there is one, or simply up or down.
   const gaze = o.gaze ?? (look?.face === 'up' ? { x: o.x + face * 40, y: o.y, h: 90 } : look?.face === 'down' ? { x: o.x + face * 26, y: o.y + 8, h: 0 } : undefined)
   const mood: Mood = o.doing === 'press' && !going ? 'shy' : look ? (look.tilt ? 'wonder' : MOODS[look.face]) : 'open'
@@ -69,8 +74,9 @@ export function intentOf(o: OldWords): Intent {
   const brace = pose && act === 'stand' && !pose.lie && !pose.sits ? Math.min(1, Math.max(0, (1 - pose.sy) / 0.06)) : 0
   return {
     x: o.x, y: o.y, vx, vy,
-    z: going && top <= BOUNCE ? 0 : z,
+    z: going && top <= BOUNCE ? floor : z,
     vz: going && top <= BOUNCE ? 0 : vz,
+    ...(floor > 0 ? { floor } : {}),
     facing: going ? 'free' : face > 0 ? ASIDE : Math.PI - ASIDE,
     act,
     mood: act === 'sleep' ? 'shut' : mood,

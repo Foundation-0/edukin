@@ -105,7 +105,7 @@ const LOOKS: Record<Stage, Look> = {
       spine: 5.8, rump: 4.3, chest: 4.2, stand: 7.2, hipF: 3.7, hipR: 3.8, hipL: 2.7, headF: 4.6, headU: 5.5, stride: 0.72, trotAt: 46, runAt: 46,
       low: 3.7, curl: { f: 5.4, l: 5, u: 1, yaw: 2.2 }, graze: { f: 6.4, u: -1.6 },
     },
-    size: { w: 32, h: 26 },
+    size: { w: 34, h: 26 },
     head: [6, 6.8, 5.7],
     muzzle: [4, 0, -2, 3.2, 3.9, 2.8],
     eye: { at: [4.9, 3.7, 1.1], out: 0.6, w: 4, h: 6 },
@@ -113,8 +113,8 @@ const LOOKS: Record<Stage, Look> = {
     leg: [1.9, 1.7],
     paw: 1.8,
     side: [-10.2, 6.8, -15.6, 11.2, -17.6, 19.4, -14.2, 26.6, -6.4, 27.8],
-    front: [-5, 3, 3, -13, 3.2, 7, -21.6, 11, 6, -22.6, 21, 4, -16.2, 26, 3],
-    back: [-4, 7.4, 0, -11, 7, -1, -20.4, 13, -3, -21.8, 22.6, -4, -15.4, 27.6, -4],
+    front: [-5, 3, 3, -13.5, 3.2, 7, -21.7, 10.9, 6, -22.4, 21, 4, -15.8, 26.2, 3],
+    back: [-4, 7.4, 0, -11.5, 6.6, -1, -21, 12, -3, -22, 22.6, -4, -14.6, 27.6, -4],
     thick: [1.7, 1.8, 1.8, 1.7, 1.4, 1],
     bands: 4,
     thread: 11,
@@ -126,7 +126,7 @@ const LOOKS: Record<Stage, Look> = {
       spine: 11, rump: 5.7, chest: 5.7, stand: 10.6, hipF: 6.8, hipR: 7, hipL: 3.7, headF: 7, headU: 8.4, stride: 0.95, trotAt: 58, runAt: 58,
       low: 4.8, curl: { f: 8.6, l: 7, u: 1, yaw: 2.2 }, graze: { f: 9.5, u: -3.4 },
     },
-    size: { w: 44, h: 38 },
+    size: { w: 48, h: 38 },
     head: [7.6, 8.7, 7.2],
     muzzle: [5.4, 0, -2.6, 4, 5, 3.5],
     eye: { at: [6.4, 4.8, 1.5], out: 0.6, w: 5, h: 7 },
@@ -134,8 +134,8 @@ const LOOKS: Record<Stage, Look> = {
     leg: [2.4, 2.1],
     paw: 2.3,
     side: [-14.4, 9.6, -21.6, 16, -23.6, 27, -18.4, 36.4, -7.2, 37.8],
-    front: [-7, 4.6, 4, -18, 5, 9, -28.4, 16, 8, -28.8, 29.6, 5, -18.8, 35.4, 4],
-    back: [-6, 10, 0, -16, 9.6, -2, -27, 18.4, -4, -27.8, 31, -6, -18.8, 37, -6],
+    front: [-7, 4.6, 4, -18.5, 5, 9, -30, 15.4, 8, -30.4, 29.6, 5, -18.8, 35.4, 4],
+    back: [-6, 10, 0, -16.5, 9, -2, -28.4, 17.4, -4, -29.4, 31, -6, -18.8, 37, -6],
     thick: [2.5, 2.8, 3, 2.8, 2.2, 1.4],
     bands: 6,
     thread: 12,
@@ -147,16 +147,16 @@ const LOOKS: Record<Stage, Look> = {
       spine: 14.6, rump: 6.9, chest: 7, stand: 13.4, hipF: 8.8, hipR: 9, hipL: 4.8, headF: 8.4, headU: 11.6, stride: 1.25, trotAt: 64, runAt: 64,
       low: 6, curl: { f: 11, l: 9, u: 1, yaw: 2.2 }, graze: { f: 13, u: -6 },
     },
-    size: { w: 55, h: 53 },
+    size: { w: 58, h: 53 },
     head: [9, 10.2, 8.6],
     muzzle: [6.6, 0, -3.2, 4.8, 6, 4.2],
     eye: { at: [7.6, 5.6, 1.7], out: 0.6, w: 6, h: 8 },
     ear: [-1, 7.7, 7.2, 3.6],
     leg: [3.3, 2.8],
     paw: 3,
-    side: [-17, 12.6, -23.6, 22.6, -24.8, 38, -20, 50.6, -9.6, 53.4],
-    front: [-9, 6.4, 6, -22, 7.6, 12, -32.4, 21, 10, -32, 41, 7, -20.6, 48.8, 6],
-    back: [-7.6, 13, 0, -20, 13, -2, -31, 25, -5, -31, 43, -7, -19.6, 50.6, -8],
+    side: [-18, 12, -24, 22, -24.4, 38, -19.6, 50.6, -8.4, 53.4],
+    front: [-9, 6.4, 6, -23, 7.2, 12, -35, 20.4, 10, -34.6, 41, 7, -21.8, 48.6, 6],
+    back: [-7.6, 13, 0, -21, 12, -2, -33.6, 23.6, -5, -33.8, 43, -7, -20.4, 50.4, -8],
     thick: [3.1, 3.5, 3.7, 3.5, 2.7, 1.7],
     bands: 8,
     thread: 24,
@@ -199,6 +199,13 @@ interface Living {
   /** How far the arch leans after the body and in the wind, px, and how high its hips carry it. */
   sway: S
   lift: S
+  /** How far the tail gives way as it lands, px, and how fast it fell just before. */
+  give: S
+  fell: number
+  /** How far its arch is opened to leave room for its Moon, px. */
+  room: number
+  /** Whether it is on its way or in a leap, 0 to 1. It dies away only after the swing that comes of it. */
+  stir: number
   /** How far it is laid down on the ground for sleep, 0 to 1. */
   down: number
   /** How much its back is arched, px. */
@@ -406,13 +413,23 @@ const step = (look: Look) => (k: Me, sense: KinSense) => {
   const wayS = Math.cos((o.way * Math.PI) / 2)
   o.down = ease(o.down, k.act === 'sleep' && k.at > 0.35 ? 1 : 0, k.act === 'sleep' ? 2.6 : 7)
   const down = smooth(o.down)
-  const wind = sense.wind(0.7)
+  const wind = sense.wind(0.7 + k.h / 60)
   const blow = calm ? 0 : clamp(wind.x * 0.35, -4, 4)
   const wag = calm ? 0 : k.act === 'glad' ? Math.sin(k.t * 9) * 3 : k.act === 'ask' ? Math.sin(k.t * 4) * 1.4 : k.act === 'shake' ? Math.sin(k.t * 38) * 1.6 * Math.max(0, 1 - k.at) : 0
   follow(o.sway, clamp(-k.ax * 0.008 - k.vx * 0.012, -5, 5) + blow + wag, 11, calm ? 1 : 0.5)
   // Its hips go up and down as it goes; the arch is held steady over them.
   const hips = k.p.rumpU.x
   follow(o.lift, clamp((hips - build.stand) * 0.7, -7, 3) + (k.act === 'hold' ? 1 : 0) + (k.air ? clamp(-k.vh * 0.02, -2, 2) : 0), 7, 1)
+  // As it lands its tail goes on down a little and springs back, so that there is no jerk at the thread.
+  if (k.air) o.fell = k.vh
+  else if (o.fell) {
+    if (!calm) o.give.v = clamp(o.fell, -220, 0)
+    o.fell = 0
+  } else if (o.give.v < -1 && o.give.x > -9) {
+    // It is slowed down evenly, by the muscles in it.
+    o.give.x += o.give.v * DT
+    o.give.v = Math.min(0, o.give.v + (look.thread > 20 ? BRAKE : BRAKE * 1.4) * DT)
+  } else follow(o.give, 0, 9, 1)
   // The ground may lean: then body and tail lean with it, and only the thread does not.
   const lean = clamp(sense.ground.slope.x * 0.8, -0.3, 0.3)
   const leanS = clamp(sense.ground.slope.y * 0.8, -0.3, 0.3)
@@ -430,17 +447,14 @@ const step = (look: Look) => (k: Me, sense: KinSense) => {
   put(T, 0, ox, ou, os, look.thick[0])
   const w = s * s
   const broad = z > 0 ? look.front : look.back
-  // Asleep it lies round the body on the grass and its tip comes to the front, on the side where there is room.
-  const a0 = c >= 0 && side > 0 ? Math.PI + Math.atan2(z, c) : side > 0 ? Math.PI + Math.atan2(z, c) : Math.atan2(z, c) + Math.PI
-  let from = side > 0 ? a0 : Math.PI - a0
-  if (from < 0) from += TAU
-  if (from > 1.55 * Math.PI) from -= TAU
-  const to = 1.15
-  if (from < to + 0.9) from = to + 0.9
-  // Seen from behind there is no room for that: it goes out, and comes back to its chin.
-  const back = ramp01(-z, 0.55, 0.85)
-  const ringX = build.spine * 0.5 + build.rump * 1.5
-  const ringZ = build.rump * 2.3
+  // Asleep it lies in a ring on the grass before its hips, with its far side up against them, and its Moon in the middle.
+  const headX = k.frames.head.o[0]
+  const inner = r * 1.3 + 3.2
+  const ringR = inner + look.thick[3] * SLIM
+  const bedX = Math.round(headX - side * (Math.max(look.head[1], look.head[0]) + look.thick[4] + ringR - 1))
+  /** The middle of the ring on the paper, which is that of its Moon: the ring lies a little farther to the front than its chin. */
+  const bedY = Math.round(k.frames.head.o[1] + look.head[2] - ringR + look.thick[3] * 0.9)
+  const bedS = (bedY + r * CP) / SP
   // Sitting, it holds its tail in an arch over its head, and the Moon hangs before it.
   const head = k.frames.head
   const sits = k.act === 'sit' || o.sits
@@ -473,7 +487,7 @@ const step = (look: Look) => (k: Me, sense: KinSense) => {
     const t = (i + 1) / N
     const thick = look.thick[i + 1]
     const x = mix(look.side[i * 2], broad[i * 3], w)
-    let u = mix(look.side[i * 2 + 1], broad[i * 3 + 1], w) + o.lift.x * (0.4 + 0.6 * t)
+    let u = mix(look.side[i * 2 + 1], broad[i * 3 + 1], w) + o.lift.x * (0.4 + 0.6 * t) + o.give.x * t
     // As it changes over from one side to the other it swings round behind.
     let X = x * wayX
     let S = os + broad[i * 3 + 2] * w - wayS * Math.abs(x) * 0.9 * clamp(z * 1.6, -1, 1)
@@ -492,20 +506,20 @@ const step = (look: Look) => (k: Me, sense: KinSense) => {
     X -= tips * Math.sin(lean)
     S -= tips * Math.sin(leanS)
     if (down > 0.001) {
-      const a = mix(from, to, Math.pow(t, 0.9))
-      const dx = mix(Math.cos(a) * ringX, BACK[i * 2] * build.rump, back) * side
-      const dz = mix(Math.sin(a) * ringZ, BACK[i * 2 + 1] * build.rump, back)
-      X = mix(X, dx, down)
-      S = mix(S, dz + 1, down)
-      u = mix(u, thick * 0.9, down)
+      // From its hips over the top, round outside and back before it: seen from here it is a round ring.
+      const a = 1.35 + i * 1.22
+      const y = bedY + 0.5 - Math.sin(a) * ringR
+      const low = thick * 0.9
+      const s0 = (bedY + low * CP) / SP
+      const front = Math.max(s0, (y + low * CP) / SP)
+      X = mix(X, bedX + 0.5 + side * Math.cos(a) * ringR, down)
+      S = mix(S, front, down)
+      u = mix(u, (front * SP - y) / CP, down)
     }
-    put(T, i + 1, X, u, S, thick)
+    put(T, i + 1, X, u, S, thick * mix(1, SLIM, down))
   }
 
   // ---- the Moon on its thread ----
-  // Asleep it has its Moon in the crook of its tail, against its cheek.
-  const bedX = head.o[0] - side * (look.head[1] + r + 0.6)
-  const bedS = ringZ + look.thick[3] + r * 0.4
   const b = o.bob
   const at = N * 4
   const X = T[at]
@@ -521,7 +535,7 @@ const step = (look: Look) => (k: Me, sense: KinSense) => {
     Object.assign(b, newPendulum(L, px, py, pz))
     if (o.age === 48 && !calm) b.vx = (roll(k.dice) < 0.5 ? -1 : 1) * TICK * roll(k.dice) * Math.sqrt(9.81 * L)
   } else if (calm) {
-    const low = Math.max(pz - L, r / 60)
+    const low = Math.max(pz - L, (k.floor + r) / 60)
     const lies = pz - L < low
     Object.assign(b, { px, py, pz, x: lies ? (k.x + bedX) / 60 : px, y: lies ? (k.y + bedS) / 60 : py, z: low, vx: 0, vy: 0, vz: 0, pull: 1 })
   } else {
@@ -548,10 +562,35 @@ const step = (look: Look) => (k: Me, sense: KinSense) => {
       }
       // Its tail gives way a little, and so it soon takes a swing out of it that would bring its Moon before its face.
       const wide = !on && o.crook > 0.3 && Math.hypot(b.x - px, b.y - py) / L > TICK * 1.25
-      pendulumStep(b, px, py, pz, DT, { limit: 0.38, loss: on ? 0.015 : wide ? 2.2 : 0.2, air: { x: wind.x, y: wind.y, k: on ? 0.004 : 0.02 } })
+      pendulumStep(b, px, py, pz, DT, { limit: 0.35, loss: on ? 0.015 : wide ? 2.2 : k.speed > 4 ? 0.7 : 0.2, air: { x: wind.x, y: wind.y, k: on ? 0.004 : 0.02 } })
+    }
+    // In a leap the thread hangs loose and the Moon floats. It may come near the tip of the tail, but not before or behind it
+    // as we see it, for then it would look as if it were stuck to it.
+    if (k.air) {
+      // The nearest place of the last piece of its tail.
+      const q = N * 4
+      const lx = (T[q - 4] - T[q]) / 60
+      const ly = (T[q - 3] - T[q + 1]) / 60
+      const mx = b.x - px
+      const my = (b.y - py) * SP - (b.z - pz) * CP
+      const t = clamp((mx * lx + my * ly) / (lx * lx + ly * ly + 1e-9), 0, 1)
+      const near = Math.min(L * 0.85, (r + mix(look.thick[N], look.thick[N - 1], t) + 2.6) / 60)
+      const dx = mx - lx * t
+      const dy = my - ly * t
+      const far = Math.hypot(dx, dy)
+      if (far < near && far > 1e-6) {
+        const ux = dx / far
+        const uy = dy / far
+        b.x += ux * (near - far)
+        b.z -= (uy * (near - far)) / CP
+        // What it had of speed toward the tip is gone.
+        const into = Math.min(0, (b.vx - k.vx / 60) * ux + ((b.vy - k.vy / 60) * SP - (b.vz - k.vh / 60) * CP) * uy)
+        b.vx -= into * ux
+        b.vz += (into * uy) / CP
+      }
     }
     // On the ground it lies and rolls to where the tail lays it.
-    const low = r / 60
+    const low = (k.floor + r) / 60
     if (b.z < low) {
       b.z = low
       b.vz = Math.max(0, b.vz)
@@ -574,6 +613,33 @@ const step = (look: Look) => (k: Me, sense: KinSense) => {
   const ex = b.x * 60 - k.x
   const es = b.y * 60 - k.y
   const eu = b.z * 60 - k.h
+  // On the way and after a leap its Moon swings far. The tail bends out of its way: only its tip stays, for that would move
+  // the Moon as well.
+  const swing = Math.hypot(b.x - b.px, b.y - b.py) / L + Math.hypot(b.vx, b.vy) / Math.sqrt(9.81 * L)
+  o.stir = k.speed > 4 || k.air ? Math.min(1, o.stir + 12 * DT) : swing > 0.2 ? o.stir : Math.max(0, o.stir - 0.5 * DT)
+  const air = mix(0.6, 5, Math.sqrt(o.stir))
+  if (calm || down > 0.05 || e > 0.05) o.room = 0
+  else {
+    let wide = o.room * (1 - 6 * DT)
+    const y = es * SP - eu * CP
+    for (let n = 0; n < 7; n++) {
+      let gap = 99
+      for (let i = 1; i < N - 1; i++)
+        for (let j = 0; j < 4; j++) {
+          const t = j / 4
+          const p = i * 4
+          const x = mix(T[p] - wide * ROOM[i - 1] * wayX, T[p + 4] - wide * ROOM[i] * wayX, t)
+          gap = Math.min(gap, Math.hypot(x - ex, mix(T[p + 1] + wide * SINK[i - 1], T[p + 5] + wide * SINK[i], t) - y) - mix(T[p + 3], T[p + 7], t) - r)
+        }
+      if (gap >= air) break
+      wide += air - gap
+    }
+    o.room = Math.min(wide, look.moon + 2)
+    for (let i = 0; i < N; i++) {
+      T[(i + 1) * 4] -= o.room * ROOM[i] * wayX
+      T[(i + 1) * 4 + 1] += o.room * SINK[i]
+    }
+  }
   const nx = ex
   const ny = es * SP - eu * CP
   // It keeps its whole pixel until it is well past half of one, so that it does not tremble.
@@ -637,8 +703,6 @@ const step = (look: Look) => (k: Me, sense: KinSense) => {
     }
   }
 }
-/** The tail of one that sleeps with its back to us: to the side and to the front, in sizes of its hips. */
-const BACK = [1.6, 1, 2.1, 2, 1.3, 2.9, -0.2, 3.2, -1.5, 3]
 /** Seconds that it holds its Moon before it lets go, and how far aside it does, radians. */
 const HOLD = 1.9
 const FAR = 0.36
@@ -647,6 +711,13 @@ const NOD = 5
 const WAKE = 7.4
 const DOZE = 9.6
 const SONG = 6.5
+/** How hard the falling tail is braked, px/s2: some six times the weight of what hangs on it. */
+const BRAKE = 3700
+/** How thick its tail looks as it lies in a ring. */
+const SLIM = 0.86
+/** How much each place of the tail moves outward and down to make room for the Moon. */
+const ROOM = [0.3, 0.85, 1, 0.7, 0]
+const SINK = [0.3, 0.45, 0, -0.4, 0]
 /** How far the Moon swings to either side as it ticks, radians. */
 const TICK = 0.17
 
@@ -791,15 +862,17 @@ function draw(ink: Ink, look: Look, plain: boolean, k: Me, paper: Paper) {
   if (!down) paper.part({ z: moonZ - 0.1, ramp: ink.fur, after: (p) => {
     const x1 = o.mx
     const y1 = o.my - (look.moon >> 1)
+    // Hanging still it is one straight line, without a step in it.
+    const x0 = !o.bow && Math.abs(x1 - tipX) < 1.6 && Math.hypot(o.bob.vx, o.bob.vy) < 0.006 ? x1 : tipX
     const side = x1 >= tipX ? 1 : -1
     const n = o.bow ? 6 : 1
     const line = (dx: number, c: number) => {
-      let x = tipX
+      let x = x0
       let y = tipY + 0.6
       for (let i = 1; i <= n; i++) {
         const t = i / n
         const bow = o.bow * 4 * t * (1 - t)
-        const X = mix(tipX, x1, t) + bow * side
+        const X = mix(x0, x1, t) + bow * side
         // Nothing pulls at it in a leap, so it curls as it likes, and over its Moon where it is seen.
         const Y = mix(tipY + 0.6, y1, t) - bow * 0.7
         p.streak(x, y, X, Y, (a, b) => {
@@ -866,7 +939,7 @@ function moon(ink: Ink, look: Look, plain: boolean, o: Living, paper: Paper, z: 
     const y = (s.y + 0.5 - cy) / r
     if (!litAt(phase, x, y)) return
     s.ramp = ink.gold
-    s.t += 0.12
+    s.t += 0.2
   }
   paper.part({ z, ramp: plain ? ink.brass : ink.dim, shade: 1, thin: true, ghost: low, ...(plain ? {} : { tint, after: (p: Paper) => {
     // Its dark seas.
@@ -1000,13 +1073,13 @@ function design(stage: Stage, _seed: number, own?: unknown): Design<Quad, Living
   const ink = pal()
   const look = LOOKS[stage]
   const plain = !!(own as { plain?: boolean } | undefined)?.plain
-  specs.set(ink, { ink: { K: ink.ink, W: ink.shine, w: ink.shine, c: ink.glow1, C: ink.glow2, white: ink.white, lid: ink.p.of(ink.fur, 3) } })
+  specs.set(ink, { ink: { K: ink.ink, W: ink.shine, w: ink.shine, c: ink.glow1, C: ink.glow2, white: ink.white, lid: ink.p.of(ink.fur, 5) } })
   return {
     pal: ink.p,
     size: look.size,
     plan: plan(look.build),
     make: (k) => ({
-      bob: newPendulum(look.thread / 60, k.x / 60, k.y / 60, look.side[N * 2 - 1] / 60), way: k.near, over: { x: k.near, v: 0 }, tail: new Float64Array((N + 1) * 4), sway: s0(), lift: s0(),
+      bob: newPendulum(look.thread / 60, k.x / 60, k.y / 60, look.side[N * 2 - 1] / 60), way: k.near, over: { x: k.near, v: 0 }, tail: new Float64Array((N + 1) * 4), sway: s0(), lift: s0(), give: s0(), fell: 0, room: 0, stir: 0,
       down: 0, idle: 0, sits: false, crook: 0, crookX: 0, crookU: 0, crookS: 0, arch: 0.5, age: 0, mx: 0, my: 0, mz: 0, bow: 0, front: frame(), phase: tonight(k.sense), ears: s0(), perk: 0, peek: 3 + roll(k.dice) * 3, tick: 0,
       joke: { kind: 0, n: 0, wait: 13 + roll(k.dice) * 4, t: -1, boop: -1, nose: 0, noseY: 0, reach: 0, lean: 0, cross: 0, paw: 0 }, seen: [], p: new Float64Array((N + 1) * 4),
     }),
@@ -1027,6 +1100,7 @@ export const luna: Family = {
     'In a jump the thread goes slack. The Moon and the marten fall together, so neither pulls on the other.',
     'On a slope the thread still hangs straight down. Builders use a weight on a string in the same way, to see if a wall is upright.',
     'Hold a hanging ball to your nose, let go without a push and stand quite still. It comes back and stops just short of your nose. Tickory always leans forward.',
+    'A strong wind pushes the Moon a little to one side. In still air it hangs straight down again.',
     'The Sun lights one half of the Moon. Each night we see a little more or a little less of that half.',
     'The real Moon hangs on no thread and keeps no clock. Any small weight on a thread as long as this one would swing just as slowly.',
     'The seven stars on the side of Tocturne are the Plough. Two of them point to the North Star.',

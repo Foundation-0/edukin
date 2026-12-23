@@ -8,8 +8,8 @@
  * Found later: beads of dew on its skin on mornings with dew, and a small cloud of its breath when the air is cold or
  * damp enough (`breathCloud`). The cloud rains back on it.
  */
-import { CP, DT, SP, clamp, follow, mix, roll, s0, smooth, sq, type S } from '../math'
-import { frame, hop } from '../body'
+import { CP, DT, SP, clamp, follow, mix, roll, s0, smooth, sq, wrap, type S } from '../math'
+import { aimFrame, frame, hop } from '../body'
 import { eyes, type EyeSpec, type Seen } from '../faces'
 import { Palette } from '../palette'
 import type { Frame, Paper, Spot } from '../paper'
@@ -179,7 +179,7 @@ const LOOKS: Record<Stage, Look> = {
 
 /** So much rain in seven days fills it to the brim, mm. */
 export const FULL_MM = 36
-/** How long it takes to drink itself full in the river, s, and to lose that again on a dry day, game minutes. */
+/** How long it takes to drink itself full in the river, s, and to lose that again on an ordinary dry day, game minutes. */
 const DRINK = 14
 const DRY = 300
 
@@ -187,6 +187,13 @@ const DRY = 300
 export const rainShare = (mm: number) => clamp(mm / FULL_MM, 0, 1)
 
 const vapour = (c: number) => 6.1094 * Math.exp((17.625 * c) / (243.04 + c))
+/**
+ * How quickly what it drank dries off, against an ordinary dry day (17 C, dew point 8.5 C, a light wind): 1 as quickly.
+ * Water goes into air as long as the air can hold more than it does, and wind carries the damp air away (Penman, 1948). In
+ * air that is full nothing dries.
+ */
+export const dries = (airC: number, dewPointC: number, wind: number): number =>
+  (Math.max(0, vapour(airC) - vapour(Math.min(airC, dewPointC))) * (1 + 0.54 * wind)) / ((vapour(17) - vapour(8.5)) * (1 + 0.54 * 1.6))
 /** How warm the damp breath of a kin is, C. */
 const BREATH_C = 24
 /** So much vapour too much, hPa, makes droplets too few to be seen; and so much more makes a cloud as thick as they come. */
@@ -211,6 +218,8 @@ export function breathCloud(airC: number, dewPointC: number): number {
 interface Living {
   /** What it has drunk besides the rain of the week, a share of a whole belly. */
   drunk: number
+  /** The share of the week's rain in the last step: what leaves the week while it rains is made up by the rain on its skin. */
+  week: number
   /** The share its belly is full now, eased. */
   share: number
   water: Slosh
@@ -248,6 +257,8 @@ interface Living {
   /** Its fountain: seconds since it began and since it ended (below 0: none), and what has gone up and not come back. */
   jet: number
   jetEnd: number
+  /** How far it has laid its head back for it, 0 to 1. */
+  back: number
   spent: number
   /** Its song in the rain: the bag of air under its chin, 0 to 1. */
   sac: number
@@ -267,10 +278,10 @@ const make = (look: Look, own?: unknown) => (k: Kin): Living => {
   const drunk = clamp(Number((own as { drunk?: number } | undefined)?.drunk) || 0, 0, 1)
   const [bf, bl] = look.build.belly
   return {
-    drunk, share: clamp(rainShare(k.sense.rainWeek) + drunk, 0, 1), water: newSlosh(), tank: { wx: (bl * 1.7) / 60, wy: (bf * 1.7) / 60, deep: 0.1, zeta: 0.09, steep: 0.4 },
+    drunk, week: rainShare(k.sense.rainWeek), share: clamp(rainShare(k.sense.rainWeek) + drunk, 0, 1), water: newSlosh(), tank: { wx: (bl * 1.7) / 60, wy: (bf * 1.7) / 60, deep: 0.1, zeta: 0.09, steep: 0.4 },
     fx: s0(0.2 * bl * Math.cos(k.yaw)), fu: s0(), fway: -1, fto: 0.2 * bl * Math.cos(k.yaw), fup: 0, fin: 1, fpx: 0, fpy: 0, bubble: [{ x: 0.3, u: 0 }, { x: -0.2, u: 4 }, { x: 0.05, u: 9 }],
     lx: s0(-0.24 * bl), ly: s0(0.2 * bf), lpx: 0, lpy: 99,
-    cloud: 0, cx: s0(), cy: s0(), rain: 0, dew: k.sense.dew, hicIn: 9 + roll(k.dice) * 9, hic: -1, hics: 0, puff: 0, lid: 0, pop: { t: -1, x: 0, y: 0, dx: 0 }, splash: 0, jet: -1, jetEnd: 0, spent: 0, sac: 0, sing: 0, fry: { x: 0, y: 0 },
+    cloud: 0, cx: s0(), cy: s0(), rain: 0, dew: k.sense.dew, hicIn: 9 + roll(k.dice) * 9, hic: -1, hics: 0, puff: 0, lid: 0, pop: { t: -1, x: 0, y: 0, dx: 0 }, splash: 0, jet: -1, jetEnd: 0, back: 0, spent: 0, sac: 0, sing: 0, fry: { x: 0, y: 0 },
     brow: frame(), seen: [], q: new Float64Array(12), r: new Float64Array(12),
   }
 }
@@ -307,9 +318,15 @@ const step = (look: Look) => (k: Kin<Frog, Living>, sense: KinSense) => {
 
   // ---- how full it is ----
   const wet = sense.water.depth * 60 - k.h > 1.5
-  if (wet) o.drunk += DT / DRINK
-  else o.drunk -= (DT * sense.rate) / DRY
   const rain = rainShare(sense.rainWeek)
+  if (wet) o.drunk += DT / DRINK
+  // In the rain it dries no more than a puddle does.
+  else if (sense.rain > 0) o.drunk += Math.max(0, o.week - rain)
+  else {
+    const w = sense.wind(0.25)
+    o.drunk -= ((DT * sense.rate) / DRY) * dries(sense.airC, sense.dewPointC, Math.hypot(w.x, w.y))
+  }
+  o.week = rain
   o.drunk = clamp(o.drunk, 0, 1 - rain)
   const share = rain + o.drunk
   o.share = still ? share : o.share + (share - o.share) * DT * 1.5
@@ -347,13 +364,17 @@ const step = (look: Look) => (k: Kin<Frog, Living>, sense: KinSense) => {
   }
   const goU = mix(low, Math.max(low, top), k.act === 'sleep' ? 0.05 : 0.25 + 0.7 * o.fup)
   if (still) {
-    o.fx = s0(0.3 * R[1] * Math.cos(k.yaw))
+    o.fx = s0((Math.sin(k.yaw) < -0.35 ? -0.6 : 0.3) * R[1] * Math.cos(k.yaw))
     o.fu = s0(goU)
   } else {
     // Loose in the water: when the belly stops, it goes on for a moment.
     o.fx.v -= clamp(p.pull.x, -10, 10) * 60 * 0.3 * DT
     const busy = o.hic >= 0 || k.speed > 5
-    follow(o.fx, o.fto, busy ? 5 : 1.7, 0.95)
+    // As it goes away from us its thighs close in from both sides: the fish stays between them.
+    const goes = Math.sin(k.yaw) < -0.35 && k.speed > 5
+    const open = goes ? -0.6 * R[1] * Math.cos(k.yaw) : 0
+    const gap = goes ? R[1] * 0.12 : R[1]
+    follow(o.fx, clamp(o.fto, open - gap, open + gap), busy ? 5 : 1.7, 0.95)
     if (o.fu.x > Math.max(top, low) + 1.4) {
       // Over the water it falls like anything else.
       o.fu.v = Math.max(-90, o.fu.v - 300 * DT)
@@ -422,6 +443,17 @@ const step = (look: Look) => (k: Kin<Frog, Living>, sense: KinSense) => {
   }
 
   // ---- its fountain ----
+  // It lays its head right back, so that the water leaves its mouth between its eyes and goes past none of them. When it
+  // stands aslant it turns its head to us or to the side for that. With its back to us it lays it back only so far that the
+  // two bumps of its eyes stay in its outline: else it would be a green ball.
+  o.back += ((p.spout > 0 ? 1 : 0) - o.back) * (still ? 1 : 0.2)
+  if (o.back > 0.02) {
+    const fr = k.frames.head
+    const yaw = k.head.yaw.x
+    const to = Math.sin(yaw) > 0.5 ? Math.PI / 2 : Math.sin(yaw) < -0.9 ? -Math.PI / 2 : Math.cos(yaw) > 0 ? 0 : Math.PI
+    const b = Math.round(smooth(clamp(o.back, 0, 1)) * 8) / 8
+    aimFrame(fr, yaw + wrap(to - yaw) * b, mix(fr.tip?.[0] ?? 0, to < 0 ? 0.3 : 1.05, b), (fr.tip?.[1] ?? 0) * (1 - b))
+  }
   if (p.spout > 0) {
     o.jet = o.jet < 0 ? 0 : o.jet + DT
     o.jetEnd = 0
@@ -584,7 +616,9 @@ function leg(ink: Ink, look: Look, k: Kin<Frog, Living>, paper: Paper, i: 0 | 1,
   // Hip, and ankle.
   place(chest, -bf * 0.36, bl * 0.84 * side, -bu * (0.56 - 0.25 * p.flat.x), q)
   const e = ft.x - Math.round(k.x)
-  const s = (ft.y - Math.round(k.y)) / SP
+  // Gliding in a gallop (with less motion) its feet are far apart. They stay on the paper, toes and all.
+  const south = Math.min(ft.y - Math.round(k.y), 23 - look.toe[0] * 1.12 * SP - look.toe[2])
+  const s = south / SP
   const h = ft.h + r3 * 0.9
   q[3] = e
   q[4] = s * SP - h * CP
@@ -620,7 +654,7 @@ function leg(ink: Ink, look: Look, k: Kin<Frog, Living>, paper: Paper, i: 0 | 1,
   const ly = q[4] - q[7]
   const lz = q[5] - q[8]
   const ll = Math.hypot(lx, ly, lz) || 1
-  const down = ft.h < 0.5 ? Math.round(ft.y) - Math.round(k.y) + 1 : undefined
+  const down = ft.h < 0.5 ? Math.round(south) + 1 : undefined
   paper.part({ z: footZ, ramp: ink.skin, k: 0.4, bias: dim + 0.12, shade: 0, thin: true, floor: down === undefined ? undefined : down + Math.round(tl * 0.75) })
   for (let j = -1; j <= 1; j++) {
     const a = p.dir[i] + j * mix(0.7, 0.4, hang)
@@ -651,6 +685,8 @@ function arm(ink: Ink, look: Look, k: Kin<Frog, Living>, paper: Paper, i: 0 | 1,
   const up = clamp((h[2].x / R[2] - 0.4) / 0.8, 0, 1)
   place(chest, R[0] * 0.28, R[1] * (0.66 + 0.24 * up) * side, R[2] * 0.72, q)
   place(chest, h[0].x, h[1].x, h[2].x, q, 3)
+  // On the paper, as its feet are.
+  q[4] = Math.min(q[4], 22.6 - look.toe[0] * 0.38 - look.toe[2])
   const far = Math.hypot(q[3] - q[0], q[4] - q[1], q[5] - q[2])
   // Elbows out as it stands. Closer to it as it swims, flies and lies.
   const { gait } = k.p
@@ -843,11 +879,31 @@ function inside(ink: Ink, look: Look, k: Kin<Frog, Living>, p: Paper) {
   const fx = X + o.fpx - (n >> 1)
   const fy = Y + o.fpy - (rows.length >> 1) + 1
   const letters: Record<string, number> = { o: ink.fish, O: ink.fish1, t: ink.fish2, T: ink.fish2, K: ink.fishEye }
+  const put: [number, number, number, number][] = []
+  const small: typeof put = []
+  // What lies before it: the leaf on the water and the marks on the skin.
+  const over = new Set<number>()
   for (let j = 0; j < rows.length; j++)
     for (let i = 0; i < n; i++) {
       const c = letters[rows[j][o.fway > 0 ? n - 1 - i : i]]
-      if (c && at(fx + i, fy + j, true, o.splash > 0)) p.dot(fx + i, fy + j, c)
+      if (c && at(fx + i, fy + j, true, o.splash > 0)) put.push([fx + i, fy + j, c, p.depthAt(fx + i, fy + j)])
     }
+  // Legs and arms may hide it. When so little of it is left that nobody would know it for a fish, it is behind them. The
+  // fish of the small one is two rows high: one row alone is a scratch. And as that one goes away from us its thighs meet:
+  // what comes and goes between them would only flicker.
+  const all = rows.join('').replace(/\./g, '').length
+  const share = rows.length > 2 ? 0.45 : Math.sin(k.yaw) < -0.35 && k.speed > 5 ? 2 : 0.8
+  p.atLast(() => {
+    const free = put.filter(([x, y, , z]) => p.depthAt(x, y) === z && !over.has(y * 999 + x))
+    let wide = 0
+    for (let j = 0; j < rows.length; j++) {
+      const xs = free.filter((a) => a[1] === fy + j).map((a) => a[0])
+      if (xs.length) wide = Math.max(wide, Math.max(...xs) - Math.min(...xs) + 1)
+    }
+    if (wide < 4 || free.length < all * share) return
+    for (const [x, y, c] of free) p.dot(x, y, c)
+    for (const [x, y, c, z] of small) if (p.depthAt(x, y) === z && !over.has(y * 999 + x)) p.dot(x, y, c)
+  })
   if (look.weed) {
     const x = X + Math.round(o.fry.x)
     const y = Y + Math.round(o.fry.y)
@@ -855,9 +911,7 @@ function inside(ink: Ink, look: Look, k: Kin<Frog, Living>, p: Paper) {
     p.key(y)
     const e = o.fway > 0 ? 1 : -1
     if (at(x, y, true) && at(x + 1, y, true) && at(x - 1, y, true)) {
-      p.dot(x + e, y, ink.fishEye)
-      p.dot(x, y, ink.fish1)
-      p.dot(x - e, y, ink.fish)
+      for (const [i, c] of [[e, ink.fishEye], [0, ink.fish1], [-e, ink.fish]]) small.push([x + i, y, c, p.depthAt(x + i, y)])
     }
   }
   // The leaf and its flower, on top of the water.
@@ -870,20 +924,24 @@ function inside(ink: Ink, look: Look, k: Kin<Frog, Living>, p: Paper) {
   for (let j = 0; j < pad.length; j++)
     for (let i = 0; i < pad[j].length; i++) {
       const c = green[pad[j][i]]
-      if (c && at(px + i, py + j, true, true)) p.dot(px + i, py + j, c)
+      if (!c || !at(px + i, py + j, true, true)) continue
+      p.dot(px + i, py + j, c)
+      over.add((py + j) * 999 + px + i)
     }
-  // Marks on its skin, one for each 12 mm of rain. They lean with the frog, the water does not.
+  // Marks on its skin, one for each 12 mm of rain, and a long one where the counting begins. They lean with the frog, the
+  // water does not.
   if (look.weed)
-    for (const m of [1, 2, 3])
+    for (const m of [0, 1, 2, 3])
       for (const side of [1, -1]) {
         let c = 0
         for (let i = 0; i < 6; i++) c = (mix(look.level[0], look.level[1], m / 3) + side * F[2] * LOW * R[0] * Math.sqrt(1 - c * c)) / look.build.belly[2] - 1
-        if (Math.abs(c) > 0.9) continue
+        // In a leap its belly is seen from below, and there the long one would only be in the way.
+        if (Math.abs(c) > 0.9 || (!m && Up[1] > -0.6)) continue
         place(chest, side * R[0] * Math.sqrt(1 - c * c), 0, c * R[2], scratch)
         if (F[2] * side < 0.1) continue
         const x = Math.round(scratch[0] - 0.5)
         const y = Math.round(scratch[1] - 0.5)
-        for (let i = -2; i <= 2; i++) if (at(x + i, y, true, true)) p.dot(x + i, y, ink.mark)
+        for (let i = m ? -2 : -4; i <= (m ? 2 : 4); i++) if (at(x + i, y, true, true)) (p.dot(x + i, y, ink.mark), over.add(y * 999 + x + i))
       }
 }
 const scratch = [0, 0, 0]
@@ -1132,9 +1190,12 @@ const noise = (i: number) => {
 /**
  * It squirts the water of its belly up in the air, and the water falls back on it: up and down again, as water goes.
  *
- * If the Sun stands behind the one who looks, about 42 degrees of turn away, the drops send its light back in colours.
- * This is the true bow: each drop shows the colour that belongs to its own angle between Sun, drop and eye (red 42.4
- * degrees, violet 40.4), and there is none at another hour.
+ * If the Sun stands behind the one who looks, the drops send its light back in colours. This is the true bow: it stands
+ * round the place where the shadow of the looker's head falls, and each colour has its own angle from there (violet 40.4
+ * degrees, red 42.4, outside). It is drawn a little wider than that, or there would be no room for its colours. The one who looks is
+ * a child that stands half a metre before the fountain, with its back to the Sun, and has found the height from which
+ * the bow stands in the drops. That is why it is as small as a hoop. It is there only as long as we look the same way as that child, more or less, and
+ * not with a Sun so high that the child would have to look down on it.
  */
 function fountain(ink: Ink, look: Look, k: Kin<Frog, Living>, paper: Paper, z: number) {
   const { head } = k.frames
@@ -1152,34 +1213,37 @@ function fountain(ink: Ink, look: Look, k: Kin<Frog, Living>, paper: Paper, z: n
   paper.key(y0)
   const { sun } = k.sense
   const wind = k.sense.wind(1).x * GUST * 0.05
-  // The way of the light, as the camera sees it, and the eye of somebody three metres off.
-  const b = (sun.bearing * Math.PI) / 180
+  // How far the Sun is from behind us, and how high.
+  const turn = wrap(((sun.bearing - 180) * Math.PI) / 180)
   const e = (sun.height * Math.PI) / 180
-  const sx = -Math.sin(b) * Math.cos(e)
-  const south = Math.cos(b) * Math.cos(e)
-  const sy = south * SP + Math.sin(e) * CP
-  const sz = south * CP - Math.sin(e) * SP
-  const bow = sun.height > 1 && sun.lit > 0.3 && sun.beam > 120
+  const bow = Math.abs(turn) < 0.96 && sun.height > 1 && sun.height < 52 && sun.lit > 0.3 && sun.beam > 120
   paper.key(bow ? sun.bearing + sun.height * 400 : 0)
+  // Seen from behind it, the water rises on the far side of its head.
+  if (head.F[2] < 0) z = head.o[2] - 60
   paper.part({ z, ramp: ink.mist, after: (p) => {
     const many = Math.round(52 * size)
     const life = (2 * vu) / 588.6 + 0.09
     if (bow) {
-      // Fine mist hangs round the crown of it. It is seen only where it is coloured.
-      const wide = 17 * size
-      const tall = high * 0.62
-      const cy = y0 - high * 0.8 * CP
+      // Fine mist hangs round the fountain, in a sheet across the light. It is seen only where it is coloured.
+      const D = EYE * mix(0.62, 1, clamp((size - 0.6) / 0.8, 0, 1))
       const thick = clamp(on * 1.6, 0, 1) * clamp(1 - o.jetEnd * 1.6, 0, 1)
-      for (let y = Math.floor(cy - tall); y <= cy + tall; y++)
-        for (let x = Math.floor(x0 - wide); x <= x0 + wide; x++) {
-          const rim = sq((x - x0) / wide) + sq((y - cy) / tall)
-          if (rim > 1 || y < TOP) continue
-          const v = y - cy
-          const n = Math.hypot(x - x0, v, EYE)
-          const a = (Math.acos(clamp(((x - x0) * sx + v * sy - EYE * sz) / n, -1, 1)) * 180) / Math.PI
-          const c = Math.floor(((a - 40.2) / 2.4) * ink.bow.length)
+      const crown = Math.max(TOP, y0 - high * 1.12 * CP)
+      // From the eye the crown of the bow stands so much higher than level.
+      const eye = crown + D * Math.tan(OUTER - e) * CP
+      const across = Math.cos(turn)
+      const aslant = Math.sin(turn) * SP
+      const r = Math.ceil(D * 1.1)
+      for (let y = Math.floor(crown); y <= crown + r * 1.4; y++)
+        for (let x = x0 - r; x <= x0 + r; x++) {
+          const wide = (x + 0.5 - x0) / across
+          const up = (eye - y - 0.5 - wide * aslant) / CP
+          const n = Math.hypot(wide, up, D)
+          const a = Math.acos(clamp((D * Math.cos(e) - up * Math.sin(e)) / n, -1, 1))
+          const c = Math.floor(((a - OUTER) / BAND + 1) * ink.bow.length)
           if (c < 0 || c >= ink.bow.length) continue
-          if (noise(x * 31 + y * 17 + Math.floor(T * 12) * 7) < 0.9 * thick * Math.min(1, (1 - rim) * 2.2, (y - TOP) / 9)) p.dot(x, y, ink.bow[c], true, z)
+          // How far round from its crown: the mist is thinner at its feet.
+          const round = Math.abs(Math.atan2(wide, up * Math.cos(e) + D * Math.sin(e)))
+          if (noise(x * 31 + y * 17 + Math.floor(T * 12) * 7) < 0.95 * thick * clamp((1.25 - round) * 3, 0, 1)) p.dot(x, y, ink.bow[c], true, z - 1)
         }
     }
     // The jet itself is whole as far as it is fast.
@@ -1206,10 +1270,13 @@ function fountain(ink: Ink, look: Look, k: Kin<Frog, Living>, paper: Paper, z: n
     }
   } })
 }
-/** How far off the eye is that sees the bow, px: three metres. */
-const EYE = 180
-/** The mist thins out below the upper rim of the picture. */
-const TOP = -87
+/** How far from the fountain the eye is that sees the bow, px: half a metre. */
+const EYE = 31
+/** Where the red of the bow ends, and how wide it is drawn, radians from the shadow of the eye. */
+const OUTER = (42.6 * Math.PI) / 180
+const BAND = (7.4 * Math.PI) / 180
+/** The upper rim of the picture. */
+const TOP = -84
 const DISC = [[-1, -1], [0, -1], [1, -1], [-1, 0], [0, 0], [1, 0], [-1, 1], [0, 1], [1, 1]] as const
 const RING = [[-1, -2], [0, -2], [1, -2], [2, -1], [2, 0], [2, 1], [1, 2], [0, 2], [-1, 2], [-2, 1], [-2, 0], [-2, -1]] as const
 
@@ -1238,7 +1305,7 @@ export const dew: Family = {
   late: [
     'Lean the frog and the water does not lean. A still surface is level wherever it is.',
     'When the frog stops, its water goes on for a moment. A big bowl swings more slowly than a small one: compare Plipkin and Brimbelly.',
-    'Each mark on the belly of Brimbelly is 12 millimetres of rain. Rain that fell eight days ago is not counted any more, so the water can also go down in one night.',
+    'The lowest water always stays, for the fish. Rain is counted from the long mark up on Brimbelly, and each mark is 12 millimetres. Rain that fell eight days ago is not counted any more, so the water can also go down in one night.',
     'Frogs do not drink with their mouths. They sit in the wet, and the water goes in through the skin of the belly and the thighs.',
     'When it is glad it squirts a fountain, and the water comes down on it again. All the water on Earth goes round like that: up into the air, and back as rain.',
     'Look at its fountain in the middle of the morning or of the afternoon, with the Sun behind you. Each drop sends back one colour, and together they are a rainbow.',
