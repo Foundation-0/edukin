@@ -1,226 +1,300 @@
 # How each of the eight becomes a friend
 
+For Cobblet's room below, `cave.md` still holds, with the changes named under no. 8.
+
 ## For the owner, in half a page
 
-You asked that a kin should not join at a tap, and that some should not want to at first. So a tap now only says hello. Each of the eight has its own small story, four start on the wrong foot, and what wins them is always that the child has understood something about them.
+You said the kin just starts following. So now each of the eight comes up to the child by itself, shows in ten seconds what it is like and what it is about, sets the child something to do, and only then decides to come along. A tap is only a hello.
 
-- **Fernip** (plants) has hidden in the one place your shadow falls on, and forgets where it buried its acorn while you still know.
-- **Baskling** (heat) is your best friend at once and gone at once, until it stops, stiff with cold, and you find out where its warmth comes from.
-- **Plipkin** (water) follows you gladly and says "I'm fine" when it is not, so you learn to look at its belly and build it a wet road to your door.
-- **Whifflet** (wind) pretends to be two flags on your ship, and trusts you when you see it in a brass lamp and are kind enough not to turn round.
-- **Tickory** (time and falling) *steals from you*, until you notice that it always takes two things, and that this is a question.
-- **Tuggle** (electricity and magnets) *will not let you sit beside it*, because that place belongs to a friend who is late, and you bring the friend.
-- **Harklet** (sound) *was startled by your own boots*, and comes out when your steps become a beat it can expect.
-- **Cobblet** (rocks) *has lost nothing, thank you*, and opens up when you stop helping and start asking.
+- **Fernip** (plants) races past your boots for a seed and says "MINE." It dares you to find it among fern tips, and your own long shadow gives it away. It says yes by pushing half of its little oak over to you: "OURS."
+- **Baskling** (heat) is a cold blue stone that climbs on to your boots, warms up and runs off in the middle of its own name. It challenges you to fill it up again when it stops. It says yes by staying although it could run.
+- **Plipkin** (water and skin) climbs out of the pond, bows, and spills some of itself. It asks you to get it to a door, over dry grass it cannot cross. It says yes by telling the truth for once: "Not fine."
+- **Whifflet** (wind) pretends to be two flags on your ship. It lets you send it post, but only by wind. It says yes by standing up behind you: "Somebody here."
+- **Tickory** (falling and time) hangs upside down before your face and says "You're late." It dares you to make a leaf land as fast as a stone. It says yes by being late itself and not minding.
+- **Tuggle** (magnets and electricity) walks into you, and your tin cup sticks to its horn. You have to get it off without tugging, then find out whose place you are sitting in. It says yes by sticking to your cup on purpose.
+- **Harklet** (sound) bursts up from under your boots and hides behind a stone far too small for it. It wants that noise again, "The SAME." It says yes by landing exactly on your next step.
+- **Cobblet** (rock) is a wall that stands up and says "No." It dares you to come near without its feeling you, then orders you to put a stone back where it belongs. It says yes by giving you a heap of your own.
 
-Nobody can fail. A kin may say no and leave, and next time it is there again and nothing is lost. A child who fidgets, reads badly, plays without sound or guesses wrong wins all eight. The times are real minutes: two for the first friend, ten or so for the longest. Nothing of this is built yet. First comes the painted valley you played: Fernip's story takes the place of the tap, and the cave brings in Cobblet.
+Nobody can fail, and nothing understood is ever lost. A child who reads badly, plays without sound or guesses wrong wins all eight. Cobblet's room and an older version of Fernip's scene can be played today; the rest is still paper, and no child has tried any of it. Fernip is built first, because that is the scene you missed. Then Plipkin, then what is new for Cobblet.
 
 ## The eight at a glance
 
-| Kin | A story of | Real minutes | At first |
-|---|---|---|---|
-| Fernip | hide and seek | 2 | glad |
-| Baskling | being there when the running stops | 5 | glad, then gone |
-| Plipkin | letting go, then a road | 6 to 8 | glad, follows too far |
-| Whifflet | a secret nobody says aloud | one short flight | hides: it fears being put off the ship |
-| Tickory | a thief with a question | 4 to 5 | **comes only to steal** |
-| Tuggle | a place that is taken | 3, then 2 on another evening | **the place beside it is somebody's** |
-| Harklet | a talk without words | 5 | **your boots startled it** |
-| Cobblet | quiet ground, then being asked | 3 to 5 in each half | **shuts at your steps, then will not be helped** |
+| Kin | Temper | Won by understanding that | Minutes (a guess) | Needs |
+|---|---|---|---|---|
+| Fernip | boasts, wants everything | its fern tail always goes to the Sun | 2 to 3 | the first morning |
+| Baskling | loves everybody, so nobody yet | it has no warmth of its own | 3 to 4 | nothing |
+| Plipkin | polite, says it is fine | it drinks through its skin, and dry air empties it | 3 to 4 | the pond |
+| Whifflet | says it is not there | what goes by wind must start where the wind comes from | 2, and one flight | **the ship: in no version before it** |
+| Tickory | cheeky, exact | only the air makes the leaf late | 2 to 4 | a ledge |
+| Tuggle | calm, orderly | a magnet holds a pull and lets go sideways; the place is somebody's | 3 to 5 | **Baskling must be a friend already** |
+| Harklet | jumpy, proud | sudden frightens, loud does not | 1 to 3 | gravel, sounds of steps |
+| Cobblet | grumpy, tidy | rock carries steps, sand does not; lower is older | 2 to 4 in each half | the three crystals |
 
-One valley hour is one real minute, one valley day is 24. At most two stories are open at once.
+At most two of these stories are open at once.
 
-**The finger.** Tap the ground: walk. Tap yourself: sit. Pull a thing to you: carry it. Pull from yourself: set down, pour, let fall. Tap a small thing: it opens large (below).
+**The finger.** Tap the ground: walk. Tap yourself: sit. Pull a thing to you: carry it. Pull from yourself: set down, pour, let go. Tap a small thing: it opens large.
 
 ## Rules for all
 
-1. **No trust number.** The game keeps five steps: met, misread, low point, understood, friend. *Understood* is set only by an act in the world, never by taps, gifts, days or answers.
-2. **A step is never lost.** A kin may leave. It is back at the same place at its own next hour. Its no always looks the same: it turns its side to you and takes three steps.
-3. **Wrong tries pay:** each gives something funny or true. So does being right at once: nobody misses the best scene by thinking.
-4. **Nobody is stuck.** After two wrong tries the clue opens large by itself. After four, Fernip goes and stares at it. Ask Fernip twice and it leads the child there and does half. The last act stays the child's.
-5. **Holding still is never a test, and waiting is never the price.** What counts is light, warmth, a beat, a look, a place, a question.
-6. **No kin ever needs the child to be safe.** Walk 100 units away in the worst moment, and it gets itself home, and is seen doing so. Next time it greets you as always and says no word about it.
-7. **No story holds a thing another story needs.** Hat, lantern and boots stay with the child.
-8. Every scene works with words and sound off. The one true sentence comes last.
-9. The book says once: *"Kin can tell you yes. Wild animals cannot. Watch them, keep away, and never feed, touch or carry them."*
+1. **Three beats a child can feel:** who I am, my challenge, my yes. The kin comes up by itself, in its own temper. Between challenge and yes nobody follows.
+2. **The challenge is something one does** in the living world, and it is the kin's own subject. It sets it for a reason of its own.
+3. **The yes is the kin's own decision.** The body shows it, and the words come after.
+4. **No trust number.** The game keeps only: met, understood, friend. *Understood* is set by an act in the world, never by taps, gifts, days or answers.
+5. **A step is never lost.** The child may leave at the worst moment. The kin gets itself home and is seen doing so. Next time it is there again and says no word about it.
+6. **Wrong tries pay:** each shows something funny or true. **Right at once is right,** and misses none of the best moments.
+7. **Help counts tries, never seconds.** It comes first from the kin that asked, by its own body. Then the clue opens large. Fernip may show half of it, never the answer. The last act stays the child's.
+8. **Holding still is never a test and waiting is never the price.** No clock runs against the child.
+9. **No story holds a thing another story needs.** Lantern and boots stay with the child. We say *head*, never *hat*: what an explorer wears there is their own free choice, and nothing in a scene ever uncovers it.
+10. **Words:** at most eight in a line, at most seven bubbles before the yes on any road. Every scene works with words and sound off. "Never" belongs to Tickory alone, and so does "You're late."
+11. The book says once: *"Kin can tell you yes. Wild animals cannot. Watch them, keep away, and never feed, touch or carry them."*
+
+**What the meetings teach for later play.** Fernip's paws over the eyes become the sign with which the child asks any friend for hide and seek. Baskling's looking back and waiting becomes tag.
 
 ## Clues a phone can show
 
-Outdoors one map unit is about 1.4 phone pixels, in the cave 1.7. Most deciding clues would be 10 to 25 pixels. So every one opens in the round close view that already exists for the squirrel's hollow (`nest.ts`): 80 percent of the screen wide, about 330 pixels. A tap outside closes it. The deciding act happens inside it.
+Outdoors one map unit is about 1.4 phone pixels, in the cave 1.7. What decides and is smaller than 25 pixels opens in the round close view that exists already (`closeup.ts`): 80 percent of the screen wide. A tap outside closes it.
 
 | Story | Seen in the valley | In the close view |
 |---|---|---|
-| Fernip | two bright leaves, 14 units, from the first second | not needed |
-| Plipkin | the belly, bold water line | the belly: line, fish, dry skin |
-| Whifflet | the lamp glints whenever the ears are up | your face below, two ears rising behind it |
-| Tickory | dents in the mud, in twos | two dents, one big, one small, side by side |
-| Tuggle | the pressed grass, 30 units | the print: four short legs, a tail, the points of a sail |
-| Harklet | one golden feather, 18 units, alone above the ferns | the feather, and the drip on the cliff beside it |
-| Cobblet | half a stone, 12 units | your half stone against the wall: grain, colour, tiny shells |
+| Fernip | your shadow, 82 units long; a tip that swings out of it | not needed |
+| Baskling | its colour, light against dark | not needed |
+| Plipkin | the belly with its bold water line | feet and belly skin on dark ground, the line climbing |
+| Whifflet | two flags; the lamp glints | your face in the brass, two ears rising behind it |
+| Tickory | one ring of dust or two | the falling leaf, the dust pushed aside below it |
+| Tuggle | the cup on the horn; the pressed grass | the cup on the horn; the print with the points of a sail |
+| Harklet | the whole lyre sticking out behind a small stone | the shaking strings beside a drip on the cliff |
+| Cobblet | half a stone, 12 units | your half against the wall: grain, colour, tiny shells |
 
-**Test:** a phone picture of each clue, shown for three seconds. A person who has never seen the game says what it was.
+**Two tests with people.** *Ten seconds:* show each entrance without sound and words. What is this one like? What is it about? *Supper:* an hour later, what did you do with it? The answer should have a "because" in it.
 
-## 1. Fernip. "You didn't see that."
+---
 
-**Met.** First morning, long grass by the cottage. Seven curled fern tips bow to the Sun, and between them stand two small bright leaves. The child walks by, and their long shadow slides over the tips. One curl swings round, back into the light.
+## 1. Fernip. "MINE."
 
-**Understand: your shadow is on it.** Tap that curl and the grass rustles: now it is two tufts farther on. Tap a real fern: a beetle falls off and walks away, cross. Tap a place where your shadow falls elsewhere, and the curl rises, with a squirrel under it. It sneezes. About 40 seconds.
+**It comes up.** Professor A has told what he had to tell, has got up, and is back at Tappet. He is quiet now, and stays quiet until Fernip is done. A dandelion seed comes down in the grass behind you, yours or one from the wind. Behind the rock two leaves turn like ears.
+- It shoots out in three hops, a hand's width past your boots, without a look at you.
+- It holds the seed up to the Sun. Its fern tail leans to the Sun too, by itself.
+- It notices you. Its eyes go up along you, from boots to face. The seed goes behind its back, and the white hairs stick out over its head. **"MINE."**
+- Hole, seed in, pat pat pat. One hop, right up to you, chin high, a paw on its chest. **"I'm Fernip. I remember EVERYTHING."**
+- It looks for the seed it has just buried. In the wrong place.
 
-**The turn.** It buries an acorn, pats the soil, looks left and right, sees you. *"You didn't see that."* Four seconds later it has forgotten where. It digs in the wrong place: an old button. It looks at you. You did see. Tap the dark fresh patch, and up comes the acorn, whole. *"MINE."* It buries it again and pats so hard that its elbow bumps the two leaves. It has never noticed them. Pull them: an older acorn hangs below, split, with a root. It holds it at arm's length. ***"Somebody put a TREE in it!"***
+**The challenge.** It wants to show off. It puts both paws over *its own* eyes, peeps between them. **"I hide best. Find me!"** Then it runs down into a patch of young ferns. Seven curled tips nod. One is its tail.
 
-**First shared thing.** The child taps any spot, Fernip digs, both pat. That oak stands there for the whole game. **Afterwards** it asks you where its acorns are. *True:* squirrels [miss some acorns, and some grow](https://pmc.ncbi.nlm.nih.gov/articles/PMC3960254/). It takes a winter and a spring.
+**The finger** taps the ground, and the explorer walks. The long morning shadow walks along. On a real fern it does nothing. On Fernip's tip: the tip swings round and stretches out of the shade into the Sun, and something under the leaves is dragged along, with a small "oof". Lay the shadow on it again: another pull. At the third it is out on the open grass.
 
-**The Sun must shine.** Every new game starts on a morning with three real minutes of Sun from the first moment. In 100 test starts the first day had it in at least half, and the others moved by at most four days. **The hollow tree is not Fernip's.** There an ordinary wild squirrel sleeps, and stays wild. Its forgotten acorn is the same truth met twice: if the child already knows Fernip's joke, the hollow shows it without a word.
+**Wrong tries.** Tap a real fern: a beetle falls off and walks away, cross. Tap the two bright leaves in the middle ("its ears!"): they sit fast, and a head comes up two tufts farther on, feels for its ears, both there, gone. Grab the right tip: a rustle, and it is somewhere else.
 
-## 2. Baskling. "Best friends! B..."
+**Help.** After two tries it moves to the tuft beside the path, where your shadow falls anyway. After four it hides in the shade of a clump, and the tip creeps out into the light all by itself. After six it sneezes, and the ferns shake. After eight your explorer takes a few steps, and the shadow lies right.
 
-**Met.** Morning, a rock by the stepping stones, a grey slow lizard with heavy lids. Tap: it climbs across your boots. *"You're warm. Best friends?"* Then the Sun reaches the rock. Colour climbs from feet to sail in 20 seconds, and it is off in the middle of a word.
+**The turn.** It looks at its tail, which stands happily in the Sun. **"TAIL! You told!"** Then it looks at you, for the first time without wanting anything. You find things. So it buries its best acorn *between your boots and its own*. **"You didn't see that."** Four seconds later it has forgotten where. It digs: a button. It looks at you. Tap the dark fresh patch, and up comes the acorn. **"MINE."** But quietly. It buries it again, and pats so hard that its elbow bumps the two bright leaves. Pull them: below hangs an older acorn of its own, split, with a root. It holds it at arm's length. **"Somebody put a TREE in it!"**
 
-**Misread:** it only wanted my warmth. You cannot catch it (it runs 170, you 104). It hops over the stones, looks back at you laughing, and misses the last one, by the bank: flat on its belly in water as deep as your ankle. The colour drains from below, 28 to 14 degrees in ten seconds. *"Oh. I've stopped."* It wades out by itself in slow motion and lies down on the bank stone. (Leave, and it stays there, safe. The next Sun finds it: warm again in half a minute.)
+**The yes.** It hugs the little tree. Its mouth is already saying MINE. It stops. It pushes the root end over to you, so that you both hold it. **"OURS."**
 
-**Understand: it has no warmth of its own.** Pull it to you to carry it.
-- Under dry leaves: nothing. *"That keeps warmth in. I haven't any in."* (Many children think a blanket makes heat.)
-- Under a tree: *"Nice tree. Cold tree."*
-- On a sunny rock: 14 to 21 degrees in 20 seconds. **Right.**
-- On your lap, at night or in rain: 10 to 17 in 30 seconds. **Right.** *"Where do you GET it?" "Breakfast."*
+**First thing together. "Where shall it live? You say."** Tap any spot. Fernip digs, both pat, and that oak stands there for the whole game. **"Some forgotten acorns become oaks."** From now on it walks beside you, always on your sunny side, never in your shadow.
+
+**Then, and not before,** Professor A may ask for his match, and Fernip sits behind the stone as your real partner. If it was your own seed that brought it out, he may say his "It came out for yours." If you bring him his hat during Fernip's story, he takes it and nods.
+
+**Walk off:** it goes on burying things near the rock. It keeps what was found, pulls too. *True:* squirrels miss some acorns, and some grow. Real ferns turn toward light too, but over hours. Only Fernip does it in a second, and the book says so once. In the hollow tree an ordinary squirrel sleeps, and stays wild.
+
+## 2. Baskling. "Best friends?"
+
+**It comes up.** On the path by the stepping stones lies a dark blue stone with small points. It puts out a foot. Then another. One heavy eyelid goes up half way and looks at your *boots*, as one looks at a stove. It climbs on to them, lets itself down on its whole belly, and where it touches you, blue turns to rose. **"Warm. Best friends?"** It means the boots. The other eye follows the boot upward, finds a leg, finds a face. There is somebody on top! The Sun reaches you both, and colour climbs from its feet. **"I'm Baskl..."** and it is off. From the far side, small: **"...ING! Catch me!"** On the way it said hello to a stone, a post and your shadow. It is everybody's best friend, so that means nothing yet.
+
+**The challenge** first looks like the race. You cannot catch it. It stops, looks back, waits till you nearly have it, laughs, is gone. After about fifteen seconds it looks back once too often and misses the last stepping stone: flat on its belly in ankle deep water. The colour drains from below, 28 degrees to 14. **"Oh. I've stopped."** It wades out in slow motion, lies down on the bank with its arms spread like somebody waiting for a bath, and says what it really wants: **"Doesn't count! Fill me up again!"** With what, it does not say. It thinks everybody knows.
+
+**The finger** pulls it close and carries it.
+
+**Wrong tries.** Tuck it up in dry leaves: it looks very cosy, and no colour comes. **"Cosy. Still empty."** (A blanket keeps warmth in. It has none in.) Lay it on the big flat stone, on the shady half: the legs start, the sail stays dark, it walks a small circle. **"Wrong half."** Not the stone, then. Lay it under a tree: it looks up into the leaves, politely, and stays blue.
+
+**Right.** The sunny half of the *same* stone: 14 to 21 degrees in twenty seconds. Or your lap: sit down, and pull it to you. That is right in any weather.
+
+**Help.** After two tries it stretches one arm out of the shade on to the light half, and that hand alone turns rose. After four the two halves of the stone shimmer differently. After six Fernip lies down on the warm half and falls asleep, so that there is only just room.
+
+**On a cool or grey day** nothing is lost. It gets a few steps far: "I'm Baskl..." and it stops where it is. **"...ing. Oh. I've stopped."** Then the same challenge. Now the stone never fills it, and the lap is right: about 17.7 degrees after half a minute at 12 in the air. So "full" there begins at 17.5.
 
 **The turn.** It opens its sail. On it glows a hand, yours, where you held it, for nine seconds. It twists round to see it and falls over.
 
-**First shared thing.** The race again. This time the child waits at the warm place, and Baskling, running low, comes straight there and flops. **Afterwards** every run ends at your feet.
+**The yes.** It is warm. Its legs begin to run by themselves, three steps. Then it does what it has not done before: it stops while it is warm. It comes back on foot, climbs on to your boots, turns round once and sits. **"I could run now."** It looks up, not at the boots, at your face. **"Best friends."** With a full stop.
+
+**First thing together:** the race again. You wait at the warm place, and it comes flying there and flops on your feet. On walks every run ends like that. **In tag it runs truly free,** and you catch it by thinking: it slows in the shade and after the brook. On the first evening in your lap: **"Where do you GET it?"** The explorer holds up a crust of bread.
+
+**Walk off:** it lies on the bank stone, safe. The next Sun finds it. *True:* a lizard takes its warmth from outside; you make yours from what you eat.
 
 ## 3. Plipkin. "I'm fine."
 
-**Met.** At the pond's edge a glass frog hops on to your boot, a little fish in its belly, and follows you. The easiest friend of all. Lead it on to the dry meadow. One dry hop: the water in its belly drops by a third. *"Are you all right?" "I'm fine."* **Its words say fine. Its belly does not.**
+**It comes up.** Two round eyes far out on the pond. They sink, come up nearer, sink, come up at your boots and look *up*. It climbs out. Its belly is a round glass, full to the brim, and the water in it goes on swinging after the frog has stopped. A small red fish goes round with it and is not surprised. It bows, the water runs forward, a little spills, and it straightens quickly, in the hope that nobody has seen it. One step aside, one arm out, as at a door. **"After you."** Then it points at itself, and at its belly. **"I'm Plipkin. This is Fish."**
 
-**The low point.** Second dry hop: it sits down. The water stops at the fish's back and never goes lower: the fish is always safe. *"I would come. I can't."* Turn back, or just walk on, and it hops the two hops home and slides into the pond with a plop you can hear. A friend is left behind, and that was right.
+**The challenge.** It knocks on the air with one knuckle, twice, and points up the meadow, to where people live. It has watched from the pond how one knocks and is let in. It is the politest thing it has seen. **"I want to knock. Take us?"** You walk, and it hops along. On damp ground all goes well. Then comes pale dry grass. One hop, and a third of the water in its belly is gone. **"I'm fine."** Its words say fine. Its belly does not, and Fish looks at the water line and then at you. Second dry hop: it sits down. The water stops at the fish's back and goes no lower. **"I would come. I can't."** It turns, hops the two hops home, and the eyes come up again. They look at the door.
 
-**Wrong tries.** Give it a drink: it squirts it out. *"I don't drink with THAT."* (Frogs drink through the skin.) Carry it up the meadow: the belly sinks just the same. So it is not the walking. It is the dry air.
+**The finger.** At the edge of the pond lies an old tin can with a small hole in its side. Pull it to you, dip it, and walk: it drips, and each drop makes a dark wet patch. You draw the road by walking. When you stand still, your explorer puts a thumb on the hole. The road may bend and stays wet for well over a minute. The frog hops from patch to patch behind you, and one dry hop between them is no matter.
 
-**Understand: it needs a wet road.** Dip your hat in the pond, pull from yourself to pour. A dark patch, and Plipkin is on it at once, belly rising. One dry hop between patches is fine, two are not. A hat makes five patches, and they stay dark for more than five real minutes, so nobody has to hurry. The road may bend. It ends at your step.
+**Wrong tries.** Hold the can to its mouth: it takes some, out of politeness, waits till you look away, and squirts it out in a high arc. **"I don't drink with THAT."** Carry it up the meadow: the belly sinks just the same. So it is not the hopping, it is the dry air. Pour the whole can out up there: a splendid puddle, and Plipkin at the edge of the damp ground far below, one hand over its eyes. **"What a lovely lake. Over there."** (Of these two lines only the first one earned is said.)
 
-**The turn.** You stand on your own step and the last patch is wet. Down your road comes Plipkin, brim full, and behind it in a row eleven quite ordinary frogs. It hops past you and knocks on your door, low down, though you are standing beside it. *"Somebody made a road. So we came."*
+**Nobody misses the one truth by being quick.** When it lands on the first wet patch, the round view opens by itself for two seconds: feet and belly skin on the dark ground, and the water line climbs from there. Then it closes, and the walk goes on.
 
-(No road by the next dew or rain? Then the knock comes at that dawn: *"The grass was wet. So we came."* That can take from 13 real minutes to over an hour, so it is a gift, never the way.)
+**Help.** After two tries it sits down on the edge of the damp ground, half on, half off, and the round view shows its belly: wet side, dry side. After four the can lies full in the shallow water, dripping. After six Fernip runs through the pond and leaves three wet prints on the grass. Plipkin tries each one, and looks at you.
 
-**First shared thing.** You go out together and it finds where dew lies longest. **Afterwards** it comes by itself in dew and rain, waits at the bank on dry days, and says *"Not fine"* when it is not.
+**The turn.** You stand at the door. Down your road comes Plipkin, and behind it in a row eleven quite ordinary frogs. It hops past you, over the last dry bit, by its own choice, and knocks, low down, though you are standing beside it. **"Somebody made a road. So we came."**
 
-## 4. Whifflet. The two flags
+**The yes.** That last hop has cost it a third. It begins to stand up straighter, as always. It stops. It turns its belly to you, so that you see everything. **"Not fine."** Two words, and they are true. You tip the can. The hole sits above the bottom, so there is always a last sip in it. It sits down under the drops, and the water climbs.
 
-**Met.** Two striped flags hang over the rail of the moored ship from the first minute, and nobody mentions them. Beside them, on the bow, a round brass lamp glints whenever they are up.
+**First thing together:** you go home by the road before it dries, and it shows you where the dew lies longest. From then on it comes by itself in dew and rain, waits at the bank on dry days, and says "Not fine" when it is not.
 
-**Rough start.** Tap a flag. It is pulled in, fast, and the ship looks bare until you walk away. In flight, engine on, the flags stream; engine off, they hang, for the ship drifts with the wind. One blinks. Tap: gone. It believes a hare without a ticket is put off.
+**In the painted valley there is no door yet.** There it knocks on a leg of Professor A's table, with the same words. He looks under the table, and bows.
 
-**Wrong tries.** Lay out a carrot: later its end lies politely on the rail. So it is not hungry, it is hiding. Turn round quickly: two flags, very still. Too still, for the wind is blowing.
+**Walk off:** it never goes farther than two dry hops, so it is never in trouble. The can stays where you left it. *True:* frogs drink through the skin.
 
-**Understand: it feels being looked at.** Tap the lamp. It opens large, and the explorer looks into it, away from the rail. Your own face fills the lower half, bent like in a spoon. **Behind it two ears rise.** Then two eyes. You can see it, and it does not know. On the ground that is all: it ducks. In the air, where nobody can be put off, it stays.
+## 4. Whifflet. "Nobody here."
 
-**The turn.** Look aside once more, into the lamp, while you fly. Soft steps. The ears come up on either side of your head, and its eyes meet yours in the brass. You can close the lamp and turn round, and it is gone, no harm done. Or tap your own face in the brass: you smile, and so does it. Nobody says anything. It ties its ears under its chin and takes the bow, very businesslike.
+**It comes up,** or rather it does not. Two striped flags hang over the rail of the moored ship and stand in the wind, as the grass does. You come closer. *Whip.* No flags. One paw is still on the rail. It notices, and draws it in, one toe after the other. You turn away, and two flags come up, a little farther to the left. You walk along the ship, they walk along. One stands in the wind. The other turns *against* the wind and points at you. **"Nobody here. And no Whifflet!"** The flags hold very still.
 
-**First shared thing.** Its ears jump straight up: rising air. The child steers. **Afterwards** the bow is its place. To anyone who asks you can tell, or say *"Nice flags."* *True:* [gulls mind being looked at](https://ore.exeter.ac.uk/rest/bitstreams/165750/retrieve). Looking aside is kinder.
+**The challenge.** It is afraid of people who come running, and wants to see whether you can manage without. A flat paw comes over the rail. **"Stay there!"** Then it sets an empty tin there, with one dandelion seed standing in it. **"Post goes here. By wind."**
 
-## 5. Tickory. The thief who is never late
+**The finger.** No blowing this time; the breath button rests. Pick a dandelion clock and tap yourself: your explorer kneels and holds it low. Pull from it, and a few seeds let go. Only the wind carries them. The ears tell where it comes from, as long as nobody stands closer than 45 units.
 
-**Met.** A path below a ledge as high as a room. The pebble in your hand is gone. Up there sits something dusk blue, a round weight swinging from its tail. *Tock.* The pebble lands at your feet. One valley hour later, on the stroke (one real minute), it is back for your cone. You can see it coming on the ledge, and it checks its weight first.
+**Wrong tries.** Bring it by hand: tin gone, flags gone, and the tin comes out again when you walk away. Let go on the wrong side: the seeds sail off over the meadow, and both ears look after them, longingly. Too close: they fly over the tin, and a paw snatches after them and misses.
 
-**Rough start.** Run after it. It bolts up the rock, and one boot feels odd. It has your **left sock**. (Never run, and it takes the sock on its third visit.)
+**Right:** upwind, about 40 to 80 units off. With a few seeds, 68 to 90 of 100 tries bring one in. From the lee side none ever does.
 
-**The low point.** Hide everything. It comes on the stroke, looks at the empty path, at your empty hands. The weight swings smaller and hangs still. It goes. You have won, and it is dull. (Nobody has to do this. Next stroke it is back.)
+**Help.** After two tries both ears follow your seeds with their tips. After four a paw lets one bit of white go, and one sees the line it takes away from the ship. After six Fernip runs after a seed along that line. You still have to go to the *other* end.
 
-**Understand: it is not stealing, it is asking.** The dents in the mud come in **twos**, one big, one small. Tap them: which is first? Offer one thing, and it waits, one paw out, for the second. Offer two, or go up behind the ledge and let two fall at once. *Tock.* One sound. (From two metres: pebble 0.64 seconds, cone 0.65.) Its head comes up. It brings the next pair *to you*.
+**The seed is in.** The tin goes down behind the rail, very fast. **"Thank you. Said nobody."** From now on the flags stay up when you walk by.
 
-**The turn.** Pebble and leaf: the leaf drifts down a full second late. Delight, then deep worry. Now pull the leaf **on top of** a flat stone and let go. They land together. You look at each other. ***Again.***
+**The turn, in the air.** On the next flight, engine off, the ship drifts with the wind, and the ears hang. In the round brass lamp at the bow there is a glint. Tap it: your explorer looks into it, away from the rail, and your own face fills it, bent as in a spoon. Behind it two ears rise. Two eyes. It sees that you are not looking. It does not know that you see it. Then a paw comes up, and in it, held very carefully, your seed. It has kept its post. Turn round, and it is gone, no harm done; the lamp glints again. Or tap your own face: you smile. So does it.
 
-**First shared thing:** that "again", with anything. **Afterwards** your sock drops on to your head from above. It still takes things, always in twos: one is for you. You can set a clock by it. Where it keeps them, nobody says. (The sea ledge does, much later.) *At home:* [a scrap of paper lying on a book](https://sfu.ca/physics/demos/demos-experiments/book-paper-burnaby.html), dropped flat from your knee.
+**The yes.** It takes a deep breath, more for itself than for you. **"Somebody here."** It climbs over the rail, for the first time all of it, puts the seed behind its ear, walks past you and takes the bow, very businesslike.
 
-## 6. Tuggle. The gap
+**First thing together:** its ears jump straight up: rising air. You steer in. Afterwards the bow is its place, and on the ground one can read the wind on it.
 
-**Met.** Dusk. A shaggy calf walks its ring round the meadow at one even pace and lies down in the same hollow. At its belly it leaves a gap, warm, and just right to sit in. In the grass of the gap is a print, and it is not yours: short legs, a tail, a row of points like a sail. The calf sniffs the print. Then it looks across to the stepping stones.
+**Walk off:** the two flags are there next time. *True:* many wild animals mind being looked at; looking aside is kinder. (At the ship the wind must not always come from the left, as it does in the valley today.)
 
-**Rough start.** Most will sit in it all the same. The calf breathes warm on your hat, so that the brim lifts. It noses the points of the sail beside your knee. Then it gets up, walks eight steps and lies down. With a gap. Children will laugh, and sit in that one too. Warm breath on the hat. It gets up again, walks half way to the river, stops, and looks round **for you**. It walks on only when you walk beside it. It never does more than these two moves. You are not sent away. The place is taken, and you are asked along.
+## 5. Tickory. "You're late."
 
-**Wrong try.** Stroke it on a dry evening: a tiny crackle, both jump, both look at your finger.
+**It comes up** upside down. A path under a ledge as high as a room. A round gold weight on a thread swings before your face. *Tock. Tock.* Above it a narrow dusk blue head, the wrong way up. It looks at the weight, at you, at the weight. **"You're late."** It runs down the rock, once round your boots and up again, in exactly four tocks. Your sock has slipped out of your boot, and no leg is any barer for it. On the ledge, sock over one ear: **"Tickory. Never late. Never sorry."** It pushes a pebble and a big stone over the edge together. *Tock.* One sound, one ring of dust.
 
-**The low point.** By the river, on the bank stone, sits Baskling, grey. The Sun is gone and the stones have gone cold. The calf noses it. It cannot lift it. It has no hands.
+**The challenge.** It lifts a big leaf with two claws, like something from a drain, and lets it go beside a pebble. *Tock.* The leaf rocks down a whole second later. **"Everything lands on time. Except THIS."** One leaf spoils the finest rule in the world, and it cannot bear that. **"Make it behave."**
 
-**Understand: the gap has a name.** The calf lies down right there, and the gap is open. Pull Baskling to you, set it in, step back. The calf's bare belly, 34 degrees, is the one warm place left. Colour comes up from the belly side, 12 to 20 degrees in 50 seconds. The wool stays flat: this is only the calf's warmth, going across. *"You're late." "I was busy." "You were cold." "I was busy being cold."* Tuggle gives you one small nod and breathes on your hat again. Tonight that is all.
+*From this first drop on one sees the reason:* below every falling leaf the grass bows and the dust moves aside. Below the pebble nothing does.
 
-**The turn.** The next dusk, or the next time the game is opened, whichever is first (that opening begins an hour before sunset). The calf lies down. There are **two** gaps, one on each side. One has the points of a sail. The other is exactly your size. Baskling comes running, still warm from the day, and flops into its own. And now the wool on that side slowly stands up, neat as a brush, and the calf shuts its eyes. *"Don't mention it."*
+**The finger.** At the foot of the ledge lie a pebble, a big stone, two leaves and a flat slate wider than a leaf. Tickory holds down two empty paws, close together. Pull a thing up to one paw. Pull a second to the other, or on top of the first. On the next tock it lets both go, and they land at your feet, ready for another try.
 
-**First shared thing.** You sit in yours, and the stars come out over three backs. **Afterwards** your gap is there every evening, however long you were away. *True:* a calf makes warmth from grass, a lizard hardly any. Warm air is drier, and dry wool stands up. (Cloudy evening: the gaps are there, Baskling is only lukewarm, and the wool waits for the first sunny one. In thunder all go to the cottage. If Baskling is not yet your friend, this is how you meet it.)
+**Wrong tries.** A heavier stone beside the leaf: stone and pebble always land alike, and the leaf is as late as before. Two leaves: **"Two late ones. Wonderful."** The leaf on the *pebble*: so close! They set off together, then the leaf stands on edge, slides off and sails away, and Tickory, who leaned out too far, hangs by its tail.
 
-## 7. Harklet. Who said crunch?
+**Right:** the leaf on the slate, or under it. *Tock.* One ring.
 
-**Met.** Bright day, gravel at the foot of the cliff. *Crunch, crunch.* Each step throws a small fan of dust at your boots. Something rose and gold bursts up and drops into the ferns **in front of you**. One golden feather stays standing above them. You did that, and do not know it yet. Walk on, stop. From the ferns: *"Crunch. Crunch. Cr..."* and a pebble rolls out. The same little fan of dust puffs from the leaves. Fernip lifts one foot and looks at its sole.
+**Help.** After two tries the falling leaf opens in the round view, rocking, with the dust pushed aside below it. After three a gust takes the leaves, and Tickory slaps the slate on one so that it stays, and looks elsewhere. After four it holds the slate out flat to you, and one paw stays empty. Fernip only runs after the leaves.
 
-**Misread:** somebody is making fun of me. Charge into the ferns: silence, even the crickets, an empty perch, still swinging. It sits three ferns farther on, feather up. That is the low point, and it lasts five seconds.
+**The turn.** Tickory looks at the leaf. At you. Behind it the weight swings smaller and smaller, because its tail has forgotten to push. The next tock does not come. Tickory is late.
 
-**Understand: it is not noise that frightens it, it is surprise.** Watch the feather. It jumps when your steps start, and when they stop. It hangs still while you walk on evenly, and while the cliff drips, evenly, beside it. It is not making fun of you. *It is practising the thing that startled it until it is only a sound.*
+**The yes.** It sees the still weight, and gives it no push. It climbs down, not in four tocks but like anybody, and only now the sock comes off its ear and into your hand. It sits so close that its tail lies round you both. **"I'm late. I don't mind."**
 
-**Wrong tries.** Throw seeds on the stone: they rattle, and it jumps. Walk, stop, walk, stop: jump, jump, and then a copy of exactly that, very badly.
+**First thing together:** it holds out one paw and leaves the other place to you. **"Again."** With anything. After several agains: **"Only the air made it late."** It still takes things, always in twos: one is for you.
 
-**The repair: a beat it can expect.** Walk on over the very same gravel without stopping, about eight steps. Or tap, tap, tap on the flat stone, fast or slow, as you like. After six even beats, in the next gap, comes one that is not yours. If you stop now, it goes on alone for two, and waits. Your turn. By the fourth answer it has walked out of the ferns without noticing.
+**Walk off:** each valley hour, on the stroke, the weight hangs down again. **The sock is no ransom:** pull at it at any time and it is yours, and Tickory watches with interest how it falls. *True, at home:* a scrap of paper lying on a book, dropped flat from your knee.
 
-**The turn.** It notices, stands quite still, and then opens its tail and sings. Your cottage door. A splash. *Tock.* And last, softly and perfectly: crunch, crunch. The loud things of today, those that carry as far as the cliff, and only the ones that really happened. (Sound off: each note hangs in its strings with a small picture.)
+## 6. Tuggle. "That was my horns."
 
-**First shared thing.** It calls, the cliff answers, and you choose where to stand so that the answer comes sooner. **Afterwards** it walks on the gravel in your step. It is the sound it knows best. *True:* lyrebirds learn sounds by ear, [mostly from other birds](https://theconversation.com/lyrebirds-mimicking-chainsaws-fact-or-lie-22529). Singing your day: only kin.
+**It comes up** at dusk, straight at you. A shaggy calf walks its ring round the meadow at one even pace, and you are standing on it. It has not gone round anything yet. It stops, nose to your chest, and waits for its path. On your bag hangs a small tin cup. It lifts by itself, leans toward the red horns, trembles, and *clonk.* You are now fastened to a calf. It squints up at the cup. Nobody moves. **"That was my horns. Not me."**
 
-## 8. Cobblet. "I was not looking for anything."
+**The challenge.** It wants to walk on, and it cannot bear to be pulled at. It lowers its head so that you can reach. **"Take it back. No tugging."** The round view opens on horn and cup.
 
-One story in two halves, both in the still room under the cave. `cave.md` leads on the first.
+**The finger** pulls the cup.
+- *Straight off:* your boots slide over the grass, and the calf does not move. It looks at your boots.
+- *Harder:* you sit down.
+- *Rub the wool first:* on a dry evening it crackles and stands up, both of you jump, both look at your finger. The cup stays. That was another thing altogether.
+- **Right:** push it *sideways*, along the horn and over the tip. It comes off as easily as a ring from a finger.
 
-**First half: quiet ground.** Three singing crystals wake a heap of stones, and it goes down into the dark, not pleased. Below, each step on stone makes dust hop, and the heap sinks shut by one bed. Along the water runs a strip of pale sand. On sand no dust hops. The child who walks there finds the heap open, because of *where* they walk, and need not stop or wait. It puts a paw on your boot. *"That's you. You have a small drum inside."* Now it is **met, and lets you near. It is not a friend yet.** As it turns away, you see the crack through its shell, and in one pale bed half a stone snail, cut off.
+**Help.** After two tries it turns its head a little, and the cup creeps sideways by itself. After four it rubs its horn along a post, and the cup slides nearly to the tip.
 
-**Second half: rough start.** This can follow at once or on any later day. Five heaps of sorted stones stand on the shore. Help, and lay a nice stone on one: it is carried back while you watch, grumbling. *"That one lives THERE."* By the water, half in the sand, lies one it has missed. Tap it: half a snail. Hold it out, and the shell shuts. From inside: *"I have lost nothing."*
+**It thanks you by telling you its name.** It walks its ring to the end, lies down in the middle in its hollow, and leaves a gap at its side, warm, just right to sit in. **"Tuggle. Every evening, same ring, same place."** Of course you sit in it. It breathes on you, warm, and whatever is on your head moves a little at the edge. It gets up, walks eight steps and lies down. With a gap. **"Taken."** Sit in that one too: warm breath, up, eight steps. **"Taken."** In the pressed grass is a print: four short legs, a tail, a row of points like a sail.
 
-**The low point.** One gap in the shell, one eye. Then not even the eye.
+Then it walks half way to the river, stops, and looks round *for you*. You are not sent away. You are asked along. On the bank stone sits Baskling, dark blue. The Sun is gone. The calf noses it. It has no hands. You do. Pull Baskling to you, carry it back, set it in the gap. Colour comes up from the belly side, 12 to 20 degrees in 50 seconds. **"Your place got cold."** **"So did I."** (That is Baskling.)
 
-**Understand: proud ones do not like to be helped. They like to be asked.** So do your own work. The wall by the shore shows three beds: red on top, grey, pale at the bottom. Where does this stone belong? Pull your half along the wall, in the close view.
+Help here: after two sittings the print opens large. After four the calf stands before you until you come.
 
-- **Red first.** Grit falls: no. The eye is back. **Grey:** no. A cough. A paw comes out of the shell. *"Lower."* It cannot bear to watch. *"Lower is older."* **Pale:** colour, grain and tiny shells all match.
-- **One wrong, then pale.** The eye. A silence. *"You looked twice."* And the whole face.
-- **Pale at once.** A long silence. Then the whole face comes out. *"How did you know THAT?"* Tap what told you, the colour or the tiny shells. *"Hm. Most people start at the top."*
+**The yes.** It gets up once more, and every child thinks: oh no. It walks one whole ring. Then it lies down, and now there are **two** gaps. One has the points of a sail. The other is exactly your size. It stretches out its neck, slowly, and lays its horn against your cup. *Clonk.* On purpose. **"That was me."**
 
-In each case it has now talked with you about stones, and nobody has mentioned a snail.
+**First thing together:** you sit in yours, and the stars come out over three backs. On dry evenings the wool on your side stands up, neat as a brush. **"Don't mention it."** Later, when you rub it: **"Rubbing lifts it. Dry air keeps it."** Wet hands lay it flat. The next day it walks with you, always at the same pace, and waits at corners.
 
-**The turn.** It looks at the pale bed, at your stone, at its own back. Four seconds. Then it, who shows its back to nobody, turns round and shows you its back. Press the half in. *Click.* A whole snail, across the crack. *"I was not looking for anything."* Behind it stand five heaps, every stone in this cave, sorted. **The click makes it a friend.**
+**When.** Only when Baskling is already your friend, and never before a storm. It works on any other evening, damp ones too; then the wool simply lies. Wool up *all over* with a worried face stays the sign for a storm. Here only one side stands, and the eyes are shut. No spark ever jumps between the horns.
 
-**First shared thing.** The Half Door: same crack, same pale bed. It walks there through the hill, by a dry passage just wide enough for it and far too narrow for you, and is waiting. You find where to stand, Cobblet leans. **Afterwards** it asks *you*, holding up two stones: *"Which?"* One stone of yours stays on its heap, a little crooked. *True:* lower beds are older where nothing has turned them over.
+**Walk off:** it walks its ring, the cup comes off by itself at the first corner, and Baskling wades home. Whoever has sat there twice is not told "Taken" again. *True:* a magnet holds against a straight pull and slides more easily. A calf makes warmth from grass, a lizard hardly any.
 
-**Half Door found first?** No Cobblet there. Only a row of stones sorted by colour, running into a narrow crack, the same rows as in the still room. **The falls** are too loud for its feet, so it never goes out that way. When the child has turned them off, it steps out beside them, by this door for the first time.
+## 7. Harklet. "The SAME."
+
+**It comes up** from under your boots. Bright day, a strip of gravel at the foot of the cliff. *Crunch. Crunch.* Each step throws a small fan of dust. Then the gravel before your toes explodes: rose and gold, wings, dust, a long twang like a dropped guitar. It had been bathing there. It hides behind a stone far too small for it, with the whole lyre sticking out, and the strings still shake. From behind the stone, softly: **"Crunch. Crunch. Cr..."** One eye comes round, and looks at your *boots*. **"Harklet didn't jump. The ground did."** You move one foot. It jumps.
+
+**The challenge.** Something loud sprang at it out of nowhere, and now it practises that something until it is only a sound. For that it needs you. **"Do that again. The SAME."** It points its beak at your boots, and waits.
+
+**The finger** walks across the gravel, or taps the flat stone beside it. The lyre says how it goes: frame and strings shake high at whatever was sudden, and hang still at what was expected.
+
+**Wrong tries.** Truly uneven steps: shake, shake, and then a dreadful copy: **"Crunch. Crr. Crunchcrunch. Ugh."** Be kind and creep up over the grass, without a sound: the strings tremble more and more, it turns round and round, and when you are close it bursts away past your ear, to the next stone, just as small. **"Where did you GO?"** Throw it seeds: they patter, and it jumps at each one. It eats them later, when it thinks you are not looking.
+
+**Right:** six even steps, fast or slow. **Or any pattern three times alike:** two steps, stop, two steps, stop, two steps, stop is the same, too. Who gives up and simply walks off over the gravel walks evenly, and hears it behind them, right on the beat: *crunch.*
+
+Then it turns the game round. It plays three beats, leaves the fourth place empty, and leans out to hear whether you come. Step or tap into the gap. **Three answers,** and at each it is visibly nearer, pushing its little stone along in front of it.
+
+**Help.** After two tries the strings open large beside a drip on the cliff: drip, drip, drip, and they hang still in time. After four Harklet nods the beat with its head. After six Fernip walks over the gravel, one two one two, the strings sink, and near the end it trips. Up they go.
+
+**The turn.** At the third answer it is standing in the open, beside its stone. It notices.
+
+**The yes.** For a moment it looks like a no: up it flies, on to the cliff. There it opens its tail and sings, softly and without one mistake: crunch, crunch. Yours. It looks down at your boots. Take a step, and it drops and lands beside you *exactly on your next one.* One crunch, two pairs of feet. (Take none, and after a while it does the first one for you.) **"I knew that one was coming."**
+
+**First thing together:** in the evening it sings the day, once those noises exist: a door, a splash, a tock, whatever really was loud. Then it calls, the cliff answers, and you choose where to stand. With the first loud thing you do together: **"Loud is fine. Sudden isn't."**
+
+**Walk off:** it goes back to its bath. Next time it has heard you coming: no second explosion. What it has learned of your step it keeps. *True:* lyrebirds learn sounds by ear, mostly from other birds. Singing your day: only kin.
+
+## 8. Cobblet. "No."
+
+Both halves can be played today. New are the beginning, the name, the dare and the heap.
+
+**It comes up** out of the wall. The third crystal hums. Pebbles dance on the rubble under the arch. The striped pile in the middle lights up, bed by bed, from the bottom. Four small feet. The wall stands up: a cap, a furry face, the longest yawn in the valley. **"No."** Nobody has asked anything. It pushes its cap straight. **"I'm not a door. I'm Cobblet."**
+
+**The first challenge.** It lays one paw flat on the floor. You shift your boot, and its five beds jump, one by one, from the bottom up. It is proud that nobody has ever come near it unfelt. **"I feel EVERY step. Try me."** It goes down into the dark backwards, so as to keep an eye on you, and stops once to see whether you come. A stone rolls to your feet.
+
+**The finger** only walks. On stone, dust hops at each step, and below, the heap sinks shut by one bed. On the strip of pale sand nothing hops, and it opens. The child who crosses on the sand stands before it, and it has not felt them. It looks down at its own feet, as if they had told it a lie. Then it comes up to you and lays a paw on your boot. **"That's you. You have a small drum inside."** It is met. It is not a friend yet. It turns away, and there is the crack in its shell, and in one pale bed half a stone snail. *Wrong tries and help here stay as built.*
+
+**The second challenge,** at once or on any later day. In the sand lies the other half. Hold it out, and the shell shuts. A paw comes out, turns your hand round, and points it at the wall. **"I have lost nothing. Put it back."** A stone out of its place is unbearable, and saying whose it is would be worse. The wall shows three beds: red on top, grey, pale at the bottom. Pull your half along them, in the round view.
+- **Red:** grit falls on your boots, and one eye appears in the gap. **Grey:** a cough. After the second wrong bed a paw comes out and points: **"Lower. Lower is older."**
+- **On one of its own five heaps:** it is carried back to you while you watch, at arm's length.
+- **Pale:** colour, grain and tiny shells all match. After one wrong bed: **"You looked twice."** After more: **"Hm. You kept looking."** At once: a long look, **"How did you know THAT?"**, and you tap what told you, the colour or the shells. It says nothing to that at all.
+
+**The turn.** It looks at the pale bed, at your stone, at its own back. Four seconds. Then it, who shows its back to nobody, turns round and holds still. Press the half in. *Click.*
+
+**The yes. "I was not looking for anything."** It walks along its five heaps, every stone in this cave in its place. It goes past the last one, smooths a bit of empty ground with its paw, twice, and sets down one stone: the one that rolled to your feet when it woke. **"Fine. You get a heap."**
+
+**First thing together:** you lay a second stone on it. It lies crooked. Cobblet's paw goes out, trembles, and goes back. It stays crooked for ever. Then the Half Door: the same crack, the same pale bed. It goes there through the hill, by a way far too narrow for you, and is waiting. Afterwards it asks *you*, holding up two stones: **"Which?"**
+
+**Half Door found first?** No Cobblet there. Only a row of stones sorted by colour, running into a narrow crack. **The falls** are too loud for its feet, so it does not go out that way until the child has turned them off. **Walk off:** as built and tested. If the stone from the arch was not brought down, Cobblet fetches it, grumbling. *True:* lower beds are older where nothing has turned them over.
+
+---
 
 ## What carries it, and what is missing
 
 | Kin | Exists | Missing |
 |---|---|---|
-| All | `nest.ts` close view, `play/calm.ts` | the close view for any clue; sitting, carrying, setting down; one data file for each story; saved steps (in old saves a friend stays a friend); the kin of `src/kin` living in the valley |
-| Fernip | `shadowOf`, `families/pip.ts`, `play/shy.ts` | a kin in the child's shadow; two holes, two leaves; the choice of the first morning |
-| Baskling | `bodyheat.ts`, `surface.ts`, hand print in `families/ember.ts` | the lap as a warm surface; wading out |
-| Plipkin | `slosh.ts`, `dewAt`, `rainSince` | drying as it hops; hat and patches; eleven frogs on a path |
-| Whifflet | `sock.ts`, `sky/flight.ts`, `Intent.peek` | where the child looks, as a sense; the lamp's picture |
-| Tickory | `pendulum.ts`, `bodies.ts`, game clock | two dropped at once; a leaf riding on a stone |
-| Tuggle | `lean()`, `charge.ts`, `walker.ts` | warm belly, cool wool that rises on one side; two kin lying together |
-| Harklet | `sound.ts`, `strings.ts`, `echo.ts` | steps as sounds, by ground; the beat law (tried in a small simulation); a list of the day's loud sounds |
-| Cobblet | `kin/beds.ts`, `kin/rock.ts` | see `cave.md`; a stone that belongs to one bed; the snail, half and whole |
-
-**One test plays every story** four ways: only wrong tries, right at once, walking away at the worst moment, two stories open together. Each must still reach *friend*, and none may hold a thing another needs.
+| All | `closeup.ts`, `memory.ts`, stories as rules without pictures, "paper children" that play them | speech bubbles over the kin (Professor A has them, in another copy of the valley); sitting, carrying, setting down |
+| Fernip | the whole second half, the child's true long shadow | the ten seconds, the dare, three pulls, "OURS.", a new place (his table stands on the old glade) |
+| Baskling | its warmth, the hand print | the lap as a warm surface; wading out; its body in the valley |
+| Plipkin | body, belly, one dry hop | the can, patches, drying by hops, eleven frogs, the knock |
+| Whifflet | true windsocks for ears, seeds, wind | the ship, the lamp's picture, the flight |
+| Tickory | the weight on its thread, falling things | paws that take things, a leaf that lies on a slate, moving dust |
+| Tuggle | wool and charge | cup and horn, the ring, a warm belly, two gaps, two kin lying together |
+| Harklet | strings, echo, the beat law on paper | steps as sounds, bursting out, the open beat, landing on a step |
+| Cobblet | both halves, playable | the entrance, the name, the dare, the heap |
 
 ## Order to build
 
-0. **The painted valley you can play now**, before the crystals: a tap on a kin only makes it look up and answer with its body, and nobody follows. Fernip's scene replaces its join. The frog follows unasked and turns back where the meadow is dry. The hare leaves the ground until the ship exists.
-1. **The cave with Cobblet,** both halves.
-2. **Baskling.** Its warmth is finished; carrying and sitting serve the others.
-3. **Tuggle. Then watch five children.** Do they notice the print, laugh, and walk with the calf? If anyone looks hurt when it gets up, one move is enough.
-4. **Tickory:** few new rules, much play.
-5. **Harklet,** once steps have sounds.
-6. **Plipkin's road,** with the hat, which the letters in the grass need too.
-7. **Whifflet,** with the flight.
+0. Bring Professor A's meeting and the cave together. They are two copies of the same valley today. 1. **Fernip, and show him to the owner.** 2. Plipkin. 3. What is new for Cobblet. These three are built in the painted prototype first. Then 4. **Baskling:** carrying and the lap serve the others. 5. **Tuggle,** which needs Baskling. 6. **Tickory.** 7. **Harklet,** once steps have sounds. 8. **Whifflet,** with the ship.
 
-**For the plan about playing together,** not needed here: Harklet sings your steps to itself before it goes near a stranger. Cobblet shuts, and you know the cure: tell them to ask it something.
+**One test plays every story** as: understands it, only wrong tries, right at once, walks off at the worst moment, closes the page. Each must reach *friend*, with at most seven bubbles before the yes. **Then five children.** If anyone looks hurt when Tuggle gets up, one move is enough.
 
 ## Unsure
 
-- **Run in the game's own code** (small trials outside the repo): temperatures, falls, dew, rain, Sun, the calf's belly. An hour before sunset it is sunny on 58 evenings in 100, so the wool scene must bear a cloudy one.
-- **Harklet's beat** was tried only on paper children: with beats up to 40 percent off accepted, someone whose taps wobble by a fifth gets an answer within 16 taps in 96 of 100 tries, by three tenths only in 67. Steady walking always works, in under three seconds and 78 units of gravel. Wild tapping hits by luck in 23 of 100, and that is no harm. That an even beat calms a startled bird is my own reasoning.
-- **Plipkin's patches:** two litres on half a square metre last nearly seven real minutes at noon by a plain sum. The third lost at each hop is chosen, not measured. How many hats the way needs depends on where pond and step end up: if it is more than four, move the pond.
-- In midsummer the river only slows Baskling (28 to 19 in ten seconds). It then says *"I've nearly stopped."*
-- I saw the linked pages only as search results: open them before a child reads the fact.
+- **No child has played any of this.** All minutes are guesses.
+- **Fernip can be found by luck.** In the game's own Sun and shadow, with 0.8 seconds for a pull and only the dark middle of the shadow, a simulated child who uses the shadow has it out after about 12 seconds, nine in ten within half a minute. One who only strolls about needs about 90 seconds, but three in ten do it within one minute. They still see it stretch for the Sun three times.
+- **The "Nobody" joke** may puzzle slow readers and may not translate. It is only played where misreading does no harm.
+- **"Take it back. No tugging."** is a new line, written for this plan.
+- **Harklet's rule** on simulated children: walking on 100 in 100, two steps and a stop 97, three steps and a stop 92, truly uneven steps by luck 26.
+- **Whifflet's seeds** were tried with the wind of the valley, not at the ship. **How fast a dry hop drains Plipkin** is chosen, not measured.
+- **To check before a child reads it as fact:** that an even beat calms a startled bird, and that unheard creeping frightens it more; frogs drinking through the skin; lizards warming in the Sun; ferns turning over hours; squirrels' forgotten acorns; lyrebirds. Nobody has opened the sources for this plan.
