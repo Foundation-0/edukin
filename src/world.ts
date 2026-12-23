@@ -13,7 +13,7 @@ import { chooseInteraction } from './play/priority'
 import { comeBack, leave, looking, stepLeave, type Leave } from './play/leave'
 import { FINGER_PX, around, hits, leads, press, wasTap, wayRound, type Press } from './play/finger'
 import { touchVerb } from './play/answers'
-import { LOOSE_NAMES, kinTap, sameDoing, type Doing } from './play/doing'
+import { LOOSE_NAMES, kinTap, trail, sameDoing, type Doing } from './play/doing'
 import { nameSpot } from './play/names'
 import { SELF_R, recogniser, type Gesture, type HandsWorld } from './physics/hands'
 import type { LooseKind } from './physics/bodies'
@@ -559,6 +559,8 @@ export function world(
   // hero can walk out; a hero standing on a wall steps to the nearest open ground.
   Object.assign(hero, settleOnLoad(paths, hero, () => stampBoxes(paths, blocks)))
   const partner = { x: hero.x - 32, y: hero.y + 7 }
+  /** Where the companion has just run: a tap there is still for it. */
+  const ran = trail()
   let hopEnds = 0
   /** Where the lead kin waits while someone new is welcomed, with the view on them. */
   let staying: Point | undefined
@@ -1317,7 +1319,9 @@ export function world(
     }
     return at
   }
-  const onKin = (p: Point) => companionHere() && distance(p, { x: partner.x, y: partner.y - 13 }) < 18
+  /** From a tap to the middle of the companion, or to where a finger that chases it saw it last. */
+  const ofKin = (p: Point) => Math.min(distance(p, { x: partner.x, y: partner.y - 13 }), ran.from(p, 13))
+  const onKin = (p: Point) => companionHere() && ofKin(p) < 18
   const friendAt = (p: Point, near = 16) => {
     const id = tailHere() ? tail.at(p, near) : undefined
     return tail.line.find((f) => f.id === id)
@@ -1331,7 +1335,7 @@ export function world(
     const near = distance(p, { x: hero.x, y: hero.y - 18 })
     return (
       ((!!on.t || !!on.th) && !onHero(p)) ||
-      (onKin(p) && distance(p, { x: partner.x, y: partner.y - 13 }) < near) ||
+      (onKin(p) && ofKin(p) < near) ||
       (!!mate && distance(p, { x: mate.x, y: mate.y - 12 }) < near)
     )
   }
@@ -1534,7 +1538,7 @@ export function world(
       const rivals: number[] = []
       if (th) rivals.push(distance(th, p))
       if (t) rivals.push(distance(t, p))
-      if (companionHere()) rivals.push(distance(p, { x: partner.x, y: partner.y - 13 }) - 4)
+      if (companionHere()) rivals.push(ofKin(p) - 4)
       if (mate) rivals.push(distance(p, { x: mate.x, y: mate.y - 12 }) - 4)
       // From the middle of the hero, so that a clock seen just over the hat can still be picked.
       if (onHero(p)) rivals.push(distance(p, { x: hero.x, y: hero.y - 14 }))
@@ -1545,7 +1549,7 @@ export function world(
       if (used) return fetch(used)
     }
     // How near the tap is to the middle of a kin: the companion, or a friend in the line. It is for the nearer of them.
-    const lead = onKin(p) ? distance(p, { x: partner.x, y: partner.y - 13 }) : Infinity,
+    const lead = onKin(p) ? ofKin(p) : Infinity,
       other = mate ? distance(p, { x: mate.x, y: mate.y - 12 }) : Infinity,
       ready = awaitingEvolution(g)?.id,
       who = kinTap({
@@ -2523,6 +2527,7 @@ export function world(
     if (distance(partner, lastPartner) > 40) partnerVel.vx = partnerVel.vy = 0
     Object.assign(heroWas, { x: hero.x, y: hero.y })
     Object.assign(partnerWas, { x: partner.x, y: partner.y })
+    ran.note(partner, wall)
     const keyed = dx !== 0 || dy !== 0
     const land = fields.ground(hero.x, hero.y),
       grip = land.grip

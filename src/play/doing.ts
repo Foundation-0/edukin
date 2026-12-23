@@ -78,6 +78,25 @@ export const sameDoing = (a: Doing | undefined, b: Doing | undefined) =>
   a === b ||
   (!!a && !!b && a.act === b.act && a.name === b.name && a.verb === b.verb && !!a.going === !!b.going)
 
+/** For so long, seconds, a tap is still on a kin where it was: a finger comes down where the eye saw it a moment ago. */
+export const LATE = 0.35
+/** Where a kin has been in the last moment, for a finger that is chasing one on the run. */
+export function trail() {
+  let been: { x: number; y: number; t: number }[] = []
+  return {
+    note(p: { x: number; y: number }, t: number) {
+      const last = been.at(-1)
+      // One that was put down somewhere else has not run there.
+      if (last && (t < last.t || Math.hypot(p.x - last.x, p.y - last.y) > 40)) been = []
+      been = been.filter((b) => t - b.t <= LATE)
+      been.push({ x: p.x, y: p.y, t })
+    },
+    /** How near `p` is to the nearest place it has been, `up` above its feet. */
+    from: (p: { x: number; y: number }, up: number) =>
+      been.reduce((least, b) => Math.min(least, Math.hypot(p.x - b.x, p.y - b.y + up)), Infinity),
+  }
+}
+
 /**
  * Whom a tap is for where a kin stands, once the thing in the hand and what the hand reaches for have had their turn.
  * It goes to the nearest kin. One that is ready to grow starts its moment, whatever lies behind it. Then a sign or a

@@ -10,7 +10,7 @@ import { BARE } from '../src/physics/frost'
 import { eventLog } from '../src/physics/log'
 import { H } from '../src/physics/units'
 import { REST_GAP, SETTLE } from '../src/play/calm'
-import { kinTap } from '../src/play/doing'
+import { LATE, kinTap, trail } from '../src/play/doing'
 import { UPRIGHT, braced, inFront } from '../src/play/kinlife'
 import { nameSpot } from '../src/play/names'
 import { SIT_DOWN } from '../src/play/rest'
@@ -395,4 +395,20 @@ test('the shore is sand under frost as well: slippery, and never like a path', (
   assert.equal(gripOf('sand', 0, BARE), 1)
   assert.equal(gripOf('sand', 0, white), FROST_GRIP)
   assert.equal(gripOf('path', 0, white), 1)
+})
+
+test('a finger that chases a running kin lands on it, and one that comes long after does not', () => {
+  const ran = trail()
+  assert.equal(ran.from({ x: 0, y: 0 }, 13), Infinity, 'it has not been anywhere yet')
+  // A gallop of 160 units a second to the right, drawn 60 times a second.
+  let t = 0
+  for (; t < 1; t += 1 / 60) ran.note({ x: 160 * t, y: 0 }, t)
+  const now = 160 * (t - 1 / 60),
+    seen = (ago: number) => ran.from({ x: now - 160 * ago, y: -13 }, 13)
+  assert.ok(seen(0) < 1)
+  assert.ok(seen(0.2) < 2, 'where it was when the child saw it')
+  assert.ok(seen(LATE + 0.3) > 40, 'and no longer than that')
+  // Put down somewhere else, it was never on the way there.
+  ran.note({ x: 900, y: 0 }, t)
+  assert.ok(ran.from({ x: now, y: -13 }, 13) > 700)
 })
