@@ -82,7 +82,7 @@ export const KNACKS: Record<KnackId, Knack> = {
   'soot-coat': {
     id: 'soot-coat',
     kin: 'ember',
-    name: 'Soot coat',
+    name: 'Dark coat',
     does: `${NAMES.ember} turns its darkest side to the Sun and soaks up far more of the light.`,
   },
   'sun-seeker': {
@@ -312,7 +312,7 @@ export const WONDERS: Record<WonderId, Wonder> = {
           {
             say: 'I make my own warmth from my food, all the time, and keep my inside the same.',
             fits: true,
-            back: 'A little warm spring that never runs dry! I have to borrow mine. That is why you eat so much.',
+            back: 'So your warm comes out of your lunch! I have to borrow mine. That is why you eat so much.',
             show: 'own',
           },
           {
@@ -352,7 +352,7 @@ export const WONDERS: Record<WonderId, Wonder> = {
           },
           {
             say: 'When water meets something very hot it is used up, and that is the end of it.',
-            back: 'Nothing turns into nothing. A wisp went up from the rock, so the water must be up there somewhere.',
+            back: 'Nothing turns into nothing. And it did not go all at once: the wet patch shrank little by little, so it must have gone somewhere.',
           },
         ],
       },
@@ -383,10 +383,10 @@ export const WONDERS: Record<WonderId, Wonder> = {
     id: 'warm-air-rises',
     kin: 'ember',
     title: 'Something lifted you',
-    noticed: 'You went UP! Over the hot rock the air carried you like fluff!',
+    noticed: 'You went UP! Over the warm rock the air carried you like fluff!',
     steps: [
       {
-        ask: 'The rock is hot and the air on top of it gets warmed. What does warming do to air?',
+        ask: 'The rock is warm and the air on top of it gets warmed. What does warming do to air?',
         choices: [
           {
             say: 'Its bits fly faster and push apart. The same puff takes up more room.',
@@ -399,7 +399,7 @@ export const WONDERS: Record<WonderId, Wonder> = {
           },
           {
             say: 'It gets heavier, because warmth piles up in it like sand piling up in a bucket.',
-            back: 'Then it would sink. But the fluff over the hot rock went up, not down.',
+            back: 'Then it would sink. But the fluff over the warm rock went up, not down.',
           },
         ],
       },
@@ -506,7 +506,7 @@ export const REMARKS = {
   coldrock: { kin: 'ember', say: 'Barely warm. This one is cold too.' },
   spring: {
     kin: 'ember',
-    say: 'This water was warmed deep underground. Some springs are hot enough to scald, so ask a grown-up first!',
+    say: 'That spring was warmed deep underground. Some are hot enough to scald, so ask a grown-up before you touch one!',
   },
   spent: { kin: 'ember', say: "I've no warm to spare. I'd have to fetch some first." },
   dark: {

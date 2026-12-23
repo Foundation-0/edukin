@@ -39,7 +39,7 @@ export function showAt(id: ShowId, t: number): Show {
   const k = along(t)
   switch (id) {
     case 'give':
-      return pressed(['rock', ROCK, 45], [NAMES.ember, EMBER, 10], 32, k)
+      return pressed(['rock', ROCK, 39], [NAMES.ember, EMBER, 10], 28, k)
     case 'air':
       return {
         matter: { kind: 'beside', gas: 13, solid: { temp: 10, tint: EMBER } },
@@ -52,13 +52,13 @@ export function showAt(id: ShowId, t: number): Show {
       return {
         matter: {
           kind: 'apart',
-          left: { temp: 45, tint: ROCK },
+          left: { temp: 39, tint: ROCK },
           right: { temp: 5, tint: EMBER },
         },
         labels: ['warm', 'cold'],
       }
     case 'alone':
-      return alone('rock, alone', ROCK, 45)
+      return alone('rock, alone', ROCK, 39)
     case 'wake':
       return pressed([NAMES.ember, EMBER, 34], [NAMES.dew, DEW, 9], 22, k)
     case 'slow':
@@ -74,7 +74,7 @@ export function showAt(id: ShowId, t: number): Show {
       const second = t % (2 * RUN) >= RUN
       return second
         ? pressed(['cool rock', ROCK, 10], [NAMES.ember, EMBER, 34], 15, k)
-        : pressed(['warm rock', ROCK, 45], [NAMES.ember, EMBER, 10], 32, k)
+        : pressed(['warm rock', ROCK, 39], [NAMES.ember, EMBER, 10], 28, k)
     }
     case 'level':
       return pressed(['rock', ROCK, 30], [NAMES.ember, EMBER, 16], 25, clamp(k * 1.2))

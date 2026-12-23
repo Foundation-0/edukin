@@ -6,7 +6,7 @@
 //   3. a hug at the spring's stones warms Cindrift and cools the stones, and Cindrift asks why;
 //   4. the talk: a wrong answer is tried and set aside, not marked wrong; the right ones lead to the kin telling
 //      it back and gaining a knack;
-//   5. the cold kin by the river joins once it has been hugged warm; it fills at the river and pours on the hot
+//   5. the cold kin by the river joins once it has been hugged warm; it fills at the river and pours on the warm
 //      stones, which steam and then dry themselves cooler;
 //   6. over the spring the kite is carried up;
 //   7. the close look opens and says what the bits are doing;
@@ -331,6 +331,8 @@ try {
   // Still by the spring, the next thing to wonder about: where its warmth comes from, and what to do at a real one.
   await run(2)
   assert.match(await page.locator('.say').textContent(), /^Cindrift.*deep underground.*ask a grown-up/)
+  // Heard to the end, it is said once and no more.
+  await run(4)
   // The notebook keeps the kin's own telling, and the knack that came of it.
   const notes = page.locator('.notes')
   assert.ok(await notes.isHidden())
@@ -349,8 +351,9 @@ try {
   let next = ''
   for (let i = 0; i < 14 && !next; i++) {
     await run(1)
-    next = await ev(() => document.querySelector('.say')?.textContent ?? '')
+    next = await ev(() => { const s = document.querySelector('.say'); return s && !s.hidden ? s.textContent : '' })
   }
+  assert.doesNotMatch(next, /deep underground/, 'it has said that already')
   assert.match(next, /^Cindrift.*(spring|river|rocks|stone)/, `nothing was said after the talk: ${next}`)
   // Touched with nothing to ask, it hops and calls, and nothing opens.
   await tapAt(await kinSpot(0))

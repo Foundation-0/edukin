@@ -94,6 +94,9 @@ export interface Game {
   knacks: KnackId[]
   /** The hug going on now: who with, and the pots gained and lost so far. */
   hug: { body?: Body; gained: number; lost: number; held: number }
+  /** Over all the hugs of this visit: what the kin has got from others, and what it has given to stones. */
+  got: number
+  gave: number
   /** Sunlit rocks felt lately: how warm the last dark one and the last pale one were, and how many seconds ago. */
   felt: Partial<Record<Shade, { temp: number; ago: number }>>
   /** Two rocks in one Sun that Cindrift has asked about, and whether it has asked on this visit. */
@@ -144,6 +147,9 @@ const KIN_BODY: Record<KinId, () => Body> = {
   dew: () => ({ temp: 9, mass: 5, dark: 0.2, wet: 0, bare: 0.35 }),
 }
 
+/** What dries off can be seen as a wisp only where it is warm and the air over it is a good deal cooler. */
+const steams = (b: Body, air: Air) => drying(b, air) > 0.04 && b.temp > air.air + 8
+
 export const newKin = (id: KinId, x: number, z: number, joined: boolean): Kin => ({
   id,
   x,
@@ -175,7 +181,8 @@ export const newSpring = (x: number, y: number, z: number, fed = 42): Rock => ({
   y,
   z,
   tall: 9,
-  body: { temp: fed, mass: 30, dark: 0.6, wet: 0, shaded: true },
+  // Where they have come to rest long before anybody is there to feel them.
+  body: { temp: fed - 4, mass: 30, dark: 0.6, wet: 0, shaded: true },
   dried: 0,
   fed,
 })
@@ -211,6 +218,8 @@ export const newGame = (kin: Kin[], rocks: Rock[]): Game => ({
   wonders: {},
   knacks: [],
   hug: { gained: 0, lost: 0, held: 0 },
+  got: 0,
+  gave: 0,
   felt: {},
   asked: false,
   soared: 0,
@@ -430,7 +439,7 @@ export function stepGame(
       }
       if (wet) {
         r.dried += vapour
-        if (r.fed !== undefined || drying(r.body, air) > 0.04)
+        if (steams(r.body, air))
           out.push({ kind: 'wisp', at: [r.x, r.y + r.tall, r.z] })
         // The surprise is that it goes on cooling after the last drop, so that has to have happened.
         if (r.dried > 300 && r.poured !== undefined && r.body.temp < r.poured - 1) open(g, 'wet-cools', out)
@@ -442,7 +451,7 @@ export function stepGame(
     for (const p of g.patches) {
       p.age += span
       weather(p.body, air, span)
-      if (p.body.wet > 0 && drying(p.body, air) > 0.04) out.push({ kind: 'wisp', at: [p.x, p.y + 3, p.z] })
+      if (p.body.wet > 0 && steams(p.body, air)) out.push({ kind: 'wisp', at: [p.x, p.y + 3, p.z] })
     }
     g.patches = g.patches.filter((p) => p.body.wet > 0.02 || p.body.temp - air.air > 1.5 || p.age < 4)
   }
@@ -519,8 +528,14 @@ export function stepGame(
             ? { kind: 'flow', from: target.at, to: chest(lead), pots: moved }
             : { kind: 'flow', from: chest(lead), to: target.at, pots: -moved },
         )
-      if (g.hug.gained > 45) open(g, 'warmth-moves', out)
-      if (g.hug.lost > 35 && g.wonders['warmth-moves'] && target.kind === 'rock') open(g, 'downhill', out)
+      // Short hugs count together, so a child who taps comes to the same question as one who holds.
+      if (moved > 0) {
+        g.got += moved
+        if (g.got > 45) open(g, 'warmth-moves', out)
+      } else if (g.wonders['warmth-moves'] && target.kind === 'rock') {
+        g.gave -= moved
+        if (g.gave > 35) open(g, 'downhill', out)
+      }
     } else if (has(g, 'updraft') && lead.body.temp > air.air + 2) {
       // Breathing warmth into the ground: the same rule as a hug, with the ground as the cooler thing.
       const p = patchAt(g, lead.x, footing(lead.x, lead.z), lead.z, air.air),

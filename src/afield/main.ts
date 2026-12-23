@@ -653,17 +653,23 @@ async function begin() {
   const later = (seconds: number, fn: () => void) => todo.push({ at: clock + seconds, fn })
   /** Who the words on the screen belong to: they stand over its head. */
   let speaker: Kin | undefined
+  /** The words last put over a head. */
+  let spoken = ''
+  /** How long what it says about the spring has been up, and from when on it is quiet enough for it. */
+  let springFor = 0,
+    quietFrom = 0
   function speak(id: KinId, words: string, seconds = 7) {
     if (hud.talking) return
     speaker = game.kin.find((k) => k.id === id)
+    spoken = words
     hud.say(NAMES[id], words, seconds)
   }
-  function remark(id: RemarkId, seconds?: number) {
+  function remark(id: RemarkId) {
     if (said.has(id) || hud.talking) return false
     const r = REMARKS[id]
     if (!game.kin.find((k) => k.id === r.kin)?.joined) return false
     said.add(id)
-    speak(r.kin, r.say, seconds)
+    speak(r.kin, r.say)
     return true
   }
 
@@ -1051,7 +1057,7 @@ async function begin() {
             hugGap = Math.max(0.5, wasGap)
           }
           hugTrack.until = Math.max(hugTrack.until, clock + 2.5)
-          if (has(game, 'belly-hug') && aim.kind === 'rock') remark('belly')
+          if (has(game, 'belly-hug') && aim.kind === 'rock' && !hud.saying) remark('belly')
           if (aim.kind === 'rock' && aim.rock === spring) said.add('ringed')
         }
         // A stream of warm specks from the warmer thing to the cooler one. How many, and how big, follows the
@@ -1169,7 +1175,8 @@ async function begin() {
       aim?.kind === 'rock' &&
       gap !== undefined &&
       gap < 0.6 &&
-      game.hug.held > 2
+      game.hug.held > 2 &&
+      !hud.saying
     )
       remark('level')
     // ---- Nothing new for a while, or a talk just over: a kin is curious about something it can see. ----
@@ -1247,10 +1254,22 @@ async function begin() {
       said.has('start')
     )
       remark('coldrock')
-    // The first talk was about where its own warmth came from. The spring's is the next thing to wonder about, and what
-    // to do at a real one belongs with it.
-    if (game.wonders['warmth-moves'] === 'told' && !said.has('spring') && !talking && !acting && !hud.saying && !hud.reading)
-      if (Math.hypot(hero.x - spring.x, hero.z - spring.z) < 120 && remark('spring', 9)) curious = Math.max(curious, clock + 11)
+    // Once it has felt the spring it says where that warmth comes from, and what to do at a real one. This is worth
+    // hearing to the end: if something else is said over it too soon, it comes again at the next quiet moment.
+    if (said.has('ringed') && !said.has('spring')) {
+      const { kin: who, say: words } = REMARKS.spring
+      if (hud.saying && spoken === words) {
+        springFor += dt
+        if (springFor > 5) said.add('spring')
+      } else {
+        springFor = 0
+        if (hero.grounded && !talking && !acting && !hud.saying && !hud.reading && clock > quietFrom && Math.hypot(hero.x - spring.x, hero.z - spring.z) < 120) {
+          speak(who, words, 9)
+          curious = Math.max(curious, clock + 11)
+        }
+      }
+    }
+    if (acting || talking || hud.saying) quietFrom = clock + 1
     if (hero.gliding && !wasGliding) later(1.2, () => remark('kite'))
     wasGliding = hero.gliding
     if (hv.night > 0.85) remark('night')
@@ -1309,8 +1328,8 @@ async function begin() {
           a: 0.55,
         })
       if (r.fed !== undefined) {
-        // The pool gives off mist, and more of it the cooler the air. Bubbles come up in the middle.
-        for (let i = some(clamp((r.fed - air.air) / 30) * 16, dt); i > 0; i--)
+        // The pool gives off mist, more of it the cooler the air, and none to be seen on a hot day. Bubbles come up in the middle.
+        for (let i = some(clamp((25 - air.air) / 20) * 22, dt); i > 0; i--)
           bit(r.x + around(9), r.y + 5 + rnd(3), r.z + around(3), {
             ...PALE,
             vy: 9 + rnd(8),

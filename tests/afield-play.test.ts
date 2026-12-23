@@ -43,7 +43,7 @@ import {
   type Steer,
   type Terrain,
 } from '../src/afield/play'
-import { pots } from '../src/afield/rules'
+import { LATENT, pots, weather } from '../src/afield/rules'
 import { turn } from '../src/afield/gl/math'
 import { bridges, river, riverWidth } from '../src/land'
 
@@ -384,6 +384,40 @@ test('cold water on the warm stones: they go on cooling until they are dry, and 
   assert.ok(asked <= poured - 1, `it asked at ${asked}, with ${poured} at the last drop`)
   assert.ok(dry > 5 && dry < 60, `they took ${dry} s to dry`)
   assert.ok(spring.body.temp > 35, `the spring did not warm them again: ${spring.body.temp}`)
+})
+
+test('while the stones are wet, all that the spring gives them goes off with the water, and none is lost', () => {
+  const spring = newSpring(0, 0, -30),
+    { hero, g } = setup([spring])
+  spring.body.wet = 2
+  spring.body.temp = 30
+  // The same stones with no spring under them, for the same quarter of a second.
+  const alone = structuredClone(spring.body)
+  weather(alone, calm, 0.25)
+  const given = (42 - alone.temp) * (1 - Math.exp(-0.25 / 12)) * spring.body.mass
+  g.due = 0
+  stepGame(g, hero, undefined, { act: false, soaring: false, bow: 0 }, calm, 0, () => 0)
+  close(spring.body.temp, alone.temp)
+  close((alone.wet - spring.body.wet) * LATENT, given)
+})
+
+test('a child who taps comes to the first question, and to the second, as one who holds does', () => {
+  const spring = newSpring(0, 0, -30),
+    cold = stone(0, -30, 8),
+    { hero, g } = setup([spring])
+  // A tap is a whole hug, a little over two seconds.
+  const taps = (rock: Rock, id: 'warmth-moves' | 'downhill') => {
+    g.rocks = [rock]
+    let n = 0
+    for (; n < 8 && !g.wonders[id]; n++) {
+      act(g, hero, 2.2)
+      for (let i = 0; i < 30; i++) stepGame(g, hero, undefined, { act: false, soaring: false, bow: 0 }, calm, 1 / 30, () => 0)
+    }
+    return n
+  }
+  assert.ok(taps(spring, 'warmth-moves') <= 3, 'three short hugs were not enough')
+  for (let i = 0; i < 4; i++) act(g, hero, 2.2)
+  assert.ok(taps(cold, 'downhill') <= 4, 'nor were four at a cold stone')
 })
 
 test('air rises over what is warm, and where the wind meets a slope', () => {

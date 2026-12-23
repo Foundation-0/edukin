@@ -38,7 +38,7 @@ Nothing here is taken from the stories the brief named. What is kept is the thin
 | Elements as powers, with a discipline behind them | Warmth and water are carried, never made. The discipline is the conservation law |
 | A companion whose form answers to the bond | A knack arrives when the kin can tell the idea back in its own words |
 | The teacher who shrinks the class to see inside things | "Look close" opens a round lens on whatever is in front of you and shows the bits it is made of, moving as the rules say |
-| Cards whose combinations matter more than any one card | Two kin are worth more together: one warm kin wakes a cold one; hot stone and carried water make steam and a sudden chill; warmed ground and a kite make flight |
+| Cards whose combinations matter more than any one card | Two kin are worth more together: one warm kin wakes a cold one; warm stone and carried water make a sudden chill; warmed ground and a kite make flight |
 | A spinning top that stores what you put into it | Not built yet. See "Not built" below |
 
 ## How a visit goes
@@ -48,8 +48,8 @@ There is no quest list. The loop is short and the player sets its order:
 0. **The first minute.** A new visit opens turned towards a small warm spring in the yard, with the hero facing it, so
    it sits near the middle of the first picture. Cindrift stands beside the hero looking at it, and shivers for as long as
    it is colder than the air. A soft ring pulses round the spring until the first hug of its stones. Cindrift says that it
-   looks warm. After the first talk it says where that warmth comes from (deep underground), and that some springs are hot
-   enough to scald, so one asks a grown-up first. A first hug on a stone that is no warmer than the air gets an honest small answer ("Barely warm. This one is
+   looks warm. Once it has felt it, it says where that warmth comes from (deep underground), and that some springs are hot
+   enough to scald, so one asks a grown-up before touching one. If something else is said over that line, it comes again. A first hug on a stone that is no warmer than the air gets an honest small answer ("Barely warm. This one is
    cold too."), so a wrong try teaches. A short walking tip shows at the top and fades once the hero has walked. On a
    touch screen a pale ring waits at the lower left with its knob sliding up, which is the push that walks.
 1. **Wander.** Walk, look, jump. In the air, hold jump and a kite opens. The kin stand beside the hero and a little
@@ -67,7 +67,7 @@ There is no quest list. The loop is short and the player sets its order:
    the button is let go, so what follows can be watched and the next hug does not swing it again. A stream of warm specks runs from the
    warmer thing to the cooler one, thicker and bigger when the rules move more warmth that moment. The prompt names
    both halves: "Warm stones 39° to 36°" beside Cindrift's own gauge. It stands at the foot of the stones, not in
-   a corner. Water steams off hot stone and lies as a dark patch that shrinks as it dries, and the words go on counting:
+   a corner. Water lies as a dark patch that shrinks as it dries, and the words go on counting:
    "Warm stones 38° to 23° · drying". The gauges move.
 4. **A kin wonders.** The first time something surprising happens, the kin that saw it says so, in a bubble over its own
    head, and a "?" hangs over it. Nothing stops. The question waits as long as the player likes.
@@ -111,9 +111,9 @@ and shows no count of what is left.
 | I got warm and the rock went cooler | Warmth is jiggling, and it is passed on, not made | Belly hug: more bits touching, twice as fast |
 | I could hardly move, then a hug woke me | Cold bits move slowly, and so does a body made of them | Sun seeker: the kin warm themselves when you rest |
 | That stone took my warmth instead | Warmth runs from warmer to cooler, whatever the thing is | Feel first: tells which way warmth will run before a hug |
-| Two rocks in one Sun, one hot and one not | Dark surfaces take in more of the light | Soot coat: Cindrift darkens its fur and soaks up the Sun |
-| A little water and the hot rock went cold | The fastest bits leave as vapour and take their jiggling with them | Fine mist: spray that hangs and cools the air |
-| The air over the hot rock carried you up | Warm air is spread thinner, so it floats | Updraft: warm the ground and make your own lift |
+| Two rocks in one Sun, one hot and one not | Dark surfaces take in more of the light | Dark coat: Cindrift darkens its fur and soaks up the Sun |
+| A little water and the warm rock went cold | The fastest bits leave as vapour and take their jiggling with them | Fine mist: spray that hangs and cools the air |
+| The air over the warm rock carried you up | Warm air is spread thinner, so it floats | Updraft: warm the ground and make your own lift |
 | Colours hanging in the mist | Each drop bends the Sun's colours by a different amount | Bow sense: Rillip looks to where a bow will stand |
 
 ## What is true to life, and what is not
@@ -133,8 +133,8 @@ True to life:
   the ring sinks. A unit test checks the geometry, and one was photographed in play at 15:40 with the Sun 37 degrees
   up.
 - The spring is a little warmer than a bath (42°), day and night, because its water was warmed deep in the ground. The
-  stones round it rest at 37° to 41°. Its mist is thicker the cooler the air is. There is no fire anywhere in Afield: a
-  child who copies what they see here lights nothing.
+  stones round it rest at about 33° to 40°, lowest in a cold wind. Its mist is thicker the cooler the air is, and gone on
+  a hot day. Nothing burns in Afield and nobody lights a fire, so there is none to copy.
 - The Sun, Moon, stars, air temperature, wind and rain are the classic game's almanac for the same valley and day.
 
 Simplified:
