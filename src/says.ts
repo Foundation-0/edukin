@@ -16,6 +16,8 @@ export type SayKind = 'answer' | 'news' | 'place'
 
 /** How long a nine-year-old needs to find a line and read it. */
 export const readMs = (text: string) => Math.min(9000, 1400 + 330 * text.trim().split(/\s+/).length)
+/** A line that has gone can be asked for again this long, milliseconds. After that it is about something past. */
+export const AGAIN = 45000
 /** Lines that may wait. More than this is old news: the oldest goes. */
 const WAITING = 2
 
@@ -39,6 +41,8 @@ export interface QueueHooks {
 export function createQueue(h: QueueHooks) {
   let up: (Line & { at: number }) | undefined,
     waiting: Line[] = [],
+    /** The last line that left the screen, and when it first did. The name of a place is not worth asking for. */
+    last: { text: string; gone: number } | undefined,
     off: (() => void) | undefined
   const plan = () => {
     off?.()
@@ -49,7 +53,13 @@ export function createQueue(h: QueueHooks) {
       stay = waiting.length ? read : Math.max(read, up.ms)
     off = h.after(Math.max(0, up.at + stay - h.now()), () => !h.held?.() && next())
   }
+  const left = () => {
+    if (up && up.kind !== 'place' && up.text !== last?.text) last = { text: up.text, gone: h.now() }
+  }
   const show = (line: Line) => {
+    left()
+    // Said anew, it is news again and not the echo of an old line.
+    if (line.text === last?.text) last = undefined
     up = { ...line, at: h.now() }
     h.show(line.text)
     plan()
@@ -58,6 +68,7 @@ export function createQueue(h: QueueHooks) {
   function next() {
     const line = h.asking?.() ? undefined : waiting.shift()
     if (line) return show(line)
+    left()
     off?.()
     off = up = undefined
     h.hide()
@@ -87,6 +98,27 @@ export function createQueue(h: QueueHooks) {
       plan()
     },
     next,
+    /** Something was said elsewhere, over the head of the kin, that may be asked for again just as a line can. */
+    heard(text: string) {
+      last = { text, gone: h.now() }
+    },
+    /**
+     * The child would like to hear that again. A line that is up stays for its whole time once more, one that has just
+     * gone comes back, and `text` is said whatever there was before. Nothing cuts off a kin that is talking.
+     */
+    again(text?: string) {
+      if (h.held?.()) return
+      if (up && (!text || up.text === text)) {
+        up.at = h.now()
+        return plan()
+      }
+      const line = text ?? (last && h.now() - last.gone < AGAIN ? last.text : undefined)
+      if (!line) return
+      const gone = last?.text === line ? last.gone : h.now()
+      this.say(line, 0, 'answer')
+      // However often it is asked for, it is as old as it was.
+      last = { text: line, gone }
+    },
     /**
      * The kin has done talking: the line that is up can be seen again, and has its whole time from now. With its
      * question open, news goes back to wait, and comes up when the question is gone.
@@ -104,6 +136,7 @@ export function createQueue(h: QueueHooks) {
     clear() {
       waiting = []
       if (up) next()
+      last = undefined
     },
     get text() {
       return up?.text ?? ''
@@ -151,6 +184,8 @@ export function createSays(el: HTMLElement, o: { quiet(): boolean; asked(): void
   el.addEventListener('click', () => queue.next())
   return {
     say: queue.say,
+    heard: queue.heard,
+    again: (text?: string) => queue.again(text),
     release: queue.release,
     /** Gone in the same moment, with nothing left waiting. */
     clear() {

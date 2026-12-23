@@ -81,6 +81,10 @@ export interface PlayHooks {
   heard?: (now: { gust: number; shy?: { trust: number; close: boolean } }) => void
   /** The companion says this, for those who listen to the page. Empty when it has stopped. */
   say?: (text: string) => void
+  /** It has said a sentence worth hearing again (see `again`). */
+  told?: (text: string) => void
+  /** A stroke of the child's hand: the last line comes back for whoever did not get to read it. `line`: this one. */
+  again?: (line?: string) => void
   /** The companion has begun to wonder about something, with a picture over its head, or has done with it. */
   wondering?: (on: boolean) => void
   /** The companion asks why, with the answers to pick from. Null when the question is gone. */
@@ -629,6 +633,7 @@ export function createPlayView(hooks: PlayHooks) {
     glad: cheered(GLAD_FACE.right),
     seen: (env, p, pad) => inView(env, p, pad),
     say: (text) => hooks.say?.(text),
+    heard: (text) => hooks.told?.(text),
     wonder: (on) => hooks.wondering?.(on),
     ask: (row) => hooks.choices?.(row),
     loudAt: () => calm?.loudAt ?? -1e9,
@@ -2259,6 +2264,7 @@ export function createPlayView(hooks: PlayHooks) {
     smile = Math.max(smile, GLAD_FACE.stroke)
     day.stroked(env)
     hooks.sound(glad.n === 1 ? 'purr' : 'chirp')
+    hooks.again?.(shows.again())
     return true
   }
   function tendGlad(dt: number, env: PlayEnv) {
@@ -3951,7 +3957,13 @@ export function createPlayView(hooks: PlayHooks) {
       return t ? { dist: distance(t, env.hero), kind: t.kind, key: looseKey(t) } : undefined
     },
     /** The child came to the companion (a tap, or E beside it). True when a show took that as its answer. */
-    answer: (env: PlayEnv) => shows.answer(env),
+    answer(env: PlayEnv) {
+      const wondered = shows.wondering
+      if (!shows.answer(env)) return false
+      // In the middle of its show it cannot come to be stroked, but it says again what the child may have missed.
+      if (!wondered) hooks.again?.(shows.again())
+      return true
+    },
     /**
      * A tap at a place in the valley. True when it was for a wondering kin: on it, or on the picture over its head.
      * It may still be trotting, so a finger that comes down a little behind it will do.

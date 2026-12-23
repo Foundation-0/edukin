@@ -214,6 +214,23 @@ try {
     await page.evaluate(() => document.querySelector('#notice').click())
   }
   await speaks('first')
+  // What the kin measured has gone from over its head by now. A tap on the kin brings it back, and leaves the question.
+  const retell = async (what) => {
+    const at = await page.evaluate((p) => window.edumonWorld.toScreen({ x: p.x, y: p.y - 13 }), (await look()).show)
+    await press(at.x, at.y)
+    await page.waitForFunction((t) => document.querySelector('#notice').textContent.endsWith(t), said.said, { timeout: 3000 }).catch(async () => {
+      assert.fail(`${what}: a tap on the kin did not say it again, but "${await page.locator('#notice').textContent()}"`)
+    })
+    await wait(400)
+    assert.match(await page.locator('#notice').textContent(), /^Spriglet: /, `${what}: and who said it`)
+    const line = await page.locator('#notice').boundingBox(),
+      ask = await page.locator('#kin-asks').boundingBox()
+    assert.ok(line.y >= 0 && line.y + line.height <= ask.y, `${what}: the line lies over the question`)
+    assert.equal((await look()).row.length, 3, `${what}: the question is still open`)
+    await shot(`again-${what}`)
+    await page.evaluate(() => document.querySelector('#notice').click())
+  }
+  await retell('first')
   // On a short phone, and on one held sideways, the answers keep to the foot of the screen, clear of the child.
   if (mobile) {
     for (const [width, height] of [
@@ -237,6 +254,7 @@ try {
       }
       await shot(`ask-${width}x${height}`)
       await speaks(`${width}x${height}`)
+      await retell(`${width}x${height}`)
     }
     await page.setViewportSize(view)
     await wait(1200)

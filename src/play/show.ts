@@ -101,6 +101,8 @@ export interface ShowHost {
   /** Where in the view something is, with a margin. */
   seen: (env: PlayEnv, p: Point, pad: number) => boolean
   say: (text: string) => void
+  /** A sentence worth hearing again has been said over its head. */
+  heard?: (text: string) => void
   /** The kin begins to wonder, or has done with it. */
   wonder: (on: boolean) => void
   ask: (row: AskRow | null) => void
@@ -202,6 +204,10 @@ interface Live {
   /** The hero has walked since the kin asked for a guess; and the seconds it has stood since. */
   went: boolean
   stood: number
+  /** Seconds the child has been away from where the question was asked. */
+  strayed: number
+  /** The last thing the kin said it had measured, for a child who did not get to read it. */
+  told: string
   /** Where the child stood, and for the leaves which bank that was. */
   guess?: Point
   rows: StepRow[]
@@ -236,7 +242,9 @@ const GLAD_HOP = 12
 const GUESS_WAIT = 12
 const GUESS_STAND = 1.5
 const GUESS_STAY = 5
-/** Seconds the kin waits for an answer. Then it lets the question be, and may wonder again another time. */
+/** While the child is this near to where the question was asked, it stays for as long as they like to think. */
+export const ASK_NEAR = 60
+/** Seconds the question stays once they have gone farther. Then the kin lets it be, and may wonder again another time. */
 export const ASK_WAIT = 40
 /** Half the width of a bridge as it is drawn, with room for a leaf. */
 const DECK = 34
@@ -699,6 +707,8 @@ export function createShows(host: ShowHost) {
       deeds: 0,
       went: false,
       stood: 0,
+      strayed: 0,
+      told: '',
       rows: [],
       fallen: [],
     }
@@ -1087,6 +1097,7 @@ export function createShows(host: ShowHost) {
   }
   function openRow(l: Live, env: PlayEnv) {
     l.asked = { x: env.hero.x, y: env.hero.y }
+    l.strayed = 0
     l.age = 0
     const x = explainFor(l.id, l.facts) ?? EXPLAINS[l.id]
     if (!l.left.length) {
@@ -1118,7 +1129,10 @@ export function createShows(host: ShowHost) {
       host.glad(l.body)
       lookAt(l.body, env.hero)
       const yes = confirmFor(l.id, l.facts)
-      if (yes) speak(l, yes)
+      if (yes) {
+        speak(l, yes)
+        host.heard?.(yes)
+      }
       return phase(l, 'confirm')
     }
     l.left = l.left.filter((n) => n !== i)
@@ -1213,7 +1227,8 @@ export function createShows(host: ShowHost) {
       if (l.tell) {
         // It says it when it stands where it can be read, or after a while all the same.
         if (l.coming && l.age < 6) return
-        speak(l, l.tell)
+        speak(l, (l.told = l.tell))
+        host.heard?.(l.told)
         l.tell = ''
         l.age = 0
       }
@@ -1252,7 +1267,8 @@ export function createShows(host: ShowHost) {
         // The spot is the child's to be right about, so the kin stays by the clock and does not run to one of its own.
         return run(l, plan.filter((s, i) => s.do !== 'point' && !(l.id === 'show-downwind' && s.do === 'go' && i > 0)), 'guess', env)
       }
-      if (l.age > GUESS_WAIT) offer(l)
+      // A child who has set off for a place is not called back from it.
+      if (l.age > GUESS_WAIT && !l.went) offer(l)
       return
     }
     if (l.phase === 'ask') {
@@ -1263,7 +1279,9 @@ export function createShows(host: ShowHost) {
         picked = undefined
         return answerGiven(l, i, env)
       }
-      if (l.row && l.age > ASK_WAIT) return end()
+      // The one who stays may think for as long as they like. Behind the back of one who has gone on, it closes.
+      l.strayed = distance(env.hero, l.asked ?? env.hero) > ASK_NEAR ? l.strayed + dt : 0
+      if (l.row && l.strayed > ASK_WAIT) return end()
       if (!l.row && l.tilt <= 0 && (!l.coming || l.age > 6)) openRow(l, env)
       return
     }
@@ -1330,6 +1348,15 @@ export function createShows(host: ShowHost) {
     },
     /** A show has the kin, or waits for a notice to be over: no other notice should begin. */
     showing: () => !!live || waiting,
+    /**
+     * The child's hand on a kin that has said something: the sentence stays for its whole time again. With the
+     * question open it gives back what the kin measured, for the page to say.
+     */
+    again(): string | undefined {
+      if (!live) return undefined
+      if (live.line && (live.phase === 'said' || live.phase === 'confirm' || live.phase === 'predict')) live.age = 0
+      return live.phase === 'ask' && live.row ? live.told || undefined : undefined
+    },
     /** It is wondering, and waits for the child to come. */
     get wondering() {
       return live?.phase === 'wonder'

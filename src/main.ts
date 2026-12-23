@@ -253,6 +253,7 @@ document.addEventListener(
   true,
 )
 /** The line at the bottom of the screen, one at a time, each for as long as it takes to read (says.ts). */
+const byKin = (line: string) => `${shownName(active(g))}: ${line}`
 const says = createSays(notice, {
   quiet: () => quiet,
   asked: () => g.audio && playSound('pick'),
@@ -381,6 +382,8 @@ const playView = createPlayView({
     noteShy(kin && kin.state !== 'hide' ? { x: kin.x, y: kin.y } : undefined)
   },
   say: telling.say,
+  told: (text) => says.heard(byKin(text)),
+  again: (line) => says.again(line && byKin(line)),
   wondering: telling.wonder,
   choices: (row) => {
     // The companion asks: the music asks with it.

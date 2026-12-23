@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createQueue, readMs } from '../src/says'
+import { AGAIN, createQueue, readMs } from '../src/says'
 
 /** A queue with a clock the test turns by hand. */
 function stage(held?: () => boolean, asking?: () => boolean) {
@@ -204,4 +204,62 @@ test('a line said while the kin talks waits unseen, and has its whole time once 
   q.release()
   to(70000)
   assert.equal(q.text, '')
+})
+
+test('a line that has gone comes back for a child who asks, and only while it is about something just past', () => {
+  const s = stage()
+  s.q.again()
+  assert.deepEqual(s.seen, [], 'nothing has been said yet')
+  s.q.say(LONG, 7000, 'answer')
+  s.to(8800)
+  assert.equal(s.q.text, '')
+  s.q.again()
+  assert.equal(s.q.text, LONG)
+  // Asked again while it is up, it stays for its whole time once more.
+  s.to(12000)
+  s.q.again()
+  s.to(12000 + readMs(LONG) - 10)
+  assert.equal(s.q.text, LONG)
+  s.to(12000 + readMs(LONG) + 10)
+  assert.equal(s.q.text, '')
+  // However often it is asked for, it is as old as it was.
+  s.to(readMs(LONG) + AGAIN + 10)
+  s.q.again()
+  assert.equal(s.q.text, '')
+  // The name of a place is not worth asking for, and does not take the place of what was.
+  s.q.say('Oak bark is rough.', 0, 'answer')
+  s.to(80000)
+  s.q.say('Old Mill', 2500, 'place')
+  s.to(90000)
+  s.q.again()
+  assert.equal(s.q.text, 'Oak bark is rough.')
+})
+
+test('what the kin said can be asked for again, but nothing cuts it off, and a card ends it', () => {
+  let talking = true
+  const s = stage(() => talking)
+  s.q.heard('Pip: It landed 9 steps away.')
+  s.q.again()
+  assert.equal(s.q.text, '', 'it is still saying so')
+  talking = false
+  s.q.release()
+  s.q.again()
+  assert.equal(s.q.text, 'Pip: It landed 9 steps away.')
+  s.q.clear()
+  s.q.again()
+  assert.equal(s.q.text, '', 'another card has had the screen since')
+})
+
+test('news that is asked for again does not push out the news that waits', () => {
+  const s = stage()
+  s.q.say('A page is new.', 0)
+  s.to(100)
+  s.q.say('The stones are out.', 0)
+  s.q.again()
+  s.to(100 + readMs('A page is new.') + 10)
+  assert.equal(s.q.text, 'The stones are out.')
+  s.q.again('Pip: Look!')
+  assert.equal(s.q.text, 'Pip: Look!')
+  s.to(100000)
+  assert.equal(s.seen.filter((l) => l.includes('The stones are out.')).length, 2, 'cut off before it was read, it came back')
 })

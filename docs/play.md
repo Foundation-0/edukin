@@ -340,7 +340,12 @@ There are four of these shows (`src/physics/shows.ts`):
 - One question at a time: while the kin's other question is up over its head (`src/play/askaloud.ts`) no show begins, and one
   that is only a thought is let go.
 - The question never holds the child. It goes away at once when the child picks, blows, throws or shakes something, or
-  walks off, and by itself after 40 seconds. Nothing is written down, and the kin may wonder about it another time.
+  walks off. For a child who stays near (`ASK_NEAR`) it waits for as long as they like to think. Once they have gone a
+  little farther it closes after 40 seconds. Nothing is written down, and the kin may wonder about it another time.
+- A child who has set off to show where they think a thing will happen is not called back by the next question.
+- **A tap on the kin says it again.** A line that is up stays for its whole time once more, and one that has gone in the
+  last 45 seconds comes back, with the kin's name before it if the kin had said it. While its question is open, the kin
+  gives back what it measured. It is a stroke as well, as every tap on a kin is.
 - One voice at a time: the page's own chips wait while the kin thinks or talks. Its line still answers what the child
   touches while the kin only thinks. While the kin says a sentence, the line and new sketches wait, and have their whole
   time afterwards (`src/says.ts`). While its question is open the line still answers the child, above the three answers.
