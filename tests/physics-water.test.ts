@@ -19,7 +19,7 @@ import { river, riverWidth } from '../src/land'
 import { RIVER_HEAD } from '../src/curiosity/geography'
 import { specimensOf } from '../src/living/specimens'
 
-/** The curvature of the centre line, written exactly as src/living/specimens.ts and src/world.ts write it. */
+/** The curvature of the centre line, written exactly as src/world.ts writes it. */
 const curvature = (y: number) => {
   const d1 = (river(y + 2) - river(y - 2)) / 4
   const d2 = (river(y + 6) - 2 * river(y) + river(y - 6)) / 36

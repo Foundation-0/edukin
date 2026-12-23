@@ -8,6 +8,7 @@ import { distance, home, onBridge, river, riverWidth, water, wild, type Point } 
 import { specimensOf, trailDistance } from '../src/living/specimens'
 import { shelterIndex, type Shelter } from '../src/physics/air'
 import { fieldsOf } from '../src/physics/fields'
+import { BARE } from '../src/physics/frost'
 import { H, MAP } from '../src/physics/units'
 import { mulberry32 } from '../src/physics/num'
 import { shelterFactor } from '../src/physics/air'
@@ -105,7 +106,7 @@ function air(o: { wind?: number; frost?: boolean; shelters?: Shelter[] } = {}) {
       breeze: () => ({ windFrom: 270, windSpeed: o.wind ?? 4 }),
       airC: () => 15,
       wet: () => 0,
-      frost: () => !!o.frost,
+      white: () => (o.frost ? { hoar: 1, snow: 0 } : BARE),
       riverFactor: () => 1,
       water: () => false,
       walkable: () => true,

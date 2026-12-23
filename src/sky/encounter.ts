@@ -26,7 +26,8 @@ export const islands = [
     clue: 'Balance the bell pools',
     story:
       '“Three pools, three bells. We used to hear them ring together all the way up at the lighthouse. Now listen to that wobble.”',
-    after: 'The bells ring in unison. A blue light shines through the spray.',
+    after:
+      'The bells ring as one. A blue light shines through the spray. What happens if you tap a full glass and a half-full one at home?',
     voice: '“I’ll take the window seat. I like counting rivers.”',
     intent: ['High tide', 'Ripple', 'Undertow'],
     hits: [17, 4, 9],

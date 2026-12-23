@@ -11,6 +11,8 @@ import { newGame } from '../src/game'
 import { createPlayView, type PlayEnv, type PlayHooks } from '../src/play/view'
 import { HEAD_SEEDS } from '../src/physics/heads'
 import { AIR, H } from '../src/physics/units'
+import { specimensOf } from '../src/living/specimens'
+import { answerOf } from '../src/play/answers'
 import { REGROW, chooseGust, gustStamp, headOf, type Air } from '../src/play/clocks'
 import { FIRSTS, FIRST_ORDER, isFirst } from '../src/play/firsts'
 import { FLOAT_LIFE, FLOAT_SEEN, RIVER_PACE, stepFloaters, type Floater } from '../src/play/floats'
@@ -54,7 +56,7 @@ const sitting = (trust: number, hero = { x: 24, y: 0 }): Shy => ({
 // ---------- a seed on water floats and drifts ----------
 
 test('a seed on the river floats and is carried downstream for a few seconds, then goes', () => {
-  // The air a floater reads is now the water's own current in metres a second (22 drawn units for 1 m/s).
+  // The air a floater reads is the water's own current in metres a second (22 drawn units for 1 m/s).
   const pace = RIVER_PACE / 22
   const air = {
     current: () => ({ x: 0, y: pace }),
@@ -85,9 +87,8 @@ test('a seed on the river floats and is carried downstream for a few seconds, th
   assert.equal(gone, 1)
   assert.ok(t > FLOAT_LIFE - 0.1 && t < FLOAT_LIFE + 0.1, 'afloat about ' + FLOAT_LIFE + ' s: ' + t)
   assert.ok(FLOAT_SEEN < FLOAT_LIFE)
-  // Was "more than RIVER_PACE * 1.8 in 2 s". The water now takes about a third of a second to pick a seed up
-  // (it starts at rest and is dragged up to the current's speed), so in its first 2 s it covers about 0.3 s
-  // less water than the current itself: 1.7 times the pace, not 2. The line is 1.6.
+  // The water takes about a third of a second to pick a seed up (it starts at rest and is dragged up to the
+  // current's speed), so in its first 2 s it covers about 1.7 times the pace, not 2.
   assert.ok(midY - start.y > RIVER_PACE * 1.6, 'it was moving downstream, not sinking where it fell: ' + (midY - start.y))
   // Drag takes time: a tenth of a second in, it has under half the water's speed.
   assert.ok(earlyV > 0 && earlyV < RIVER_PACE / 2, 'the water has only begun to take it at 0.1 s: ' + earlyV)
@@ -241,6 +242,13 @@ test('the friendship sketch says only what every way of joining shares', () => {
   const f = FIRSTS['first-friend']
   assert.equal(f.title, 'It trusts me')
   assert.ok(!/seed/i.test(f.saw) && !/kept still/i.test(f.saw), f.saw)
+})
+
+test('the spores sketch names no shape that one of the fungi does not have', () => {
+  const kinds = new Set(specimensOf('valley').filter((s) => answerOf(s) === 'spores').map((s) => s.taxon))
+  assert.ok(kinds.has('bracket') && kinds.size > 1, 'brackets and stalked ones: ' + [...kinds])
+  // A bracket is a shelf on a dead limb: no stalk, no cap, no toadstool.
+  assert.doesNotMatch(FIRSTS['first-spores'].saw, /toadstool|mushroom|stalk|cap\b|bracket|shelf/i)
 })
 
 // ---------- a gift of seeds is not lost on a reload ----------
@@ -619,6 +627,48 @@ test('a loose thing is picked up, one at a time, thrown by E, and a longer hold 
     half = reach(0.6),
     full = reach(1.2)
   assert.ok(toss > 25 && toss + 20 < half && half + 20 < full, `${toss} < ${half} < ${full}`)
+})
+
+test('the chip that says Throw throws just as a tap of E does', () => {
+  const thrown = (by: 'chip' | 'E') => {
+    const m = field()
+    m.view.debug.drop('pebble', 10, 2)
+    m.run(0.1)
+    m.view.interact(m.env, 'take')
+    m.run(0.5)
+    if (by === 'chip') {
+      const chip = m.view.prompt(m.env)!
+      assert.equal(chip.text, 'Throw')
+      chip.act()
+    } else {
+      m.view.interact(m.env)
+      m.view.interactUp(m.env)
+    }
+    const { speed, angle, dir } = m.facts('thrown')[0]
+    return { speed, angle, dir }
+  }
+  assert.deepEqual(thrown('chip'), thrown('E'))
+})
+
+test('a clock the shy kin was carrying when night came is whole again on its stalk', () => {
+  const m = field()
+  m.besideClock(16)
+  m.g.play.trust = 0.7
+  m.g.play.nudged = true
+  let key: string | undefined
+  for (let i = 0; i < 1200 && !key; i++) {
+    m.run(0.1)
+    key = m.view.debug.state().carried
+  }
+  assert.ok(key, 'it fetches a clock for the child')
+  const head = () => m.view.debug.clocks().find((c) => c.key === key)?.head
+  assert.equal(head(), 'bare', 'the head is off its stalk while the kin has it')
+  m.env.sky.daylight = false
+  m.run(5)
+  m.env.sky.daylight = true
+  m.run(0.5)
+  assert.equal(m.g.play.blown[key], undefined, 'nobody blew it')
+  assert.equal(head(), 'clock')
 })
 
 test('a tap somewhere lobs the thing there, a tap on the hero lets it fall, and a tap on the thing walks over to it', () => {

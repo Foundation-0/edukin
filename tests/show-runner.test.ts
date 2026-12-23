@@ -8,10 +8,11 @@ import { EXPLAINS, LINES, steps } from '../src/physics/say'
 import { SHOW_FIRST_AFTER, SHOW_FORGET, SHOW_GAP, SHOW_WAIT } from '../src/physics/shows'
 import { H } from '../src/physics/units'
 import { REST_GAP } from '../src/play/calm'
+import { specimensOf } from '../src/living/specimens'
 import { restorePlay } from '../src/play/save'
-import type { AskRow } from '../src/play/show'
+import { ASK_WAIT, type AskRow } from '../src/play/show'
 import { createPlayView, type PlayEnv, type PlayHooks } from '../src/play/view'
-import { distance } from '../src/land'
+import { distance, river } from '../src/land'
 
 // The companion's own small experiments as the play view runs them (src/play/show.ts), with no screen: open ground,
 // the valley's real dandelions, and a steady wind from the west.
@@ -24,6 +25,7 @@ function meadow(o: { reduced?: boolean; alone?: boolean } = {}) {
   g.team.push({ ...(g.team[0] ?? {}), id: 'pip' } as (typeof g.team)[number])
   const said: string[] = [],
     thinks: boolean[] = [],
+    sketches: string[] = [],
     told: { kin: string; id: string; line: string }[] = []
   let row: AskRow | null = null
   const view = createPlayView({
@@ -31,7 +33,7 @@ function meadow(o: { reduced?: boolean; alone?: boolean } = {}) {
     persist: () => {},
     sound: () => {},
     befriended: () => {},
-    first: () => {},
+    first: (id) => sketches.push(id),
     say: (t) => said.push(t),
     wondering: (on) => thinks.push(on),
     choices: (r) => (row = r),
@@ -95,7 +97,7 @@ function meadow(o: { reduced?: boolean; alone?: boolean } = {}) {
     .sort((a, b) => distance(a, env.hero) - distance(b, env.hero))[0]
   env.hero = { x: c.x - 50, y: c.y + 30 }
   env.partner = { x: env.hero.x - 30, y: env.hero.y }
-  return { g, view, env, step, until, show, said, thinks, told, clock: c, row: () => row as AskRow | null }
+  return { g, view, env, step, until, show, said, thinks, sketches, told, clock: c, row: () => row as AskRow | null }
 }
 const landed = (n = 1): Fact => ({ kind: 'landed', t: 1, id: n, what: 'seed', by: 'hero', x: 0, y: 0, far: 60 })
 
@@ -142,11 +144,10 @@ test('a wonder nobody answers fades, is not counted, and comes back after the ga
   assert.deepEqual(m.said, [])
   m.env.log.push(landed(1))
   m.env.log.push(landed(2))
-  // The gap of 90 seconds is one budget for everything loud now (src/play/calm.ts), counted from start to start. From
-  // the end of one to the start of the next there are 45 seconds of quiet at the least.
+  // Everything loud shares one budget (src/play/calm.ts): 90 seconds from start to start, and 45 of quiet after each. A
+  // show leaves its whole gap after it is over besides.
   const again = m.until(() => m.show(), SHOW_GAP + 5, 'it wonders again')
-  assert.ok(faded + again > SHOW_GAP - 2, `${faded + again} s after the first began`)
-  assert.ok(again > REST_GAP, `${again} s after it was over`)
+  assert.ok(again > SHOW_GAP - 2 && again > REST_GAP, `${again} s after it was over`)
   // Walking off ends it at once.
   m.env.hero = { x: m.env.hero.x + 260, y: m.env.hero.y }
   m.step(2)
@@ -371,6 +372,83 @@ test('by a tree both seeds are let go in the same wind', () => {
   }
 })
 
+test('what the child has met is remembered on a windy day, when the event log holds nothing but seeds of the wind', () => {
+  const m = meadow()
+  m.env.log.push(landed(1))
+  m.step(40)
+  m.env.log.push(landed(2))
+  for (let s = 0; s < 40; s++) {
+    m.step(60)
+    for (let i = 0; i < 20; i++) m.env.log.push({ ...landed(100 + i), by: 'wind' })
+  }
+  assert.ok(m.env.log.all().every((f) => f.by !== 'hero'), 'the log has moved on')
+  m.until(() => m.show(), SHOW_FIRST_AFTER, 'the kin still knows')
+  assert.equal(m.show()!.id, 'show-downwind')
+})
+
+test('the kin thinks a seed through in the wind that is coming, not in the wind of the moment', () => {
+  const m = meadow()
+  const tree = { x: m.env.hero.x + 60, y: m.env.hero.y - 40, r: 12, h: 9, porosity: 0.35 },
+    // Six seconds of good wind, and then three with hardly any. A seed is in the air for five.
+    blows = (t: number) => t % 9 < 6,
+    air = (clock: () => number): PlayEnv['fields'] => ({
+      ...m.env.fields,
+      wind: (x, y) => ({
+        x: (blows(clock()) ? 4 : 0.3) * (x > tree.x && x < tree.x + 100 && Math.abs(y - tree.y) < 30 ? 0.2 : 1),
+        y: 0,
+      }),
+    })
+  m.env.ground = { trees: [tree], rocks: [], curve: () => 0, clear: () => true, route: (_, to) => [to], ahead: air }
+  m.env.fields = air(() => m.env.sim)
+  for (const start of [0, 1, 2, 3, 4, 5, 6, 7, 8]) {
+    m.step(60 * start)
+    m.until(() => m.view.show('show-lee', m.env), 30, 'there is a time for it')
+    m.step(60)
+    m.view.answer(m.env)
+    const from = m.env.sim
+    m.until(() => m.show()?.line, 70, 'it says what it measured')
+    const shown = m.env.log.since(from).filter((f) => f.by === 'show'),
+      went = shown.filter((f) => f.kind === 'released'),
+      down = shown.filter((f) => f.kind === 'landed')
+    assert.deepEqual([went.length, down.length], [2, 2])
+    assert.match(m.show()!.line, /^Out there my seed flew \d+ steps\. Back here it flew \d+\.$/, `from ${start}`)
+    m.until(() => m.row(), 20, 'and asks why')
+    m.view.hush()
+  }
+})
+
+test('nothing is shown on the far side of the river: the kin would have to go round by a bridge', () => {
+  const m = meadow()
+  const y = 300,
+    tree = { x: river(y) + 40, y, r: 12, h: 9, porosity: 0.35 }
+  m.env.ground = { trees: [tree], rocks: [], curve: () => 0, clear: () => true, route: (_, to) => [to] }
+  m.env.hero = { x: river(y) - 60, y }
+  const dry = {
+    ...m.env.fields,
+    wind: (x: number, wy: number) => ({ x: x > tree.x && Math.abs(wy - y) < 30 ? 0.6 : 3, y: 0 }),
+  }
+  m.env.fields = { ...dry, current: (x) => (Math.abs(x - river(y)) < 20 ? { x: 0, y: 0.5 } : null) }
+  m.step(2)
+  assert.equal(m.view.show('show-lee', m.env), false)
+  // The same tree with no water in between.
+  m.env.fields = dry
+  assert.equal(m.view.show('show-lee', m.env), true)
+})
+
+test('seeds that warm air holds up are told as such, and nothing is asked', () => {
+  const m = meadow()
+  assert.equal(m.view.show('show-downwind', m.env), true)
+  m.step(60 * 2)
+  m.view.answer(m.env)
+  m.until(() => m.env.log.last('released', (f) => f.by === 'show'), 20, 'the clock is shaken')
+  // From here on the air carries every seed up, slowly, and there is no wind.
+  m.env.fields = { ...m.env.fields, wind: () => ({ x: 0, y: 0 }), rise: () => 0.8 }
+  m.until(() => !m.show(), 60, 'it is over')
+  const lines = m.said.filter(Boolean)
+  assert.ok([LINES.wentUp(3), LINES.stillUp(3)].includes(lines.at(-1)!), `it said ${lines.at(-1)}`)
+  assert.equal(m.row(), null)
+})
+
 test('less motion changes nothing that happens', () => {
   const run = (reduced: boolean) => {
     const m = meadow({ reduced })
@@ -383,4 +461,218 @@ test('less motion changes nothing that happens', () => {
   // its own, so the places may differ by a step at most.
   assert.deepEqual(calm.map((f) => [f.kind, f.t, f.aloft]), full.map((f) => [f.kind, f.t, f.aloft]))
   calm.forEach((f, i) => assert.ok(distance(f, full[i]) < 8, `${distance(f, full[i])} units apart`))
+})
+
+test('a question nobody answers goes away by itself, with nothing written down, and comes back after the gap', () => {
+  const m = meadow()
+  toTheQuestion(m)
+  m.until(() => m.row(), 30, 'the question')
+  const open = m.until(() => !m.row(), ASK_WAIT + 5, 'it closes')
+  assert.ok(open > 30, `there is time to read it: ${open} s`)
+  assert.equal(m.show(), undefined)
+  assert.deepEqual(m.told, [])
+  assert.equal(m.g.play.shown, undefined)
+  assert.equal(m.said.at(-1), '')
+  // The child is up and about: beside one who keeps still for a minute the kin is asleep, and shows nothing.
+  m.env.moving = true
+  m.env.log.push(landed(1))
+  m.env.log.push(landed(2))
+  const again = m.until(() => m.show(), SHOW_GAP + 5, 'it wonders again')
+  assert.ok(again > SHOW_GAP - 2, `${again} s later`)
+})
+
+test('the question goes at once when the child begins something with its hands, and stays when it strokes the kin', () => {
+  const tree = specimensOf('valley').find((s) => s.kind === 'tree')!
+  const begins: Record<string, (m: ReturnType<typeof meadow>) => unknown> = {
+    'picks a clock': (m) => {
+      const c = m.view.debug.clocks().find((c) => c.head === 'clock' && distance(c, m.env.hero) < 180)!
+      m.env.hero = { x: c.x - 12, y: c.y }
+      m.view.interact(m.env, 'pick')
+      return m.view.holding
+    },
+    'shakes a tree': (m) => m.view.touch(tree, m.env),
+    'throws a pebble in the water': (m) => (m.view.lob({ x: m.env.hero.x + 40, y: m.env.hero.y }, m.env), true),
+    'blows': (m) => m.view.breathe(m.env),
+  }
+  for (const [what, begin] of Object.entries(begins)) {
+    const m = meadow()
+    toTheQuestion(m)
+    m.until(() => m.row(), 30, 'the question')
+    // A hand laid on the kin is no other game.
+    m.view.answer(m.env)
+    m.view.pat(m.env)
+    m.step(30)
+    assert.ok(m.row(), 'still asked')
+    assert.ok(begin(m), what)
+    m.step()
+    assert.equal(m.row(), null, what)
+    assert.equal(m.show(), undefined, what)
+    assert.deepEqual(m.told, [], what)
+  }
+})
+
+test('a pebble in the hand since before the question ends it when it is thrown', () => {
+  const m = meadow()
+  toTheQuestion(m)
+  // Taken up while the kin is still saying what it saw: that is before it asks.
+  m.view.debug.drop('pebble', m.env.hero.x + 10, m.env.hero.y)
+  m.step()
+  assert.ok(m.view.interact(m.env, 'take'))
+  m.until(() => m.row(), 30, 'the question')
+  m.step(60)
+  assert.ok(m.row(), 'a full hand is no answer')
+  assert.ok(m.view.interact(m.env, 'throw'))
+  m.view.interactUp?.(m.env)
+  m.step(60)
+  assert.equal(m.view.debug.state().holding, 'none')
+  assert.equal(m.row(), null)
+})
+
+test('a tree shaken while the kin asks for a guess ends the show', () => {
+  const tree = specimensOf('valley').find((s) => s.kind === 'tree')!
+  const m = meadow()
+  toTheQuestion(m)
+  m.until(() => m.show()?.phase === 'predict', 12, 'a guess is asked for')
+  m.view.touch(tree, m.env)
+  m.step()
+  assert.equal(m.show(), undefined)
+})
+
+test('the time for an answer is counted from when the question can be read', () => {
+  const m = meadow()
+  toTheQuestion(m)
+  const said = m.until(() => m.row(), 60, 'the question')
+  assert.ok(said > 1, `the kin took ${said} s to come to it`)
+  const open = m.until(() => !m.row(), ASK_WAIT + 5, 'it closes')
+  assert.ok(Math.abs(open - ASK_WAIT) < 0.5, `open for ${open} s of ${ASK_WAIT}`)
+})
+
+test('sketches wait for a sentence of the kin, and not for an answer', () => {
+  const m = meadow()
+  toTheQuestion(m)
+  assert.equal(m.view.talking, true)
+  const tree = specimensOf('valley').find((s) => s.taxon === 'deadlog')!
+  m.view.touch(tree, m.env)
+  m.step(60)
+  assert.deepEqual(m.sketches, [], 'the kin is in the middle of a sentence')
+  m.until(() => m.row(), 30, 'the question')
+  assert.equal(m.view.talking, false)
+  m.step(60 * 3)
+  assert.deepEqual(m.sketches, ['first-log'])
+  assert.ok(m.row(), 'and the question is there yet')
+})
+
+test('for the child\'s guess the kin looks for nothing but a clock', () => {
+  const m = meadow()
+  let looks = 0
+  m.env.ground = {
+    get trees() {
+      looks++
+      return []
+    },
+    get rocks() {
+      looks++
+      return []
+    },
+    curve: () => 0,
+    clear: () => true,
+    route: (_, to) => [to],
+  }
+  toTheQuestion(m)
+  m.until(() => m.show()?.phase === 'predict', 12, 'a guess is asked for')
+  m.env.moving = true
+  m.step(60)
+  m.env.moving = false
+  looks = 0
+  m.until(() => m.show()?.why === 'guess', 4, 'it shakes the clock again')
+  assert.equal(looks, 0)
+})
+
+test('the kin looks down the river a little at a time, and is through before a show can be due', () => {
+  const m = meadow()
+  let looks = 0,
+    most = 0
+  m.env.fields = { ...m.env.fields, current: (x, y) => (Math.abs(x - river(y)) < 20 ? { x: 0, y: 0.5 } : null) }
+  m.env.ground = { trees: [], rocks: [], curve: () => (looks++, 0.02), clear: () => true, route: (_, to) => [to] }
+  let all = 0,
+    last = 0
+  m.env.log.push({ ...landed(1), kind: 'splashed', what: 'pebble' })
+  for (let i = 0; i < 60 * (SHOW_FIRST_AFTER + 10); i++) {
+    looks = 0
+    m.step()
+    most = Math.max(most, looks)
+    all += looks
+    if (looks) last = m.env.sim
+  }
+  assert.ok(all > 30, `${all} reaches`)
+  assert.equal(most, 1)
+  assert.ok(last < SHOW_FIRST_AFTER, `through after ${last} s`)
+})
+
+test('a show that waits for the hands holds nothing else back', () => {
+  const m = meadow()
+  m.env.log.push(landed(1))
+  m.env.log.push(landed(2))
+  const id = m.view.debug.drop('pebble', m.env.hero.x + 10, m.env.hero.y)
+  m.step()
+  assert.ok(id)
+  assert.ok(m.view.interact(m.env, 'take'), 'a pebble in the hand')
+  let held = 0
+  for (let i = 0; i < 60 * (SHOW_FIRST_AFTER + 60); i++) {
+    m.step()
+    if (m.view.showing()) held++
+    assert.equal(m.view.atShow, false)
+  }
+  assert.equal(held, 0, 'the kin notices things as ever')
+  assert.equal(m.show(), undefined)
+  m.view.drop(m.env)
+  m.until(() => m.show(), 10, 'it begins once the hand is empty')
+  assert.equal(m.view.atShow, true)
+})
+
+test('a kin glad of the morning lets its show go, and never jumps', () => {
+  const m = meadow()
+  toTheQuestion(m)
+  m.until(() => m.row(), 30, 'the question')
+  const at = m.view.partner()!
+  m.view.cheer('morning', at, { x: at.x + 400, y: at.y })
+  assert.equal(m.row(), null)
+  let was = { x: at.x, y: at.y },
+    far = 0
+  for (let i = 0; i < 60 * 12; i++) {
+    m.step()
+    const now = { x: m.env.partner.x, y: m.env.partner.y }
+    far = Math.max(far, distance(now, was))
+    was = now
+  }
+  assert.ok(far < 6, `${far} units in one step`)
+})
+
+test('a kin that is ready to grow begins no show, and lets go of the one it was only wondering about', () => {
+  const m = meadow()
+  assert.equal(m.view.show('show-downwind', m.env), true)
+  m.step(30)
+  Object.assign(m.g.team.find((x) => x.id === 'pip')!, { evolved: true, mastery: 3 })
+  m.g.evolutionsSeen = []
+  m.step()
+  assert.equal(m.show(), undefined)
+  m.env.log.push(landed(1))
+  m.env.log.push(landed(2))
+  // The child is up and about: beside one who keeps still for a minute the kin is asleep, and shows nothing anyway.
+  m.env.moving = true
+  m.step(60 * (SHOW_GAP + 20))
+  assert.equal(m.show(), undefined)
+  m.g.evolutionsSeen = ['pip']
+  m.until(() => m.show(), 10, 'once it has grown it is curious again')
+})
+
+test('no show with seeds is offered where warm air would keep them up', () => {
+  const m = meadow()
+  // The draught sets in some seconds from now: long enough for the kin to get to the clock.
+  const air = (clock: () => number): PlayEnv['fields'] => ({ ...m.env.fields, rise: () => (clock() > 8 ? 0.8 : 0) })
+  m.env.ground = { trees: [], rocks: [], curve: () => 0, clear: () => true, route: (_, to) => [to] }
+  assert.equal(m.view.show('show-downwind', m.env), true)
+  m.view.hush()
+  m.env.ground = { ...m.env.ground, ahead: air }
+  assert.equal(m.view.show('show-downwind', m.env), false)
 })

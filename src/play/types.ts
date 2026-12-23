@@ -26,6 +26,8 @@ export interface Play {
   held?: string
   /** Counts the player never sees as numbers, only as what follows from them: seeds caught, boats raced. */
   tally: Record<string, number>
+  /** The real clock (ms) when the player was last here, so a child who has been away comes back to a new morning. */
+  left?: number
   /** The kin's own small experiments that the child has explained. Those are not offered again. */
   shown?: ShowId[]
   /**
@@ -78,6 +80,8 @@ export interface Seed extends Point {
   tag?: string
   /** What follows is only for the flight and is never saved. Its speed up or down, drawn units a second. */
   vh?: number
+  /** Its own fall speed as a share of the usual one. */
+  fall?: number
   /** Where it was let go. */
   ox?: number
   oy?: number

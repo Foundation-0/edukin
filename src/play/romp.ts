@@ -86,8 +86,11 @@ export type FetchEvent =
   | { kind: 'tossed'; to: Point }
   | { kind: 'gaveUp' }
 
-/** How near a kin must be to take a thing, and to catch one in the air (the pounce of `shy.ts`). */
-const TAKE = 12
+/**
+ * How near a kin must be to take a thing, and to catch one in the air (the pounce of `shy.ts`). It stops up to 12 units
+ * from a thing (6 beside it, and 6 short of that), so it reaches a little farther.
+ */
+const TAKE = 14
 const CATCH = 14
 const CATCH_UP = 13
 /** The middle of its mouth, above its feet. */

@@ -15,7 +15,10 @@ export interface Telling {
   readonly asking: boolean
 }
 
-export function createTelling(root: HTMLElement): Telling {
+/** Milliseconds of silence after which the kin has done talking, and not only finished a sentence. */
+const BETWEEN = 400
+
+export function createTelling(root: HTMLElement, /** The kin has just done talking. */ done?: () => void): Telling {
   const says = document.createElement('div')
   says.id = 'kin-says'
   says.setAttribute('aria-live', 'polite')
@@ -27,13 +30,31 @@ export function createTelling(root: HTMLElement): Telling {
   root.append(says, box)
   let now: AskRow | null = null,
     asked = '',
-    wondering = false
+    wondering = false,
+    pause = 0
   /** One voice at a time: the page's small chips and notes wait while the kin talks (src/game.css). */
   const quiet = () => {
-    document.body.classList.toggle('kin-talking', !!now || !!says.textContent)
+    const { classList } = document.body
     // What is drawn over the kin's head must not lie under the page's own pictures. The answers are clear of them.
-    document.body.classList.toggle('kin-showing', wondering || (!now && !!says.textContent))
+    classList.toggle('kin-showing', wondering || (!now && !!says.textContent))
+    // The page's own line waits for a sentence, and is read afterwards. An open question holds up only what comes
+    // by itself (src/says.ts): an answer to the child comes up over the choices.
+    if (!now && says.textContent) {
+      classList.add('kin-talking')
+      clearTimeout(pause)
+      pause = 0
+    } else if (!pause && classList.contains('kin-talking'))
+      pause = window.setTimeout(() => {
+        pause = 0
+        classList.remove('kin-talking')
+        done?.()
+      }, BETWEEN)
   }
+
+  // How far up the page the answers reach, for what stands on top of them (#says in src/game.css).
+  new ResizeObserver(() => {
+    if (box.offsetHeight) root.style.setProperty('--answers', `${root.clientHeight - box.offsetTop}px`)
+  }).observe(box)
 
   const buttons = () => [...box.querySelectorAll<HTMLButtonElement>('button')]
   /** The answers stand side by side on a wide screen, and one under the other on a phone. */
@@ -56,7 +77,8 @@ export function createTelling(root: HTMLElement): Telling {
       quiet()
     },
     choices(row) {
-      const had = box.contains(document.activeElement)
+      const had = box.contains(document.activeElement),
+        open = !!now
       now = row
       box.replaceChildren()
       box.hidden = !row
@@ -64,6 +86,8 @@ export function createTelling(root: HTMLElement): Telling {
         // The question goes with its answers.
         if (says.textContent === asked) says.textContent = ''
         quiet()
+        // What waited for the question may come up now, unless the kin has more to say: then it comes after that.
+        if (open && !document.body.classList.contains('kin-talking')) done?.()
         if (had) (document.activeElement as HTMLElement | null)?.blur?.()
         return
       }

@@ -82,8 +82,6 @@ export const STEP_NEAR = 70
 const STACKED = 16
 /** A throw that comes down nearer than this to the child is no throw. */
 const TOSSED = 34
-/** Two taps within this many seconds: the second one is for its page. */
-export const TWICE = 3
 /** The longest throw there is ends within this. */
 const FAR = 440
 /** Seconds after it has met the child, been stroked or given a thing back in which it only has eyes for the child. */
@@ -123,7 +121,7 @@ export function createDay(host: DayHost) {
   const free = (env: PlayEnv) => (x: number, y: number) => env.open(x, y) || onBridge(x, y)
   const watching = () => !!f && WAYS[who!] === 'watch' && f.phase === 'wait' && !f.to && !f.lost
   const playing = () => !!f && !watching()
-  const stroked = (env: PlayEnv) => env.sim - strokeAt < STROKED
+  const felt = (env: PlayEnv) => env.sim - strokeAt < STROKED
   /** It has just met the child, been stroked or brought something back: no seed on the wind and no warm rock draws it off. */
   const devoted = (t: number) => !!k && !playing() && t - nearAt < DEVOTED
   const own = () => !!k && (playing() || (k.act !== 'follow' && k.act !== 'idle'))
@@ -240,6 +238,7 @@ export function createDay(host: DayHost) {
       sunny: sky.sunny,
       open,
       grip: (x, y) => env.fields.ground(x, y).grip,
+      white: (x, y) => env.fields.ground(x, y).white ?? 0,
       ...places,
       ...(asking ? { toy: there ? { id: mine.id, x: mine.x, y: mine.y } : undefined } : {}),
       mayAsk: !!places.toy,
@@ -289,7 +288,7 @@ export function createDay(host: DayHost) {
         return
       case 'skidded':
         host.sound('skid')
-        host.dust(b, env.fields.ground(b.x, b.y).grip < 0.5 ? 8 : 5)
+        host.dust(b, env.fields.ground(b.x, b.y).grip <= 0.5 ? 8 : 5)
         return
       case 'arrived':
         nearAt = env.sim
@@ -353,8 +352,11 @@ export function createDay(host: DayHost) {
 
   // ---------- one step ----------
 
-  /** One fixed step. `able`: nothing above it in the order wants the body. */
-  function step(dt: number, env: PlayEnv, may: boolean) {
+  /**
+   * One fixed step. `may`: nothing above it in the order wants the body. `hops`: only a stroke has it, and the child is
+   * as still as before.
+   */
+  function step(dt: number, env: PlayEnv, may: boolean, hops = false) {
     able = may
     if (emote && (emote.left -= dt) <= 0) emote = undefined
     if (was && dt > 0) {
@@ -380,10 +382,10 @@ export function createDay(host: DayHost) {
     if (env.hold) return
     if (!own()) {
       lookOn(env, k)
-      if (!able) return
+      if (!able && !hops) return
     }
-    const busy = host.handsFull()
-    still = env.moving || busy ? 0 : still + dt
+    still = env.moving || host.handsFull() ? 0 : still + dt
+    if (!able) return
     // Thunder ends every game, and nobody goes out for a stick in it.
     if (env.sky.weather.thunder && f) {
       giveWay(env)
@@ -530,12 +532,12 @@ export function createDay(host: DayHost) {
     },
     covers: underLeaves,
     /** How it stands is its own affair now. */
-    poses: (env: PlayEnv) => own() || stroked(env),
+    poses: (env: PlayEnv) => own() || felt(env),
     /** How it wants to hold itself. */
     aim(env: PlayEnv): Pose {
       if (!k) return UPRIGHT
       const base = playing() ? fetchPose(f!, k, WAYS[who!], swims()) : own() ? poseOf(k, env.reduced) : UPRIGHT
-      if (!stroked(env)) return base
+      if (!felt(env)) return base
       // It leans into the hand, and purrs all through.
       const to = env.hero.x >= env.partner.x ? 1 : -1
       return { ...base, sy: base.sy * 0.93, rot: base.rot + 0.15 * to, dx: base.dx + 2 * to }
@@ -543,12 +545,18 @@ export function createDay(host: DayHost) {
     /** What is quicker than a pose: shivers, wet fur flung about, and the hum of a purr. */
     quiver(env: PlayEnv): { dx: number; rot: number } | undefined {
       if (!k || env.reduced) return undefined
-      if (stroked(env)) return { dx: Math.sin((env.sim - strokeAt) * 55) * 0.6, rot: 0 }
+      if (felt(env)) return { dx: Math.sin((env.sim - strokeAt) * 55) * 0.6, rot: 0 }
       // Wet fur is flung about wherever it stands, by the child too.
       return !playing() && (own() || k.shake > 0) ? shiver(k, false) : undefined
     },
-    /** It is being stroked, and keeps still for that. */
-    stroked,
+    /** It feels a stroke still, and keeps still for that. */
+    felt,
+    /** It only keeps company, or waits out the rain. It gets up for the child, and settles down again after. */
+    rise(env: PlayEnv): boolean {
+      if (!own() || playing() || !['sit', 'lean', 'bask', 'cover'].includes(k!.act)) return false
+      giveWay(env)
+      return true
+    },
     get emote(): Emote | undefined {
       return emote?.kind
     },
@@ -570,22 +578,13 @@ export function createDay(host: DayHost) {
     },
     /** What the child threw was a good one, or an idea of theirs came true: it would like to run. */
     proud: () => void (pride = true),
-    /**
-     * The child taps it, or reaches out for it. True when that was a stroke. A second one within a few seconds is
-     * for its page.
-     */
-    stroke(env: PlayEnv): boolean {
-      if (!k || env.hold) return false
-      if (env.sim - strokeAt < TWICE) {
-        strokeAt = -1e9
-        return false
-      }
+    /** The child strokes it. It is felt whatever it is at, and frees the thing under its paws. */
+    stroked(env: PlayEnv) {
+      if (!k || env.hold) return
       strokeAt = nearAt = env.sim
       k.body.tremble /= 2
-      host.sound('purr')
       feel('heart', 1.4)
       if (f?.phase === 'guard') f.stroked = true
-      return true
     },
     /**
      * The page has opened on a child who has a friend. By day it is some way off, busy, and gallops to meet them. In

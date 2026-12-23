@@ -238,9 +238,12 @@ try {
   await page.locator('.fb-tile:not(.unknown)').first().waitFor()
   assert.match(await page.locator('.fb-page').innerText(), commonName)
   assert.match(await page.locator('.fb-page').innerText(), /1 of \d+ kinds named/)
-  await press(page.locator('.fieldbook [data-act="close"]'))
-  await page.locator('#keys .prompt').waitFor()
-  assert.match(await page.locator('#keys .prompt').textContent(), new RegExp('Examine\\s*·\\s*' + commonName.source))
+  // The button has the new name the moment the book closes, not a frame later.
+  const told = await page.evaluate(() => {
+    document.querySelector('.fieldbook [data-act="close"]').click()
+    return document.querySelector('#keys .prompt')?.textContent
+  })
+  assert.match(told ?? 'no button', new RegExp('Examine\\s*·\\s*' + commonName.source))
 
   // ---- the sky view: time and weather ----
   if (mobile) await page.locator('#hud .dial').tap()
@@ -258,6 +261,23 @@ try {
     'the sky picture describes the weather',
   )
   assert.match(skyText, /Wait one hour/i)
+  assert.doesNotMatch(await page.locator('.sv-plain').innerText(), /°|m\/s|knot/, 'the first words about the sky are plain ones')
+  // Pull the Sun along its path: the stick's shadow answers, and the game's own clock does not move.
+  const sun = page.locator('.sv-sun')
+  const grip = await sun.boundingBox()
+  assert.ok(grip.width >= 44 && grip.height >= 44, 'the Sun is big enough for a finger')
+  const shadow = await sun.getAttribute('aria-valuetext')
+  const dome = await page.locator('.skyview .sv-dome canvas').evaluate((c) => c.toDataURL())
+  await sun.focus()
+  for (let i = 0; i < 8; i++) await page.keyboard.press(shadow < '13' ? 'ArrowRight' : 'ArrowLeft')
+  await page.locator('.sv-pull', { hasText: /^Looking (ahead|back) to \d\d:\d\d/ }).waitFor()
+  assert.notEqual(await sun.getAttribute('aria-valuetext'), shadow, 'the shadow is told in words too')
+  assert.notEqual(await page.locator('.skyview .sv-dome canvas').evaluate((c) => c.toDataURL()), dome, 'and drawn')
+  assert.equal((await saveNow()).living.t, now.t, 'looking ahead never moves the clock')
+  // It goes home by itself when the child moves on.
+  await sun.blur()
+  await page.locator('.sv-pull', { hasText: /shadow/ }).waitFor()
+  assert.equal(await sun.getAttribute('aria-valuetext'), shadow)
   await press(page.locator('[data-sv="close"]'))
 
   // ---- rest at the cottage: the clock goes to 06:00 ----
@@ -307,6 +327,12 @@ try {
   assert.doesNotMatch(guideText, /\d+ of \d+/, 'no N of M counter')
   assert.match(guideText, /\d+ kinds out here\./, 'the kinds not found are one line')
   assert.doesNotMatch(guideText, /Undefined/)
+  // A reading is not lost: the page of the kind it was taken on keeps the child's own number.
+  await tools(alpha).press(alpha.locator('.fb-tile:not(.unknown)', { hasText: commonName }).first())
+  const mine = alpha.locator('.fb-mine')
+  await mine.waitFor()
+  assert.match(await mine.innerText(), /What you found out/)
+  assert.match(await mine.innerText(), /\d m\b/, 'the height is on its page')
   await tools(alpha).press(alpha.locator('#fb-tab-reactions'))
   // Reactions opens; with none found yet it holds one line, not a wall of grey slots.
   await alpha.locator('.fb-page .fb-lead').first().waitFor()

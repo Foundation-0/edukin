@@ -2,12 +2,12 @@
  * Kin shows: the planner.
  *
  * A show is a small experiment the kin runs with its own body in the live world, after the child's own play
- * has earned it. This file decides WHICH show is due (`dueShow`) and writes the body script for it
- * (`planShow`, and `wrongPlan` for a wrong idea that a body can test). It moves nothing itself: the play view
- * walks the kin through the steps, and the bodies it drops write facts into the event log with the step's tag.
- * The words come later, from those facts, in `say.ts`.
+ * has earned it. This file remembers what the child's play has earned (`earn`), decides WHICH show is due (`dueShow`)
+ * and writes the body script for it (`planShow`, and `wrongPlan` for a wrong idea that a body can test). It moves
+ * nothing itself: the play view walks the kin through the steps, and the bodies it drops write facts into the event
+ * log with the step's tag. The words come later, from those facts, in `say.ts`.
  *
- * Everything here is a pure function of the log and the context it is handed.
+ * Everything here but `earn` is a pure function of what it is handed.
  *
  * Tags. A show's facts carry the show id as their tag, or the id plus part names after colons
  * (`show-lee:open`, `show-outside:far:out`). An `until` step names the bare id and counts every fact of the show, whatever its part
@@ -54,10 +54,10 @@ export interface ShowCtx {
      */
     bend?: { x: number; y: number; half: number; k: number; side?: 1 | -1 }
     /**
-     * A straight reach of the river (an addition to the spec's context, optional). Only `wrongPlan` reads it,
-     * to act out "water is always quickest beside the near bank" where no bend helps either leaf.
+     * A bend where the child stands on the inside, so that the slow water is the water beside the near bank. Only
+     * `wrongPlan` reads it, to act out "water is always quickest beside the near bank".
      */
-    straight?: { x: number; y: number; half: number; side?: 1 | -1 }
+    inner?: { x: number; y: number; half: number; k: number; side?: 1 | -1 }
   }
   /** Unit vector pointing downwind. */
   down: Vec
@@ -114,30 +114,39 @@ export function settles(want: FactKind, got: FactKind): boolean {
   return false
 }
 
-/** Has the child's own play earned this show? Only facts the hero caused count. */
-function earned(id: ShowId, log: readonly Fact[]): boolean {
-  let landed = 0
-  let floated = 0
-  for (const f of log) {
-    if (f.by !== 'hero') continue
-    switch (id) {
-      case 'show-downwind':
-        if (f.kind === 'landed' && f.what === 'seed' && ++landed >= 2) return true
-        break
-      case 'show-lee':
-        if (f.kind === 'released' && f.wind !== undefined && f.open !== undefined && f.wind < 0.6 * f.open)
-          return true
-        break
-      case 'show-rise':
-        if (f.kind === 'rose' && f.what === 'seed') return true
-        break
-      case 'show-outside':
-        if (f.kind === 'splashed') return true
-        if (f.kind === 'floated' && ++floated >= 2) return true
-        break
-    }
-  }
-  return false
+/**
+ * What the child has already met, kept apart from the event log: the log holds only the newest facts, and on a windy
+ * day the seeds the wind lets go push the child's own out of it within a minute or two.
+ */
+export interface Earned {
+  /** Seeds of the child's that came down, and things that floated. Counted up to 2. */
+  landed: number
+  floated: number
+  splashed: boolean
+  rose: boolean
+  /** The child let a seed go where something stood in the way of the wind. */
+  lee: boolean
+}
+export const nothingEarned = (): Earned => ({ landed: 0, floated: 0, splashed: false, rose: false, lee: false })
+/** Air slower than this share of the open wind is sheltered. */
+const LEE_SHARE = 0.6
+
+/** Takes one fact into account. Only facts the hero caused count. */
+export function earn(e: Earned, f: Fact): void {
+  if (f.by !== 'hero') return
+  if (f.kind === 'landed' && f.what === 'seed') e.landed = Math.min(2, e.landed + 1)
+  else if (f.kind === 'floated') e.floated = Math.min(2, e.floated + 1)
+  else if (f.kind === 'splashed') e.splashed = true
+  else if (f.kind === 'rose' && f.what === 'seed') e.rose = true
+  else if (f.kind === 'released' && f.wind !== undefined && f.open !== undefined && f.wind < LEE_SHARE * f.open)
+    e.lee = true
+}
+/** Has the child's own play earned this show? */
+const earned: Record<ShowId, (e: Earned) => boolean> = {
+  'show-downwind': (e) => e.landed >= 2,
+  'show-lee': (e) => e.lee,
+  'show-rise': (e) => e.rose,
+  'show-outside': (e) => e.splashed || e.floated >= 2,
 }
 
 function placed(id: ShowId, ctx: ShowCtx): boolean {
@@ -155,9 +164,9 @@ function placed(id: ShowId, ctx: ShowCtx): boolean {
 
 /**
  * The one show that is due now, or null. A show is due when the kin is free, the pacing gaps have passed,
- * the child has not explained it yet, the child's own facts have earned it, and its place is in reach.
+ * the child has not explained it yet, the child's own play has earned it, and its place is in reach.
  */
-export function dueShow(log: readonly Fact[], done: readonly ShowId[], ctx: ShowCtx): ShowId | null {
+export function dueShow(has: Earned, done: readonly ShowId[], ctx: ShowCtx): ShowId | null {
   if (ctx.busy) return null
   if (ctx.joinedAt === null) return null
   if (!(ctx.t - ctx.joinedAt >= SHOW_FIRST_AFTER)) return null
@@ -165,7 +174,7 @@ export function dueShow(log: readonly Fact[], done: readonly ShowId[], ctx: Show
   for (const id of SHOW_IDS) {
     if (done.includes(id)) continue
     // What the child has done is quick to look up. Finding a place may take some looking, so it comes second.
-    if (earned(id, log) && placed(id, ctx)) return id
+    if (earned[id](has) && placed(id, ctx)) return id
   }
   return null
 }
@@ -211,19 +220,19 @@ const openSide = (ob: Vec & { side?: 1 | -1 }, d: Vec, hero: Vec) =>
   ob.side ?? sign((hero.y - ob.y) * d.x - (hero.x - ob.x) * d.y)
 
 /**
- * Two leaves on one reach, one in each side lane, and a trot beside them. The river runs toward +y, so
+ * Two leaves on one bend, one in each side lane, and a trot beside them. The river runs toward +y, so
  * across the channel is the x axis. The kin stands on the hero's bank. The leaf in the lane on
- * the kin's side is tagged `:near` ("mine"), the other `:far`. On a bend the outer lane is dropped first,
+ * the kin's side is tagged `:near` ("mine"), the other `:far`. The outer lane of the bend is dropped first,
  * and the tags gain a third part, `:out` for the leaf in the outer lane and `:in` for the other
- * (`show-outside:far:out`). A straight reach has no outside, so its tags stop at the bank name. The
- * confirm line reads that part: only a win by the `:out` leaf is put down to the outside of the bend.
+ * (`show-outside:far:out`). The confirm line reads that part: only a win by the `:out` leaf is put down to the
+ * outside of the bend.
  */
-function leafRace(reach: { x: number; y: number; half: number; side?: 1 | -1 }, k: number, ctx: ShowCtx): ShowStep[] {
+function leafRace(reach: { x: number; y: number; half: number; k: number; side?: 1 | -1 }, ctx: ShowCtx): ShowStep[] {
   const side = reach.side ?? sign(ctx.hero.x - reach.x)
   // Positive k curls the channel east, so the west lane (negative n) is the quick outside.
-  const outer = -LANE * sign(k)
+  const outer = -LANE * sign(reach.k)
   const part = (n: number) =>
-    `show-outside:${sign(n) === side ? 'near' : 'far'}${k === 0 ? '' : n === outer ? ':out' : ':in'}`
+    `show-outside:${sign(n) === side ? 'near' : 'far'}:${n === outer ? 'out' : 'in'}`
   const lane = (n: number): Vec => ({ x: reach.x + n * reach.half, y: reach.y })
   const bank = reach.x + side * (reach.half + BANK_OUT)
   return [
@@ -289,7 +298,7 @@ export function planShow(id: ShowId, ctx: ShowCtx): ShowStep[] | null {
     case 'show-outside': {
       const bend = ctx.near.bend
       if (!bend) return null
-      return leafRace(bend, bend.k, ctx)
+      return leafRace(bend, ctx)
     }
   }
 }
@@ -312,7 +321,7 @@ export const TESTABLE: Readonly<Record<ShowId, number | null>> = {
  * - downwind, "toward the river": a seed is dropped with the river straight upwind. Ends with 'say' (the
  *   measured outcome line again).
  * - lee, "stopped everywhere": the kin steps out into the open and its ears fly. No words.
- * - outside, "near bank": the two leaves again, on a straight reach. Ends with 'say'.
+ * - outside, "near bank": the two leaves again, on a bend where the near bank is the slow inside. Ends with 'say'.
  */
 export function wrongPlan(id: ShowId, choice: number, ctx: ShowCtx): ShowStep[] | null {
   if (TESTABLE[id] !== choice) return null
@@ -321,8 +330,8 @@ export function wrongPlan(id: ShowId, choice: number, ctx: ShowCtx): ShowStep[] 
     case 'show-downwind': {
       const bend = ctx.near.bend
       // The river has to be upwind, or the seed could drift toward it and seem to agree. Without a river
-      // in reach, or with the wind blowing along it, there is no honest test.
-      if (!bend || !d || Math.abs(d.x) < 0.3) return null
+      // in reach, or with the wind blowing nearly along it, there is no honest test: the river winds.
+      if (!bend || !d || Math.abs(d.x) < 0.5) return null
       // And the downwind bank has to be the child's own: the kin does not go over the river to try this out.
       if (bend.side && bend.side !== sign(d.x)) return null
       const at = { x: bend.x + sign(d.x) * (bend.half + 30), y: bend.y }
@@ -339,9 +348,9 @@ export function wrongPlan(id: ShowId, choice: number, ctx: ShowCtx): ShowStep[] 
       return [{ do: 'go', to: shelterSpots(ob, d, openSide(ob, d, ctx.hero)).open }, { do: 'ears' }, { do: 'wait', s: 2 }]
     }
     case 'show-outside': {
-      const reach = ctx.near.straight
+      const reach = ctx.near.inner
       if (!reach) return null
-      return leafRace(reach, 0, ctx)
+      return leafRace(reach, ctx)
     }
     default:
       return null

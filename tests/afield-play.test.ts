@@ -25,6 +25,7 @@ import { deck, footing, ground, riverSurface, SEA, waterOver } from '../src/afie
 import {
   facing,
   follow,
+  followHero,
   framing,
   GRAVITY,
   holdFrame,
@@ -35,6 +36,7 @@ import {
   PACE,
   SIDE,
   SINK,
+  SPIN,
   stepHero,
   viewOf,
   type Hero,
@@ -355,6 +357,34 @@ test('the fire keeps its stones warm: a hug cools them and they come back', () =
   close(hearth.body.temp, rest, 0.3)
 })
 
+test('water on the hearth: its stones go on cooling until they are dry, and then the fire warms them again', () => {
+  const hearth = newHearth(0, 0, -30)
+  hearth.body.temp = 46
+  const { hero, g, dew } = setup([hearth], true)
+  nextLead(g)
+  dew.cups = 4
+  dew.body.temp = 12
+  act(g, hero, 4)
+  assert.ok(dew.cups < 0.05 && hearth.body.wet > 0.5)
+  const poured = hearth.body.temp
+  let coldest = poured,
+    asked = Infinity,
+    dry = Infinity
+  for (let i = 0; i < 30 * 120; i++) {
+    stepGame(g, hero, undefined, { act: false, soaring: false, bow: 0 }, calm, 1 / 30, () => 0)
+    // While there is water on them they never warm up: the fire's warmth goes off with the water.
+    if (hearth.body.wet > 0.05) assert.ok(hearth.body.temp <= coldest + 1e-6, 'wet stones warmed up')
+    coldest = Math.min(coldest, hearth.body.temp)
+    if (g.wonders['wet-cools'] && asked === Infinity) asked = hearth.body.temp
+    if (hearth.body.wet <= 0 && dry === Infinity) dry = i / 30
+  }
+  assert.ok(coldest < poured - 2, `they only went from ${poured} to ${coldest} after the last drop`)
+  // Rillip asks only once that has happened, so what the talk says about it was there to be seen.
+  assert.ok(asked <= poured - 1, `it asked at ${asked}, with ${poured} at the last drop`)
+  assert.ok(dry > 5 && dry < 60, `they took ${dry} s to dry`)
+  assert.ok(hearth.body.temp > 40, `the fire did not warm them again: ${hearth.body.temp}`)
+})
+
 test('air rises over what is warm, and where the wind meets a slope', () => {
   const hot = stone(0, 0, 45),
     cold = stone(200, 0, 15)
@@ -471,24 +501,86 @@ test('a hug is framed from the side: the camera looks across the line between ki
 })
 
 test('while a hug is held the camera eases round and looks at the middle; let go and it eases back', () => {
-  const cam = newCamera(),
-    h = newHero(0, 0, 0),
-    pair = { a: { x: 0, z: 0 }, b: { x: 30, z: 20 } }
-  for (let i = 0; i < 240; i++) holdFrame(cam, pair, false, 1 / 60)
+  const h = newHero(0, 0, 0),
+    pair = { a: { x: 0, z: 0 }, b: { x: 30, z: 20 } },
+    line = Math.atan2(30, -20),
+    // Looking almost along the line, so that one hides the other. (A view that already has them side by side is
+    // now left alone: see the next test. This one used to start from such a view.)
+    start = line + 0.2,
+    cam = { ...newCamera(), yaw: start }
+  let last = cam.yaw,
+    fastest = 0,
+    jerk = 0,
+    speed = 0
+  for (let i = 0; i < 240; i++) {
+    holdFrame(cam, pair, false, 1 / 60)
+    const now = (cam.yaw - last) * 60
+    // A short press does not turn the view at all.
+    if (i < 15) assert.equal(cam.yaw, start)
+    fastest = Math.max(fastest, Math.abs(now))
+    jerk = Math.max(jerk, Math.abs(now - speed))
+    speed = now
+    last = cam.yaw
+  }
   assert.ok(cam.frame > 0.95)
-  close(Math.abs(turn(cam.yaw, Math.atan2(30, -20))), SIDE, 0.02)
+  close(Math.abs(turn(cam.yaw, line)), SIDE, 0.02)
+  assert.ok(fastest <= SPIN + 1e-9, `it turned at ${fastest}`)
+  assert.ok(jerk < 0.2, `its speed jumped by ${jerk} in one frame`)
   const { target } = viewOf(cam, h, () => 0)
   assert.ok(target[0] > 8 && target[2] > 5, 'the camera still looks at the hero alone')
+  // Let go: the view goes back to the hero but stays turned, and a second hug does not swing it again.
+  const turned = cam.yaw
+  for (let i = 0; i < 400; i++) holdFrame(cam, undefined, false, 1 / 60)
+  assert.ok(cam.frame < 0.01)
+  close(cam.yaw, turned, 0.01)
+  const again = cam.yaw
+  for (let i = 0; i < 120; i++) holdFrame(cam, pair, false, 1 / 60)
+  assert.equal(cam.yaw, again)
   // A player turning the camera by hand keeps their turn; a walking hero is not framed.
-  const hand = newCamera()
-  hand.idle = 0
+  const hand = { ...newCamera(), yaw: start, idle: 0 }
   holdFrame(hand, pair, false, 1)
-  assert.equal(hand.yaw, 0)
+  assert.equal(hand.yaw, start)
   const walker = newCamera()
   holdFrame(walker, pair, true, 1)
   assert.equal(walker.frame, 0)
-  for (let i = 0; i < 400; i++) holdFrame(cam, undefined, false, 1 / 60)
-  assert.ok(cam.frame < 0.01)
+})
+
+test('the camera is not turned when the two are already side by side, and with reduced motion it cuts instead of swinging', () => {
+  const pair = { a: { x: 0, z: 0 }, b: { x: 40, z: 0 } },
+    hold = (yaw: number, from?: { x: number; z: number }, quiet = false) => {
+      const cam = { ...newCamera(), yaw },
+        views = new Set([yaw])
+      for (let i = 0; i < 180; i++) {
+        holdFrame(cam, { ...pair, from }, false, 1 / 60, quiet)
+        views.add(cam.yaw)
+      }
+      // With motion kept down there is one view and then the other, and nothing in between.
+      if (quiet) assert.ok(views.size <= 2, `${views.size} views`)
+      return cam.yaw
+    }
+  // Looking north at two things that lie east and west of each other.
+  assert.equal(hold(0), 0)
+  assert.equal(hold(0.5), 0.5)
+  // The same view with the hero standing in front of them is no good.
+  assert.notEqual(hold(0, { x: 20, z: 30 }), 0)
+  // Along the line one hides the other, so the view goes round to the side, either way.
+  close(Math.abs(turn(hold(Math.PI / 2), Math.PI / 2)), SIDE, 0.02)
+  close(Math.abs(turn(hold(Math.PI / 2, undefined, true), Math.PI / 2)), SIDE, 1e-9)
+})
+
+test('the view lags behind a jump, so the hero is seen to go up', () => {
+  const cam = newCamera(),
+    h = newHero(0, 0, 0)
+  followHero(cam, h, 1 / 60)
+  let gap = 0
+  stepHero(h, still, 0, 1 / 60, flat(), true)
+  for (let i = 0; i < 120; i++) {
+    stepHero(h, still, 0, 1 / 60, flat(), false)
+    followHero(cam, h, 1 / 60)
+    gap = Math.max(gap, h.y + 27 - viewOf(cam, h, () => 0).target[1])
+  }
+  assert.ok(gap > 6, `the hero rose only ${gap} up the picture`)
+  close(viewOf(cam, h, () => 0).target[1], 27, 0.1)
 })
 
 test('kin stand beside the hero and a little ahead, never directly behind', () => {

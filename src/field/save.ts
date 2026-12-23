@@ -11,6 +11,7 @@ import {
   type Area, type Goal, type Moment, type Need, type Noticing, type Party, type Point, type Seedling, type Unit,
 } from './types'
 import { HIVES, KINDS, SITE, type Brewing, type EventKind, type ValleyState } from './places'
+import { restoreTraces } from './traces'
 
 const num = (x: unknown, lo = -1e6, hi = 1e6): x is number => typeof x === 'number' && Number.isFinite(x) && x >= lo && x <= hi
 const isPoint = (p: unknown): p is Point => typeof p === 'object' && p !== null && num((p as Point).x, -1e5, 1e5) && num((p as Point).y, -1e5, 1e5)
@@ -103,7 +104,7 @@ function restoreGoal(raw: unknown): Goal | undefined {
     const out: Seedling[] = []
     for (const s of r.seedlings as Record<string, unknown>[]) {
       if (typeof s !== 'object' || s === null || !isPoint(s.at) || !num(s.temp, -80, 80) || !num(s.cover, 0, 1e4) || !num(s.spray, 0, 1e4) || !num(s.hurt, 0, 1e4) || typeof s.lost !== 'boolean' || typeof s.rock !== 'boolean') return undefined
-      out.push({ at: pt(s.at), temp: s.temp as number, cover: s.cover as number, spray: s.spray as number, hurt: s.hurt as number, lost: s.lost, rock: s.rock })
+      out.push({ at: pt(s.at), temp: s.temp as number, cover: s.cover as number, spray: s.spray as number, hurt: s.hurt as number, lost: s.lost, rock: s.rock, ...(s.wait === true ? { wait: true } : {}) })
     }
     return { kind: 'frost', seedlings: out, limit }
   }
@@ -229,17 +230,23 @@ export function restoreValley(raw: unknown): ValleyState | undefined {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return undefined
   const r = raw as Record<string, unknown>
   if (!Number.isInteger(r.day) || !num(r.day, -1, 1e7)) return undefined
-  const day = r.day as number
-  if (r.brewing === null) return { day, brewing: null }
+  const last = r.last as Record<string, unknown> | undefined
+  const traces = restoreTraces(r.traces)
+  const base = {
+    day: r.day as number,
+    ...(last && typeof last === 'object' && KINDS.includes(last.kind as EventKind) && num(last.t, 0, 1e9) ? { last: { kind: last.kind as EventKind, t: last.t as number } } : {}),
+    ...(traces.length ? { traces } : {}),
+  }
+  if (r.brewing === null) return { ...base, brewing: null }
   const b = r.brewing as Record<string, unknown>
-  if (typeof b !== 'object' || b === null || Array.isArray(b)) return { day, brewing: null }
-  if (!KINDS.includes(b.kind as EventKind) || !isPoint(b.at) || typeof b.line !== 'string' || b.line.length > 120) return { day, brewing: null }
-  if (!num(b.from, 0, 1e9) || !num(b.until, 0, 1e9) || (b.until as number) <= (b.from as number) || (b.until as number) - (b.from as number) > 1440) return { day, brewing: null }
+  if (typeof b !== 'object' || b === null || Array.isArray(b)) return { ...base, brewing: null }
+  if (!KINDS.includes(b.kind as EventKind) || !isPoint(b.at) || typeof b.line !== 'string' || b.line.length > 120) return { ...base, brewing: null }
+  if (!num(b.from, 0, 1e9) || !num(b.until, 0, 1e9) || (b.until as number) <= (b.from as number) || (b.until as number) - (b.from as number) > 1440) return { ...base, brewing: null }
   const kind = b.kind as EventKind,
     at = b.at as Point
   // Fixed places are where they are; the fire's centre lies within a fire's reach of the beehives.
   const home = kind === 'fire' ? HIVES : SITE[kind]
-  if (Math.hypot(at.x - home.x, at.y - home.y) > (kind === 'fire' ? 101 : 160)) return { day, brewing: null }
+  if (Math.hypot(at.x - home.x, at.y - home.y) > (kind === 'fire' ? 101 : 160)) return { ...base, brewing: null }
   const brewing: Brewing = { kind, at: pt(at), line: b.line, from: b.from as number, until: b.until as number }
-  return { day, brewing }
+  return { ...base, brewing }
 }

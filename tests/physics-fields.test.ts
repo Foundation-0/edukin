@@ -1,20 +1,23 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { Breeze } from '../src/play/wind'
-import { airAt, shelterIndex, type Shelter } from '../src/physics/air'
+import { windAt, type Breeze } from '../src/play/wind'
+import { airAt, profile, shelterIndex, type Shelter } from '../src/physics/air'
 import { LOOSE, SEED_FALL, stepHeavy, stepLight, type Heavy, type Light } from '../src/physics/bodies'
 import {
   GROUND_CELL,
   GROUND_MEMO_CAP,
   SOAKED_AT,
   WET_AT,
+  FROST_GRIP,
+  SNOW_GRIP,
   fieldsOf,
   gripOf,
   type FieldSources,
 } from '../src/physics/fields'
 import { BREATH_U0, THROW_H, breathe, lobTo, type Lungs } from '../src/physics/hands'
 import { HELD_SEEDS, lettingGo } from '../src/physics/heads'
-import { heatFlux, plumeSpeed, type Patch } from '../src/physics/heat'
+import { BARE, type White } from '../src/physics/frost'
+import { heatFlux, patchIndex, plumeSpeed, riseAt, type Patch } from '../src/physics/heat'
 import { eventLog } from '../src/physics/log'
 import { AIR, BODY, H } from '../src/physics/units'
 import type { RiverGeom } from '../src/physics/water'
@@ -33,7 +36,7 @@ interface Stub {
   breeze: Breeze
   airC: number
   wet: number
-  frost: boolean
+  white: White
   factor: number
   tilt: number
   shelters: Shelter[]
@@ -59,7 +62,7 @@ function stub(over: Partial<Stub> = {}): { s: Stub; src: FieldSources } {
     breeze: { windFrom: 270, windSpeed: 3 },
     airC: 20,
     wet: 0,
-    frost: false,
+    white: BARE,
     factor: 1,
     tilt: 0,
     shelters: [],
@@ -73,7 +76,7 @@ function stub(over: Partial<Stub> = {}): { s: Stub; src: FieldSources } {
     breeze: () => s.breeze,
     airC: () => s.airC,
     wet: () => s.wet,
-    frost: () => s.frost,
+    white: () => s.white,
     riverFactor: () => s.factor,
     water: (x, y) => inRiver(x, y) || inPond(x, y),
     walkable: (x) => x <= 400,
@@ -149,17 +152,29 @@ test('slope is metres of rise per metre along the ground', () => {
 })
 
 test('grip table', () => {
-  assert.equal(gripOf('grass', 0, false), 1)
-  assert.equal(gripOf('path', 0, false), 1)
-  assert.equal(gripOf('grass', 0.5, false), 0.7)
-  assert.equal(gripOf('path', 0.5, false), 0.7)
-  assert.equal(gripOf('mud', 0.9, false), 0.45)
-  assert.equal(gripOf('rock', 0, false), 0.9)
-  assert.equal(gripOf('rock', 0.5, false), 0.6)
+  assert.equal(gripOf('grass', 0, BARE), 1)
+  assert.equal(gripOf('path', 0, BARE), 1)
+  assert.equal(gripOf('grass', 0.5, BARE), 0.7)
+  assert.equal(gripOf('path', 0.5, BARE), 0.7)
+  assert.equal(gripOf('mud', 0.9, BARE), 0.45)
+  assert.equal(gripOf('rock', 0, BARE), 0.9)
+  assert.equal(gripOf('rock', 0.5, BARE), 0.6)
   for (const k of ['grass', 'path', 'rock', 'sand', 'mud', 'water', 'wall'] as const) {
-    assert.equal(gripOf(k, 1, true), 0.3)
-    for (const wet of [0, 0.2, 0.5, 1]) assert.ok(gripOf(k, wet, false) >= 0.3 && gripOf(k, wet, false) <= 1)
+    for (const wet of [0, 0.2, 0.5, 1])
+      for (const white of [BARE, { hoar: 1, snow: 0 }, { hoar: 0, snow: 1 }, { hoar: 0.5, snow: 0.5 }]) {
+        const g = gripOf(k, wet, white)
+        // No ground in the valley is slicker than thick frost: a slide is felt, never out of the child's hands.
+        assert.ok(g >= FROST_GRIP && g <= 1, `${k} ${wet}: ${g}`)
+        // Something white on the ground never makes it grip better.
+        assert.ok(g <= gripOf(k, wet, BARE))
+      }
   }
+  // CHANGED on purpose: frost was one flag that made every kind of ground 0.3, whether or not any was drawn. Now the
+  // grip follows how thick the drawn frost is, hoar frost lies on the grass and not on the path, and snow on both.
+  assert.equal(gripOf('grass', 0, { hoar: 1, snow: 0 }), FROST_GRIP)
+  assert.ok(gripOf('grass', 0, { hoar: 0.5, snow: 0 }) > FROST_GRIP + 0.2, 'thin frost slips less than thick')
+  assert.equal(gripOf('path', 0, { hoar: 1, snow: 0 }), 1, 'the path beside frosty grass is sure ground')
+  assert.equal(gripOf('path', 0, { hoar: 0, snow: 1 }), SNOW_GRIP)
 })
 
 test('ground reports grip and wetness from the world, and frost is slippery', () => {
@@ -172,11 +187,15 @@ test('ground reports grip and wetness from the world, and frost is slippery', ()
   assert.equal(f.ground(-96, -96).grip, 0.6)
   s.wet = 0.9
   assert.equal(f.ground(-200, 200).grip, 0.45)
-  s.frost = true
-  assert.equal(f.ground(0, 0).grip, 0.3)
-  assert.equal(f.ground(-200, 200).grip, 0.3)
+  s.wet = 0
+  s.white = { hoar: 1, snow: 0 }
+  assert.equal(f.ground(0, 0).grip, FROST_GRIP)
+  assert.equal(f.ground(-200, 200).grip, 1)
+  s.white = { hoar: 0, snow: 1 }
+  assert.equal(f.ground(0, 0).grip, SNOW_GRIP)
+  assert.equal(f.ground(-200, 200).grip, SNOW_GRIP)
   // A broken wetness reading counts as dry.
-  s.frost = false
+  s.white = BARE
   s.wet = NaN
   assert.deepEqual([f.ground(0, 0).grip, f.ground(0, 0).wet], [1, 0])
 })
@@ -210,8 +229,8 @@ test('ground memo: one answer per 8 unit cell, at most 4096 held, cleared when w
   s.wet = 0.5
   assert.equal(f.ground(0, 0).grip, 0.7)
   assert.equal(s.heights, before + 4)
-  s.frost = true
-  assert.equal(f.ground(0, 0).grip, 0.3)
+  s.white = { hoar: 1, snow: 0 }
+  assert.equal(f.ground(0, 0).grip, FROST_GRIP)
   assert.equal(s.heights, before + 8)
   f.ground(0, 0)
   assert.equal(s.heights, before + 8)
@@ -385,12 +404,13 @@ test('rising air: over warm rock and bare path, none over grass, leaning downwin
   assert.ok(f.rise(0, 0, 1.3) < 1e-9)
   assert.equal(f.rise(-100, -100, 0), 0)
   assert.equal(f.rise(-100, -100, 9), 0)
-  // A west wind carries the plume east as it climbs, never more than 20 units.
+  // A west wind carries the plume east as it climbs, never more than 70 units (it was 20: a real plume keeps
+  // drifting while it climbs, and a seed caught in it stays with it for longer).
   s.breeze = { windFrom: 270, windSpeed: 3 }
   const z = 3
-  const east = f.rise(-100 + 16 + 20, -100, z)
+  const east = f.rise(-100 + 70, -100, z)
   const west = f.rise(-100 - 16 - 20, -100, z)
-  assert.ok(Math.abs(east - plumeSpeed(q.rock, z, 20)) < 1e-12, 'full strength 20 units downwind of the edge')
+  assert.ok(Math.abs(east - plumeSpeed(q.rock, z, 20)) < 1e-12, 'full strength 70 units downwind of the middle')
   assert.ok(west < 0.05 * east, 'almost nothing the same way upwind')
   // Never negative, and nothing at all when no surface is warmer than grass.
   for (let x = -200; x <= 200; x += 25) assert.ok(f.rise(x, -100, 1.3) >= 0)
@@ -553,4 +573,46 @@ test('a seed let go in the lee of a tree lands closer than one let go in the ope
   assert.ok(lee.far < 0.8 * open.far, `lee ${lee.far.toFixed(1)} against open ${open.far.toFixed(1)}`)
   assert.ok(lee.wind < open.wind)
   assert.ok(open.far > AIR)
+})
+
+// ---------------------------------------------------------------------------------------------------------
+// What the review of the first version found
+// ---------------------------------------------------------------------------------------------------------
+
+test('the patch index gives the same rise as asking every patch', () => {
+  const patches: Patch[] = Array.from({ length: 60 }, (_, i) => ({
+    x: ((i * 137) % 700) - 350,
+    y: ((i * 211) % 700) - 350,
+    r: 8 + (i % 5) * 6,
+    surface: 'rock',
+  }))
+  const near = patchIndex(patches),
+    q = { grass: 0, soil: 0, rock: 130 },
+    still = { x: 0, y: 0 }
+  let asked = 0,
+    points = 0
+  for (let x = -420; x <= 420; x += 17)
+    for (let y = -420; y <= 420; y += 17) {
+      const some = near(x, y)
+      asked += some.length
+      points++
+      assert.ok(Math.abs(riseAt(some, q, 20, x, y, 1.3, still) - riseAt(patches, q, 20, x, y, 1.3, still)) < 1e-6)
+    }
+  assert.ok(asked / points < 6, `about ${(asked / points).toFixed(1)} patches are looked at, not ${patches.length}`)
+})
+
+test('the open wind is the same gust at the same spot and height, with the shelter left out', () => {
+  const { s, src } = stub({ shelters: [{ x: 0, y: 0, r: 20, h: 12, porosity: 0.35 }] })
+  const f = fieldsOf(src)
+  for (let t = 0; t < 60; t += 3.7) {
+    s.sim = t
+    // Far from the tree the two are one, in a lull as in a gust: a lull must never read as shelter.
+    const here = f.wind(-300, 250, 1.3),
+      open = f.open!(-300, 250, 1.3)
+    assert.deepEqual(here, open)
+    const w = windAt(s.breeze, 30, 0, t)
+    const lee = Math.hypot(f.open!(30, 0, 1.3).x, f.open!(30, 0, 1.3).y)
+    assert.ok(Math.abs(lee - Math.hypot(w.x, w.y) * profile(1.3)) < 1e-12)
+    assert.ok(Math.hypot(f.wind(30, 0, 1.3).x, f.wind(30, 0, 1.3).y) < 0.7 * lee, 'and behind the tree it is weaker')
+  }
 })

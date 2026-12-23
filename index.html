@@ -13,6 +13,8 @@
     <link rel="stylesheet" href="/src/landing/landing.css" />
   </head>
   <body>
+    <!-- The air the dandelion's seeds fly in: in front of the title, behind the cards (src/landing/clock.ts). -->
+    <canvas id="sky" aria-hidden="true"></canvas>
     <main>
       <header>
         <h1>Edukin</h1>
@@ -54,6 +56,7 @@
       </div>
     </main>
     <footer>
+      <button type="button" class="clock" aria-label="A dandelion clock"><canvas width="17" height="28"></canvas></button>
       <a href="./roadmap/index.html">Roadmap</a>
     </footer>
     <script type="module" src="/src/landing/main.ts"></script>

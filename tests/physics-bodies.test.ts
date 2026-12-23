@@ -3,17 +3,27 @@ import { test } from 'node:test'
 import {
   AWAY_AGE,
   AWAY_H,
+  flyLight,
+  layLeaf,
+  LEAF_AFLOAT,
   LEAF_FALL,
   LOOSE,
+  pawful,
+  ROLL_FREE,
+  ROSE_AT,
+  ROUGH,
   SEED_FALL,
   SKIP_ANGLE,
   SKIP_KEEP,
   SKIP_SPEED,
+  SOFT,
   stepHeavy,
+  stepLeaf,
   stepLight,
   type Heavy,
   type Light,
   type LightEnd,
+  isWall,
 } from '../src/physics/bodies'
 import { HEAD_BARE_AT, HEAD_SEEDS, HELD_SEEDS, holdOf, lettingGo } from '../src/physics/heads'
 import { LITTER_CELL, litterIn, type LitterProbe } from '../src/physics/litter'
@@ -21,8 +31,14 @@ import { eventLog, type EventLog, type Fact } from '../src/physics/log'
 import type { Vec } from '../src/physics/num'
 import type { Fields, GroundInfo, GroundKind } from '../src/physics/types'
 import { AIR, BODY, G, G_BODY, H, WATER } from '../src/physics/units'
-import { throwOf } from '../src/physics/hands'
-import { HAND_UP, LOOSE_MAX, LOOSE_REACH, MOVING_MAX, createLoose, skim, type LooseWorld } from '../src/play/loose'
+import { RACE } from '../src/physics/shows'
+import { bendK } from '../src/physics/water'
+import { halfH, halfW, onBridge, water } from '../src/land'
+import { mulberry32 } from '../src/physics/num'
+import { lobTo, throwOf } from '../src/physics/hands'
+import { HAND_UP, LOOSE_MAX, LOOSE_REACH, MOVING_MAX, SKIM_SPEED, createLoose, skim, type LooseWorld } from '../src/play/loose'
+import { LANDMARKS } from '../src/curiosity/geography'
+import { RIVER, valley, walkable } from './valley-fields'
 
 // ---------------------------------------------------------------------------------------------------------
 // Small stub worlds
@@ -396,16 +412,33 @@ test('wind over the water nudges a floating thing a little', () => {
   assert.ok(Math.abs(b.vy - 0.03 * 5 * WATER) < 0.01)
 })
 
+// Rolling is checked on a path. The table's resistance is that of hard ground, and grass adds its own (`SOFT`): a
+// pebble that rolled on grass as it does on stone would run away down every hill of the real valley. The ground's
+// roughness (`ROUGH`) takes more the faster a thing goes, so the closed forms are those of a steady push against a
+// drag that grows with the square of the speed.
+
+/** Speed (m/s) after `t` seconds from rest, and the way gone (m), under a push `a` against the rough ground. */
+const rolled = (a: number, t: number) => ({
+  v: Math.sqrt(a / ROUGH) * Math.tanh(Math.sqrt(a * ROUGH) * t),
+  x: Math.log(Math.cosh(Math.sqrt(a * ROUGH) * t)) / ROUGH,
+})
+/** How far (m) and how long (s) a thing goes from `v` m/s against a steady resistance `a` and the rough ground. */
+const stopping = (a: number, v: number) => ({
+  x: Math.log(1 + (ROUGH * v * v) / a) / (2 * ROUGH),
+  t: Math.atan(v * Math.sqrt(ROUGH / a)) / Math.sqrt(a * ROUGH),
+})
+const PATH = (): GroundKind => 'path'
+
 test('a pebble rolls down a 0.2 slope at (5/7) g slope minus rolling resistance', () => {
   const log = eventLog()
   // The slope vector points uphill, so the pebble must run toward -x.
-  const f = world({ slope: { x: 0.2, y: 0 } })
+  const f = world({ slope: { x: 0.2, y: 0 }, kind: PATH })
   const b = heavy({ state: 'roll', x: 500 })
   run(b, f, log, 1)
-  const want = (5 / 7) * G * 0.2 - LOOSE.pebble.crr * G
+  const want = rolled((5 / 7) * G * 0.2 - LOOSE.pebble.crr * G, 1)
   assert.ok(b.vx < 0, 'downhill')
-  between(-b.vx / BODY / want, 0.9, 1.1, 'acceleration against the law')
-  between((500 - b.x) / BODY / (0.5 * want), 0.9, 1.1, 'distance in the first second')
+  between(-b.vx / BODY / want.v, 0.99, 1.01, 'speed against the law')
+  between((500 - b.x) / BODY / want.x, 0.99, 1.01, 'distance in the first second')
   assert.equal(b.state, 'roll')
   assert.equal(b.vy, 0)
   assert.equal(b.z, 0)
@@ -423,27 +456,32 @@ test('a stick slides and does not roll: on a gentle slope it stays at rest', () 
   const steep = world({ slope: { x: 0.8, y: 0 } })
   const s = heavy({ kind: 'stick', state: 'roll', x: 500 })
   run(s, steep, eventLog(), 1)
-  between(-s.vx / BODY / (G * (0.8 - LOOSE.stick.mu)), 0.9, 1.1, 'sliding acceleration')
+  between(-s.vx / BODY / rolled(G * (0.8 - LOOSE.stick.mu), 1).v, 0.99, 1.01, 'sliding speed')
 })
 
 test('a rolling pebble on flat ground slows at crr g and rests', () => {
   const log = eventLog()
-  const f = world()
+  const f = world({ kind: PATH })
   const v0 = 1.2
   const b = heavy({ state: 'roll', vx: v0 * BODY })
   run(b, f, log, 10, () => b.state === 'rest')
   assert.equal(b.state, 'rest')
   assert.deepEqual(kinds(log), ['rested'])
-  const stop = (v0 * v0) / (2 * LOOSE.pebble.crr * G)
-  between(b.x / BODY / stop, 0.9, 1.1, 'stopping distance')
-  between(log.all()[0].aloft! / (v0 / (LOOSE.pebble.crr * G)), 0.9, 1.1, 'stopping time')
+  const stop = stopping(LOOSE.pebble.crr * G, v0)
+  between(b.x / BODY / stop.x, 0.97, 1.03, 'stopping distance')
+  between(log.all()[0].aloft! / stop.t, 0.9, 1.1, 'stopping time')
   assert.equal(b.vx, 0)
+  // Grass gives way under it and stops it sooner.
+  const g = heavy({ state: 'roll', vx: v0 * BODY })
+  run(g, world(), eventLog(), 10, () => g.state === 'rest')
+  between(g.x / BODY / stopping((LOOSE.pebble.crr + SOFT.grass) * G, v0).x, 0.95, 1.05, 'on grass')
+  assert.ok(g.x < 0.6 * b.x)
 })
 
 test('a pebble that rolls into water splashes and sinks', () => {
   const log = eventLog()
   const b = heavy({ state: 'roll', vx: 1.5 * BODY })
-  run(b, world({ kind: (x) => (x > 30 ? 'water' : 'grass') }), log, 3)
+  run(b, world({ kind: (x) => (x > 30 ? 'water' : 'path') }), log, 3)
   assert.deepEqual(kinds(log), ['splashed', 'sank'])
   assert.equal(b.state, 'sunk')
 })
@@ -822,24 +860,28 @@ test('the whole life of a throw, bounces and all, hardly changes with the step',
 })
 
 test('rolling distance matches the closed form at any step', () => {
-  const a = ((5 / 7) * 0.2 - LOOSE.pebble.crr) * G * BODY
+  const a = ((5 / 7) * 0.2 - LOOSE.pebble.crr) * G
   for (const h of [H / 4, H, 2 * H]) {
     const b = heavy({ state: 'roll', x: 500 })
     const n = Math.round(1.5 / h)
-    for (let i = 0; i < n; i++) stepHeavy(b, h, world({ slope: { x: 0.2, y: 0 } }), eventLog())
-    const t = n * h
-    assert.ok(Math.abs(500 - b.x - 0.5 * a * t * t) < 1e-6, `distance at step ${h}`)
-    assert.ok(Math.abs(-b.vx - a * t) < 1e-6)
+    for (let i = 0; i < n; i++) stepHeavy(b, h, world({ slope: { x: 0.2, y: 0 }, kind: PATH }), eventLog())
+    const want = rolled(a, n * h)
+    // Within a hundredth of a unit. With the drag of rough ground a step is not exact, only very close.
+    assert.ok(
+      Math.abs(500 - b.x - want.x * BODY) < 0.02,
+      `distance at step ${h}: ${500 - b.x - want.x * BODY}`,
+    )
+    assert.ok(Math.abs(-b.vx - want.v * BODY) < 0.02)
   }
   // Uphill it slows, stops, and comes back down: the resistance never pushes it backwards.
   const up = heavy({ state: 'roll', x: 500, vx: 1 * BODY })
-  const f = world({ slope: { x: 0.2, y: 0 } })
+  const f = world({ slope: { x: 0.2, y: 0 }, kind: PATH })
   let top = 500
   for (let i = 0; i < 3 / H; i++) {
     stepHeavy(up, H, f, eventLog())
     top = Math.max(top, up.x)
   }
-  const climb = ((1 * 1) / (2 * ((5 / 7) * 0.2 + LOOSE.pebble.crr) * G)) * BODY
+  const climb = stopping(((5 / 7) * 0.2 + LOOSE.pebble.crr) * G, 1).x * BODY
   between((top - 500) / climb, 0.97, 1.03, 'how far it climbs')
   assert.equal(up.state, 'roll')
   assert.ok(up.vx < 0 && up.x < top)
@@ -941,6 +983,292 @@ test('litter numbers are spread out: places fill the cell and kinds are shared f
 })
 
 // ---------------------------------------------------------------------------------------------------------
+// On the real valley map
+// ---------------------------------------------------------------------------------------------------------
+
+/** A dry summer day after noon, with a light wind. */
+const NOON = 200 * 1440 + 780
+const real = (() => {
+  let t = 0
+  return Object.assign(
+    valley(7, NOON).at(() => t),
+    { set: (v: number) => (t = v) },
+  )
+})()
+/** Steps a thing to its end on the real map, for at most `secs` seconds. */
+function send(b: Heavy, log = eventLog(), secs = 60): Heavy {
+  for (let i = 0; i < secs / H && !['rest', 'sunk'].includes(b.state); i++) stepHeavy(b, H, real, log)
+  return b
+}
+/** Places a hero can stand, the same ones each time. */
+function stands(n: number, seed: number, fits: (x: number, y: number) => boolean = () => true): Vec[] {
+  const r = mulberry32(seed)
+  const out: Vec[] = []
+  while (out.length < n) {
+    const p = { x: (r() - 0.5) * 2 * halfW, y: (r() - 0.5) * 2 * halfH }
+    if (walkable(p.x, p.y) && fits(p.x, p.y)) out.push(p)
+  }
+  return out
+}
+const toss = (p: Vec, speed: number, way: number, kind: Heavy['kind'] = 'pebble'): Heavy => {
+  const th = throwOf({ x: Math.cos(way), y: Math.sin(way) }, speed / 5, { x: 0, y: 0 })
+  return heavy({ kind, x: p.x, y: p.y, z: HAND_UP, vx: th.vx, vy: th.vy, vz: th.vz })
+}
+
+test('real map: a thing let go beside a tree or a rock flies off, though the ground reads as wall there', () => {
+  // The hero's wall map and the ground field do not agree to the unit: a few places he can stand read as wall.
+  const tight = stands(40, 3, (x, y) => real.ground(x, y).kind === 'wall')
+  let stuck = 0
+  let all = 0
+  for (const p of tight)
+    for (let k = 0; k < 8; k++) {
+      const way = (k * Math.PI) / 4
+      // Only ways that are open to the hero. Thrown straight at the trunk, a stone does drop at the feet.
+      const open = [4, 8, 12, 16, 20, 24, 28].every((d) =>
+        [-3, 0, 3].every((e) =>
+          walkable(p.x + Math.cos(way) * d - Math.sin(way) * e, p.y + Math.sin(way) * d + Math.cos(way) * e),
+        ),
+      )
+      if (!open) continue
+      all++
+      const b = send(toss(p, 2.5, way))
+      if (Math.hypot(b.x - p.x, b.y - p.y) < 8) stuck++
+    }
+  assert.ok(all > 80, `${all} open ways`)
+  assert.ok(stuck <= 0.03 * all, `${stuck} of ${all} throws stuck at the hero's feet`)
+})
+
+test('real map: a thing let go inside a wall gets out, and is still turned back by the far side', () => {
+  // A wall 60 units thick with the start 5 units inside its near edge.
+  const f = world({ kind: (x) => (x >= 0 && x < 60 ? 'wall' : 'grass') })
+  const out = thrown(4, 20, 12, { x: 5, ox: 5, vx: -200 })
+  run(out, f, eventLog(), 4)
+  assert.ok(out.x < -20, `it flew out to ${out.x}`)
+  const into = thrown(4, 20, 12, { x: 5, ox: 5, vx: 200 })
+  for (let i = 0; i < 4 / H; i++) {
+    stepHeavy(into, H, f, eventLog())
+    assert.ok(into.x < 20, 'never through the wall')
+  }
+  assert.equal(into.state, 'rest')
+})
+
+test('real map: a pebble let go on a hillside is never lost, and comes to rest', () => {
+  let far = 0
+  for (const kind of ['pebble', 'cone', 'stick'] as const)
+    stands(200, 5).forEach((p, i) => {
+      const b = toss(p, 1.5, i, kind)
+      let top = 0
+      for (let k = 0; k < 20 / H && !['rest', 'sunk', 'float'].includes(b.state); k++) {
+        stepHeavy(b, H, real, eventLog())
+        if (b.state === 'roll') top = Math.max(top, Math.hypot(b.vx, b.vy))
+      }
+      assert.ok(b.state !== 'roll' && b.state !== 'air', `${kind} ${i} is still going after 20 s`)
+      // The hero walks at 104 units a second.
+      assert.ok(top < 150, `${kind} ${i} reached ${top}`)
+      if (b.state === 'rest' && Math.hypot(b.x - p.x, b.y - p.y) > 330) far++
+    })
+  assert.equal(far, 0, 'none is lost beyond the edge of the screen and more')
+})
+
+test('real map: a stone skips across the real river and on the pond, when it is thrown hard', () => {
+  const spots: { p: Vec; way: number }[] = []
+  for (let y = -740; y < 880; y += 27)
+    for (const s of [-1, 1]) {
+      const p = { x: RIVER.centre(y) + s * (RIVER.half(y) + 9), y }
+      if (walkable(p.x, p.y) && !onBridge(p.x - s * 14, y)) spots.push({ p, way: s > 0 ? Math.PI : 0 })
+    }
+  const pond = LANDMARKS.pond
+  for (let k = 0; k < 24; k++) {
+    const a = (k * Math.PI) / 12
+    const p = { x: pond.x + Math.cos(a) * (pond.rx + 9), y: pond.y + Math.sin(a) * (pond.ry + 9) }
+    if (walkable(p.x, p.y)) spots.push({ p, way: a + Math.PI })
+  }
+  assert.ok(spots.length > 100)
+  // A pull alone reaches 5 m/s and is a lob. It takes a flick on top of it to skip a stone.
+  for (const speed of [SKIM_SPEED + 0.05, 6.5, 8]) {
+    let skipped = 0
+    for (const { p, way } of spots) {
+      const dir = { x: Math.cos(way), y: Math.sin(way) }
+      const hand = ((speed - 5) * BODY) / 0.9
+      const th = skim(throwOf(dir, 1, { x: dir.x * hand, y: dir.y * hand }), 'pebble', p, real)
+      assert.ok(Math.abs(th.speed - speed) < 1e-9)
+      const b = send(heavy({ x: p.x, y: p.y, z: HAND_UP, vx: th.vx, vy: th.vy, vz: th.vz }))
+      if (b.skips > 0) skipped++
+    }
+    assert.ok(skipped >= 0.97 * spots.length, `at ${speed} m/s ${skipped} of ${spots.length} skipped`)
+  }
+})
+
+test('real map: things reach the water over the bank, and float until they meet a bank', () => {
+  // The strip of bank that reads as wall beside the water must not throw things back.
+  let wet = 0
+  let all = 0
+  for (let y = -700; y < 860; y += 13) {
+    const p = { x: RIVER.centre(y) - RIVER.half(y) - 12, y }
+    if (!walkable(p.x, p.y) || onBridge(p.x + 20, y)) continue
+    all++
+    const log = eventLog()
+    const b = heavy({ x: p.x, y, z: 12, vx: 150, vz: 60, kind: 'stick' })
+    for (let i = 0; i < 40 / H && b.state !== 'rest'; i++) stepHeavy(b, H, real, log)
+    if (log.last('splashed')) wet++
+    if (b.state === 'rest' && log.last('splashed')) assert.ok(log.last('beached'), 'it came ashore')
+  }
+  assert.ok(wet >= 0.97 * all, `${wet} of ${all} sticks reached the river`)
+})
+
+test('real map: a bridge holds up what is let go on it, and what floats goes under', () => {
+  const y = 4
+  const x = RIVER.centre(y)
+  assert.equal(real.ground(x, y).kind, 'water', 'the water runs on under the bridge')
+  const b = send(heavy({ x, y, z: 12 }))
+  assert.equal(b.state, 'rest')
+  assert.ok(Math.hypot(b.x - x, b.y - y) < 2)
+  const s = heavy({ kind: 'stick', state: 'float', x: x + 6, y: y - 40 })
+  for (let i = 0; i < 12 / H; i++) stepHeavy(s, H, real, eventLog())
+  assert.equal(s.state, 'float')
+  assert.ok(s.y > y + 30, `it floated through to ${s.y - y} past the middle of the bridge`)
+})
+
+test('real map: litter lies where a child can stand, and every loose thing of it can be thrown away', () => {
+  const trees = valley(7, NOON).obstacles.filter((o) => o.kind === 'tree')
+  const probe = (x: number, y: number): LitterProbe => ({
+    ground: real.ground(x, y).kind,
+    underTree: trees.some((o) => Math.hypot(o.x - x, o.y - y) < o.r + 16),
+    underConifer: false,
+    nearWater: [-14, 14].some((d) => water(x + d, y) || water(x, y + d)),
+  })
+  let n = 0
+  for (let cx = -9; cx <= 9; cx++)
+    for (let cy = -7; cy <= 7; cy++)
+      for (const it of litterIn(cx, cy, 7, probe)) {
+        n++
+        assert.ok(!water(it.x, it.y))
+        if (it.kind === 'leaf') continue
+        const b = send(toss(it, 3, n, it.kind))
+        assert.ok(['rest', 'sunk', 'float'].includes(b.state))
+      }
+  assert.ok(n > 30, `${n} things lie about`)
+})
+
+// ---------------------------------------------------------------------------------------------------------
+// Show seeds and leaves on the water
+// ---------------------------------------------------------------------------------------------------------
+
+test('flyLight writes down that a seed rose, landed or left, with its tag and its maker', () => {
+  const log = eventLog()
+  const f = world({ wind: () => ({ x: 2, y: 0 }), rise: (x) => (x < 60 ? 1 : 0) })
+  const seeds = pawful({ x: 0, y: 0 }, 9, 3, 'show', 'show-rise:rock', 40)
+  for (const b of seeds) while (flyLight(b, H, f, log) === 'air');
+  assert.deepEqual(kinds(log), ['rose', 'landed', 'rose', 'landed', 'rose', 'landed'])
+  for (const x of log.all()) {
+    assert.equal(x.tag, 'show-rise:rock')
+    assert.equal(x.by, 'show')
+    assert.ok(x.id >= 40 && x.id < 43)
+    assert.deepEqual(x.from, { x: 0, y: 0 })
+    assert.ok(x.up! >= ROSE_AT)
+  }
+  const down = log.last('landed')!
+  assert.equal(down.ground, 'grass')
+  between(down.wind!, 1.99, 2.01, 'the mean wind it felt')
+  // Straight up and away is not a landing.
+  const gone = eventLog()
+  const lost = pawful({ x: 0, y: 0 }, 9, 1, 'hero')[0]
+  while (flyLight(lost, H, world({ rise: () => 2 }), gone) === 'air');
+  assert.deepEqual(kinds(gone), ['rose', 'left'])
+  assert.ok(!('tag' in gone.all()[0]), 'no tag when it belongs to no show')
+  // The same pawful each time.
+  assert.deepEqual(pawful({ x: 5, y: 6 }, 9, 5, 'kin'), pawful({ x: 5, y: 6 }, 9, 5, 'kin'))
+})
+
+test('a thrown thing carries its show tag into every fact', () => {
+  const log = eventLog()
+  run(thrown(3, 30, 12, { tag: 'show-x:a' }), world(), log, 8)
+  assert.ok(log.all().length > 2 && log.all().every((x) => x.tag === 'show-x:a'))
+})
+
+test('a leaf on the water is timed over the finish line, once, at any step', () => {
+  const f = world({ kind: (_x, y) => (y < 90 ? 'water' : 'grass'), current: { x: 0, y: 0.5 } })
+  for (const h of [H / 2, H, 3 * H]) {
+    const log = eventLog()
+    const b = layLeaf({ x: 0, y: 0 }, 'show', 9, { finish: 40, tag: 'show-outside:near:out' })
+    for (let i = 0; i < 20 / h; i++) stepLeaf(b, h, f, log)
+    assert.deepEqual(kinds(log), ['floated', 'beached'])
+    const line = log.all()[0]
+    assert.equal(line.what, 'leaf')
+    assert.equal(line.y, 40)
+    assert.equal(line.tag, 'show-outside:near:out')
+    // From rest it takes up the speed u of the water with time constant 0.3 s: 40 = u (t - 0.3).
+    between(line.aloft!, 40 / 11 + 0.3 - 0.02, 40 / 11 + 0.3 + 0.02, `seconds to the line at step ${h}`)
+    assert.equal(b.state, 'beached')
+  }
+  // With no race there is no line, and still water keeps it until it is soaked through.
+  const log = eventLog()
+  const b = layLeaf({ x: 0, y: 0 }, 'hero', 1)
+  for (let i = 0; i < (LEAF_AFLOAT + 1) / H; i++) stepLeaf(b, H, world({ kind: () => 'water' }), log)
+  assert.deepEqual(kinds(log), ['sank'])
+  assert.equal(b.state, 'sunk')
+})
+
+/** Every full bend of the river, with the race inside it. */
+function fullBends(): { x: number; y: number; half: number; k: number }[] {
+  const out: { x: number; y: number; half: number; k: number }[] = []
+  let k = 0
+  let from = 0
+  for (let y = -960; y <= 1000; y += 2) {
+    const b = RIVER.runs(y) ? bendK(RIVER.curvature(y)) : 0
+    const full = Math.abs(b) === 1 ? b : 0
+    if (full !== k) {
+      k = full
+      from = y
+    }
+    if (full !== 0 && y - from === RACE) out.push({ x: RIVER.centre(from), y: from, half: RIVER.half(from), k })
+  }
+  return out
+}
+
+test('real map: on every full bend the leaf on the outside comes in first', () => {
+  const bends = fullBends()
+  assert.ok(bends.length >= 18, `${bends.length} bends`)
+  let races = 0
+  let won = 0
+  // A hard wind can blow a leaf ashore. The kin thinks that through beforehand (see the runner test), so the days here
+  // are ones of light wind.
+  for (const [seed, minute] of [
+    [7, NOON],
+    [3, 300 * 1440 + 800],
+    [5, 300 * 1440 + 800],
+  ]) {
+    const day = valley(seed, minute)
+    assert.ok(day.sky.weather.windSpeed < 6, `wind ${day.sky.weather.windSpeed}`)
+    const f = day.at(() => 0)
+    for (const r of bends) {
+      const time = (n: number): number => {
+        const log = eventLog()
+        const b = layLeaf({ x: r.x + n * r.half, y: r.y }, 'show', 1, {
+          finish: r.y + RACE,
+          tag: 'show-outside',
+        })
+        for (let i = 0; i < 20 / H; i++) stepLeaf(b, H, f, log)
+        return log.last('floated')?.aloft ?? Infinity
+      }
+      races++
+      const out = time(-0.5 * r.k)
+      const inside = time(0.5 * r.k)
+      if (out < inside - 0.5) won++
+      // It may meet the bank where the river narrows. It is never beaten on the water.
+      else assert.equal(out, Infinity, `bend at ${r.y}: outside ${out}, inside ${inside}`)
+    }
+  }
+  assert.ok(races > 50 && won >= 0.95 * races, `${won} of ${races}`)
+})
+
+test('ROLL_FREE: an ordinary roll is over before the ground starts to take hold', () => {
+  const log = eventLog()
+  run(thrown(5, 20, 12), world(), log, 10)
+  assert.ok(log.last('rested')!.aloft! < ROLL_FREE)
+})
+
+// ---------------------------------------------------------------------------------------------------------
 // The loose things about the hero (src/play/loose.ts)
 // ---------------------------------------------------------------------------------------------------------
 
@@ -1018,6 +1346,46 @@ test('a thrown leaf goes where the wind goes, floats without soaking, and is wri
   assert.equal(t.state, 'float', 'eight seconds on, still afloat')
   assert.deepEqual([...new Set(log.all().map((q) => q.what))], ['leaf'])
   assert.deepEqual(log.all().map((q) => q.kind), ['thrown', 'splashed'])
+})
+
+test('real map: what is tapped into the river, or beside it, is never lost at the bank', () => {
+  const lost: string[] = []
+  let ashore = 0
+  for (const kind of ['stick', 'cone', 'pebble'] as const)
+    for (const [y, side] of Array.from({ length: 80 }, (_, i) => [-700 + 39 * (i >> 1), i % 2 ? 1 : -1])) {
+      const from = { x: RIVER.centre(y) + side * (RIVER.half(y) + 14), y }
+      if (!walkable(from.x, from.y) || onBridge(from.x - side * 20, y)) continue
+      const bank = [[8, -25], [14, 0]]
+      // On the strip of bank that nobody walks on, just in the water, and in the middle of the river.
+      for (const [out, down] of kind === 'pebble' ? bank : [...bank, [20, 0], [RIVER.half(y) + 14, 0]]) {
+        const to = { x: from.x - side * out, y: y + down }
+        const pool = createLoose()
+        const w = (sim: number, hero: Vec): LooseWorld => ({
+          seed: 42,
+          sim,
+          hero,
+          fields: real,
+          log: eventLog(),
+          probe: () => ({ ground: 'wall', underTree: false, underConifer: false, nearWater: false }),
+        })
+        const id = pool.put(kind, from.x, from.y, w(0, from))
+        assert.ok(pool.take(id))
+        pool.toss(w(0, from), from, lobTo(from, to), 'hero', true)
+        let t = pool.get(id),
+          last = { ...t! }
+        // The hero goes along beside it as far as the map goes, so it is never out of sight downstream.
+        for (let i = 0; i < 90 / H && t && t.state !== 'rest' && t.y < halfH; i++) {
+          pool.step(H, w(i * H, { x: t.x, y: t.y }))
+          t = pool.get(id)
+          if (t) last = { ...t }
+        }
+        // A pebble sinks, and what rolls into a bush or behind a rock is out of reach. The bank itself takes nothing.
+        if (!t && last.state !== 'sunk' && !isWall(real, last.x, last.y)) lost.push(`${kind} from y ${y} on the ${side < 0 ? 'west' : 'east'} bank, ${Math.round(out)} units out`)
+        else if (t?.state === 'rest') ashore++
+      }
+    }
+  assert.ok(ashore > 60, `${ashore} came to rest`)
+  assert.deepEqual(lost, [])
 })
 
 test('a hard pebble throw toward water leaves the hand low enough to skip, and no other throw is changed', () => {

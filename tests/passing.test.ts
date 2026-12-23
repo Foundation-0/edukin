@@ -4,6 +4,7 @@ import { distance, river, riverWidth, water, type Point } from '../src/land'
 import { shelterIndex, type Shelter } from '../src/physics/air'
 import { LEAF_FALL, stepHeavy, stepLight, type Heavy, type Light } from '../src/physics/bodies'
 import { fieldsOf } from '../src/physics/fields'
+import { BARE } from '../src/physics/frost'
 import type { Fact, FactKind } from '../src/physics/log'
 import { eventLog } from '../src/physics/log'
 import { mulberry32 } from '../src/physics/num'
@@ -208,7 +209,7 @@ function run(id: ShowId, c: ShowCtx, o: { wind?: number; minute?: number; second
       breeze: () => ({ windFrom: 270, windSpeed: o.wind ?? 5 }),
       airC: () => 18,
       wet: () => 0,
-      frost: () => false,
+      white: () => BARE,
       riverFactor: () => 1,
       water: (x, y) => !!o.river && water(x, y),
       walkable: () => true,

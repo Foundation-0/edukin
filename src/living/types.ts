@@ -402,6 +402,8 @@ export type Step =
       choices: string[]
       answer: number
       hint: string
+      /** A hint for one wrong choice, by that choice's words. A choice without one gets `hint`. */
+      hints?: Record<string, string>
       label: string
     }
   /** Use a tool on the specimen and watch what happens. Nothing to answer. */
@@ -446,6 +448,8 @@ export interface Reading {
   unit: string
   grade: 'exact' | 'close'
   extra?: Record<string, number | string>
+  /** What the child's own readings came to, in words, when it differs from the logged value. Older saves have none. */
+  mine?: string
 }
 
 // ---------- Patterns: discoveries the player's own readings support ----------
@@ -494,6 +498,8 @@ export interface PatternProgress {
   filled: (Reading | null)[]
   /** Null when every slot is filled and the set is fair. Otherwise the reason it is not ready. */
   blocked: string | null
+  /** While a reading is missing: which slot to fill next, and the invitation to go and try it. */
+  next?: { slot: number; invite: string }
   found: boolean
 }
 

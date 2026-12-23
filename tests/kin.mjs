@@ -283,7 +283,7 @@ assert.deepEqual(still, lively, 'reduced motion changes what is drawn and nothin
   assert.ok((await now()).off < 36, 'it has come to the child')
   assert.doesNotMatch(await page.locator('#notice').innerText(), /back|miss|away|while|gone/i, 'and nothing is said about it')
 
-  // One tap strokes it, a second opens its page.
+  // Every tap strokes it, and its page is behind its name on the screen.
   await page.waitForFunction(() => window.edumonDev.play.state().day.act !== 'greet', null, { timeout: 8000 })
   const tap = async () => {
     const at = await page.evaluate(() => {
@@ -301,6 +301,10 @@ assert.deepEqual(still, lively, 'reduced motion changes what is drawn and nothin
   assert.equal((await looks(page)).face, 'glad', 'it is glad of a stroke')
   assert.equal(await page.locator('#overlay').isHidden(), true, 'a stroke opens nothing')
   await tap()
+  await page.waitForTimeout(350)
+  assert.equal(await page.evaluate(() => window.edumonDev.play.state().glad), 2, 'the second tap is a stroke as well')
+  assert.equal(await page.locator('#overlay').isHidden(), true, 'and opens nothing either')
+  await page.locator('#hud .lead-name').click()
   await page.locator('#overlay').waitFor({ state: 'visible' })
   assert.match(await page.locator('#overlay').innerText(), /Spriglet/)
   await page.keyboard.press('Escape')
@@ -507,8 +511,7 @@ for (const reduced of [false, true]) {
   const page = await valley()
   for (const how of ['as it stands', 'stroked']) {
     if (how === 'stroked') {
-      // A finger is slower than a kin that runs after a seed: the tap is for one that stands. A second tap soon after
-      // a stroke opens its page, so between two tries there is time.
+      // A finger is slower than a kin that runs after a seed: the tap is for one that stands.
       let glad = false
       for (let i = 0; i < 5 && !glad; i++) {
         if (i) await page.waitForTimeout(3500)

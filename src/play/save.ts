@@ -57,6 +57,7 @@ export function restorePlay(raw: unknown): Play {
     }
   if (typeof r.trust === 'number' && r.trust >= 0 && r.trust <= 1) play.trust = r.trust
   if (typeof r.held === 'string' && KEY.test(r.held)) play.held = r.held
+  if (minute(r.left)) play.left = r.left
   if (r.nudged === true) play.nudged = true
   if (Array.isArray(r.shown)) {
     const shown = [...new Set((r.shown as unknown[]).filter((id): id is ShowId => isShowId(id)))]

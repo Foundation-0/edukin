@@ -57,6 +57,11 @@ try {
   )
 
   const phys = () => page.evaluate(() => window.edumonDev.physics.state())
+  /** Waits while the world runs this many steps, 60 to a second: a hold timed on the game's own clock. */
+  const ticks = async (n) => {
+    const end = (await phys()).tick + n
+    await page.waitForFunction((end) => window.edumonDev.physics.state().tick >= end, end, { timeout: 30000 })
+  }
   const far = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
   const overlayHidden = () => page.evaluate(() => document.querySelector('#overlay').hidden)
   /** Waits until the hero stands still and returns the physics state then. */
@@ -125,7 +130,7 @@ try {
   assert.equal(rest.hero.pace, 1, 'with the feel switches off the pace is 1')
   await page.keyboard.down('ArrowLeft')
   const down = await phys()
-  await page.waitForTimeout(1000)
+  await ticks(60)
   await page.keyboard.up('ArrowLeft')
   const up = await phys()
   rest = await atRest()
@@ -133,7 +138,7 @@ try {
   const held = (up.tick - down.tick) / 60,
     walked = down.hero.x - rest.hero.x,
     coast = far(up.hero, rest.hero)
-  assert.ok(held > 0.8 && held < 1.3, 'the key was held for about a second of the world: ' + held)
+  assert.ok(held >= 0.99 && held < 2, 'the key was held for about a second of the world: ' + held)
   assert.ok(Math.abs(rest.hero.y - start.y) < 0.5, 'the hero walked straight west')
   assert.ok(
     Math.hypot(up.hero.vx, up.hero.vy) > 60,
@@ -158,7 +163,7 @@ try {
   let moved
   for (let i = 0; i < 5; i++) {
     await page.keyboard.down('ArrowLeft')
-    await page.waitForTimeout(350)
+    await ticks(24)
     await page.keyboard.up('ArrowLeft')
     moved = await put(start)
     if (Math.hypot(moved.before.vx, moved.before.vy) > 20) break
@@ -244,7 +249,7 @@ try {
     }
   assert.ok(goal, 'there is open ground 150 units away that can be tapped')
   await (mobile ? page.touchscreen.tap(goal.at.x, goal.at.y) : page.mouse.click(goal.at.x, goal.at.y))
-  await page.waitForTimeout(300)
+  await ticks(18)
   const going = await phys()
   assert.ok(
     Math.hypot(going.hero.vx, going.hero.vy) > 30,

@@ -10,6 +10,7 @@
  *   frost  The Reed Pond hollow: cold air is heavy, so on a still clear night it sinks and pools in low ground.
  *          It protects the young willow cuttings.
  */
+import type { Trace } from './traces'
 import type { Point } from './types'
 
 export type EventKind = 'fire' | 'flood' | 'frost'
@@ -30,6 +31,10 @@ export interface Brewing {
 export interface ValleyState {
   day: number
   brewing: Brewing | null
+  /** The last event that rose: its kind and the game minute. Not in older saves. */
+  last?: { kind: EventKind; t: number }
+  /** What past events left on the ground (see traces.ts). Not in older saves. */
+  traces?: Trace[]
 }
 
 export const KINDS: EventKind[] = ['fire', 'flood', 'frost']
@@ -43,8 +48,8 @@ export const FLOOD_SPOT: Point = { x: 290, y: 356 }
 /** Where the frost's moment is centred; the willow cuttings stand in a small bed a little south-east of it, on the pond's north-west shore. */
 export const FROST_SPOT: Point = { x: -704, y: 486 }
 
-/** The cuttings stand in two rows of two, as the frost goal lays them out from the moment's centre. */
-export const cuttingAt = (spot: Point, i: number): Point => ({ x: spot.x + 40 + (i % 2) * 22, y: spot.y + 20 + Math.floor(i / 2) * 22 })
+/** The cuttings stand in two rows of two, with room for a kin to work on one and not its neighbour. */
+export const cuttingAt = (spot: Point, i: number): Point => ({ x: spot.x + 40 + (i % 2) * 34, y: spot.y + 20 + Math.floor(i / 2) * 30 })
 export const CUTTINGS: Point[] = [0, 1, 2, 3].map((i) => cuttingAt(FROST_SPOT, i))
 
 /** The three skeps of the hive cluster. */
@@ -69,6 +74,22 @@ export const FIXED_SPOT: Partial<Record<EventKind, Point>> = { flood: FLOOD_SPOT
 
 /** Whether a moment centred at `at` is at one of the valley's own places (so it protects that place's things). */
 export const atSite = (kind: EventKind, at: Point) => Math.hypot(at.x - SITE[kind].x, at.y - SITE[kind].y) <= 160
+
+/** The frost that lies in the hollow round the cuttings while a hard frost settles: a pale patch, thickest in the middle. */
+export const HOAR = { x: FROST_SPOT.x + 40, y: FROST_SPOT.y + 40, rx: 150, ry: 96 }
+/** How thick it gets, and the game minutes it takes to go once the frost night is over. */
+const HOAR_THICK = 0.6,
+  HOAR_GOES = 180
+/**
+ * How white the ground at `p` is with the hollow's own frost, 0 to 1, at game minute `t`. `on` while the frost night itself
+ * is being played. The ground's grip reads it as well as the picture, so the patch that glitters is the patch that slips.
+ */
+export function hollowHoar(v: Pick<ValleyState, 'brewing' | 'traces'> | undefined, on: boolean, p: Point, t: number): number {
+  const night = v?.traces?.find((x) => x.kind === 'frost')
+  const left = on || v?.brewing?.kind === 'frost' ? 1 : night && t >= night.t ? Math.max(0, 1 - (t - night.t) / HOAR_GOES) : 0
+  const out = Math.hypot((p.x - HOAR.x) / HOAR.rx, (p.y - HOAR.y) / HOAR.ry)
+  return HOAR_THICK * left * Math.min(1, Math.max(0, (1 - out) / 0.4))
+}
 
 /** The Reed Pond hollow: the low ground round the pond (the ground within about 85 m of the pond), where cold air pools on a still, clear night. */
 export const inHollow = (p: Point) => ((p.x + 560) / 275) ** 2 + ((p.y - 640) / 186) ** 2 <= 1

@@ -421,7 +421,8 @@ function aside(look: Look, k: Kin, ear: Ear, side: number, off: boolean, still: 
         to = s
       }
     }
-    if (now < best + 2 + ear.fuss) to = ear.to
+    // With less motion wished for it chooses at once, so that no ear moves on its own seconds later.
+    if (now < best + 2 + (still ? 0 : ear.fuss)) to = ear.to
   }
   ear.fuss = Math.max(0, ear.fuss - DT * 0.4)
   if (to !== ear.to) ear.fuss += 3

@@ -5,6 +5,7 @@ import { loadGame, saveGame } from '../src/game'
 import { EXPLAINS } from '../src/physics/say'
 import { SHOW_IDS } from '../src/physics/shows'
 import { CALM_TEACH, GOAL_REACTIONS, MAX_EXPLAINED, TEACH, explainStep, NEXT_IDEAS, reflectStep, restoreExplained, rngFrom, type ExplainInput } from '../src/field/teach'
+import { understoodBy } from '../src/curiosity/emergence'
 import { REACTIONS } from '../src/field/surfaces'
 import { causeLines } from '../src/field/words'
 import { game } from './field-helpers'
@@ -172,4 +173,25 @@ test('after a lost event the kin asks what to try next time: real ideas for what
   const none = reflectStep('fire', [], rngFrom(3))!
   assert.equal(none.options.length, 3, 'even with nothing seen there are ideas to try')
   assert.deepEqual(reflectStep('flood', ['divert'], rngFrom(9)), reflectStep('flood', ['divert'], rngFrom(9)), 'the same moment asks the same way')
+})
+
+test('the kin asks about something it does not know yet, when something new happened', () => {
+  const rnd = rngFrom(3)
+  const both = input({ goal: 'fire', happened: ['wetStops', 'bank'] })
+  assert.equal(explainStep(both, rnd)!.reaction, 'wetStops')
+  assert.equal(explainStep({ ...both, known: ['wetStops'] }, rnd)!.reaction, 'bank')
+  // With nothing new it still asks about what really happened.
+  assert.equal(explainStep({ ...both, known: ['wetStops', 'bank'] }, rnd)!.reaction, 'wetStops')
+  const calm = input({ goal: 'calm', need: 'hot', happened: [], helped: ['drench', 'shade'] })
+  assert.equal(explainStep({ ...calm, known: [CALM_TEACH['hot:drench'].right] }, rnd)!.key, 'hot:shade')
+})
+
+test('different ways to calm a kin count as different ideas toward growing, the same one twice does not', () => {
+  const g = game(['pip'])
+  g.linked = ['x'] as never
+  const calm = (key: string) => ({ kin: 'pip', id: 'calm', line: CALM_TEACH[key].right, t: 1 })
+  g.explained = [calm('hot:drench'), calm('hot:drench')]
+  assert.equal(understoodBy(g, 'pip'), false)
+  g.explained = [calm('hot:drench'), calm('fog:gust')]
+  assert.equal(understoodBy(g, 'pip'), true)
 })

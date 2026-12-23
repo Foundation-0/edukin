@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { specimensOf } from '../src/living/specimens'
-import { water } from '../src/land'
+import { river, riverWidth, water } from '../src/land'
 import { downwind, gustAt, windAt, DRIFT } from '../src/play/wind'
 import { fineMorning, fineStart } from '../src/play/morning'
 import { skyAt } from '../src/living/almanac'
@@ -19,6 +19,7 @@ import {
 import { FALL, HAND, STALK, landingGuess, release, stepSeeds, type SeedAir } from '../src/play/seeds'
 import {
   BOLD,
+  FILL,
   STILL_CAP,
   TRUST_SEED,
   freshShy,
@@ -343,6 +344,58 @@ test('seeds on the wind are the quick way: it chases them, catches some, and a f
   assert.ok(puffs >= 2 && puffs <= 4, 'within a few puffs, and never the first: ' + puffs)
 })
 
+test('a seed it cannot get at, over the river or hanging above it, does not hold it for ever', () => {
+  const river = (x: number) => x > 60
+  const seed = (n: number, x: number, h: number, by: Seed['by']) => ({ ...release({ x, y: 0 }, HAND, 1, by, dice(5))[0], n, x, y: 0, h, vx: 0, vy: 0, age: 1 })
+  for (const at of [{ x: 90, h: 8 }, { x: 40, h: 60 }]) {
+    const s = freshShy({ x: 0, y: 0 }, 0.6),
+      hero = { x: -60, y: 0 },
+      seeds = [seed(1, at.x, at.h, 'gust')]
+    let next = 2
+    const went: string[] = []
+    // One after another, as they come on a fine morning.
+    live(s, 10, { hero, seeds, open: (x) => !river(x), free: (x) => !river(x) }, (t) => {
+      if (t > next * 2) seeds.push(seed(next++, at.x, at.h, 'gust'))
+      if (went.at(-1) !== s.state) went.push(s.state)
+    })
+    assert.ok(went.includes('chase') && !river(s.x), 'it ran for it')
+    assert.equal(s.state, 'sit', 'and is back with the player: ' + went.join(' '))
+    seeds.push(seed(99, 0, 8, 'hero'))
+    live(s, 0.5, { hero, seeds, open: (x) => !river(x), free: (x) => !river(x) })
+    assert.ok(['chase', 'pounce'].includes(s.state) || s.got > 0, 'one the player sends still sets it off: ' + s.state)
+  }
+})
+
+test('real seeds in a real wind over the river do not keep it running along the bank', () => {
+  for (const [from, speed] of [[0, 0.5], [0, 1.5], [180, 3]])
+    for (let y = -450; y <= 450; y += 100) {
+      const rand = dice(y + 991),
+        hero = { x: river(y) + riverWidth(y) + 45, y }
+      if (water(hero.x, y)) continue
+      const s = freshShy({ x: hero.x - 10, y: y + 12 }, 0.6),
+        seeds: Seed[] = [],
+        land = (x: number, y: number) => !water(x, y)
+      let now = 0,
+        next = 0,
+        run = 0,
+        caught = 0
+      const air: SeedAir = { wind: (x, y) => windAt({ windFrom: from, windSpeed: speed } as never, now, x, y), lift: () => 0, ground: () => 'grass' }
+      const w = air.wind(hero.x, y)
+      live(s, 40, { hero, seeds, open: land, free: land, rand }, (t) => {
+        now = t
+        if (t >= next) {
+          next += 2
+          seeds.push(...release({ x: river(y) - w.x * 7, y: y - w.y * 7 }, STALK, 1, 'gust', rand))
+        }
+        stepSeeds(seeds, 1 / 60, air)
+        if (s.caught > caught || (s.state !== 'chase' && s.state !== 'pounce')) run = 0
+        else run += 1 / 60
+        caught = s.caught
+        assert.ok(run < 12, `wind ${from} ${speed}, y ${y}: ${run.toFixed(0)} s after a seed it never gets`)
+      })
+    }
+})
+
 test('patience and then one gift of seeds is enough: it never sits beside you a hair short', () => {
   const s = freshShy({ x: 0, y: 0 })
   const hero = { x: 150, y: 10 }
@@ -426,6 +479,34 @@ test('seeds the wind brought by itself delight it but do not make it yours', () 
   }
   assert.ok(s.caught > 0, 'it played')
   assert.ok(s.trust < TRUST_SEED * 2, 'but the wind is not a friend: ' + s.trust)
+})
+
+test('a morning full of the wind\'s seeds does not keep it running: it has had enough, rests, and still runs for yours', () => {
+  const s = freshShy({ x: 0, y: 0 }),
+    seeds: Seed[] = [],
+    rand = dice(5),
+    hero = { x: 0, y: 400 }
+  let next = 1,
+    longest = 0,
+    out = 0
+  const went = new Set<string>()
+  // A seed drifts low past its tuft every half second for a minute.
+  live(s, 60, { hero, seeds, rand }, (t) => {
+    if (t > next * 0.5)
+      seeds.push({ ...release({ x: -60, y: 0 }, HAND, 1, 'gust', rand)[0], n: 1000 + next++, x: -60, y: 0, h: 10, vx: 0, vy: 0, age: 1 })
+    for (const q of seeds) q.x += 21 / 60
+    while (seeds.length && seeds[0].x > 160) seeds.shift()
+    out = s.state === 'hide' || s.state === 'peek' ? 0 : out + 1 / 60
+    longest = Math.max(longest, out)
+    went.add(s.state)
+  })
+  assert.ok(s.caught >= FILL && went.has('hide'), `it played and it rested: ${s.caught} caught, ${[...went].join(' ')}`)
+  assert.ok(longest < 18, 'never long away from its tuft: ' + longest)
+  live(s, 12, { hero, seeds: [], rand })
+  s.tired = 5
+  const before = s.caught
+  live(s, 0.5, { hero, seeds: [{ ...release({ x: 30, y: 0 }, HAND, 1, 'hero', rand)[0], x: 30, y: 0, h: 10, vx: 0, vy: 0, age: 1 }], rand })
+  assert.ok(['chase', 'pounce'].includes(s.state) || s.caught > before, 'after it, or has it already: ' + s.state)
 })
 
 test('it lets itself be stroked only once it has come to you', () => {

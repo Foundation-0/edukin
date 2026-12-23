@@ -8,6 +8,10 @@ export type Matter =
   | { kind: 'solid'; temp: number; tint: string; wet?: boolean; drying?: number }
   /** Two solids pressed together, each at its own temperature. */
   | { kind: 'touch'; left: { temp: number; tint: string }; right: { temp: number; tint: string } }
+  /** Two solids side by side that do not touch, to compare. */
+  | { kind: 'apart'; left: { temp: number; tint: string }; right: { temp: number; tint: string } }
+  /** Air on the left, up against a solid on the right. */
+  | { kind: 'beside'; gas: number; solid: { temp: number; tint: string } }
   | { kind: 'liquid'; temp: number }
   /** Air. `thin` is how much it has spread out from being warmed, 0 to 1. */
   | { kind: 'gas'; temp: number; thin: number }
@@ -72,6 +76,7 @@ export function createLens(canvas: HTMLCanvasElement) {
     r: number,
     dt: number,
     loose: boolean,
+    side = SIZE,
   ) {
     for (let i = 0; i < n; i++) {
       const b = free[i]
@@ -84,10 +89,10 @@ export function createLens(canvas: HTMLCanvasElement) {
         b.x += Math.cos(b.beat) * speed * 14 * dt
         b.y += Math.sin(b.beat) * speed * 14 * dt
       }
-      if (b.x < 2 || b.x > SIZE - 2) {
+      if (b.x < 2 || b.x > side - 2) {
         b.vx = -b.vx
         b.beat = Math.PI - b.beat
-        b.x = Math.max(2, Math.min(SIZE - 2, b.x))
+        b.x = Math.max(2, Math.min(side - 2, b.x))
       }
       if (b.y < top || b.y > bottom) {
         b.vy = -b.vy
@@ -140,6 +145,12 @@ export function createLens(canvas: HTMLCanvasElement) {
         if (Math.abs(l - r) > 0.08)
           for (let i = 0; i < 9; i++)
             if (Math.sin(clock * 9 + i * 2.1) > 0.75) dot(46, 8 + i * 10, 1, '#fff5a1')
+      } else if (m.kind === 'apart') {
+        rows(4, 8, 4, 9, m.left.tint, () => jiggle(m.left.temp))
+        rows(60, 8, 4, 9, m.right.tint, () => jiggle(m.right.temp))
+      } else if (m.kind === 'beside') {
+        rows(52, 8, 5, 9, m.solid.tint, () => jiggle(m.solid.temp))
+        wander(9, jiggle(m.gas) * 0.8, 4, SIZE - 4, '#d8ecf5', 2, dt, true, 46)
       } else if (m.kind === 'liquid') wander(40, jiggle(m.temp), 6, SIZE - 6, '#6fd6e4', 3, dt, false)
       else if (m.kind === 'gas')
         wander(Math.round(16 - m.thin * 8), jiggle(m.temp) * 0.8, 4, SIZE - 4, '#d8ecf5', 2, dt, true)

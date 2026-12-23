@@ -5,19 +5,22 @@
 //   1. a plain tap still walks;
 //   2. with a clock in the hand, a pull from the hero sheds the seeds and lets the stalk fall;
 //   3. E still does the same: 8 seeds or more in the air, and the hand is empty;
-//   4. empty handed, a pull from the hero toward a standing clock within 18 units sheds that one;
+//   4. empty handed, a pull from the hero toward a standing clock close by sheds that one;
 //   5. a pebble is picked up, kept in the hand when a card opens over a drawn back arm, thrown, and lies still in the end;
 //   6. a flat throw over the river skips, and a stick thrown in splashes and floats;
 //   7. a thing on the ground is pulled along by the finger, and stays in the hand when it is brought to the hero;
 //   8. a press on open ground, pulled, leads the hero after the finger;
 //   9. a long press on the companion turns kin sight on, for a few seconds only;
-//  10. while a moment is on, no press or pull does any of this.
+//  10. while a moment is on, no press or pull does any of this;
+//  11. a tap on a flag means the flag when a pebble lies beside its foot, and the pebble when the tap is right on it;
+//  12. a tap on the hero with a clock in the hand blows it at once, also while a puff at a toadstool is still going.
 //
 // Forced through the dev handle: where the hero stands, a pebble or a stick put down beside it, the companion of part
 // 9 and the start of the moment. Everything the child does is done with the pointer and the keys.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { skipCreator } from './lib/creator.mjs'
+import { specimensOf } from '../src/living/specimens.ts'
 
 const base = (process.env.BASE_URL || 'http://127.0.0.1:5173/valley/').replace(/#.*$/, '')
 const mobile = process.env.MOBILE === '1'
@@ -45,9 +48,19 @@ try {
     timeout: 10000,
   })
 
+  // The shy kin is not about. It chases the seeds blown here, and on a slow machine there is time for it to join. The
+  // hands rest while a new friend is welcomed, whatever part of this check is on.
+  await page.evaluate(() => (window.edumonDev.g.curiosity.emerged.pip = 0))
+  await page.waitForFunction(() => !window.edumonDev.play.state().shy, null, { timeout: 10000 })
+
   // ---- reading the world, and a finger (or a mouse) in it ----
   const wait = (ms) => page.waitForTimeout(ms)
-  const state = () => page.evaluate(() => ({ ...window.edumonDev.play.state(), hero: { ...window.edumonDev.g.position } }))
+  // `mine` counts the seeds in the air that the child let go: seeds that the wind takes come and go all the time.
+  const state = () =>
+    page.evaluate(() => {
+      const { play, g } = window.edumonDev
+      return { ...play.state(), mine: play.seeds().filter((s) => s.by === 'hero').length, hero: { ...g.position } }
+    })
   const log = () => page.evaluate(() => window.edumonDev.physics.log())
   const shot = async (name) => shots && (await page.screenshot({ path: `${shots}/hands-${name}-${mobile ? 'phone' : 'desktop'}.png` }))
   const onScreen = (p) => page.evaluate((p) => window.edumonWorld.toScreen(p), p)
@@ -100,9 +113,11 @@ try {
       const d = window.edumonDev,
         h = d.g.position
       const far = (c) => Math.hypot(c.x - h.x, c.y - h.y)
+      const thinned = d.play.thinned()
       const c = d.play
         .clocks()
-        .filter((c) => c.head === 'clock')
+        // A full one: the wind has often had a few seeds of a head already, and those are gone from it in the hand too.
+        .filter((c) => c.head === 'clock' && !thinned[c.key])
         .sort((a, b) => far(a) - far(b))
         .find((c) => {
           const o = d.openSpot({ x: c.x - off, y: c.y })
@@ -130,7 +145,7 @@ try {
   assert.equal((await state()).holding, 'none')
   console.log('ok 1: a tap still walks')
   // The opening gust of a new game strips the clocks near the hero a few seconds in. The rest begins when it is over.
-  await until(() => page.evaluate(() => window.edumonDev.physics.state().sim), (t) => t > 9, 15000, 'the opening gust is over')
+  await until(() => page.evaluate(() => window.edumonDev.physics.state().sim), (t) => t > 9, 60000, 'the opening gust is over')
   await until(state, (s) => s.seeds <= 4, 20000, 'the air is quiet')
 
   // ---- 2. a pull with a clock in the hand ----
@@ -140,7 +155,7 @@ try {
   let before = await state()
   await finger.pull(chest(before.hero), { x: -0.7, y: -0.7 }, 50)
   await shot('blow')
-  const shed = await until(state, (s) => !s.held && s.seeds >= before.seeds + 8, 2500, 'the seeds of the held clock fly')
+  const shed = await until(state, (s) => !s.held && s.mine >= before.mine + 8, 2500, 'the seeds of the held clock fly')
   assert.ok(shed.lungs < 1, 'a breath empties the lungs')
   await finger.up()
   await wait(150)
@@ -155,15 +170,46 @@ try {
   // Long enough for the seeds of part 2 to come down, so the count is this breath's own.
   before = await until(state, (s) => s.seeds <= 4, 15000, 'the air is quiet again')
   await page.keyboard.press('e')
-  await until(state, (s) => s.seeds >= 8 && !s.held, 2500, 'E blows the clock in the hand')
+  await until(state, (s) => s.mine >= before.mine + 8 && !s.held, 2500, 'E blows the clock in the hand')
   console.log('ok 3: E does the same')
+
+  // ---- 12. a puff at a toadstool gives way to the clock ----
+  await rest()
+  const four = await besideClock(16)
+  await holdsClock(four)
+  await rest()
+  const caps = specimensOf('valley').filter((s) => s.kind === 'fungus' && s.taxon !== 'bracket')
+  let puffed = false
+  for (const cap of caps) {
+    const by = await page.evaluate((p) => window.edumonDev.openSpot(p), { x: cap.x + 46, y: cap.y + 4 })
+    // Far enough off that the tap is on the toadstool and not on the hand. The hero walks up to it.
+    if (!by || Math.hypot(by.x - cap.x, by.y - cap.y) < 40 || Math.hypot(by.x - cap.x, by.y - cap.y) > 70) continue
+    await page.evaluate((p) => Object.assign(window.edumonDev.g.position, p), by)
+    await wait(600)
+    if ((await state()).holding !== 'clock') break
+    await finger.tap({ x: cap.x, y: cap.y - 4 })
+    puffed = await until(state, (s) => s.lungs < 0.9, 3500, 'a puff').then(
+      (s) => s.holding === 'clock',
+      () => false,
+    )
+    if (puffed) break
+    // A page opened, or something else was meant there: the next one.
+    if (!(await page.locator('#overlay').isHidden())) await page.keyboard.press('Escape')
+  }
+  assert.ok(puffed, 'the hero blows on a toadstool with the clock still in the hand')
+  before = await state()
+  await finger.tap(chest(before.hero))
+  await until(state, (s) => s.mine >= before.mine + 8 && !s.held, 1500, 'the very next tap on the hero blows the clock')
+  console.log('ok 12: a puff at a toadstool gives way to the clock in the hand')
 
   // ---- 4. a standing clock ----
   await rest()
-  const three = await besideClock(17)
+  // In a fresher wind the seeds hold on harder, and a soft breath from farther off takes only some of them. So this one
+  // is a full breath from close by, which beats every hold there is on such a day.
+  const three = await besideClock(14)
   before = await state()
   assert.equal(before.holding, 'none')
-  await finger.pull(chest(before.hero), { x: 0.98, y: 0.17 }, 50)
+  await finger.pull(chest(before.hero), { x: 0.98, y: 0.17 }, 72)
   await until(
     () => page.evaluate((key) => window.edumonDev.play.clocks().find((c) => c.key === key)?.head, three.key),
     (head) => head === 'bare',
@@ -233,14 +279,23 @@ try {
   })
   assert.ok(bank, 'there is a place to stand by the river')
   await wait(600)
-  const flat = await put('pebble', -10, 3)
-  await wait(150)
-  await page.keyboard.press('e')
-  await until(state, (s) => s.holding === 'pebble', 2000, 'E picks the pebble up')
-  before = await state()
-  // Quick, and let go while the hand still moves.
-  await finger.pull(chest(before.hero), { x: 0.75, y: 0.66 }, 66, 6, 8)
-  await finger.up()
+  // Quick, and let go while the hand still moves. On a busy machine this finger is too slow at times for a flick. The
+  // pebble then leaves the hand softly and rightly does not skip, so the flick is made again.
+  let flat
+  for (let i = 0; i < 6; i++) {
+    flat = await put('pebble', -10, 3)
+    await wait(150)
+    await page.keyboard.press('e')
+    await until(state, (s) => s.holding === 'pebble', 2000, 'E picks the pebble up')
+    before = await state()
+    await finger.pull(chest(before.hero), { x: 0.75, y: 0.66 }, 66, 6, 8)
+    await finger.up()
+    const flicked = (l) => l.find((f) => f.id === flat && f.kind === 'thrown')
+    const { speed } = flicked(await until(log, flicked, 2000, 'the pebble is thrown'))
+    if (speed >= 6) break
+    console.log(`     a slow finger: ${speed.toFixed(1)} m/s`)
+    await wait(1500)
+  }
   const skips = await until(log, (l) => l.some((f) => f.id === flat && f.kind === 'skipped'), 4000, 'the pebble skips')
   await shot('skip')
   const stick = await put('stick', -10, 3)
@@ -322,12 +377,40 @@ try {
   assert.ok(await page.evaluate(() => document.querySelector('#overlay')?.hidden ?? true), 'the long press opened no card')
   await until(state, (s) => s.tracers === 0, 5000, 'and it goes by itself')
   if (!mobile) {
-    await wait(2100)
+    // Sight rests for two seconds of the game's own clock, which runs behind the wall's on a busy machine.
+    const sim = () => page.evaluate(() => window.edumonDev.physics.state().sim)
+    const rested = (await sim()) + 2.1
+    await until(sim, (t) => t > rested, 10000, 'two seconds go by')
     await page.keyboard.press('v')
     await until(state, (s) => s.tracers === 48, 1000, 'V does the same')
     await until(state, (s) => s.tracers === 0, 5000, 'and it goes by itself')
   }
   console.log('ok 9: kin sight')
+
+  // ---- 11. a pebble by a flag (before the moment, which has the valley to itself) ----
+  await page.evaluate(() => Object.assign(window.edumonDev.g.position, { x: -148, y: 45 }))
+  await wait(900)
+  const flag = { x: -148, y: 8 }
+  // The litter a new game strews keeps clear of the flag's foot.
+  const near = await page.evaluate((p) => window.edumonDev.play.looseNow().filter((q) => Math.hypot(q.x - p.x, q.y - p.y) < 12), flag)
+  assert.deepEqual(near, [], 'nothing is strewn at the foot of a flag')
+  await page.evaluate((p) => window.edumonDev.play.drop('pebble', p.x + 8, p.y + 10), flag)
+  await wait(300)
+  await finger.tap(flag)
+  await page.locator('#notice', { hasText: /^The flag (flies|lifts|hangs)/ }).waitFor({ timeout: 5000 })
+  assert.equal((await state()).holding, 'none', 'the tap meant the flag')
+  // Back where the hero's own picture is clear of the tapped spot.
+  await page.evaluate(() => Object.assign(window.edumonDev.g.position, { x: -148, y: 45 }))
+  await wait(900)
+  await page.evaluate((p) => window.edumonDev.play.drop('pebble', p.x, p.y + 4), flag)
+  await wait(300)
+  await finger.tap({ x: flag.x, y: flag.y + 1 })
+  await until(state, (s) => s.holding === 'pebble', 5000, 'a tap right on the pebble takes it')
+  console.log('ok 11: a tap on a flag means the flag')
+  // The hand is empty again for the moment.
+  await finger.tap(await page.evaluate(() => ({ x: window.edumonDev.g.position.x, y: window.edumonDev.g.position.y - 12 })))
+  await until(state, (s) => s.holding === 'none', 3000, 'a tap on the hero lets it fall')
+  await page.evaluate((p) => Object.assign(window.edumonDev.g.position, p), start)
 
   // ---- 10. a moment ----
   await wait(2100)

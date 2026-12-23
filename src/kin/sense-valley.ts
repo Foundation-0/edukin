@@ -9,8 +9,9 @@ import { altitudeAt, hollowDepth, specimensOf, trailDistance } from '../living/s
 import { shelterIndex, type Shelter, type ShelterIndex } from '../physics/air'
 import { fieldsOf, type LiveFields } from '../physics/fields'
 import type { Patch } from '../physics/heat'
+import { whiteAt } from '../physics/frost'
 import { MAP } from '../physics/units'
-import { dewAt, type SenseWorld } from './sense'
+import type { SenseWorld } from './sense'
 
 const memo = new Map<number, { altitude: number; hollow: number }>()
 /**
@@ -71,7 +72,7 @@ export function valleyFields(seed: number, clock: ValleyClock): LiveFields {
     breeze: () => skyAt(m(), seed).weather,
     airC: () => airTemperature(m(), seed, { altitude: 0 }),
     wet,
-    frost: () => airTemperature(m(), seed, { altitude: 0 }) < 0 && (dewAt(m(), seed) > 0 || wet() > 0),
+    white: () => whiteAt(m(), seed),
     riverFactor: () => riverFactor(m(), seed),
     water,
     walkable: (x, y) => !water(x, y) || onBridge(x, y),

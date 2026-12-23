@@ -1,10 +1,10 @@
-// The words and panels of the voyage: island banners, the takeoff title, sky log entries, the big chip and the
+// The words and panels of the voyage: the banners at Stormcrown, the takeoff title, sky log entries, the big chip and the
 // chart card that inks a new route. This file only builds DOM. Timing comes from the flight and the save
 // stays with the expedition.
 import { logEntries, spots, type LogId } from './air'
 
 export interface Voyage {
-  banner(opts: { title: string; line?: string; art?: string; tone?: 'island' | 'good' | 'new'; ms: number }): void
+  banner(opts: { title: string; line?: string; ms: number }): void
   title(text: string, line: string): void
   clear(): void
   log(id: LogId): void
@@ -12,7 +12,9 @@ export interface Voyage {
   hushLog(): void
   chip(text: string, tap: () => void): void
   dropChip(): void
-  boost(text: string | null): void
+  /** One big button at the foot of a scene, for the thing only the child can do next. */
+  go(text: string, tap: () => void): void
+  dropGo(): void
   skip(on: boolean, hurry: () => void): void
   card(opts: { names: string[]; known: number[]; fresh: number; line: string; fly: () => void; later: () => void }): void
   closeCard(): void
@@ -23,11 +25,10 @@ export function createVoyage(host: HTMLElement, reduced: () => boolean): Voyage 
   const layer = document.createElement('div')
   layer.className = 'vy'
   layer.innerHTML = `<div class="vy-stage" aria-live="polite"></div><div class="vy-log" hidden></div>
-    <div class="vy-boost" hidden></div><div class="vy-chip-slot"></div>`
+    <div class="vy-chip-slot"></div>`
   host.append(layer)
   const stage = layer.querySelector<HTMLElement>('.vy-stage')!
   const logBox = layer.querySelector<HTMLElement>('.vy-log')!
-  const boostBox = layer.querySelector<HTMLElement>('.vy-boost')!
   const chipSlot = layer.querySelector<HTMLElement>('.vy-chip-slot')!
   let hide = 0,
     logTimer = 0
@@ -40,11 +41,11 @@ export function createVoyage(host: HTMLElement, reduced: () => boolean): Voyage 
     clearTimeout(hide)
     stage.replaceChildren()
   }
-  function banner({ title, line, art, tone = 'island', ms }: Parameters<Voyage['banner']>[0]) {
+  function banner({ title, line, ms }: Parameters<Voyage['banner']>[0]) {
     clear()
     const el = document.createElement('div')
-    el.className = `vy-banner vy-${tone}${reduced() ? ' vy-still' : ''}`
-    el.innerHTML = `${art ? `<img class="pixel vy-guardian" src="${art}" alt="">` : ''}<b>${title}</b>${line ? `<span>${line}</span>` : ''}`
+    el.className = `vy-banner${reduced() ? ' vy-still' : ''}`
+    el.innerHTML = `<b>${title}</b>${line ? `<span>${line}</span>` : ''}`
     stage.append(el)
     hide = window.setTimeout(() => el.classList.add('vy-out'), Math.max(300, ms - 450))
     window.setTimeout(() => el.isConnected && stage.contains(el) && el.remove(), ms)
@@ -86,10 +87,6 @@ export function createVoyage(host: HTMLElement, reduced: () => boolean): Voyage 
     showing = false
     logBox.hidden = true
   }
-  logBox.onclick = () => {
-    clearTimeout(logTimer)
-    next()
-  }
   function chip(text: string, tap: () => void) {
     chipSlot.replaceChildren()
     const b = document.createElement('button')
@@ -102,10 +99,20 @@ export function createVoyage(host: HTMLElement, reduced: () => boolean): Voyage 
     }
     chipSlot.append(b)
   }
-  function boost(text: string | null) {
-    boostBox.hidden = !text
-    if (text) boostBox.textContent = text
+  function go(text: string, tap: () => void) {
+    dropGo()
+    const b = document.createElement('button')
+    b.type = 'button'
+    b.className = 'vy-go' + (reduced() ? ' vy-still' : '')
+    b.textContent = text
+    b.onclick = () => {
+      dropGo()
+      tap()
+    }
+    layer.append(b)
+    b.focus({ preventScroll: true })
   }
+  const dropGo = () => layer.querySelector('.vy-go')?.remove()
   function skip(on: boolean, hurry: () => void) {
     clearTimeout(skipTimer)
     skipButton?.remove()
@@ -125,14 +132,14 @@ export function createVoyage(host: HTMLElement, reduced: () => boolean): Voyage 
     const el = document.createElement('section')
     el.className = 'vy-card' + (reduced() ? ' vy-still' : '')
     el.setAttribute('role', 'dialog')
-    el.setAttribute('aria-label', 'Sky chart: ' + names[fresh] + ' is open')
+    el.setAttribute('aria-label', 'Sky chart: a way to ' + names[fresh])
     const p = spots
     const pt = (i: number) => `${p[i].x},${p[i].y}`
     const anchor = (x: number) => (x > 100 ? 'end' : x < -100 ? 'start' : 'middle')
     const shift = (x: number) => (x > 100 ? 26 : x < -100 ? -26 : 0)
     const route = [...known].sort().map((i, k, a) => (k ? `<line x1="${p[a[k - 1]].x}" y1="${p[a[k - 1]].y}" x2="${p[i].x}" y2="${p[i].y}" class="vy-old"/>` : '')).join('')
     const from = known.includes(2) ? 2 : known[known.length - 1]
-    el.innerHTML = `<h2>A new island: ${names[fresh]}!</h2>
+    el.innerHTML = `<h2>A way to ${names[fresh]}</h2>
       <svg viewBox="-215 -150 430 300" role="img" aria-label="Chart with a new route drawn to ${names[fresh]}">
         <rect x="-213" y="-148" width="426" height="296" rx="10" class="vy-paper"/>
         ${route}
@@ -163,7 +170,8 @@ export function createVoyage(host: HTMLElement, reduced: () => boolean): Voyage 
     hushLog,
     chip,
     dropChip: () => chipSlot.replaceChildren(),
-    boost,
+    go,
+    dropGo,
     skip,
     card,
     closeCard,

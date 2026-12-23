@@ -245,18 +245,17 @@ test('saves resume a battle and tolerate malformed or unavailable storage', () =
   assert.ok(resumed)
   fight(resumed, 0)
   assert.notDeepEqual(resumed, g)
-  for (const bad of [
-    '',
-    '{',
-    'null',
-    '[5]',
-    JSON.stringify({ ...g, lead: 'luna' }),
-    JSON.stringify({ ...g, team: [...g.team, g.team[0]] }),
-    JSON.stringify({ ...g, battle: {} }),
-  ]) {
+  for (const bad of ['', '{', 'null', '[5]']) {
     saved = bad
     assert.equal(loadGame(store), null)
   }
+  // One bad value used to cost the child the whole game. Now only the part that is wrong is put right.
+  saved = JSON.stringify({ ...g, lead: 'luna' })
+  assert.equal(loadGame(store)!.lead, g.team[0].id, 'a lead that is not on the team: the first kin leads')
+  saved = JSON.stringify({ ...g, team: [...g.team, g.team[0]] })
+  assert.deepEqual(loadGame(store)!.team, g.team, 'the same kin twice is one kin')
+  saved = JSON.stringify({ ...g, battle: {} })
+  assert.equal(loadGame(store)!.battle, null, 'a battle that makes no sense is dropped, and only the battle')
   const blocked = () => {
     throw Error('Storage blocked')
   }

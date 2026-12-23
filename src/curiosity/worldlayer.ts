@@ -156,18 +156,24 @@ export function questionsNear(taxon: TaxonId): (InvestigationId | PatternId)[] {
 
 /**
  * The question the companion asks about something it noticed: one the child has not heard yet if there is
- * one, picked by the seed and the count of notices so far. Undefined when nothing fits.
+ * one, picked by the seed and the count of notices so far. Undefined when nothing fits. `ready` says which questions
+ * the child could go and try there and then: those come first, so a kin's question nearly always leads somewhere.
+ * `resting` ones have been looked at from enough sides, and are not asked again.
  */
 export function questionFor(
   taxon: TaxonId,
   heard: readonly string[],
   seed: number,
   n: number,
+  ready?: (key: InvestigationId | PatternId) => boolean,
+  resting?: (key: InvestigationId | PatternId) => boolean,
 ): InvestigationId | PatternId | undefined {
-  const all = questionsNear(taxon)
+  const near = questionsNear(taxon),
+    all = resting ? near.filter((k) => !resting(k)) : near
   if (!all.length) return undefined
   const fresh = all.filter((k) => !heard.includes(k))
-  const pool = fresh.length ? fresh : all
+  const now = ready ? fresh.filter(ready) : []
+  const pool = now.length ? now : fresh.length ? fresh : all
   return pool[Math.floor(mix(seed, n, 13) * pool.length)]
 }
 
@@ -398,6 +404,10 @@ export const WONDER_PLACE: Partial<Record<WonderId, PlaceId>> = {
  */
 export class WonderWatch {
   private told = new Set<WonderId>()
+  /** Tells of everything in sight once more: until the first friend came there was nobody to share it with. */
+  forget() {
+    this.told.clear()
+  }
   /** `happening` is every wonder going on now; `inView` those also drawn on screen. Returns the new sightings. */
   update(happening: ReadonlyMap<WonderId, number>, inView: ReadonlySet<WonderId>): { id: WonderId; strength: number }[] {
     for (const id of [...this.told]) if (!happening.has(id)) this.told.delete(id)
