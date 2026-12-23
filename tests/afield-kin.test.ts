@@ -9,7 +9,7 @@ import {
   aimOf,
   leadOf,
   newGame,
-  newHearth,
+  newSpring,
   newKin,
   nextTalk,
   stepGame,
@@ -220,10 +220,10 @@ test('rocks felt hours apart are not compared as if they shared one Sun', () => 
 
 test('after the first talk a kin is curious about the nearest thing that could really surprise it', () => {
   const { g, slate, quartz } = yard(),
-    hearth = newHearth(200, 0, 0),
+    spring = newSpring(200, 0, 0),
     at = { x: 10, z: 5 },
-    places = { hearth, river: { x: 900, z: 0 }, falls: { x: 1500, z: 0 } }
-  g.rocks.push(hearth)
+    places = { spring, river: { x: 900, z: 0 }, falls: { x: 1500, z: 0 } }
+  g.rocks.push(spring)
   g.wonders = { 'warmth-moves': 'open' }
   assert.equal(inklingOf(g, at, morning, places), undefined, 'the first wonder has its own beginning')
   g.wonders = { 'warmth-moves': 'told' }

@@ -55,7 +55,7 @@ export interface Rock {
   dried: number
   /** How warm it was as the last drop landed on it: only what it loses after that is the drying's own work. */
   poured?: number
-  /** A fire is kept burning against it: the temperature the fire holds it near. */
+  /** Warm water rises out of the ground against it: how warm that water is. */
   fed?: number
 }
 /** A patch of ground that has been wetted or warmed. */
@@ -136,9 +136,7 @@ export const REACH = 50,
   /** A kin that takes its warmth from outside will follow once it is this warm. */
   JOINS_AT = 17,
   /** Seconds after which a rock felt earlier no longer counts as "just now": the Sun has moved on. */
-  FELT_FOR = 180,
-  /** A fire that has had water thrown on it burns this much lower until its stones are dry. */
-  DAMPED = 0.5
+  FELT_FOR = 180
 
 const KIN_BODY: Record<KinId, () => Body> = {
   // Pale coats: on their own the kin take in little of the Sun, so their warmth has to come from somewhere.
@@ -166,10 +164,13 @@ export interface RockSource {
   /** Half its width on the map, in units. */
   half: number
 }
-/** A ring of stones with a fire kept burning in it. The fire holds the stones near `fed` degrees. */
-export const newHearth = (x: number, y: number, z: number, fed = 48): Rock => ({
-  id: 'hearth',
-  name: 'hearth stones',
+/**
+ * A ring of stones round a small warm spring. The water was warmed deep underground and comes up at `fed` degrees, day
+ * and night. That is a little above a warm bath, and the stones round it rest a few degrees below.
+ */
+export const newSpring = (x: number, y: number, z: number, fed = 42): Rock => ({
+  id: 'spring',
+  name: 'warm stones',
   x,
   y,
   z,
@@ -416,13 +417,13 @@ export function stepGame(
     for (const r of g.rocks) {
       const wet = r.body.wet > 0,
         a = weather(r.body, air, span)
-      // A fire goes on putting warmth into its stones, a little at a time. While they are wet it burns low, and all
-      // of its warmth goes into making the water fly off, so the stones go on cooling until they are dry.
+      // The spring goes on putting warmth into its stones, a little at a time. While they are wet all of it goes into
+      // making the water fly off, so the stones go on cooling until they are dry.
       let vapour = a.vapour
       if (r.fed !== undefined && r.body.temp < r.fed) {
         const given = (r.fed - r.body.temp) * (1 - Math.exp(-span / 12))
         if (r.body.wet > 0.02) {
-          const cups = Math.min(r.body.wet, (given * r.body.mass * DAMPED) / LATENT)
+          const cups = Math.min(r.body.wet, (given * r.body.mass) / LATENT)
           r.body.wet -= cups
           vapour += cups * LATENT
         } else r.body.temp += given

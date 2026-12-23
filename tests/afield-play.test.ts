@@ -10,7 +10,7 @@ import {
   leadOf,
   liftAt,
   newGame,
-  newHearth,
+  newSpring,
   newKin,
   nextLead,
   settle,
@@ -340,49 +340,50 @@ test('a kin that walks with the hero is only aimed at when faced, and never by R
   )
 })
 
-test('the fire keeps its stones warm: a hug cools them and they come back', () => {
-  const hearth = newHearth(0, 0, -30)
-  const { hero, g } = setup([hearth])
+test('the spring keeps its stones warm: a hug cools them and they come back', () => {
+  const spring = newSpring(0, 0, -30)
+  const { hero, g } = setup([spring])
   const idle = () => {
     for (let i = 0; i < 2400; i++)
       stepGame(g, hero, undefined, { act: false, soaring: false, bow: 0 }, calm, 1 / 30, () => 0)
   }
-  // Left alone it rests where what the fire gives matches what the air takes: well above the air, below the fire.
+  // Left alone it rests where what the spring gives matches what the air takes: well above the air, below the water.
   idle()
-  const rest = hearth.body.temp
-  assert.ok(rest > calm.air + 25 && rest < 48, `it rests at ${rest}`)
+  const rest = spring.body.temp
+  assert.ok(rest > calm.air + 18 && rest < 42, `it rests at ${rest}`)
   act(g, hero, 5)
-  assert.ok(hearth.body.temp < rest - 1.5, 'the hug took nothing from the stones')
+  assert.ok(spring.body.temp < rest - 1.5, 'the hug took nothing from the stones')
   idle()
-  close(hearth.body.temp, rest, 0.3)
+  close(spring.body.temp, rest, 0.3)
 })
 
-test('water on the hearth: its stones go on cooling until they are dry, and then the fire warms them again', () => {
-  const hearth = newHearth(0, 0, -30)
-  hearth.body.temp = 46
-  const { hero, g, dew } = setup([hearth], true)
+test('cold water on the warm stones: they go on cooling until they are dry, and then the spring warms them again', () => {
+  const spring = newSpring(0, 0, -30)
+  spring.body.temp = 39
+  const { hero, g, dew } = setup([spring], true)
   nextLead(g)
   dew.cups = 4
   dew.body.temp = 12
   act(g, hero, 4)
-  assert.ok(dew.cups < 0.05 && hearth.body.wet > 0.5)
-  const poured = hearth.body.temp
+  assert.ok(dew.cups < 0.05 && spring.body.wet > 0.5)
+  // How warm they were as the last drop landed.
+  const poured = spring.poured!
   let coldest = poured,
     asked = Infinity,
     dry = Infinity
   for (let i = 0; i < 30 * 120; i++) {
     stepGame(g, hero, undefined, { act: false, soaring: false, bow: 0 }, calm, 1 / 30, () => 0)
-    // While there is water on them they never warm up: the fire's warmth goes off with the water.
-    if (hearth.body.wet > 0.05) assert.ok(hearth.body.temp <= coldest + 1e-6, 'wet stones warmed up')
-    coldest = Math.min(coldest, hearth.body.temp)
-    if (g.wonders['wet-cools'] && asked === Infinity) asked = hearth.body.temp
-    if (hearth.body.wet <= 0 && dry === Infinity) dry = i / 30
+    // While there is water on them they never warm up: the spring's warmth goes off with the water.
+    if (spring.body.wet > 0.05) assert.ok(spring.body.temp <= coldest + 1e-6, 'wet stones warmed up')
+    coldest = Math.min(coldest, spring.body.temp)
+    if (g.wonders['wet-cools'] && asked === Infinity) asked = spring.body.temp
+    if (spring.body.wet <= 0 && dry === Infinity) dry = i / 30
   }
   assert.ok(coldest < poured - 2, `they only went from ${poured} to ${coldest} after the last drop`)
   // Rillip asks only once that has happened, so what the talk says about it was there to be seen.
   assert.ok(asked <= poured - 1, `it asked at ${asked}, with ${poured} at the last drop`)
   assert.ok(dry > 5 && dry < 60, `they took ${dry} s to dry`)
-  assert.ok(hearth.body.temp > 40, `the fire did not warm them again: ${hearth.body.temp}`)
+  assert.ok(spring.body.temp > 35, `the spring did not warm them again: ${spring.body.temp}`)
 })
 
 test('air rises over what is warm, and where the wind meets a slope', () => {

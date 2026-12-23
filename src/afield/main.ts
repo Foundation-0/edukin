@@ -42,7 +42,7 @@ import {
   leadOf,
   liftAt,
   newGame,
-  newHearth,
+  newSpring,
   newKin,
   newRock,
   nextLead,
@@ -194,11 +194,15 @@ function wetPicture() {
   p.box(19, 20, 4, 1, '#6f93a8')
   return ctx.canvas
 }
-/** A ring of stones with the fire laid in it. The flames are drawn as light, not as part of the picture. */
-function hearthPicture() {
+/** A small pool in a ring of stones. The bubbles and the mist over it move, so they are not part of the picture. */
+function springPicture() {
   const ctx = blank(30, 15),
     p = painter(ctx)
-  p.oval(15, 9, 12, 4, '#2b2f3a')
+  p.oval(15, 9, 12, 4, '#2b4a55')
+  p.oval(15, 9, 10, 3, '#3f93a0')
+  p.oval(15, 9, 6, 2, '#63bcbf')
+  p.box(9, 8, 4, 1, '#a8e2dc')
+  p.box(17, 10, 5, 1, '#a8e2dc')
   for (const [x, y, c] of [
     [9, 5, '#6c707a'],
     [15, 4, '#7c8089'],
@@ -208,12 +212,11 @@ function hearthPicture() {
     [8, 12, '#a3a6ad'],
     [15, 13, '#b3b6bc'],
     [22, 12, '#a3a6ad'],
-  ] as const)
+  ] as const) {
+    p.oval(x, y, 4, 2, '#2b3440')
     p.oval(x, y, 3, 2, c)
-  p.line(9, 10, 20, 7, '#5a3a22', 2)
-  p.line(10, 7, 20, 10, '#6e4a2c', 2)
-  p.box(13, 7, 4, 3, '#ff9b3d')
-  p.box(14, 6, 2, 2, '#ffd86c')
+    p.box(x - 1, y - 2, 2, 1, '#d5d8dc')
+  }
   return ctx.canvas
 }
 
@@ -228,7 +231,7 @@ async function begin() {
     kinArt: Record<KinId, HTMLCanvasElement> = { ember: creature('ember'), dew: creature('dew') },
     kiteArt = kitePicture(),
     askArt = askPicture(),
-    hearthArt = hearthPicture(),
+    springArt = springPicture(),
     wetArt = wetPicture(),
     arts = [
       ...new Set([
@@ -238,7 +241,7 @@ async function begin() {
         kinArt.dew,
         kiteArt,
         askArt,
-        hearthArt,
+        springArt,
         wetArt,
       ]),
     ],
@@ -253,12 +256,12 @@ async function begin() {
     underTree = (x: number, z: number) =>
       trees.some((t) => Math.abs(t.x - x) < t.r && Math.hypot(t.x - x, t.z - z) < t.r)
   const sky0 = skyAt(Math.floor(living.t), living.seed)
-  // The fire is kept in the yard in front of the cottage door, a few steps from where the day begins.
-  const hearthAt = { x: home.x - 34, z: home.y + 62 },
-    hearth = newHearth(hearthAt.x, footing(hearthAt.x, hearthAt.z), hearthAt.z)
+  // The warm spring is in the yard in front of the cottage door, a few steps from where the day begins.
+  const springAt = { x: home.x - 34, z: home.y + 62 },
+    spring = newSpring(springAt.x, footing(springAt.x, springAt.z), springAt.z)
   {
-    const c = cells.get(hearthArt)!
-    standing.stand(c, hearth.x, hearth.y - 0.5, hearth.z, c.w * 1.3, c.h * 1.3)
+    const c = cells.get(springArt)!
+    standing.stand(c, spring.x, spring.y - 0.5, spring.z, c.w * 1.3, c.h * 1.3)
   }
   const renderer = createRenderer(canvas, ground.canvas(season), sheet, standing)
   if (!renderer) {
@@ -271,11 +274,11 @@ async function begin() {
   const cam = newCamera()
   if (old) cam.yaw = old.yaw
   else {
-    // A new visit opens turned towards the fire, a little off to one side so the hero does not stand in front of
+    // A new visit opens turned towards the spring, a little off to one side so the hero does not stand in front of
     // it, with the hero facing it too: the first frame shows where the warmth is.
-    const toFire = Math.atan2(hearthAt.x - hero.x, -(hearthAt.z - hero.z))
-    cam.yaw = toFire + 0.6
-    hero.heading = toFire
+    const toSpring = Math.atan2(springAt.x - hero.x, -(springAt.z - hero.z))
+    cam.yaw = toSpring + 0.6
+    hero.heading = toSpring
   }
   let sky = sky0,
     hv = heavens(sky)
@@ -304,7 +307,7 @@ async function begin() {
         air,
       ),
     )
-  rocks.push(hearth)
+  rocks.push(spring)
   // Rillip waits on the west bank just above the middle bridge, too cold to do more than shiver.
   const bankZ = bridges[1] - 30,
     kinAt: Record<KinId, [number, number]> = {
@@ -329,11 +332,11 @@ async function begin() {
     if (has(game, 'soot-coat')) kin[0].body.dark = 0.95
   }
   const said = new Set<string>(old?.said ?? [])
-  // The ring on the fire is only for someone who has not yet hugged it.
+  // The ring round the spring is only for someone who has not yet hugged it.
   if (old && game.wonders['warmth-moves']) said.add('ringed')
   let soundOn = old?.sound ?? true
 
-  const blocks = [...specimenBlocks('valley'), { x: hearth.x, y: hearth.z, rx: 13, ry: 8 }],
+  const blocks = [...specimenBlocks('valley'), { x: spring.x, y: spring.z, rx: 13, ry: 8 }],
     slopeAt = (x: number, z: number): [number, number] => [
       (footing(x + 6, z) - footing(x - 6, z)) / 12,
       (footing(x, z + 6) - footing(x, z - 6)) / 12,
@@ -655,12 +658,12 @@ async function begin() {
     speaker = game.kin.find((k) => k.id === id)
     hud.say(NAMES[id], words, seconds)
   }
-  function remark(id: RemarkId) {
+  function remark(id: RemarkId, seconds?: number) {
     if (said.has(id) || hud.talking) return false
     const r = REMARKS[id]
     if (!game.kin.find((k) => k.id === r.kin)?.joined) return false
     said.add(id)
-    speak(r.kin, r.say)
+    speak(r.kin, r.say, seconds)
     return true
   }
 
@@ -680,7 +683,7 @@ async function begin() {
         game,
         hero,
         air,
-        { hearth, river: { x: river(hero.z) + side * width, z: hero.z }, falls: FALLS },
+        { spring, river: { x: river(hero.z) + side * width, z: hero.z }, falls: FALLS },
         pointed,
       )
     if (!i) return
@@ -999,8 +1002,8 @@ async function begin() {
       else if (beckon?.kin === k.id) {
         if (l.still > 0.05) faceAlong(k, beckon.x - k.x, beckon.z - k.z, right)
       } else if (i === 0 && k.id === 'ember' && !said.has('ringed') && !leadMoved)
-        // At the start, with the fire not yet touched, the cold kin stands looking at it.
-        faceAlong(k, hearth.x - k.x, hearth.z - k.z, right)
+        // At the start, with the spring not yet touched, the cold kin stands looking at it.
+        faceAlong(k, spring.x - k.x, spring.z - k.z, right)
       else if (l.still > 0.4) faceAlong(k, Math.sin(hero.heading), -Math.cos(hero.heading), right)
     })
     if (talking && asker)
@@ -1049,7 +1052,7 @@ async function begin() {
           }
           hugTrack.until = Math.max(hugTrack.until, clock + 2.5)
           if (has(game, 'belly-hug') && aim.kind === 'rock') remark('belly')
-          if (aim.kind === 'rock' && aim.rock === hearth) said.add('ringed')
+          if (aim.kind === 'rock' && aim.rock === spring) said.add('ringed')
         }
         // A stream of warm specks from the warmer thing to the cooler one. How many, and how big, follows the
         // warmth the rules moved this frame, so a bigger gap shows as a thicker stream.
@@ -1205,7 +1208,7 @@ async function begin() {
     }
 
     // ---- Things noticed once ----
-    // Said only if the morning chill is still on it: a player who went straight to the fire needs no telling.
+    // Said only if the morning chill is still on it: a player who went straight to the spring needs no telling.
     if (clock > 2.5 && !said.has('start')) {
       if (lead?.id === 'ember' && lead.body.temp < air.air + 2 && !game.wonders['warmth-moves'])
         remark('start')
@@ -1236,7 +1239,7 @@ async function begin() {
     if (
       hugging &&
       aim?.kind === 'rock' &&
-      aim.rock !== hearth &&
+      aim.rock !== spring &&
       aim.body.temp - air.air < 3 &&
       // "Too" is only true while Cindrift is cold as well.
       lead?.id === 'ember' &&
@@ -1244,6 +1247,10 @@ async function begin() {
       said.has('start')
     )
       remark('coldrock')
+    // The first talk was about where its own warmth came from. The spring's is the next thing to wonder about, and what
+    // to do at a real one belongs with it.
+    if (game.wonders['warmth-moves'] === 'told' && !said.has('spring') && !talking && !acting && !hud.saying && !hud.reading)
+      if (Math.hypot(hero.x - spring.x, hero.z - spring.z) < 120 && remark('spring', 9)) curious = Math.max(curious, clock + 11)
     if (hero.gliding && !wasGliding) later(1.2, () => remark('kite'))
     wasGliding = hero.gliding
     if (hv.night > 0.85) remark('night')
@@ -1301,21 +1308,22 @@ async function begin() {
           size: 1.8,
           a: 0.55,
         })
-      if (r.fed !== undefined)
-        // Water on the stones makes the fire burn low until they are dry.
-        for (let i = some(r.body.wet > 0.02 ? 9 : 26, dt); i > 0; i--)
-          bit(r.x + around(6), r.y + 5 + rnd(4), r.z + around(3), {
-            ...WARM,
-            g: 0.45 + rnd(0.45),
-            vy: 18 + rnd(22),
-            vx: air.blow[0] * air.wind * 0.6,
-            vz: air.blow[1] * air.wind * 0.6,
-            span: 0.5 + rnd(0.4),
-            size: r.body.wet > 0.02 ? 4.6 : 6.5,
-            grow: r.body.wet > 0.02 ? -4 : -6,
-            light: true,
-            a: 0.85,
+      if (r.fed !== undefined) {
+        // The pool gives off mist, and more of it the cooler the air. Bubbles come up in the middle.
+        for (let i = some(clamp((r.fed - air.air) / 30) * 16, dt); i > 0; i--)
+          bit(r.x + around(9), r.y + 5 + rnd(3), r.z + around(3), {
+            ...PALE,
+            vy: 9 + rnd(8),
+            vx: air.blow[0] * air.wind * 0.8 + around(2),
+            vz: air.blow[1] * air.wind * 0.8,
+            span: 1.8 + rnd(0.8),
+            size: 4,
+            grow: 6,
+            a: 0.3,
           })
+        for (let i = some(5, dt); i > 0; i--)
+          bit(r.x + around(5), r.y + 4.5, r.z + around(1.5), { ...PALE, vy: 1.5, span: 0.5, size: 1.6, grow: 1.6, a: 0.8 })
+      }
     }
     for (const p of game.patches) {
       const up = rising(p.body, air.air, 0, 1)
@@ -1443,7 +1451,7 @@ async function begin() {
         puddle(
           q.x,
           q.z + 2,
-          (q === hearth ? 27 : q.tall * 0.9 + 9) * (0.35 + 0.65 * Math.min(1, Math.sqrt(q.body.wet / 3))),
+          (q === spring ? 27 : q.tall * 0.9 + 9) * (0.35 + 0.65 * Math.min(1, Math.sqrt(q.body.wet / 3))),
         )
     for (const p of game.patches)
       if (p.body.wet > 0.02) puddle(p.x, p.z, 4 + 11 * Math.min(1, Math.sqrt(p.body.wet / 3)))
@@ -1508,9 +1516,9 @@ async function begin() {
         bright.add(x, Math.max(at.y, footing(x, z)) + 3, z, size, 1, 0.8, 0.4, (0.5 + beat * 0.4) * show)
       }
     }
-    // Until the first hug, a soft ring pulses on the fire. It is the one place that is warm, and says so.
+    // Until the first hug, a soft ring pulses round the spring. It is the one place that is warm, and says so.
     if (!said.has('ringed') && lead?.id === 'ember' && !talking) {
-      halo(hearth, 17, 1)
+      halo(spring, 17, 1)
     }
     // While Cindrift wonders which of two rocks is warmer, both wear a ring. The one already felt wears a fainter one.
     if (game.guess && !talking && !game.wonders['dark-warms'])
@@ -1710,7 +1718,7 @@ async function begin() {
         it = {
           temp: aim.body.temp,
           tint: aim.kind === 'kin' ? coat[aim.kin.id] : stone(aim.body.dark),
-          name: aim.kind === 'rock' && aim.rock === hearth ? 'stones' : other,
+          name: aim.kind === 'rock' && aim.rock === spring ? 'stones' : other,
         },
         me = { temp: lead.body.temp, tint: coat[lead.id], name: NAMES[lead.id] },
         // The same way round as they stand on the screen.
@@ -1814,7 +1822,7 @@ async function begin() {
         /** Where things are on the screen, in its own pixels. */
         spot: spotOf,
         lives,
-        hearth,
+        spring,
         lens: (on: boolean) => (lensOn = on),
       },
     })

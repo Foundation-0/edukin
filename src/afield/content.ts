@@ -134,7 +134,7 @@ export const WONDERS: Record<WonderId, Wonder> = {
           },
           {
             say: 'Your own bits jiggled faster all by themselves, from the squeeze of the hug.',
-            back: 'Then hugging anything would warm me, and the rock would stay as it was. But the rock went cooler! Shall we try a stone that is not by the fire?',
+            back: 'Then hugging anything would warm me, and the rock would stay as it was. But the rock went cooler! Shall we try a stone that is not by the spring?',
             show: 'squeeze',
           },
         ],
@@ -312,7 +312,7 @@ export const WONDERS: Record<WonderId, Wonder> = {
           {
             say: 'I make my own warmth from my food, all the time, and keep my inside the same.',
             fits: true,
-            back: 'A little fire that never goes out! I have to borrow mine. That is why you eat so much.',
+            back: 'A little warm spring that never runs dry! I have to borrow mine. That is why you eat so much.',
             show: 'own',
           },
           {
@@ -329,14 +329,14 @@ export const WONDERS: Record<WonderId, Wonder> = {
       },
     ],
     retold:
-      'I borrow my warmth from the Sun and the stones, and when I am cold everything in me runs slowly. You burn food to make your own. So: find the Sun first, then play.',
+      'I borrow my warmth from the Sun and the stones, and when I am cold everything in me runs slowly. You make your own out of food. So: find the Sun first, then play.',
     knack: 'sun-seeker',
   },
   'wet-cools': {
     id: 'wet-cools',
     kin: 'dew',
     title: 'The wet rock went cold',
-    noticed: 'I only gave it a little water and the hot rock went cold so fast!',
+    noticed: 'I only gave it a little water and the warm rock went cold so fast!',
     steps: [
       {
         ask: 'The wet patch keeps getting smaller. Where does the water go?',
@@ -370,7 +370,7 @@ export const WONDERS: Record<WonderId, Wonder> = {
           },
           {
             say: 'The wind blew the warm off the rock, the way it blows steam off a cup of hot soup.',
-            back: 'The same wind was on that rock before, and it was hot then. It only went cold once it was wet.',
+            back: 'The same wind was on that rock before, and it was warm then. It only went cold once it was wet.',
           },
         ],
       },
@@ -417,7 +417,7 @@ export const WONDERS: Record<WonderId, Wonder> = {
           },
           {
             say: 'The Sun pulls warm things up toward it, so the warm air climbs up to the Sun.',
-            back: 'Warm air over a fire rises at night too, with no Sun anywhere.',
+            back: 'Warm air goes up from the spring at night too, with no Sun anywhere.',
           },
         ],
       },
@@ -500,10 +500,14 @@ export const WONDERS: Record<WonderId, Wonder> = {
 export const REMARKS = {
   start: {
     kin: 'ember',
-    say: "Brr. I'm cold right through this morning. That glow over there looks warm.",
+    say: "Brr. I'm cold right through this morning. That little spring over there looks warm.",
   },
   someone: { kin: 'ember', say: 'Somebody small is down by the water. Look how still they are.' },
   coldrock: { kin: 'ember', say: 'Barely warm. This one is cold too.' },
+  spring: {
+    kin: 'ember',
+    say: 'This water was warmed deep underground. Some springs are hot enough to scald, so ask a grown-up first!',
+  },
   spent: { kin: 'ember', say: "I've no warm to spare. I'd have to fetch some first." },
   dark: {
     kin: 'ember',
@@ -517,7 +521,7 @@ export const REMARKS = {
   full: { kin: 'dew', say: 'Full to the brim! Six cups. What shall we pour it on?' },
   rain: {
     kin: 'ember',
-    say: 'No Sun today. The rocks will only be as warm as the air. Good thing the fire is lit at home.',
+    say: 'No Sun today. The rocks will only be as warm as the air. Good thing the spring at home is always warm.',
   },
   falls: { kin: 'dew', say: 'Feel that? The air is full of tiny drops here.' },
   told: {
@@ -536,10 +540,10 @@ export type RemarkId = keyof typeof REMARKS
 export const INKLINGS: Record<InklingId, string> = {
   someone: 'Who is that sitting so still by the river? They look as cold as I was.',
   pair: 'Those two rocks sit in the same Sun. Come and look at them with me!',
-  cool: "Let's try a stone that is not by the fire. What will it do to me?",
-  fluff: 'Watch the fluff over the fire. It only ever goes up. Would it lift us too?',
+  cool: "Let's try a stone that is not by the spring. What will it do to me?",
+  fluff: 'Watch the fluff over the spring. It only ever goes up. Would it lift us too?',
   thirsty: "I'm empty. Let's go and fill up at the river.",
-  steam: "I've got cold water, and those stones by the fire are hot. What would happen?",
+  steam: "I've got cold water, and those stones by the spring are warm. What would happen?",
   falls: 'The falls throw up mist all day. What does it look like with the Sun behind us?',
 }
 
