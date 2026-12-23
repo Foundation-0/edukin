@@ -5,7 +5,7 @@
 //      and a second tap opens the lens on that same tree;
 //   2. a tap on water throws a pebble there, and its rings slide downstream;
 //   3. a tap on the planks of a bridge crosses it, with no card;
-//   4. the airship asleep stirs and opens nothing; a second push gets one line;
+//   4. the airship asleep stirs and opens nothing; a second push gets one line, wherever on its picture the finger lands;
 //   5. a tap on a far seed head walks to it and picks it, and the button names what it does all along;
 //   6. (keys) E in the middle of a walk blows and the walk goes on; a movement key takes over from a walk to a tap;
 //   7. E pressed over and over after a breath never opens a card;
@@ -716,6 +716,53 @@ try {
     console.log(`${seen.names} names, none of them over the kin or a ripe seed head`)
   }
 
+  // 4b. The airship from behind, where the ground under a tap on the balloon can be walked on. It is still the airship.
+  {
+    await put({ x: -20, y: -60 })
+    await tap({ x: -55, y: -92 })
+    await pass(240)
+    assert.doesNotMatch((await noCard('a tap high on the balloon')).notice, /approaching/)
+    await tap({ x: -55, y: -92 })
+    await pass(60)
+    assert.match((await noCard('a second tap there')).notice, /asleep/)
+  }
+
+  // 16a. A tap on the kin is for the kin, so what lies behind it does not light up under the finger.
+  {
+    const spot = await page.evaluate(async () => {
+      const { specimensOf } = await import('/src/living/specimens.ts')
+      const d = window.edumonDev,
+        w = window.edumonWorld
+      for (const s of specimensOf('valley').filter((s) => s.kind === 'shrub' || s.kind === 'rock')) {
+        const o = d.openSpot({ x: s.x + 24, y: s.y + 26 }),
+          k = d.openSpot({ x: s.x, y: s.y + 10 })
+        if (!o || !k || Math.hypot(o.x - s.x, o.y - s.y) > 50 || Math.hypot(k.x - s.x, k.y - s.y) > 16 || Math.hypot(k.x - o.x, k.y - o.y) < 24) continue
+        Object.assign(d.g.position, o)
+        window.__frames(2)
+        w.placePartner(k)
+        window.__frames(20)
+        const at = w.partnerAt(),
+          p = { x: at.x, y: at.y - 13 },
+          q = w.toScreen(p)
+        if (w.pickAt(p.x, p.y) === s.id && !d.play.over?.(p) && document.elementFromPoint(q.x, q.y)?.id === 'world') return { id: s.id, q }
+      }
+    })
+    assert.ok(spot, 'a kin in front of something')
+    if (!mobile) {
+      const before = (await state()).glad
+      await page.mouse.move(spot.q.x, spot.q.y)
+      await page.mouse.down()
+      await pass(3)
+      assert.equal((await state()).lit, undefined, 'nothing behind the kin lights up')
+      await page.mouse.up()
+      await settle()
+      await pass(3)
+      assert.ok((await state()).glad > before, 'and the kin is stroked')
+      await page.mouse.move(2, 2)
+      await pass(120)
+    }
+  }
+
   // 16b. The same with a line of friends behind the hero.
   {
     const alone = await page.evaluate(() => {
@@ -736,7 +783,8 @@ try {
         w = window.edumonWorld,
         over = [],
         close = []
-      let names = 0
+      let names = 0,
+        farthest = 0
       for (const s of specimensOf('valley').filter((s) => ['rock', 'shrub', 'tree'].includes(s.kind)).slice(0, 60)) {
         for (const side of [26, -26]) {
           const o = d.openSpot({ x: s.x + side, y: s.y + 12 })
@@ -748,6 +796,8 @@ try {
           const c = w.lit.chip
           if (!c || c.y - w.stage.camera.y < 44) continue
           names++
+          // A tree carries its name up in its crown.
+          if (s.kind !== 'tree') farthest = Math.max(farthest, Math.abs(o.y - c.y))
           for (const f of w.friends()) {
             if (Math.abs(c.x - f.x) >= c.w / 2 + 6) continue
             if (Math.abs(c.y - (f.y - 12)) < c.h / 2 + 6) over.push([s.id, f.id])
@@ -755,10 +805,11 @@ try {
           }
         }
       }
-      return { names, over, close }
+      return { names, over, close, farthest }
     })
     assert.ok(line.names >= 30, 'names to look at: ' + line.names)
     assert.deepEqual(line.over, [], 'a name lies over a friend in the line')
+    assert.ok(line.farthest < 110, `friends carry a name ${line.farthest} units off`)
     assert.ok(line.close.length, 'a name that had to make room for a friend')
     // The tap where that name would have been opens the friend's own page.
     let asked = 0

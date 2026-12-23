@@ -828,7 +828,9 @@ export function createPlayView(hooks: PlayHooks) {
     const now = boss(),
       quiet = (!now || now === 'glad') && !!env0 && (life.bracing || day.felt(env0)) ? 1 : 0
     steadied = Math.abs(steadied - quiet) < 0.02 ? quiet : relax(steadied, quiet, 0.09, dt)
-    const high = bodyHop()?.z ?? standsAt()
+    // With less movement on the page it goes where it goes without a bounce, and is high only on top of a rock.
+    const leap = env0?.reduced && !life.up ? undefined : bodyHop(),
+      high = leap?.z ?? standsAt()
     if (now !== bossWas) over = clamp(highWas - high, -50, 50)
     else over = Math.abs(over) < 0.3 ? 0 : relax(over, 0, 0.1, dt)
     bossWas = now

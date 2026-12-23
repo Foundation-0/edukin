@@ -452,3 +452,24 @@ test('a kin that is ready to grow waits beside the child: no warm rock draws it 
   assert.equal(basks(false), true, 'any other day it lies down by the stone')
   assert.equal(basks(true), false)
 })
+
+test('with less motion the kin goes where it goes without a bounce, and a flier stays in the air', () => {
+  for (const [lead, height] of [['pip', 0], ['volt', 4]] as [Id, number][]) {
+    const m = meadow({ lead, reduced: true })
+    m.env.partner = m.view.arrive(m.env)!
+    let high = 0,
+      low = 99
+    // From the moment it has its place in the air.
+    m.step(30)
+    for (let i = 0; i < 60 * 9; i++) {
+      m.step()
+      const at = m.view.partner(m.env)
+      if (!at) continue
+      high = Math.max(high, at.hop)
+      low = Math.min(low, at.hop)
+    }
+    assert.ok(high <= height && low >= 0, `${lead} from ${low} to ${high}`)
+    assert.ok(distance(m.env.partner, m.env.hero) < 40, 'and it has come all the same')
+    if (height) assert.ok(low > 1, `a flier does not drop to the ground: ${low}`)
+  }
+})

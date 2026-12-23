@@ -348,7 +348,7 @@ const moments = createMomentView({
   },
 })
 // The valley's events seen from afar: signs, the arrow at the screen's edge, the things they protect.
-const beacons = createBeacons({ game: g, canvas, parent: find('main'), reduced: () => quiet, partner: () => field.partnerAt() })
+const beacons = createBeacons({ game: g, canvas, parent: find('main'), reduced: () => quiet, partner: () => field.partnerAt(), friends: () => field.friends(), names: () => field.names() })
 // A save made mid-battle whose ring was dropped on load: start it again at the wild one's spot.
 if (OVERWORLD_BATTLES && g.battle && !g.battle.field) {
   const t = targets.find((x) => x.id === g.battle!.foe.id)
@@ -955,7 +955,8 @@ const PUMP_MS = 400
 /** What waits for a free screen: queued cards first, then the next wonder chip. */
 function pump() {
   patternsTick(g, {
-    busy: busy() || telling.asking,
+    // The kin's question comes first, whichever way it asks.
+    busy: busy() || telling.asking || !!aloud(),
     here: region(g.position),
     persist,
     openBook: fieldbook,

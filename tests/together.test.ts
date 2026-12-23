@@ -149,6 +149,26 @@ test('nor is it over a friend in the line, however close they stand', () => {
     }
 })
 
+test('friends in a row behind the hero do not carry a name far from its own thing: it goes under them instead', () => {
+  const hero = { x: 0, y: 0 },
+    column = [{ x: 4, y: -32 }, { x: 0, y: -64 }, { x: 6, y: -96 }, { x: 2, y: -128 }, { x: 0, y: -160 }],
+    kin = [{ x: -30, y: 4 }]
+  let under = 0
+  for (let y = -140; y <= 30; y += 3) {
+    const at = nameSpot({ x: 0, y, ...NAME, hero, kin, line: column }),
+      up = nameSpot({ x: 0, y, ...NAME, hero, kin: [...kin, ...column] })
+    assert.ok(Math.abs(at - y) <= Math.abs(up - y), 'never farther off than over them all')
+    for (const p of [hero, ...kin, ...column]) assert.ok(!over(at, p, 38), `over somebody: ${JSON.stringify({ y, at, p })}`)
+    if (at > y) under++
+  }
+  assert.ok(under > 5, 'by the feet of the hero it is nearer')
+  // A seed head there, which a hand may come for: then it stays over them.
+  const seed = (b: { y: number; h: number }) => (b.y + b.h > 6 ? 0 : undefined)
+  assert.ok(nameSpot({ x: 0, y: -10, ...NAME, hero, kin, line: column, under: seed }) < -160)
+  // One friend alone is made way for as ever.
+  assert.ok(nameSpot({ x: 0, y: -50, ...NAME, hero, line: [{ x: 0, y: -40 }] }) < -78)
+})
+
 // ---------- a tap on a kin ----------
 
 test('a tap goes to the nearest kin: growing first, then a sign it is nearer to, then the kin, then what lies behind', () => {

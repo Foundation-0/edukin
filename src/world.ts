@@ -1275,8 +1275,9 @@ export function world(
       destSpec = t
       return
     }
-    // A tap on a target's picture can land where nobody can stand. Then head for the target itself.
-    const target = t?.id === 'home' ? { x: t.x - 16, y: t.y + 6 } : t && !paths.walkable(p.x, p.y) ? t : p
+    // A tap on a target's picture can land where nobody can stand, or on the ground far behind something tall. Then head
+    // for the target itself.
+    const target = t?.id === 'home' ? { x: t.x - 16, y: t.y + 6 } : t && (!paths.walkable(p.x, p.y) || distance(p, t) > 28) ? t : p
     route = wayTo(target)
     dest = t
     if (t && distanceTo(t) < 34) use(t, true)
@@ -1341,6 +1342,28 @@ export function world(
       (!!mate && distance(p, { x: mate.x, y: mate.y - 12 }) < near)
     )
   }
+  /** The friend in the line that a tap is on, when nothing that stands there comes first. */
+  const mateAt = (p: Point, { t, s }: ReturnType<typeof under>) => (t ? undefined : friendAt(p, s ? 13 : 16))
+  /** Whom a tap is for where a kin stands, and how near it is to the companion and to a friend in the line. */
+  function whose(p: Point, on: ReturnType<typeof under>, mate = mateAt(p, on)) {
+    const { t, th } = on,
+      lead = onKin(p) ? ofKin(p) : Infinity,
+      other = mate ? distance(p, { x: mate.x, y: mate.y - 12 }) : Infinity,
+      ready = awaitingEvolution(g)?.id,
+      who = kinTap({
+        lead,
+        mate: other,
+        grows: !!ready && ready === (lead <= other ? g.lead : mate?.id),
+        thing: th && distance(th, p),
+        // The companion wins over a landmark it stands in front of, and over a wild kin farther from the tap.
+        behind: !!t && !(landmark(t) ? partner.y > t.y : (t.id as string) in species && lead < distance(p, { x: t.x, y: t.y - 13 })),
+      })
+    return { who, lead, other }
+  }
+  /** What a press or the mouse there lights and names: nothing behind a kin that the tap would be for. */
+  const litAt = (p: Point, on: ReturnType<typeof under>): ReturnType<typeof under> => (whose(p, on).who ? {} : on)
+  /** The same for the mouse where it rests: a kin may have walked under it since. */
+  const pointed = () => (mouse && (hover || hoverSpec || hoverThing) ? litAt(mouse, { t: hover, s: hoverSpec, th: hoverThing }) : {})
   /** A tap on the hero is on the hero (it means "stop here"), and not a near miss on whatever grows beside them. */
   const onHero = (p: Point) => Math.abs(p.x - hero.x) < 10 && p.y > hero.y - 32 && p.y < hero.y + 4
   /** The chip a press is on. For a finger it is bigger than it looks, but never at the cost of a thing beside it. */
@@ -1467,7 +1490,7 @@ export function world(
     ;({ t: hover, s: hoverSpec } = at)
     hoverThing = at.th
     canvas.style.cursor =
-      hover || hoverSpec || hoverThing || waterAt(mouse) || (companionHere() && distance(mouse, partner) < 21) ? 'pointer' : 'crosshair'
+      hover || hoverSpec || hoverThing || waterAt(mouse) || onKin(mouse) || !!friendAt(mouse) ? 'pointer' : 'crosshair'
   })
   canvas.addEventListener('pointerleave', () => {
     mouse = hover = hoverSpec = hoverThing = undefined
@@ -1532,7 +1555,7 @@ export function world(
     const on = under(p, blunt),
       { t, s, th } = on,
       // A friend in the line behind.
-      mate = t ? undefined : friendAt(p, s ? 13 : 16)
+      mate = mateAt(p, on)
     if (events.play) {
       // Play first: a clock to pick, a breath to blow, the shy kin to stroke.
       // A sign, instrument, landmark, companion or the hero, when the tap lands nearer to it than to the clock, is
@@ -1550,18 +1573,7 @@ export function world(
       if (used === true) return halt()
       if (used) return fetch(used)
     }
-    // How near the tap is to the middle of a kin: the companion, or a friend in the line. It is for the nearer of them.
-    const lead = onKin(p) ? ofKin(p) : Infinity,
-      other = mate ? distance(p, { x: mate.x, y: mate.y - 12 }) : Infinity,
-      ready = awaitingEvolution(g)?.id,
-      who = kinTap({
-        lead,
-        mate: other,
-        grows: !!ready && ready === (lead <= other ? g.lead : mate?.id),
-        thing: th && distance(th, p),
-        // The companion wins over a landmark it stands in front of, and over a wild kin farther from the tap.
-        behind: !!t && !(landmark(t) ? partner.y > t.y : (t.id as string) in species && lead < distance(p, { x: t.x, y: t.y - 13 })),
-      })
+    const { who, lead, other } = whose(p, on, mate)
     if (who === 'grow') {
       halt()
       return lead <= other ? events.pet() : events.friend?.(mate!.id)
@@ -2756,9 +2768,14 @@ export function world(
     const none = { any: false }
     dropGone()
     if (fighting() || events.moment?.active || ceremony || events.paused()) return none
-    const on = pressing()?.on
-    if (on && (on.t || on.s || on.th)) return { ...on, any: true }
-    if ((hover || hoverSpec || hoverThing) && wall >= hoverQuiet) return { t: hover, s: hoverSpec, th: hoverThing, any: true }
+    const press = pressing()
+    if (press) {
+      // A press on a kin is for the kin: nothing else lights up then, not even what E would do.
+      if (whose(toWorld(press), press.on).who) return none
+      if (press.on.t || press.on.s || press.on.th) return { ...press.on, any: true }
+    }
+    const at = pointed()
+    if ((at.t || at.s || at.th) && wall >= hoverQuiet) return { ...at, any: true }
     if (now) return { t: now.t, s: now.s, th: now.th, toy: now.toy, any: now.act !== 'blow' && now.act !== 'throw' && now.act !== 'ask' && now.act !== 'follow' }
     if (pointedOut && wall < pointedOut.until) return { s: pointedOut.s, toy: pointedOut.toy, any: true }
     return none
@@ -2979,6 +2996,10 @@ export function world(
   const clockNow = () => (events.reduced() ? clock : clock - STEP * (1 - between()))
 
   function draw() {
+    // Whatever went wrong in the frame before, this one starts from a straight page.
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.globalAlpha = 1
+    ctx.globalCompositeOperation = 'source-over'
     look()
     pose()
     // From here on the hero, the companion and the clock are the picture's: where they are between two steps.
@@ -4047,14 +4068,15 @@ export function world(
     const more = canvas.width < 420 ? 3 : 0
     /** The last label is a button too. */
     const chip = (w: number, act: () => void): Chip => ({ x: labelAt.x, y: labelAt.y - 3.5 - more / 2, w, h: 17 + more, act })
-    const kin = [...(companionHere() ? [partner] : []), ...(tailHere() ? tail.line : [])]
+    const kin = companionHere() ? [partner] : [],
+      friends = tailHere() ? tail.line : []
     /** Where the label goes that belongs at a place, by the one rule for all of them (src/play/names.ts). */
     function labelSpot(x: number, y: number, text: string) {
       ctx.font = `${14 + more}px "Jersey 10", monospace`
       const w = Math.ceil(ctx.measureText(text).width) + 14
       // Always inside the picture: a label near the edge slides in instead of being cut off.
       x = Math.min(cam.x + W - w / 2 - 2, Math.max(cam.x + w / 2 + 2, x))
-      y = nameSpot({ x, y, w, more, hero, kin, under: (box) => events.play?.under(box, penv) })
+      y = nameSpot({ x, y, w, more, hero, kin, line: friends, under: (box) => events.play?.under(box, penv) })
       y = Math.min(cam.y + H - 8, Math.max(cam.y + 14 + more, y))
       return { x, y, w }
     }
@@ -4073,6 +4095,10 @@ export function world(
       if (foot.y - y > 12 || Math.abs(foot.x - x) > w / 2) {
         const sx = Math.max(x - w / 2 + 4, Math.min(x + w / 2 - 5, foot.x))
         line(sx, y + 5, foot.x, foot.y, '#202b43')
+        box(foot.x - 1, foot.y - 1, 3, 3, '#202b43')
+      } else if (y - 12 - more > foot.y + 4) {
+        const sx = Math.max(x - w / 2 + 4, Math.min(x + w / 2 - 5, foot.x))
+        line(sx, y - 12 - more, foot.x, foot.y, '#202b43')
         box(foot.x - 1, foot.y - 1, 3, 3, '#202b43')
       }
       if (pressed) y += 1
@@ -4108,10 +4134,11 @@ export function world(
       }
     // One name at a time: what is under a finger or the mouse, or else what the hand would act on.
     const pressed = pressing(),
-      looking = !!(hover || hoverSpec || hoverThing) && wall >= hoverQuiet,
-      seenT = pressed?.on.t ?? (looking ? hover : undefined),
-      seenS = pressed?.on.s ?? (looking ? hoverSpec : undefined),
-      other = !!pressed?.on.t || !!pressed?.on.s || !!pressed?.on.th || (looking && !!(hover || hoverThing || (hoverSpec && hoverSpec !== nearSpec)))
+      press: ReturnType<typeof under> = pressed ? litAt(toWorld(pressed), pressed.on) : {},
+      moused: ReturnType<typeof under> = wall >= hoverQuiet ? pointed() : {},
+      seenT = press.t ?? moused.t,
+      seenS = press.s ?? moused.s,
+      other = !!press.t || !!press.s || !!press.th || !!moused.t || !!moused.th || (!!moused.s && moused.s !== nearSpec)
     if (labelsOff || busy) {
       // No name labels while a fight is on, a moment is on, a companion changes, a card is open or the hands are at work.
     } else if (seenT) labelTarget(seenT)
@@ -4134,7 +4161,7 @@ export function world(
     }
     events.play?.top(ctx, penv, companionHere() ? head : undefined)
     prompt = undefined
-    const thing = labelsOff || busy ? undefined : (pressed?.on.th ?? (looking ? hoverThing : undefined) ?? (other ? undefined : nearThing)),
+    const thing = labelsOff || busy ? undefined : (press.th ?? moused.th ?? (other ? undefined : nearThing)),
       going = !!now?.going,
       down = pressed?.chip === 'chip',
       // Something for the hands: a clock to pick, a breath to blow, a pebble to take up, to throw or to let fall.
@@ -4634,6 +4661,8 @@ export function world(
       if (home) (home.home = { ...best }), (home.to = { ...best })
       return best
     },
+    /** The name on the ground that is up, and the friends in the line: what lies over the picture keeps off them. */
+    names: (): { x: number; y: number; w: number; h: number }[] => (prompt ? [prompt, ...(prompt.also ? [prompt.also] : [])].map(({ x, y, w, h }) => ({ x: x - w / 2, y: y - h / 2, w, h })) : []),
     /** Where the lead companion stands. */
     partnerAt: (): Point => ({ x: partner.x, y: partner.y }),
     /** For tests: the friends in the line behind the lead. */

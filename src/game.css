@@ -1565,6 +1565,10 @@ main:has(#overlay:not([hidden])) #keys {
   transform: translate(-50%, -110%);
   filter: drop-shadow(0 3px 0 rgba(24, 32, 44, 0.28));
 }
+/* A page that is open has the screen to itself. The sketch lands behind it all the same. */
+body:has(#overlay:not([hidden])) .sketch-flyer {
+  visibility: hidden;
+}
 #hud .book-link.just-sketched {
   animation: sketch-landed 0.9s ease-out;
 }

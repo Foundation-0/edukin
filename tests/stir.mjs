@@ -230,6 +230,22 @@ try {
   assert.equal(await page.evaluate(() => window.edumonDev.stir.loud()), 3)
   assert.ok(most(strong.frames) > 0, '?stir=3 stirs')
 
+  // 7. The seasons turn over among trees while a note is still sounding: each tree gets another picture, with other
+  // leaves on it. The picture of the valley stays straight, whatever happened.
+  const straight = await page.evaluate(async (t) => {
+    const d = window.edumonDev,
+      ctx = document.querySelector('canvas#world').getContext('2d')
+    Object.assign(d.g.position, d.openSpot({ x: -98, y: 496 }))
+    for (let i = 1; i <= 50; i++) {
+      d.g.living.t = t + i * 365 * 1440 + [0, 91, 182, 274][i % 4] * 1440
+      await new Promise((r) => setTimeout(r, 330))
+    }
+    const m = ctx.getTransform()
+    return [m.a, m.b, m.c, m.d, m.e, m.f]
+  }, CALM)
+  assert.deepEqual(errors, [], 'the leaves of one season are not looked for in the picture of another')
+  assert.deepEqual(straight, [1, 0, 0, 1, 0, 0])
+
   assert.deepEqual(errors, [], 'no errors on the page')
   console.log(
     `stir ok (${mobile ? 'phone' : 'desktop'}): a note brings up to ${usual} marked pixels, three times as strong ` +

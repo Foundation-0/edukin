@@ -191,7 +191,14 @@ no mood to keep up. A kin that is left alone is content.
   down again. Asleep, or low against a gust, it only leans. No page opens. Its page is behind its name on the screen
   (`src/play/stroke.ts`). A kin that is ready to grow, one that wonders about something and one that has noticed something answer the first tap
   with that. Where it stands in front of a sign or a tool, the tap is for whichever it is nearer to. No name lies over
-  its face, nor over a friend in the line behind you, so none takes a tap that was meant for a kin.
+  its face, nor over a friend in the line behind you, so none takes a tap that was meant for a kin. Where a row of friends
+  would carry a name far up from its own thing, it goes under them instead (`src/play/names.ts`).
+- **A tap finds the kin where the child sees it:** on top of its rock, up in a leap, and for a third of a second where it
+  has just run (`trail` in `src/play/doing.ts`), because a finger comes down where the eye was. What lies behind a kin does
+  not light up when the tap is for the kin.
+- **Ready to grow, it waits beside you.** No warm rock and no tree draws it off, only the door in thunder. It is still
+  standing where the valley showed it grow when the light has gone.
+- **With less movement asked for** it goes to all the same places, without a bounce.
 - **It asks to play.** With a stick or a cone lying about, and nobody having played for a while, it brings that, puts it
   down before you, backs away and bows. This goes through the budget below, and happens at most once in five minutes.
   Left alone it nudges the thing along by itself and is just as happy.
