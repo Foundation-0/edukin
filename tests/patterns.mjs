@@ -258,7 +258,9 @@ try {
   const ask = page.locator('.ask')
   await ask.waitFor()
   assert.match(await ask.innerText(), /Spriglet wonders/)
-  assert.equal(await page.locator('.paper').count(), 0, 'no panel: the world goes on')
+  // (The book just put away may still be fading, as a picture that nothing can touch.)
+  assert.equal(await page.locator('#overlay .paper').count(), 0, 'no panel: the world goes on')
+  assert.equal(await page.locator('#overlay').isHidden(), true)
   // It grows in: measure it once it is all there.
   await ask.evaluate((e) => Promise.all(e.getAnimations({ subtree: true }).filter((a) => a.effect.getComputedTiming().iterations !== Infinity).map((a) => a.finished)))
   for (const b of await ask.locator('button').all()) assert.ok((await b.boundingBox()).height >= 43.5, 'big enough to tap')
