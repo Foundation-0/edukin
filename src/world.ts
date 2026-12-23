@@ -1083,6 +1083,13 @@ export function world(
     const b = bridgeSpecs.find((b) => Math.abs(p.x - b.x) < 56 && Math.abs(p.y - b.y) < 20)
     return b && { specimen: b, y: b.y }
   }
+  /** Whether a landmark itself is drawn there. Its box is bigger, and a kin can be seen in the corners of it. */
+  function landmarkAt(t: Target, p: Point): boolean {
+    if (t.id === 'beans') return drawnAt(beanSprite(g.beds ?? starterBeds), t.x, t.y, 0.69, p)
+    if (t.id === 'airship') return drawnAt(skyship(clock * 10), t.x, t.y - 7, 1, p)
+    const hit = specimenAt(p)?.specimen.taxon
+    return hit === (t.id === 'home' ? 'cottage' : 'signpost')
+  }
   const named = (id: 'home' | 'sign') => targets.find((t) => t.id === id)
   /**
    * What is under the pointer, by what is drawn: a creature or flag first, then whichever of the specimens,
@@ -1349,7 +1356,7 @@ export function world(
    * there is nothing of it to tap, and through a bit of cloth the kin behind it is still what a finger on its middle means.
    */
   function covers(t: Target, p: Point, y: number, d: number): boolean {
-    if (landmark(t)) return y <= t.y
+    if (landmark(t)) return y <= t.y && landmarkAt(t, p)
     if ((t.id as string) in species) return d >= distance(p, { x: t.x, y: t.y - 13 })
     const drawn = ALPHA ? onWindFlag(p.x - t.x, p.y - t.y, sky.weather, simTime(physStep), events.reduced()) : true
     return drawn && d > (y <= t.y ? 8 : 11)

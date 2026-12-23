@@ -945,6 +945,16 @@ try {
     await tap({ x: flag.x + 0.5, y: flag.y - 22 })
     await pass(200)
     assert.match((await state()).notice, /^The flag /, 'a tap on the flag itself is for the flag')
+    // Beside the slope of the cottage's roof a kin is seen, and the box of the cottage is not in its way.
+    const roof = { x: -202, y: -120 }
+    await put({ x: roof.x - 34, y: roof.y + 4 })
+    await pass(200)
+    await page.evaluate((p) => (window.edumonWorld.placePartner(p), window.__frames(2)), roof)
+    const before = (await state()).glad
+    await tap({ x: roof.x, y: roof.y - 13 })
+    await pass(10)
+    const after = await state()
+    assert.ok(after.glad === before + 1 && !after.card, `the kin beside the roof is stroked: ${after.glad} from ${before}, ${after.says}`)
     const was2 = await page.evaluate(() => {
       const d = window.edumonDev,
         was = JSON.stringify({ team: d.g.team, emerged: d.g.curiosity.emerged })
