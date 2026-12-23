@@ -188,6 +188,26 @@ try {
   await page.locator('.seen').waitFor()
   await press(page, page.locator('.seen-later'))
   await page.locator('.seen').waitFor({ state: 'detached' })
+  // The kin's own question waits behind a card the child has opened, and does not take it away.
+  await page.evaluate(() => window.edumonDev.wondering('tree-height', { companion: window.edumonDev.g.lead }))
+  const wonders = page.locator('.ask')
+  await wonders.waitFor()
+  await press(page, pill)
+  await page.locator('.seen').waitFor()
+  await page.waitForTimeout(1500)
+  assert.equal(await page.locator('.seen').count(), 1, 'the card stays until the child has done with it')
+  assert.equal(await wonders.isVisible(), false, 'one question at a time')
+  // However long they look at the card, the question behind it has its whole time afterwards.
+  await page.evaluate(() => {
+    const now = performance.now.bind(performance)
+    performance.now = () => now() + 61000
+  })
+  await page.waitForTimeout(300)
+  await page.keyboard.press('Escape')
+  await page.locator('.seen').waitFor({ state: 'detached' })
+  await wonders.waitFor()
+  await press(page, page.locator('.ask-later'))
+  await wonders.waitFor({ state: 'detached' })
   // From the keyboard: Tab stays on the card, and Escape puts it away like "Later" and goes back to the pill.
   await pill.focus()
   await page.keyboard.press('Enter')
@@ -238,7 +258,9 @@ try {
   const ask = page.locator('.ask')
   await ask.waitFor()
   assert.match(await ask.innerText(), /Spriglet wonders/)
-  assert.equal(await page.locator('.paper').count(), 0, 'no panel: the world goes on')
+  // (The book just put away may still be fading, as a picture that nothing can touch.)
+  assert.equal(await page.locator('#overlay .paper').count(), 0, 'no panel: the world goes on')
+  assert.equal(await page.locator('#overlay').isHidden(), true)
   // It grows in: measure it once it is all there.
   await ask.evaluate((e) => Promise.all(e.getAnimations({ subtree: true }).filter((a) => a.effect.getComputedTiming().iterations !== Infinity).map((a) => a.finished)))
   for (const b of await ask.locator('button').all()) assert.ok((await b.boundingBox()).height >= 43.5, 'big enough to tap')

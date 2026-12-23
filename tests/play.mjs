@@ -496,6 +496,14 @@ try {
   console.log('ok 5: the sketches are in the field book, and the save keeps them')
 
   // ---- 11. your own kin loves a stroke, and things answer a touch before the lens ----
+  // In the open: behind the cottage or the bean beds it is they that are seen, and a tap there is for them.
+  await page.evaluate(() => {
+    const d = window.edumonDev,
+      o = Object.assign(d.g.position, d.openSpot({ x: 0, y: -100 }))
+    window.edumonWorld.halt()
+    window.edumonWorld.placePartner({ x: o.x + 26, y: o.y + 6 })
+  })
+  await page.waitForTimeout(600)
   // It moves as the hero does, so ask where it is right before each tap.
   let glad = 0
   for (let n = 0; n < 6 && glad < 2; n++) {

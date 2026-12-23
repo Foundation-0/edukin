@@ -386,15 +386,16 @@ assert.deepEqual(still, lively, 'reduced motion changes what is drawn and nothin
   const page = await valley()
   /**
    * A gust goes over both places, with the kin at `p`: how far its ears are over, and what the same seconds of wind do
-   * in the open. (Without one, a lull in the open can be as quiet as the lee for a second or two.)
+   * in the open. (Without one, a lull in the open can be as quiet as the lee for a second or two.) It is aimed midway,
+   * so that both get the same share of it.
    */
   const ears = async (p) => {
     await page.evaluate((p) => {
       const d = window.edumonDev
       Object.assign(d.g.position, d.openSpot({ x: p.x - 16, y: p.y + 10 }))
       window.edumonWorld.placePartner(p)
-      d.physics.gust(p.x, p.y)
-    }, p)
+      d.physics.gust(p.gust.x, p.gust.y)
+    }, { ...p, gust: { x: (lively.from.x + lively.seat.x) / 2, y: (lively.from.y + lively.seat.y) / 2 } })
     // (It is kept there: the wind is full of seeds, and it would be off after them.)
     const seen = await page.evaluate(async ({ open, p }) => {
       const d = window.edumonDev,

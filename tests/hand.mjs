@@ -5,7 +5,7 @@
 //      and a second tap opens the lens on that same tree;
 //   2. a tap on water throws a pebble there, and its rings slide downstream;
 //   3. a tap on the planks of a bridge crosses it, with no card;
-//   4. the airship asleep stirs and opens nothing; a second push gets one line;
+//   4. the airship asleep stirs and opens nothing; a second push gets one line, wherever on its picture the finger lands;
 //   5. a tap on a far seed head walks to it and picks it, and the button names what it does all along;
 //   6. (keys) E in the middle of a walk blows and the walk goes on; a movement key takes over from a walk to a tap;
 //   7. E pressed over and over after a breath never opens a card;
@@ -716,6 +716,53 @@ try {
     console.log(`${seen.names} names, none of them over the kin or a ripe seed head`)
   }
 
+  // 4b. The airship from behind, where the ground under a tap on the balloon can be walked on. It is still the airship.
+  {
+    await put({ x: -20, y: -60 })
+    await tap({ x: -55, y: -92 })
+    await pass(240)
+    assert.doesNotMatch((await noCard('a tap high on the balloon')).notice, /approaching/)
+    await tap({ x: -55, y: -92 })
+    await pass(60)
+    assert.match((await noCard('a second tap there')).notice, /asleep/)
+  }
+
+  // 16a. A tap on the kin is for the kin, so what lies behind it does not light up under the finger.
+  {
+    const spot = await page.evaluate(async () => {
+      const { specimensOf } = await import('/src/living/specimens.ts')
+      const d = window.edumonDev,
+        w = window.edumonWorld
+      for (const s of specimensOf('valley').filter((s) => s.kind === 'shrub' || s.kind === 'rock')) {
+        const o = d.openSpot({ x: s.x + 24, y: s.y + 26 }),
+          k = d.openSpot({ x: s.x, y: s.y + 10 })
+        if (!o || !k || Math.hypot(o.x - s.x, o.y - s.y) > 50 || Math.hypot(k.x - s.x, k.y - s.y) > 16 || Math.hypot(k.x - o.x, k.y - o.y) < 24) continue
+        Object.assign(d.g.position, o)
+        window.__frames(2)
+        w.placePartner(k)
+        window.__frames(20)
+        const at = w.partnerAt(),
+          p = { x: at.x, y: at.y - 13 },
+          q = w.toScreen(p)
+        if (w.pickAt(p.x, p.y) === s.id && !d.play.over?.(p) && document.elementFromPoint(q.x, q.y)?.id === 'world') return { id: s.id, q }
+      }
+    })
+    assert.ok(spot, 'a kin in front of something')
+    if (!mobile) {
+      const before = (await state()).glad
+      await page.mouse.move(spot.q.x, spot.q.y)
+      await page.mouse.down()
+      await pass(3)
+      assert.equal((await state()).lit, undefined, 'nothing behind the kin lights up')
+      await page.mouse.up()
+      await settle()
+      await pass(3)
+      assert.ok((await state()).glad > before, 'and the kin is stroked')
+      await page.mouse.move(2, 2)
+      await pass(120)
+    }
+  }
+
   // 16b. The same with a line of friends behind the hero.
   {
     const alone = await page.evaluate(() => {
@@ -736,7 +783,8 @@ try {
         w = window.edumonWorld,
         over = [],
         close = []
-      let names = 0
+      let names = 0,
+        farthest = 0
       for (const s of specimensOf('valley').filter((s) => ['rock', 'shrub', 'tree'].includes(s.kind)).slice(0, 60)) {
         for (const side of [26, -26]) {
           const o = d.openSpot({ x: s.x + side, y: s.y + 12 })
@@ -748,6 +796,8 @@ try {
           const c = w.lit.chip
           if (!c || c.y - w.stage.camera.y < 44) continue
           names++
+          // A tree carries its name up in its crown.
+          if (s.kind !== 'tree') farthest = Math.max(farthest, Math.abs(o.y - c.y))
           for (const f of w.friends()) {
             if (Math.abs(c.x - f.x) >= c.w / 2 + 6) continue
             if (Math.abs(c.y - (f.y - 12)) < c.h / 2 + 6) over.push([s.id, f.id])
@@ -755,10 +805,11 @@ try {
           }
         }
       }
-      return { names, over, close }
+      return { names, over, close, farthest }
     })
     assert.ok(line.names >= 30, 'names to look at: ' + line.names)
     assert.deepEqual(line.over, [], 'a name lies over a friend in the line')
+    assert.ok(line.farthest < 110, `friends carry a name ${line.farthest} units off`)
     assert.ok(line.close.length, 'a name that had to make room for a friend')
     // The tap where that name would have been opens the friend's own page.
     let asked = 0
@@ -793,6 +844,48 @@ try {
       await pass(5)
     }
     assert.ok(asked, 'a friend that could be tapped')
+    // 16c. With a pebble in the hand there are two buttons. Whichever way the friends stand, each can be read and pressed.
+    for (const [way, from, to] of [
+      ['down', { x: 0, y: -194 }, { x: 0, y: -50 }],
+      ['up', { x: 0, y: -50 }, { x: 0, y: -194 }],
+    ]) {
+      const two = await page.evaluate(
+        ({ from, to }) => {
+          const d = window.edumonDev,
+            w = window.edumonWorld,
+            p = d.g.position
+          Object.assign(p, from)
+          window.__frames(3)
+          w.placePartner({ x: from.x + 20, y: from.y + 4 })
+          window.__frames(30)
+          w.physics.drop('pebble', p.x + 9, p.y + 3)
+          window.__frames(30)
+          w.interact()
+          window.__frames(60)
+          w.walkTo(to)
+          window.__frames(150)
+          return { holding: d.play.state().holding, names: w.names() }
+        },
+        { from, to },
+      )
+      assert.equal(two.holding, 'pebble', 'a pebble in the hand, walking ' + way)
+      assert.equal(two.names.length, 2, 'to throw and to drop: ' + JSON.stringify(two))
+      const [a, b] = two.names
+      assert.ok(a.x >= b.x + b.w || b.x >= a.x + a.w || a.y >= b.y + b.h || b.y >= a.y + a.h, `walking ${way}, one button lies on the other: ${JSON.stringify(two.names)}`)
+      await tap({ x: b.x + b.w / 2, y: b.y + b.h / 2 })
+      const flew = await page.evaluate(() => {
+        const d = window.edumonDev,
+          h = window.edumonWorld.stage.hero
+        let far = 0
+        for (let i = 0; i < 20; i++) {
+          window.__frames(1)
+          for (const q of d.play.looseNow()) if (q.state !== 'rest' && Math.hypot(q.x - h.x, q.y - h.y) < 90) far = Math.max(far, Math.hypot(q.x - h.x, q.y - h.y))
+        }
+        return { far, holding: d.play.state().holding }
+      })
+      assert.equal(flew.holding, 'none', 'the pebble is out of the hand')
+      assert.ok(flew.far < 18, `walking ${way}, "Drop" lets it fall and does not throw it ${flew.far} units`)
+    }
     await page.evaluate((was) => {
       const d = window.edumonDev,
         { team, emerged } = JSON.parse(was)
@@ -802,6 +895,107 @@ try {
     }, alone)
     await pass(5)
     console.log(`${line.names} names, none of them over a friend in the line, and ${asked} taps were for the friend`)
+  }
+
+  // 16d. The kin follows, and what it has already passed is not its own: a tap there is for the ground.
+  {
+    const behind = await page.evaluate(() => {
+      const w = window.edumonWorld,
+        d = window.edumonDev,
+        team = JSON.stringify(d.g.team)
+      // One kin alone, for a friend in the line would stand just there.
+      d.g.team = d.g.team.filter((m) => m.id === d.g.lead)
+      d.render()
+      Object.assign(d.g.position, { x: 0, y: -20 })
+      window.__frames(3)
+      w.placePartner({ x: 0, y: 8 })
+      w.walkTo({ x: 0, y: -194 })
+      window.__frames(70)
+      const k = w.partnerAt()
+      // Below it, clear of what it may be thinking over its head.
+      return { p: { x: k.x, y: k.y - 13 + 40 }, y: w.stage.hero.y, glad: d.play.state().glad, team }
+    })
+    await tap(behind.p)
+    await pass(60)
+    const s = await state()
+    assert.equal(s.glad, behind.glad, 'the kin is not stroked from 40 units off')
+    assert.ok(s.y > behind.y, `the hero turns back to where the finger was: ${s.y} from ${behind.y}`)
+    await page.evaluate((team) => {
+      window.edumonDev.g.team = JSON.parse(team)
+      window.edumonDev.render()
+    }, behind.team)
+    await settle()
+  }
+
+  // 16e. A kin in front of a flag is tapped where it is drawn, and so is a friend. The flag still answers for itself.
+  {
+    const flag = { x: -148, y: 19 },
+      s = await put({ x: flag.x + 60, y: flag.y + 30 }),
+      by = { x: flag.x + 14, y: flag.y + 8 }
+    await pass(30)
+    await page.evaluate((p) => (window.edumonWorld.placePartner(p), window.__frames(2)), by)
+    const was = (await state()).glad
+    await tap({ x: by.x, y: by.y - 13 })
+    await pass(10)
+    const now = await state()
+    assert.equal(now.glad, was + 1, `the kin by the flag is stroked: ${now.notice}`)
+    assert.doesNotMatch(now.notice, /flag/i)
+    await pass(200)
+    await page.evaluate((p) => (window.edumonWorld.placePartner(p), window.__frames(2)), { x: s.x + 20, y: s.y + 8 })
+    await tap({ x: flag.x + 0.5, y: flag.y - 22 })
+    await pass(200)
+    assert.match((await state()).notice, /^The flag /, 'a tap on the flag itself is for the flag')
+    // Beside the slope of the cottage's roof a kin is seen, and the box of the cottage is not in its way.
+    const roof = { x: -202, y: -120 }
+    await put({ x: roof.x - 34, y: roof.y + 4 })
+    await pass(200)
+    await page.evaluate((p) => (window.edumonWorld.placePartner(p), window.__frames(2)), roof)
+    const before = (await state()).glad
+    await tap({ x: roof.x, y: roof.y - 13 })
+    await pass(10)
+    const after = await state()
+    assert.ok(after.glad === before + 1 && !after.card, `the kin beside the roof is stroked: ${after.glad} from ${before}, ${after.says}`)
+    const was2 = await page.evaluate(() => {
+      const d = window.edumonDev,
+        was = JSON.stringify({ team: d.g.team, emerged: d.g.curiosity.emerged })
+      d.g.team = ['pip', 'dew', 'ember'].map((id) => ({ id, level: 5, mastery: 0, xp: 0, hp: 33, battles: 0 }))
+      d.g.team.sort((a, b) => (b.id === d.g.lead) - (a.id === d.g.lead))
+      for (const m of d.g.team) d.g.curiosity.emerged[m.id] ??= 0
+      d.render()
+      return was
+    })
+    await put({ x: flag.x - 60, y: flag.y + 24 })
+    await pass(30)
+    let friend
+    for (let i = 0; i < 60 && !friend; i++) {
+      friend = await page.evaluate(
+        ({ flag, i }) => {
+          const w = window.edumonWorld
+          if (i % 12 === 0) w.walkTo({ x: flag.x + 120, y: flag.y + 24 })
+          window.__frames(4)
+          const far = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
+          return w.friends().find((f) => {
+            const dx = Math.abs(f.x - flag.x)
+            return dx > 7 && dx < 17 && f.y > flag.y + 1 && f.y < flag.y + 26 && w.friends().every((g) => g.id === f.id || far(g, f) > 20) && far(w.partnerAt(), f) > 30 && far(w.stage.hero, f) > 34
+          })
+        },
+        { flag, i },
+      )
+    }
+    assert.ok(friend, 'a friend that passes the flag')
+    await tap({ x: friend.x, y: friend.y - 12 })
+    await page.waitForFunction(() => !document.querySelector('#overlay').hidden, null, { timeout: 3000 }).catch(() => {})
+    assert.ok((await state()).card, `the tap is for the friend in front of the flag: ${(await state()).notice}`)
+    await page.keyboard.press('Escape')
+    await page.waitForFunction(() => document.querySelector('#overlay').hidden)
+    await page.evaluate((was) => {
+      const d = window.edumonDev,
+        { team, emerged } = JSON.parse(was)
+      d.g.team = team
+      d.g.curiosity.emerged = emerged
+      d.render()
+    }, was2)
+    await settle()
   }
 
   // 14. A wild kin with nothing wrong with it.

@@ -81,6 +81,10 @@ export interface PlayHooks {
   heard?: (now: { gust: number; shy?: { trust: number; close: boolean } }) => void
   /** The companion says this, for those who listen to the page. Empty when it has stopped. */
   say?: (text: string) => void
+  /** It has said a sentence worth hearing again (see `again`). */
+  told?: (text: string) => void
+  /** A stroke of the child's hand: the last line comes back for whoever did not get to read it. `line`: this one. */
+  again?: (line?: string) => void
   /** The companion has begun to wonder about something, with a picture over its head, or has done with it. */
   wondering?: (on: boolean) => void
   /** The companion asks why, with the answers to pick from. Null when the question is gone. */
@@ -126,6 +130,8 @@ export interface PlayEnv {
   cover?: (x: number, y: number) => number
   /** Whether a flag, a sign or an instrument stands close by: nothing small is strewn at its foot. */
   marked?: (x: number, y: number) => boolean
+  /** A kin that stood here would have a flag, a sign or a tool in front of its face. */
+  veiled?: (x: number, y: number) => boolean
   /** The lead companion, when it is walking beside the hero. */
   lead?: Id
   partner: Point
@@ -629,6 +635,7 @@ export function createPlayView(hooks: PlayHooks) {
     glad: cheered(GLAD_FACE.right),
     seen: (env, p, pad) => inView(env, p, pad),
     say: (text) => hooks.say?.(text),
+    heard: (text) => hooks.told?.(text),
     wonder: (on) => hooks.wondering?.(on),
     ask: (row) => hooks.choices?.(row),
     loudAt: () => calm?.loudAt ?? -1e9,
@@ -753,6 +760,7 @@ export function createPlayView(hooks: PlayHooks) {
     rand,
     body: () => life.feels(),
     handsFull,
+    waits: (env) => ready(env),
     leap: () => leapNow(),
     sound: (s) => hooks.sound(s),
     call: (id) => hooks.call?.(id),
@@ -822,7 +830,9 @@ export function createPlayView(hooks: PlayHooks) {
     const now = boss(),
       quiet = (!now || now === 'glad') && !!env0 && (life.bracing || day.felt(env0)) ? 1 : 0
     steadied = Math.abs(steadied - quiet) < 0.02 ? quiet : relax(steadied, quiet, 0.09, dt)
-    const high = bodyHop()?.z ?? standsAt()
+    // With less movement on the page it goes where it goes without a bounce, and is high only on top of a rock.
+    const leap = env0?.reduced && !life.up ? undefined : bodyHop(),
+      high = leap?.z ?? standsAt()
     if (now !== bossWas) over = clamp(highWas - high, -50, 50)
     else over = Math.abs(over) < 0.3 ? 0 : relax(over, 0, 0.1, dt)
     bossWas = now
@@ -2259,6 +2269,7 @@ export function createPlayView(hooks: PlayHooks) {
     smile = Math.max(smile, GLAD_FACE.stroke)
     day.stroked(env)
     hooks.sound(glad.n === 1 ? 'purr' : 'chirp')
+    hooks.again?.(shows.again())
     return true
   }
   function tendGlad(dt: number, env: PlayEnv) {
@@ -3951,7 +3962,13 @@ export function createPlayView(hooks: PlayHooks) {
       return t ? { dist: distance(t, env.hero), kind: t.kind, key: looseKey(t) } : undefined
     },
     /** The child came to the companion (a tap, or E beside it). True when a show took that as its answer. */
-    answer: (env: PlayEnv) => shows.answer(env),
+    answer(env: PlayEnv) {
+      const wondered = shows.wondering
+      if (!shows.answer(env)) return false
+      // In the middle of its show it cannot come to be stroked, but it says again what the child may have missed.
+      if (!wondered) hooks.again?.(shows.again())
+      return true
+    },
     /**
      * A tap at a place in the valley. True when it was for a wondering kin: on it, or on the picture over its head.
      * It may still be trotting, so a finger that comes down a little behind it will do.

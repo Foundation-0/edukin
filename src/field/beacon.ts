@@ -260,6 +260,9 @@ export interface BeaconHooks {
   reduced(): boolean
   /** Where the lead kin stands beside the hero, so that the arrow does not lie over it. */
   partner?(): Point
+  /** The friends in the line, and the names that stand on the ground now, for the same reason. */
+  friends?(): Point[]
+  names?(): { x: number; y: number; w: number; h: number }[]
 }
 
 /** A box in css pixels. */
@@ -301,7 +304,7 @@ export function createBeacons(h: BeaconHooks) {
   }
   /** Boxes on screen for the hero and the kin out, and for the moment's own lines (a pointer goes through those, so `clear` cannot feel them). */
   function keepOff(env: ViewEnv, r: DOMRect, k: number): Box[] {
-    const kin = g.moment ? g.moment.units.map((u) => u.pos) : g.team.length && h.partner ? [h.partner()] : []
+    const kin = g.moment ? g.moment.units.map((u) => u.pos) : g.team.length && h.partner ? [h.partner(), ...(h.friends?.() ?? [])] : []
     const folk = [g.position, ...kin].map((p, i) => {
       const x = r.left + (p.x - env.cam.x) * k,
         y = r.top + (p.y - env.cam.y) * k,
@@ -312,6 +315,13 @@ export function createBeacons(h: BeaconHooks) {
     const lines = g.moment ? [...document.querySelectorAll('.km-top > :not([hidden])')].map((el) => el.getBoundingClientRect()) : []
     return [...folk, ...lines]
   }
+  /** The names on the ground, as boxes on screen. */
+  const named = (env: ViewEnv, r: DOMRect, k: number): Box[] =>
+    (g.moment ? [] : (h.names?.() ?? [])).map((b) => {
+      const left = r.left + (b.x - env.cam.x) * k,
+        top = r.top + (b.y - env.cam.y) * k
+      return { left, top, right: left + b.w * k, bottom: top + b.h * k }
+    })
   const brewing = () => g.valley?.brewing ?? null
   const clock = () => ({ t: g.living?.t ?? DEFAULT_T, seed: g.living?.seed ?? DEFAULT_SEED })
   const moment = () => !!g.moment
@@ -497,11 +507,21 @@ export function createBeacons(h: BeaconHooks) {
       for (let x = -half.x; x <= half.x; x += 16) ring.push({ x: cx0 + x, y: cy0 - half.y }, { x: cx0 + x, y: cy0 + half.y })
       for (let y = -half.y; y <= half.y; y += 16) ring.push({ x: cx0 - half.x, y: cy0 + y }, { x: cx0 + half.x, y: cy0 + y })
       ring.sort((p, q) => Math.hypot(p.x - ideal.x, p.y - ideal.y) - Math.hypot(q.x - ideal.x, q.y - ideal.y))
-      const keep = keepOff(env, r, k),
-        free = (keep: Box[]) => ring.find((c) => clear(c.x - w / 2, c.y - hh / 2, w, hh, keep))
-      // On a phone there may be no such place left. Better over the child than over a button.
-      const pick = free(keep) ?? free([]) ?? ideal
-      placed = pick
+      const folk = keepOff(env, r, k),
+        fits = (c: Point, keep: Box[]) => clear(c.x - w / 2, c.y - hh / 2, w, hh, keep),
+        free = (keep: Box[]) => ring.find((c) => fits(c, keep)),
+        all = [...folk, ...named(env, r, k)],
+        off = (c: Point) => Math.hypot(c.x - ideal.x, c.y - ideal.y),
+        // The window or the words may have changed their size since, and with them the edge it stands along.
+        edge = (c: Point) => {
+          const x = Math.abs(c.x - cx0) - half.x,
+            y = Math.abs(c.y - cy0) - half.y
+          return Math.abs(Math.max(x, y)) <= 2
+        }
+      // On a phone there may be no such place left. Better over a name than over a face, and over that than over a button.
+      const pick = free(all) ?? free(folk) ?? free([]) ?? ideal
+      // Names come and go as the child walks. Where it is will do for as long as that is nearly as good.
+      if (!placed || !edge(placed) || off(placed) > off(pick) + 40 || !fits(placed, all)) placed = pick
     }
     const cx = placed!.x,
       cy = placed!.y

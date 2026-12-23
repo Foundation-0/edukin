@@ -16,6 +16,8 @@ export type SayKind = 'answer' | 'news' | 'place'
 
 /** How long a nine-year-old needs to find a line and read it. */
 export const readMs = (text: string) => Math.min(9000, 1400 + 330 * text.trim().split(/\s+/).length)
+/** What the kin said can be asked for again this long, milliseconds. After that it is about something past. */
+export const AGAIN = 45000
 /** Lines that may wait. More than this is old news: the oldest goes. */
 const WAITING = 2
 
@@ -39,6 +41,8 @@ export interface QueueHooks {
 export function createQueue(h: QueueHooks) {
   let up: (Line & { at: number }) | undefined,
     waiting: Line[] = [],
+    /** The last thing the kin said, and when. The page's own lines answered something that is past by the time they go. */
+    last: { text: string; gone: number } | undefined,
     off: (() => void) | undefined
   const plan = () => {
     off?.()
@@ -87,6 +91,23 @@ export function createQueue(h: QueueHooks) {
       plan()
     },
     next,
+    /** The kin said this, over its own head. The child may ask for it again. */
+    heard(text: string) {
+      last = { text, gone: h.now() }
+    },
+    /**
+     * The child would like to hear that again. A line that is up stays for its whole time once more. Otherwise what the
+     * kin said last comes back, or `text`. Nothing cuts off a kin that is talking.
+     */
+    again(text?: string) {
+      if (h.held?.()) return
+      if (up && (!text || up.text === text)) {
+        up.at = h.now()
+        return plan()
+      }
+      const line = text ?? (last && h.now() - last.gone < AGAIN ? last.text : undefined)
+      if (line) this.say(line, 0, 'answer')
+    },
     /**
      * The kin has done talking: the line that is up can be seen again, and has its whole time from now. With its
      * question open, news goes back to wait, and comes up when the question is gone.
@@ -104,6 +125,7 @@ export function createQueue(h: QueueHooks) {
     clear() {
       waiting = []
       if (up) next()
+      last = undefined
     },
     get text() {
       return up?.text ?? ''
@@ -125,6 +147,7 @@ export function createSays(el: HTMLElement, o: { quiet(): boolean; asked(): void
     leaving?.cancel()
     leaving = undefined
     el.textContent = ''
+    el.style.pointerEvents = ''
   }
   const queue = createQueue({
     now: () => performance.now(),
@@ -143,6 +166,8 @@ export function createSays(el: HTMLElement, o: { quiet(): boolean; asked(): void
     },
     hide() {
       if (cut || o.quiet() || !el.textContent) return empty()
+      // On its way out it is only a picture: a tap there is for what is under it.
+      el.style.pointerEvents = 'none'
       const gone = (leaving = el.animate(IN, { duration: 220, easing: 'ease-in', direction: 'reverse', fill: 'forwards' }))
       gone.onfinish = () => leaving === gone && empty()
     },
@@ -151,6 +176,8 @@ export function createSays(el: HTMLElement, o: { quiet(): boolean; asked(): void
   el.addEventListener('click', () => queue.next())
   return {
     say: queue.say,
+    heard: queue.heard,
+    again: (text?: string) => queue.again(text),
     release: queue.release,
     /** Gone in the same moment, with nothing left waiting. */
     clear() {

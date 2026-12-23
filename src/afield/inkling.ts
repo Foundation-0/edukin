@@ -14,7 +14,7 @@ export interface Inkling {
   z: number
 }
 export interface Places {
-  hearth: { x: number; z: number }
+  spring: { x: number; z: number }
   /** The nearest water's edge to fill from, and where the waterfall lands. */
   river: { x: number; z: number }
   falls: { x: number; z: number }
@@ -32,7 +32,7 @@ export function inklingOf(
   places: Places,
   skip: ReadonlySet<string> = new Set(),
 ): Inkling | undefined {
-  // The first wonder has its own beginning: the ring on the fire.
+  // The first wonder has its own beginning: the ring round the spring.
   if (g.wonders['warmth-moves'] !== 'told') return undefined
   const [ember, dew] = [g.kin.find((k) => k.id === 'ember'), g.kin.find((k) => k.id === 'dew')],
     list: Inkling[] = [],
@@ -55,10 +55,10 @@ export function inklingOf(
     }
     if (best) add('cool', 'ember', best)
   }
-  if (!g.wonders['warm-air-rises']) add('fluff', 'ember', places.hearth)
+  if (!g.wonders['warm-air-rises']) add('fluff', 'ember', places.spring)
   if (!g.wonders['wet-cools'] && dew?.joined)
     if (dew.cups < 1) add('thirsty', 'dew', places.river)
-    else add('steam', 'dew', places.hearth)
+    else add('steam', 'dew', places.spring)
   // The colours need the Sun out and not too high.
   if (!g.wonders['mist-bow'] && dew?.joined && air.clear > 0.5 && air.sun > 0.15 && air.sun < 0.75)
     add('falls', 'dew', places.falls)

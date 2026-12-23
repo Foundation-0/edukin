@@ -10,9 +10,9 @@ import { BARE } from '../src/physics/frost'
 import { eventLog } from '../src/physics/log'
 import { H } from '../src/physics/units'
 import { REST_GAP, SETTLE } from '../src/play/calm'
-import { kinTap } from '../src/play/doing'
+import { LATE, kinTap, trail } from '../src/play/doing'
 import { UPRIGHT, braced, inFront } from '../src/play/kinlife'
-import { nameSpot } from '../src/play/names'
+import { nameSpot, secondSpot } from '../src/play/names'
 import { SIT_DOWN } from '../src/play/rest'
 import { restorePlay } from '../src/play/save'
 import { leftAlone } from '../src/play/shy'
@@ -147,6 +147,48 @@ test('nor is it over a friend in the line, however close they stand', () => {
       for (const k of kin) if (Math.abs(x - k.x) < NAME.w / 2 + 14) assert.ok(!over(at, k, 38), `over a friend: ${JSON.stringify({ x, y, at, k })}`)
       if (Math.abs(x - hero.x) < NAME.w / 2 + 9) assert.ok(!over(at, hero, 38))
     }
+})
+
+test('friends in a row behind the hero do not carry a name far from its own thing: it goes under them instead', () => {
+  const hero = { x: 0, y: 0 },
+    column = [{ x: 4, y: -32 }, { x: 0, y: -64 }, { x: 6, y: -96 }, { x: 2, y: -128 }, { x: 0, y: -160 }],
+    kin = [{ x: -30, y: 4 }]
+  let under = 0
+  for (let y = -140; y <= 30; y += 3) {
+    const at = nameSpot({ x: 0, y, ...NAME, hero, kin, line: column }),
+      up = nameSpot({ x: 0, y, ...NAME, hero, kin: [...kin, ...column] })
+    assert.ok(Math.abs(at - y) <= Math.abs(up - y), 'never farther off than over them all')
+    for (const p of [hero, ...kin, ...column]) assert.ok(!over(at, p, 38), `over somebody: ${JSON.stringify({ y, at, p })}`)
+    if (at > y) under++
+  }
+  assert.ok(under > 5, 'by the feet of the hero it is nearer')
+  // A seed head there, which a hand may come for: then it stays over them.
+  const seed = (b: { y: number; h: number }) => (b.y + b.h > 6 ? 0 : undefined)
+  assert.ok(nameSpot({ x: 0, y: -10, ...NAME, hero, kin, line: column, under: seed }) < -160)
+  // One friend alone is made way for as ever.
+  assert.ok(nameSpot({ x: 0, y: -50, ...NAME, hero, line: [{ x: 0, y: -40 }] }) < -78)
+})
+
+test('the two buttons for what is in the hand never lie on each other, whichever way the friends stand', () => {
+  const hero = { x: 0, y: 0 }
+  for (const more of [0, 3])
+    for (const n of [0, 1, 3])
+      for (let turn = 0; turn < 72; turn++) {
+        const out = (r: number) => ({ x: Math.cos((turn / 72) * 2 * Math.PI) * r, y: Math.sin((turn / 72) * 2 * Math.PI) * r }),
+          line = [62, 92, 122].slice(0, n).map(out),
+          who = { more, hero, kin: [out(28)], line },
+          throwAt = { x: 0, y: nameSpot({ x: 0, y: -44, w: 46, ...who }), w: 46 },
+          at = secondSpot({ x: 0, y: 20, w: 42, ...who, first: throwAt, top: -200, bottom: 200 }),
+          say = JSON.stringify({ more, n, turn, throwAt, at })
+        assert.ok(Math.abs(at - throwAt.y) >= 17 + more, `they overlap: ${say}`)
+        assert.ok(Math.abs(at - throwAt.y) < 260, say)
+        if (Math.abs(who.kin[0].x) < 21 + 14) assert.ok(!(at + 5 > who.kin[0].y - 38 && at - 12 - more < who.kin[0].y + 2), `over the kin: ${say}`)
+        assert.ok(!(at + 5 > -38 && at - 12 - more < 2), `over the hero: ${say}`)
+      }
+  // It has room at its own place, so it stays there.
+  assert.equal(secondSpot({ x: 0, y: 20, w: 42, more: 0, hero, first: { x: 0, y: -44, w: 46 }, top: -200, bottom: 200 }), 20)
+  // At the foot of the picture it goes over the first one.
+  assert.ok(secondSpot({ x: 100, y: 20, w: 42, more: 0, hero, first: { x: 100, y: 22, w: 46 }, top: -200, bottom: 24 }) < 5)
 })
 
 // ---------- a tap on a kin ----------
@@ -395,4 +437,36 @@ test('the shore is sand under frost as well: slippery, and never like a path', (
   assert.equal(gripOf('sand', 0, BARE), 1)
   assert.equal(gripOf('sand', 0, white), FROST_GRIP)
   assert.equal(gripOf('path', 0, white), 1)
+})
+
+test('a finger that chases a running kin lands on it, and one that comes long after does not', () => {
+  const ran = trail(),
+    at = (x: number) => ({ x, y: 0 })
+  assert.equal(ran.from(at(0), at(0)), Infinity, 'it has not been anywhere yet')
+  // A gallop of 160 units a second to the right, drawn 60 times a second, over a picture that stands still.
+  let t = 0
+  for (; t < 1; t += 1 / 60) ran.note(at(160 * t), at(160 * t), t)
+  const now = 160 * (t - 1 / 60),
+    seen = (ago: number) => ran.from(at(now - 160 * ago), at(now - 160 * ago))
+  assert.ok(seen(0) < 1)
+  assert.ok(seen(0.2) < 2, 'where it was when the child saw it')
+  assert.ok(seen(LATE + 0.3) > 40, 'and no longer than that')
+  // Put down somewhere else, it was never on the way there.
+  ran.note(at(900), at(900), t)
+  assert.ok(ran.from(at(now), at(now)) > 700)
+})
+
+test('a kin that trots along behind the hero, or stands while they walk past, takes no tap beside it', () => {
+  // The picture moves with the hero, 100 units a second.
+  for (const [what, speed] of [['trots along', 100], ['stands still', 0]] as const) {
+    const ran = trail()
+    let t = 0
+    for (; t < 1; t += 1 / 60) ran.note({ x: speed * t, y: 0 }, { x: (speed - 100) * t, y: 0 }, t)
+    const last = t - 1 / 60
+    for (const off of [-45, -36, -26, 26, 36, 45]) {
+      const ground = { x: speed * last + off, y: 0 },
+        near = ran.from(ground, { x: ground.x - 100 * last, y: 0 })
+      assert.ok(near >= Math.abs(off) - 1, `one that ${what} takes a tap ${off} units off: ${near}`)
+    }
+  }
 })

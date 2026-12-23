@@ -61,7 +61,7 @@ try {
       return {
         show: d.play.state().show ?? null,
         said: document.querySelector('#kin-says').textContent,
-        row: [...document.querySelectorAll('#kin-choices button')].map((b) => ({ text: b.textContent, ...box(b) })),
+        row: [...document.querySelectorAll('#kin-choices [data-answer]')].map((b) => ({ text: b.textContent, ...box(b) })),
         overlay: !document.querySelector('#overlay').hidden || Boolean(document.querySelector('#overlay #kin-choices')),
         tick: d.physics.state().tick,
         explained: d.g.explained ?? [],
@@ -214,6 +214,23 @@ try {
     await page.evaluate(() => document.querySelector('#notice').click())
   }
   await speaks('first')
+  // What the kin measured has gone from over its head by now. A tap on the kin brings it back, and leaves the question.
+  const retell = async (what) => {
+    const at = await page.evaluate((p) => window.edumonWorld.toScreen({ x: p.x, y: p.y - 13 }), (await look()).show)
+    await press(at.x, at.y)
+    await page.waitForFunction((t) => document.querySelector('#notice').textContent.endsWith(t), said.said, { timeout: 3000 }).catch(async () => {
+      assert.fail(`${what}: a tap on the kin did not say it again, but "${await page.locator('#notice').textContent()}"`)
+    })
+    await wait(400)
+    assert.match(await page.locator('#notice').textContent(), /^Spriglet: /, `${what}: and who said it`)
+    const line = await page.locator('#notice').boundingBox(),
+      ask = await page.locator('#kin-asks').boundingBox()
+    assert.ok(line.y >= 0 && line.y + line.height <= ask.y, `${what}: the line lies over the question`)
+    assert.equal((await look()).row.length, 3, `${what}: the question is still open`)
+    await shot(`again-${what}`)
+    await page.evaluate(() => document.querySelector('#notice').click())
+  }
+  await retell('first')
   // On a short phone, and on one held sideways, the answers keep to the foot of the screen, clear of the child.
   if (mobile) {
     for (const [width, height] of [
@@ -235,13 +252,31 @@ try {
         assert.ok(b.x >= 0 && b.y >= 0 && b.x + b.w <= width && b.y + b.h <= height, `${width}x${height}: an answer is off the screen`)
         assert.ok(apart(b, hero), `${width}x${height}: an answer covers the hero`)
       }
+      const later = await page.locator('.kin-later').boundingBox(),
+        top = await page.locator('#kin-asks').boundingBox()
+      assert.ok(later.width >= 44 && later.height >= 44, `${width}x${height}: "Later" is too small for a finger`)
+      assert.ok(later.x >= 0 && later.x + later.width <= width && later.x >= top.x + top.width && later.y + later.height <= row[0].y, `${width}x${height}: "Later" has a place of its own`)
       await shot(`ask-${width}x${height}`)
       await speaks(`${width}x${height}`)
+      await retell(`${width}x${height}`)
     }
     await page.setViewportSize(view)
     await wait(1200)
     asked.row = (await look()).row
   }
+
+  // Beside the question one sees the valley, and a tap there is for it. Between two answers it is not.
+  const beside = await page.evaluate(() => {
+    const box = document.querySelector('#kin-choices').getBoundingClientRect(),
+      ask = document.querySelector('#kin-asks').getBoundingClientRect(),
+      [a, b] = [...document.querySelectorAll('#kin-choices [data-answer]')].map((el) => el.getBoundingClientRect()),
+      on = (x, y) => document.elementFromPoint(x, y)?.closest('#kin-choices, #world')?.id
+    return {
+      left: ask.left - box.left > 12 ? on((box.left + ask.left) / 2, ask.top + ask.height / 2) : 'world',
+      between: b.top > a.top + 4 ? on(a.left + a.width / 2, (a.bottom + b.top) / 2) : on((a.right + b.left) / 2, a.top + a.height / 2),
+    }
+  })
+  assert.deepEqual(beside, { left: 'world', between: 'kin-choices' })
 
   // A card the child opens itself comes first. The question waits behind it, out of sight and deaf to the keys.
   const box = page.locator('#kin-choices')

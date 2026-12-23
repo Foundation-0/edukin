@@ -10,7 +10,7 @@ import { H } from '../src/physics/units'
 import { REST_GAP } from '../src/play/calm'
 import { specimensOf } from '../src/living/specimens'
 import { restorePlay } from '../src/play/save'
-import { ASK_WAIT, type AskRow } from '../src/play/show'
+import { ASK_NEAR, ASK_WAIT, type AskRow } from '../src/play/show'
 import { createPlayView, type PlayEnv, type PlayHooks } from '../src/play/view'
 import { distance, river } from '../src/land'
 
@@ -26,7 +26,9 @@ function meadow(o: { reduced?: boolean; alone?: boolean } = {}) {
   const said: string[] = [],
     thinks: boolean[] = [],
     sketches: string[] = [],
-    told: { kin: string; id: string; line: string }[] = []
+    told: { kin: string; id: string; line: string }[] = [],
+    heard: string[] = [],
+    again: (string | undefined)[] = []
   let row: AskRow | null = null
   const view = createPlayView({
     game: g,
@@ -35,6 +37,8 @@ function meadow(o: { reduced?: boolean; alone?: boolean } = {}) {
     befriended: () => {},
     first: (id) => sketches.push(id),
     say: (t) => said.push(t),
+    told: (t) => heard.push(t),
+    again: (t) => again.push(t),
     wondering: (on) => thinks.push(on),
     choices: (r) => (row = r),
     explained: (e) => told.push(e),
@@ -97,7 +101,7 @@ function meadow(o: { reduced?: boolean; alone?: boolean } = {}) {
     .sort((a, b) => distance(a, env.hero) - distance(b, env.hero))[0]
   env.hero = { x: c.x - 50, y: c.y + 30 }
   env.partner = { x: env.hero.x - 30, y: env.hero.y }
-  return { g, view, env, step, until, show, said, thinks, sketches, told, clock: c, row: () => row as AskRow | null }
+  return { g, view, env, step, until, show, said, thinks, sketches, told, heard, again, clock: c, row: () => row as AskRow | null }
 }
 const landed = (n = 1): Fact => ({ kind: 'landed', t: 1, id: n, what: 'seed', by: 'hero', x: 0, y: 0, far: 60 })
 
@@ -463,12 +467,25 @@ test('less motion changes nothing that happens', () => {
   calm.forEach((f, i) => assert.ok(distance(f, full[i]) < 8, `${distance(f, full[i])} units apart`))
 })
 
-test('a question nobody answers goes away by itself, with nothing written down, and comes back after the gap', () => {
+test('a question stays for as long as the child stays, and one who has gone on finds it gone, with nothing written down', () => {
   const m = meadow()
   toTheQuestion(m)
   m.until(() => m.row(), 30, 'the question')
+  m.step(60 * 240)
+  assert.ok(m.row(), 'four minutes of thinking are not too long')
+  // A few steps to the side change nothing.
+  const at = { ...m.env.hero }
+  m.env.hero = { x: at.x + ASK_NEAR - 8, y: at.y }
+  m.step(60 * 60)
+  assert.ok(m.row(), 'the child is still there')
+  m.env.hero = { x: at.x + ASK_NEAR + 20, y: at.y }
+  m.step(60 * (ASK_WAIT - 5))
+  assert.ok(m.row(), 'and may come back')
+  m.env.hero = { ...at }
+  m.step(60 * 10)
+  m.env.hero = { x: at.x + ASK_NEAR + 20, y: at.y }
   const open = m.until(() => !m.row(), ASK_WAIT + 5, 'it closes')
-  assert.ok(open > 30, `there is time to read it: ${open} s`)
+  assert.ok(Math.abs(open - ASK_WAIT) < 0.5, `it closed after ${open} s, counted from when the child last left`)
   assert.equal(m.show(), undefined)
   assert.deepEqual(m.told, [])
   assert.equal(m.g.play.shown, undefined)
@@ -479,6 +496,34 @@ test('a question nobody answers goes away by itself, with nothing written down, 
   m.env.log.push(landed(2))
   const again = m.until(() => m.show(), SHOW_GAP + 5, 'it wonders again')
   assert.ok(again > SHOW_GAP - 2, `${again} s later`)
+})
+
+test('the kin does not ask from behind a flag', () => {
+  // Where it stands when it asks, with a flag at `flag` and without one.
+  const asks = (flag?: { x: number; y: number }) => {
+    const m = meadow()
+    if (flag) m.env.veiled = (x, y) => flag.y > y && flag.y < y + 32 && Math.abs(flag.x - x) < 26
+    toTheQuestion(m)
+    m.until(() => m.row(), 60, 'it asks')
+    m.step(120)
+    return { x: m.show()!.x, y: m.show()!.y }
+  }
+  const free = asks(),
+    flag = { x: free.x + 4, y: free.y + 6 },
+    now = asks(flag)
+  assert.ok(!(flag.y > now.y && flag.y < now.y + 32 && Math.abs(flag.x - now.x) < 26), `the flag flies over its face: ${JSON.stringify([flag, now])}`)
+})
+
+test('the child may say "Later": the question goes, nothing is written down, and it may come another time', () => {
+  const m = meadow()
+  toTheQuestion(m)
+  m.until(() => m.row(), 30, 'the question')
+  m.row()!.later()
+  m.step(2)
+  assert.equal(m.row(), null)
+  assert.equal(m.show(), undefined)
+  assert.deepEqual(m.told, [])
+  assert.equal(m.g.play.shown, undefined)
 })
 
 test('the question goes at once when the child begins something with its hands, and stays when it strokes the kin', () => {
@@ -538,13 +583,33 @@ test('a tree shaken while the kin asks for a guess ends the show', () => {
   assert.equal(m.show(), undefined)
 })
 
-test('the time for an answer is counted from when the question can be read', () => {
+test('a tap on the kin keeps the sentence the kin is saying, and with its question open gives back what was measured', () => {
   const m = meadow()
   toTheQuestion(m)
-  const said = m.until(() => m.row(), 60, 'the question')
-  assert.ok(said > 1, `the kin took ${said} s to come to it`)
-  const open = m.until(() => !m.row(), ASK_WAIT + 5, 'it closes')
-  assert.ok(Math.abs(open - ASK_WAIT) < 0.5, `open for ${open} s of ${ASK_WAIT}`)
+  const fact = m.show()!.line
+  // Without the tap the sentence would have been gone long before.
+  for (let i = 0; i < 10; i++) {
+    m.step(60 * 3)
+    assert.equal(m.show()!.line, fact, `still there after ${(i + 1) * 3} s`)
+    assert.ok(m.view.answer(m.env))
+  }
+  assert.deepEqual(m.again, Array(10).fill(undefined), 'the page has nothing to add')
+  m.until(() => m.row(), 40, 'the question')
+  assert.ok(m.view.answer(m.env))
+  assert.ok(m.row(), 'the question is still open')
+  assert.equal(m.again.at(-1), fact)
+  assert.deepEqual(m.heard, [fact], 'and only what is worth hearing twice is kept for later')
+})
+
+test('a child who has set off to where they think the seeds will land is not called back', () => {
+  const m = meadow()
+  toTheQuestion(m)
+  m.until(() => m.show()?.phase === 'predict', 12, 'a guess is asked for')
+  m.env.moving = true
+  m.step(60 * 25)
+  assert.equal(m.show()?.phase, 'predict', 'they are on their way')
+  m.env.moving = false
+  m.until(() => m.show()?.phase === 'run', 3, 'they stand still, and the kin tries it out')
 })
 
 test('sketches wait for a sentence of the kin, and not for an answer', () => {

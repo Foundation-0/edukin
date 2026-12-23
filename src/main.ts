@@ -57,7 +57,7 @@ import { gone, leave } from './closing'
 import { morph } from './morph'
 import { createSays, type SayKind } from './says'
 import { distance, halfH, halfW, region } from './land'
-import { openPair, patternsTick } from './patterns/seen'
+import { openPair, pairOpen, patternsTick } from './patterns/seen'
 import { PATTERNS, WONDER_TAGS } from './patterns/tags'
 import { sightingPicture } from './patterns/pictures'
 import { createTelling } from './play/telling'
@@ -253,6 +253,7 @@ document.addEventListener(
   true,
 )
 /** The line at the bottom of the screen, one at a time, each for as long as it takes to read (says.ts). */
+const byKin = (line: string) => `${shownName(active(g))}: ${line}`
 const says = createSays(notice, {
   quiet: () => quiet,
   asked: () => g.audio && playSound('pick'),
@@ -347,7 +348,7 @@ const moments = createMomentView({
   },
 })
 // The valley's events seen from afar: signs, the arrow at the screen's edge, the things they protect.
-const beacons = createBeacons({ game: g, canvas, parent: find('main'), reduced: () => quiet, partner: () => field.partnerAt() })
+const beacons = createBeacons({ game: g, canvas, parent: find('main'), reduced: () => quiet, partner: () => field.partnerAt(), friends: () => field.friends(), names: () => field.names() })
 // A save made mid-battle whose ring was dropped on load: start it again at the wild one's spot.
 if (OVERWORLD_BATTLES && g.battle && !g.battle.field) {
   const t = targets.find((x) => x.id === g.battle!.foe.id)
@@ -381,6 +382,8 @@ const playView = createPlayView({
     noteShy(kin && kin.state !== 'hide' ? { x: kin.x, y: kin.y } : undefined)
   },
   say: telling.say,
+  told: (text) => says.heard(byKin(text)),
+  again: (line) => says.again(line && byKin(line)),
   wondering: telling.wonder,
   choices: (row) => {
     // The companion asks: the music asks with it.
@@ -952,7 +955,9 @@ const PUMP_MS = 400
 /** What waits for a free screen: queued cards first, then the next wonder chip. */
 function pump() {
   patternsTick(g, {
-    busy: busy() || telling.asking,
+    // The kin's question comes first, whichever way it asks.
+    busy: busy(),
+    asking: telling.asking || !!aloud(),
     here: region(g.position),
     persist,
     openBook: fieldbook,
@@ -1020,7 +1025,7 @@ function askInWorld(key: AskKey, mate: Mon) {
       return field.toScreen({ x: p.x, y: p.y - 30 })
     },
     hero: () => field.toScreen({ x: g.position.x, y: g.position.y - 12 }),
-    free: () => !busy() && !document.body.classList.contains('celebrating'),
+    free: () => !busy() && !pairOpen() && !document.body.classList.contains('celebrating'),
     near: () => distance(g.position, start) < 170,
     still: () => distance(g.position, start) < 8,
     later: (from) => void toBook(sketchArt('question').toDataURL(), from),

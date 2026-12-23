@@ -3,12 +3,12 @@
 // Afield (docs/afield.md), the way a player meets it:
 //   1. the landing page offers both versions, and its second card opens this one;
 //   2. the valley is drawn, and the hero walks when asked (keys, or a thumb on the left of the screen);
-//   3. a hug at the fire's stones warms Cindrift and cools the stones, and Cindrift asks why;
+//   3. a hug at the spring's stones warms Cindrift and cools the stones, and Cindrift asks why;
 //   4. the talk: a wrong answer is tried and set aside, not marked wrong; the right ones lead to the kin telling
 //      it back and gaining a knack;
-//   5. the cold kin by the river joins once it has been hugged warm; it fills at the river and pours on the hot
+//   5. the cold kin by the river joins once it has been hugged warm; it fills at the river and pours on the warm
 //      stones, which steam and then dry themselves cooler;
-//   6. over the fire the kite is carried up;
+//   6. over the spring the kite is carried up;
 //   7. the close look opens and says what the bits are doing;
 //   8. nothing sounds before the first touch, the music plays after it, and Sound off stops it;
 //   9. what has been found is still there after the page is loaded again.
@@ -91,12 +91,12 @@ try {
     ev(() => {
       const d = window.afieldDev,
         [ember, dew] = d.game.kin,
-        hearth = d.game.rocks.at(-1)
+        spring = d.game.rocks.at(-1)
       return {
         hero: { x: d.hero.x, y: d.hero.y, z: d.hero.z, gliding: d.hero.gliding },
         ember: { temp: ember.body.temp, joined: ember.joined },
         dew: { temp: dew.body.temp, joined: dew.joined, cups: dew.cups, x: dew.x, z: dew.z },
-        hearth: { x: hearth.x, z: hearth.z, temp: hearth.body.temp, wet: hearth.body.wet },
+        spring: { x: spring.x, z: spring.z, temp: spring.body.temp, wet: spring.body.wet },
         lead: d.game.kin[d.game.lead].id,
         wonders: { ...d.game.wonders },
         knacks: [...d.game.knacks],
@@ -134,28 +134,28 @@ try {
   // Pixel art: the picture is a whole number of screen pixels to each of its own.
   assert.ok(drawn.w <= size.width && drawn.h <= size.height && drawn.w >= size.width / 4)
   const start = await state()
-  // The first frame is turned to the fire: the hearth is near the middle of the picture, and the walking tip shows.
+  // The first frame is turned to the spring: it is near the middle of the picture, and the walking tip shows.
   const first = await ev(() => {
     const d = window.afieldDev,
-      h = d.hearth
+      h = d.spring
     return d.project(h.x, h.y + 10, h.z)
   })
   assert.ok(
     first.w > 0 && Math.abs(first.x) < 0.45 && Math.abs(first.y) < 0.6,
-    `the fire is at ${first.x}, ${first.y}`,
+    `the spring is at ${first.x}, ${first.y}`,
   )
   assert.ok(await page.locator('.tip').isVisible(), 'no walking tip at the start')
-  // Cindrift looks at the fire it is talking about, whichever side of it that is on the screen.
+  // Cindrift looks at the spring it is talking about, whichever side of it that is on the screen.
   await run(1)
   const looks = await ev(() => {
     const d = window.afieldDev,
       k = d.game.kin[0]
     return {
       facing: d.facing('ember'),
-      side: Math.sign(d.spot(d.hearth.x, d.hearth.y, d.hearth.z).x - d.spot(k.x, k.y, k.z).x),
+      side: Math.sign(d.spot(d.spring.x, d.spring.y, d.spring.z).x - d.spot(k.x, k.y, k.z).x),
     }
   })
-  assert.equal(looks.facing, looks.side, 'Cindrift has its back to the fire')
+  assert.equal(looks.facing, looks.side, 'Cindrift has its back to the spring')
   assert.equal(
     await page.locator('.sound').textContent(),
     'Tap to hear the valley',
@@ -211,7 +211,7 @@ try {
   // ---- 2b. A first hug on a stone that is no warmer than the air is answered honestly ----
   const plain = await ev(() => {
     const d = window.afieldDev,
-      r = d.game.rocks.find((x) => x.id !== 'hearth' && !x.body.shaded) ?? d.game.rocks[0]
+      r = d.game.rocks.find((x) => x.id !== 'spring' && !x.body.shaded) ?? d.game.rocks[0]
     r.body.temp = d.air().air
     return { x: r.x, z: r.z }
   })
@@ -219,12 +219,12 @@ try {
   await run(4, ['KeyE'])
   assert.match(await page.locator('.say').textContent(), /Barely warm\. This one is cold too\./)
 
-  // ---- 3. A hug at the fire's stones ----
-  const H = start.hearth
+  // ---- 3. A hug at the spring's stones ----
+  const H = start.spring
   await face(H.x + 28, H.z + 14, H.x, H.z)
   // (The hero was set down from another hillside: a moment to land.)
   await run(2.5)
-  assert.equal(await page.locator('.prompt').textContent(), 'Hearth stones')
+  assert.equal(await page.locator('.prompt').textContent(), 'Spring stones')
   const cold = await state(),
     places = async () => {
       const at = {}
@@ -246,10 +246,10 @@ try {
     warm.ember.temp > cold.ember.temp + 10,
     `Cindrift only went from ${cold.ember.temp} to ${warm.ember.temp}`,
   )
-  assert.ok(warm.hearth.temp < cold.hearth.temp - 1, 'the stones gave warmth and did not cool')
+  assert.ok(warm.spring.temp < cold.spring.temp - 1, 'the stones gave warmth and did not cool')
   // Both halves of the exchange are shown: what the stones were and what they are now.
   const both = await page.locator('.prompt').textContent()
-  assert.match(both, /^Hearth stones \d+° to \d+°$/, both)
+  assert.match(both, /^Spring stones \d+° to \d+°$/, both)
   const [from, to] = both.match(/\d+/g).map(Number)
   assert.ok(from > to, 'the stones should show cooling')
   assert.equal(warm.wonders['warmth-moves'], 'open')
@@ -265,7 +265,7 @@ try {
       k = d.game.kin[0]
     return {
       facing: d.facing('ember'),
-      side: d.spot(d.hearth.x, d.hearth.y, d.hearth.z).x - d.spot(k.x, k.y, k.z).x,
+      side: d.spot(d.spring.x, d.spring.y, d.spring.z).x - d.spot(k.x, k.y, k.z).x,
     }
   })
   assert.ok(Math.abs(hugs.side) < 6 || hugs.facing === Math.sign(hugs.side), 'it hugs with its back')
@@ -328,6 +328,21 @@ try {
   assert.deepEqual(told.knacks, ['belly-hug'])
   await run(0.3)
   assert.equal(await page.locator('.chip em').count(), 0)
+  // Still by the spring, the next thing to wonder about: where its warmth comes from, and what to do at a real one.
+  await run(2)
+  assert.match(await page.locator('.say').textContent(), /^Cindrift.*deep underground.*ask a grown-up/)
+  // Said over by something else, it has not been heard, and comes again once that is gone.
+  await ev(() => window.afieldDev.speak('ember', 'Look, over there!', 0.5))
+  await run(1)
+  await page.locator('.say').waitFor({ state: 'hidden', timeout: 15000 })
+  await run(1.5)
+  assert.match(await page.locator('.say').textContent(), /deep underground/, 'what is worth knowing about springs was lost')
+  // On a slow machine the words go before the valley has counted them as heard. What was heard adds up, so that they
+  // come once more and not for ever.
+  await run(5)
+  await page.locator('.say').waitFor({ state: 'hidden', timeout: 15000 })
+  await run(5)
+  assert.match(await page.locator('.say').textContent(), /deep underground/)
   // The notebook keeps the kin's own telling, and the knack that came of it.
   const notes = page.locator('.notes')
   assert.ok(await notes.isHidden())
@@ -340,9 +355,16 @@ try {
 
   // ---- 4b. What next: a few seconds after the talk Cindrift trots toward something and wonders about it ----
   await face(H.x + 60, H.z + 60, H.x, H.z)
-  await run(9)
-  const next = await page.locator('.say').textContent()
-  assert.match(next, /^Cindrift.*(fire|river|rocks|stone)/, `nothing was said after the talk: ${next}`)
+  // One thing at a time: it waits until its last words are gone.
+  await page.locator('.say').waitFor({ state: 'hidden', timeout: 15000 })
+  // The words stay for seconds on the wall, so each second of the valley is looked at as it passes.
+  let next = ''
+  for (let i = 0; i < 14 && !next; i++) {
+    await run(1)
+    next = await ev(() => { const s = document.querySelector('.say'); return s && !s.hidden ? s.textContent : '' })
+  }
+  assert.doesNotMatch(next, /deep underground/, 'it has said that already')
+  assert.match(next, /^Cindrift.*(spring|river|rocks|stone)/, `nothing was said after the talk: ${next}`)
   // Touched with nothing to ask, it hops and calls, and nothing opens.
   await tapAt(await kinSpot(0))
   assert.ok((await ev(() => window.afieldDev.lives.ember.leap)) > 0, 'a touched kin did not answer')
@@ -396,12 +418,12 @@ try {
   await run(4, ['KeyE'])
   const wet = await state()
   // What the water is doing is said at the stones: how hot they were, how warm they are, and that they are drying.
-  assert.match(await page.locator('.prompt').textContent(), /^Hearth stones \d+° to \d+° · drying$/)
-  assert.ok(wet.hearth.wet > 0 && wet.hearth.temp < dry.hearth.temp - 3 && wet.dew.cups < dry.dew.cups - 3)
+  assert.match(await page.locator('.prompt').textContent(), /^Spring stones \d+° to \d+° · drying$/)
+  assert.ok(wet.spring.wet > 0 && wet.spring.temp < dry.spring.temp - 3 && wet.dew.cups < dry.dew.cups - 3)
   await run(20)
   assert.equal((await state()).wonders['wet-cools'], 'open', 'the wet stones drying cold went unnoticed')
 
-  // ---- 6. The kite over the fire ----
+  // ---- 6. The kite over the spring ----
   await ev(() => window.afieldDev.swap('ember'))
   await ev(() => {
     const d = window.afieldDev,

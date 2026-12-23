@@ -13,6 +13,8 @@ import { choicesFor, readyPair, recordSightings, sightingTitle, tryPair, type Pa
 export interface TickOptions {
   /** The child is doing something else: a card, a moment, a battle, a ceremony. */
   busy: boolean
+  /** The kin has a question up. No note comes by itself beside it, but a card the child has opened stays. */
+  asking?: boolean
   /** The name of the part of the valley the hero is in. */
   here: string
   persist(): void
@@ -163,6 +165,9 @@ function show(g: Game, pair: Pair, opts: Pick<TickOptions, 'persist' | 'openBook
   el.focus({ preventScroll: true })
 }
 
+/** The card with the two sketches is open. Whatever the kin asks waits behind it. */
+export const pairOpen = () => !!card?.matches('.seen')
+
 /**
  * Opens the card at once, because the child asked for it (the trail's question). A pair set aside with "Later" is
  * offered again. False when there is nothing yet to compare.
@@ -196,6 +201,11 @@ export function patternsTick(g: Game, opts: TickOptions): void {
   if (opts.busy || document.body.classList.contains('celebrating')) {
     // Something else has the screen (a card, a moment, a ceremony): step aside, and come back later.
     if (card) close()
+    quietUntil = Math.max(quietUntil, now + BUSY_MS)
+    return
+  }
+  if (opts.asking) {
+    if (card?.matches('.seen-peek')) close()
     quietUntil = Math.max(quietUntil, now + BUSY_MS)
     return
   }

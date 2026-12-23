@@ -191,7 +191,16 @@ no mood to keep up. A kin that is left alone is content.
   down again. Asleep, or low against a gust, it only leans. No page opens. Its page is behind its name on the screen
   (`src/play/stroke.ts`). A kin that is ready to grow, one that wonders about something and one that has noticed something answer the first tap
   with that. Where it stands in front of a sign or a tool, the tap is for whichever it is nearer to. No name lies over
-  its face, nor over a friend in the line behind you, so none takes a tap that was meant for a kin.
+  its face, nor over a friend in the line behind you, so none takes a tap that was meant for a kin. Where a row of friends
+  would carry a name far up from its own thing, it goes under them instead (`src/play/names.ts`).
+- **A tap finds the kin where the child sees it:** on top of its rock, up in a leap, and for a third of a second where it
+  has just run across the picture (`trail` in `src/play/doing.ts`), because a finger comes down where the eye was. One that
+  trots along behind the hero, or stands while the hero walks past, has not run from the finger, so what is beside it is
+  not taken for it. What lies behind a kin does
+  not light up when the tap is for the kin.
+- **Ready to grow, it waits beside you.** No warm rock and no tree draws it off, only the door in thunder. It is still
+  standing where the valley showed it grow when the light has gone.
+- **With less movement asked for** it goes to all the same places, without a bounce.
 - **It asks to play.** With a stick or a cone lying about, and nobody having played for a while, it brings that, puts it
   down before you, backs away and bows. This goes through the budget below, and happens at most once in five minutes.
   Left alone it nudges the thing along by itself and is just as happy.
@@ -340,7 +349,15 @@ There are four of these shows (`src/physics/shows.ts`):
 - One question at a time: while the kin's other question is up over its head (`src/play/askaloud.ts`) no show begins, and one
   that is only a thought is let go.
 - The question never holds the child. It goes away at once when the child picks, blows, throws or shakes something, or
-  walks off, and by itself after 40 seconds. Nothing is written down, and the kin may wonder about it another time.
+  walks off. For a child who stays near (`ASK_NEAR`) it waits for as long as they like to think. Once they have gone a
+  little farther it closes after 40 seconds. Nothing is written down, and the kin may wonder about it another time.
+- A child who has set off to show where they think a thing will happen is not called back by the next question.
+- **"Later" puts the question away** (or Escape), as it does in the kin's bubble. On a phone the question has the foot of
+  the screen, and this gives it back.
+- **A tap on the kin says it again.** What the kin said in the last 45 seconds comes back, with its name before it. While
+  its question is open, the kin gives back what it measured. A line of the page that is still up stays for its whole time
+  once more. One that has gone does not come back: it answered something else, or told a time that has passed. It is a
+  stroke as well, as every tap on a kin is.
 - One voice at a time: the page's own chips wait while the kin thinks or talks. Its line still answers what the child
   touches while the kin only thinks. While the kin says a sentence, the line and new sketches wait, and have their whole
   time afterwards (`src/says.ts`). While its question is open the line still answers the child, above the three answers.

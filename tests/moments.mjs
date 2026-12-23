@@ -55,6 +55,15 @@ try {
       // The arrow stays on the screen and off the HUD while the player walks toward it.
       const box = await page.locator('.valley-arrow').boundingBox()
       assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= viewport.width && box.y + box.height <= viewport.height, id + ': the arrow is wholly on screen')
+      // It stays wholly on the screen when the window gets a little narrower, or wider again.
+      if (!mobile) {
+        for (const less of [38, 18, 0]) {
+          await page.setViewportSize({ width: viewport.width - less, height: viewport.height - less })
+          await wait(600)
+          const b = await page.locator('.valley-arrow').boundingBox()
+          assert.ok(b.x >= 0 && b.y >= 0 && b.x + b.width <= viewport.width - less && b.y + b.height <= viewport.height - less, `${id}: ${less} px less, and the arrow is cut off: ${JSON.stringify(b)}`)
+        }
+      }
       // A child can read it: 16 px on a desktop, 14 px on a phone, with a picture beside the words.
       const chip = await page.evaluate(() => ({ px: parseFloat(getComputedStyle(document.querySelector('.valley-arrow span')).fontSize), icon: !!document.querySelector('.valley-arrow b svg') }))
       assert.ok(chip.px >= (mobile ? 14 : 16), id + ': the arrow text is ' + chip.px + ' px')

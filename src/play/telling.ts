@@ -56,7 +56,7 @@ export function createTelling(root: HTMLElement, /** The kin has just done talki
     if (box.offsetHeight) root.style.setProperty('--answers', `${root.clientHeight - box.offsetTop}px`)
   }).observe(box)
 
-  const buttons = () => [...box.querySelectorAll<HTMLButtonElement>('button')]
+  const buttons = () => [...box.querySelectorAll<HTMLButtonElement>('[data-answer]')]
   /** The answers stand side by side on a wide screen, and one under the other on a phone. */
   const stacked = () => {
     const [a, b] = buttons()
@@ -94,6 +94,14 @@ export function createTelling(root: HTMLElement, /** The kin has just done talki
       const ask = document.createElement('p')
       ask.id = 'kin-asks'
       ask.textContent = row.ask
+      const later = document.createElement('button')
+      later.type = 'button'
+      later.className = 'kin-later'
+      later.textContent = 'Later'
+      later.addEventListener('click', () => row.later())
+      const top = document.createElement('div')
+      top.className = 'kin-top'
+      top.append(ask, later)
       const list = document.createElement('div')
       list.className = 'kin-answers'
       row.choices.forEach((text, i) => {
@@ -109,13 +117,18 @@ export function createTelling(root: HTMLElement, /** The kin has just done talki
         b.addEventListener('click', () => pick(i))
         list.append(b)
       })
-      box.append(ask, list)
+      box.append(top, list)
       says.textContent = asked = row.ask
       quiet()
     },
     key(e) {
-      if (!now) return false
+      // Behind a card the child has opened it hears nothing.
+      if (!now || !box.offsetHeight) return false
       const k = e.key.toLowerCase()
+      if (k === 'escape') {
+        if (!e.repeat) now.later()
+        return true
+      }
       if (['1', '2', '3'].includes(k)) {
         if (!e.repeat) pick(Number(k) - 1)
         return true
@@ -123,7 +136,7 @@ export function createTelling(root: HTMLElement, /** The kin has just done talki
       const all = buttons(),
         at = all.indexOf(document.activeElement as HTMLButtonElement)
       // The button's own click answers Enter and Space.
-      if ((k === 'enter' || k === ' ') && at >= 0) return e.repeat ? true : false
+      if ((k === 'enter' || k === ' ') && box.contains(document.activeElement)) return e.repeat ? true : false
       // Only the arrows that run along the row move along it. The others, and W A S D, still walk the hero away.
       const down = stacked(),
         step = k === (down ? 'arrowdown' : 'arrowright') ? 1 : k === (down ? 'arrowup' : 'arrowleft') ? -1 : 0
