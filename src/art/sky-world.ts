@@ -13,6 +13,8 @@ const pine = '#185151',
   leaf = '#43934e',
   lime = '#92cc47'
 const ships: HTMLCanvasElement[] = []
+/** The middle of the lamp at the bow, in the ship's own picture. */
+export const LAMP = { x: 58, y: 31 }
 
 // Four poses of the pennant and propeller, shared with the valley mooring.
 export function skyship(frame: number): HTMLCanvasElement {
@@ -76,6 +78,13 @@ export function skyship(frame: number): HTMLCanvasElement {
     oval(x, 41, 2, 2, ink)
     box(x - 1, 40, 2, 2, '#7adeeb')
   }
+  // The brass lamp at the bow: round, and polished so well that one can see oneself in it. Nothing burns in it.
+  box(LAMP.x - 5, LAMP.y + 3, 6, 2, ink)
+  box(LAMP.x - 4, LAMP.y + 3, 4, 1, gold)
+  oval(LAMP.x, LAMP.y, 4, 4, ink)
+  oval(LAMP.x, LAMP.y, 3, 3, bronze)
+  oval(LAMP.x, LAMP.y - 1, 2, 2, gold)
+  box(LAMP.x - 1, LAMP.y - 2, 2, 1, cream)
   ships[f] = ctx.canvas
   return ctx.canvas
 }
