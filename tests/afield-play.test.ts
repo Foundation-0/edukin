@@ -420,7 +420,7 @@ test('a child who taps comes to the first question, and to the second, as one wh
   assert.ok(taps(cold, 'downhill') <= 4, 'nor were four at a cold stone')
 })
 
-test('a little warmth from each of many stones opens no question, for none of them went cooler to be seen', () => {
+test('a little warmth from each of many stones opens no question, and a little given to each of many does', () => {
   const { hero, g, ember } = setup([]),
     // Each of these gives less than what the question is about, and all of them together give more.
     warm = [30, 30, 30, 30, 30].map((temp) => stone(0, -30, temp)),
@@ -444,7 +444,8 @@ test('a little warmth from each of many stones opens no question, for none of th
   assert.equal(g.wonders['warmth-moves'], undefined)
   g.wonders['warmth-moves'] = 'told'
   assert.ok(round(cold, 25) > 35, 'too little passed to tell')
-  assert.equal(g.wonders.downhill, undefined)
+  // Cindrift itself has grown colder by all of it, and that is what the question is about.
+  assert.equal(g.wonders.downhill, 'open')
 })
 
 test('a wisp is seen off warm wet stones in cool air, and not off cool ones', () => {
@@ -462,11 +463,11 @@ test('a wisp is seen off warm wet stones in cool air, and not off cool ones', ()
 })
 
 test('a rock that was never warm is only wetted: nobody says it went cold', () => {
-  const after = (temp: number) => {
+  const after = (temp: number, water = calm.water) => {
     const rock = stone(0, -30, temp),
       { hero, g, dew } = setup([rock], true)
     nextLead(g)
-    dew.body.temp = calm.water
+    dew.body.temp = water
     dew.cups = 3
     act(g, hero, 3)
     assert.ok(rock.body.wet > 0.5)
@@ -475,6 +476,8 @@ test('a rock that was never warm is only wetted: nobody says it went cold', () =
     return g.wonders['wet-cools']
   }
   assert.equal(after(calm.air), undefined)
+  // Not even when Rillip has basked, and it is the water that warms the rock.
+  assert.equal(after(calm.air, calm.air + 20), undefined)
   assert.equal(after(calm.air + 20), 'open')
 })
 
