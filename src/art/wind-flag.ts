@@ -43,6 +43,12 @@ export function cloth(w: Wind, t: number, still: boolean): { dx: number; dy: num
   })
 }
 
+/** Whether the pole or the cloth is drawn at (dx, dy) from the foot of the pole, give or take `give`. */
+export function onWindFlag(dx: number, dy: number, w: Wind, t: number, still: boolean, give = 2): boolean {
+  if (dx >= -1 - give && dx <= 2 + give && dy >= -33 - give && dy <= give) return true
+  return cloth(w, t, still).some((c) => dx >= c.dx - give && dx <= c.dx + 2 + give && dy >= -30 + c.dy - give && dy <= -19 + c.dy + give)
+}
+
 export function drawWindFlag(ctx: Ctx, x: number, y: number, w: Wind, t: number, still: boolean) {
   const px = (dx: number, dy: number, bw: number, bh: number, c: string) => {
     ctx.fillStyle = c

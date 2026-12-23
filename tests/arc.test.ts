@@ -6,7 +6,7 @@ import { AHEAD, NOTE, startCheer, stepCheer } from '../src/play/cheer'
 import { AWAY_MS, beenAway, grewBetween, stageOf } from '../src/play/grown'
 import { GROWS } from '../src/play/clocks'
 import { restorePlay } from '../src/play/save'
-import { cloth, flagSays } from '../src/art/wind-flag'
+import { cloth, flagSays, onWindFlag } from '../src/art/wind-flag'
 import { AFTER_JOIN_MS, arrowShown, hushTrail, pillShown, resetTrailClock } from '../src/curiosity/trail'
 import { join, newGame, howToMeet, species, type Id } from '../src/game'
 import { freshCuriosity } from '../src/curiosity/state'
@@ -182,6 +182,15 @@ test('a wonder noted before the first friend came still counts as new; one seen 
   assert.equal(sharedBefore([20, 60], 100), false)
   assert.equal(sharedBefore([20, 60, 130], 100), true)
   assert.equal(sharedBefore([20], -Infinity), true, 'an old save with no join stamp is not told everything again')
+})
+
+test('a flag is only where its pole and its cloth are: beside them a tap is for whoever stands there', () => {
+  const east = { windFrom: 270, windSpeed: 7 }
+  assert.ok(onWindFlag(0, -10, east, 0, true), 'the pole')
+  assert.ok(onWindFlag(10, -24, east, 0, true), 'the cloth')
+  assert.ok(!onWindFlag(-10, -24, east, 0, true), 'the side it does not fly to')
+  assert.ok(!onWindFlag(12, -6, east, 0, true), 'the air under the cloth')
+  assert.ok(onWindFlag(-10, -24, { windFrom: 90, windSpeed: 7 }, 0, true), 'it flies the other way')
 })
 
 test('the flag flies the way the wind goes, and hangs in a calm, and its words say the same', () => {

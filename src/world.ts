@@ -36,7 +36,7 @@ import { underfoot } from './music/valley'
 import type { Walk } from './music/feet'
 import { sites, type Site } from './sites'
 import { flag } from './art/flags'
-import { drawWindFlag } from './art/wind-flag'
+import { drawWindFlag, onWindFlag } from './art/wind-flag'
 import { createTail } from './play/tail'
 import { projectState } from './fieldwork'
 import { creature, kinArt, KIN_PAD } from './art/creatures'
@@ -1343,8 +1343,22 @@ export function world(
       (!!mate && distance(p, { x: mate.x, y: mate.y - 12 }) < near)
     )
   }
+  /**
+   * Whether a tap at `p` is for this landmark, flag or wild kin and not for the kin of ours that stands there with its
+   * feet at `y`, `d` from the tap. Whichever is drawn in front there has it. A flag is thin: around its pole and cloth
+   * there is nothing of it to tap.
+   */
+  function covers(t: Target, p: Point, y: number, d: number): boolean {
+    if (landmark(t)) return y <= t.y
+    if ((t.id as string) in species) return d >= distance(p, { x: t.x, y: t.y - 13 })
+    const drawn = ALPHA ? onWindFlag(p.x - t.x, p.y - t.y, sky.weather, simTime(physStep), events.reduced()) : true
+    return drawn && (y <= t.y || d > 11)
+  }
   /** The friend in the line that a tap is on, when nothing that stands there comes first. */
-  const mateAt = (p: Point, { t, s }: ReturnType<typeof under>) => (t ? undefined : friendAt(p, s ? 13 : 16))
+  const mateAt = (p: Point, { t, s }: ReturnType<typeof under>) => {
+    const f = friendAt(p, s ? 13 : 16)
+    return f && t && covers(t, p, f.y, distance(p, { x: f.x, y: f.y - 12 })) ? undefined : f
+  }
   /** Whom a tap is for where a kin stands, and how near it is to the companion and to a friend in the line. */
   function whose(p: Point, on: ReturnType<typeof under>, mate = mateAt(p, on)) {
     const { t, th } = on,
@@ -1356,8 +1370,7 @@ export function world(
         mate: other,
         grows: !!ready && ready === (lead <= other ? g.lead : mate?.id),
         thing: th && distance(th, p),
-        // The companion wins over a landmark it stands in front of, and over a wild kin farther from the tap.
-        behind: !!t && !(landmark(t) ? partner.y > t.y : (t.id as string) in species && lead < distance(p, { x: t.x, y: t.y - 13 })),
+        behind: !!t && covers(t, p, partner.y, lead),
       })
     return { who, lead, other }
   }

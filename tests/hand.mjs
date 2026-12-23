@@ -927,6 +927,67 @@ try {
     await settle()
   }
 
+  // 16e. A kin in front of a flag is tapped where it is drawn, and so is a friend. The flag still answers for itself.
+  {
+    const flag = { x: -148, y: 19 },
+      s = await put({ x: flag.x + 60, y: flag.y + 30 }),
+      by = { x: flag.x + 14, y: flag.y + 8 }
+    await pass(30)
+    await page.evaluate((p) => (window.edumonWorld.placePartner(p), window.__frames(2)), by)
+    const was = (await state()).glad
+    await tap({ x: by.x, y: by.y - 13 })
+    await pass(10)
+    const now = await state()
+    assert.equal(now.glad, was + 1, `the kin by the flag is stroked: ${now.notice}`)
+    assert.doesNotMatch(now.notice, /flag/i)
+    await pass(200)
+    await page.evaluate((p) => (window.edumonWorld.placePartner(p), window.__frames(2)), { x: s.x + 20, y: s.y + 8 })
+    await tap({ x: flag.x + 0.5, y: flag.y - 22 })
+    await pass(200)
+    assert.match((await state()).notice, /^The flag /, 'a tap on the flag itself is for the flag')
+    const was2 = await page.evaluate(() => {
+      const d = window.edumonDev,
+        was = JSON.stringify({ team: d.g.team, emerged: d.g.curiosity.emerged })
+      d.g.team = ['pip', 'dew', 'ember'].map((id) => ({ id, level: 5, mastery: 0, xp: 0, hp: 33, battles: 0 }))
+      d.g.team.sort((a, b) => (b.id === d.g.lead) - (a.id === d.g.lead))
+      for (const m of d.g.team) d.g.curiosity.emerged[m.id] ??= 0
+      d.render()
+      return was
+    })
+    await put({ x: flag.x - 60, y: flag.y + 24 })
+    await pass(30)
+    let friend
+    for (let i = 0; i < 60 && !friend; i++) {
+      friend = await page.evaluate(
+        ({ flag, i }) => {
+          const w = window.edumonWorld
+          if (i % 12 === 0) w.walkTo({ x: flag.x + 120, y: flag.y + 24 })
+          window.__frames(4)
+          const far = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
+          return w.friends().find((f) => {
+            const dx = Math.abs(f.x - flag.x)
+            return dx > 7 && dx < 17 && f.y > flag.y + 1 && f.y < flag.y + 26 && w.friends().every((g) => g.id === f.id || far(g, f) > 20) && far(w.partnerAt(), f) > 30 && far(w.stage.hero, f) > 34
+          })
+        },
+        { flag, i },
+      )
+    }
+    assert.ok(friend, 'a friend that passes the flag')
+    await tap({ x: friend.x, y: friend.y - 12 })
+    await page.waitForFunction(() => !document.querySelector('#overlay').hidden, null, { timeout: 3000 }).catch(() => {})
+    assert.ok((await state()).card, `the tap is for the friend in front of the flag: ${(await state()).notice}`)
+    await page.keyboard.press('Escape')
+    await page.waitForFunction(() => document.querySelector('#overlay').hidden)
+    await page.evaluate((was) => {
+      const d = window.edumonDev,
+        { team, emerged } = JSON.parse(was)
+      d.g.team = team
+      d.g.curiosity.emerged = emerged
+      d.render()
+    }, was2)
+    await settle()
+  }
+
   // 14. A wild kin with nothing wrong with it.
   {
     const wild = () => page.evaluate(() => window.edumonWorld.leaving[0])
