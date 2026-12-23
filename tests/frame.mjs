@@ -203,6 +203,15 @@ try {
   }
 
   // ---- 4. Leaving ----
+  // Nobody has touched the page since the reading began, so the buttons have faded. On a phone the first finger only
+  // brings them back (docs/play.md, Sitting down).
+  if (mobile) {
+    await page.waitForFunction(() => +getComputedStyle(document.querySelector('#hud')).opacity === 0, null, { timeout: 40_000 })
+    await press(gear)
+    assert.equal(await page.evaluate(() => +getComputedStyle(document.querySelector('#hud')).opacity), 1, 'a finger brings the buttons back')
+    await page.waitForTimeout(300)
+    assert.ok(await page.evaluate(() => document.querySelector('#overlay').hidden), 'and does no more')
+  }
   await press(gear)
   await settings.waitFor()
   const left = await page.evaluate(() => {
