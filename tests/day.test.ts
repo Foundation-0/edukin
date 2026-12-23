@@ -435,3 +435,20 @@ test('wet through, the rain stops: the fur is flung about and seen to be, where 
   }
   assert.ok(most > 0.08, `it is seen to: ${most}`)
 })
+
+test('a kin that is ready to grow waits beside the child: no warm rock draws it off', () => {
+  const basks = (ready: boolean) => {
+    const m = meadow({ minute: 193740 })
+    m.env.sky.sunny = true
+    m.env.ground = { ...m.env.ground!, rocks: [{ x: SPOT.x - 70, y: SPOT.y + 10, r: 10 }] }
+    if (ready) Object.assign(m.g.team.find((k) => k.id === 'pip')!, { mastery: 3, evolved: true })
+    let lay = false
+    for (let i = 0; i < 90; i++) {
+      m.step(30)
+      lay ||= m.day()?.act === 'bask'
+    }
+    return lay
+  }
+  assert.equal(basks(false), true, 'any other day it lies down by the stone')
+  assert.equal(basks(true), false)
+})

@@ -120,12 +120,20 @@ try {
     // tapping the companion itself.
     if (round % 2 === 0) await press(pill)
     else {
-      const hero = await page.evaluate(() => window.edumonWorld.stage.hero)
-      await tapWorld({ x: hero.x - 32, y: hero.y + 7 - 13 })
+      // A little way off, so that it could walk back to the hero unseen while the valley shows it growing here.
+      const kin = await page.evaluate(() => {
+        const w = window.edumonWorld,
+          h = w.stage.hero
+        w.placePartner(window.edumonDev.openSpot({ x: h.x + 58, y: h.y + 4 }))
+        return w.partnerAt()
+      })
+      await tapWorld({ x: kin.x, y: kin.y - 13 })
     }
+    const grows = () => page.evaluate(() => window.edumonWorld.partnerAt())
     let c = await reach('focus')
     assert.equal(c.id, id)
     assert.equal(c.replay, false)
+    const place = await grows()
     assert.equal(await page.locator('#overlay').isHidden(), true, 'no card in the way')
     await reach('gather')
     await age(3.0)
@@ -138,6 +146,7 @@ try {
     await shot(`${id}-04-burst`)
     await reach('reveal')
     await age(7.7)
+    assert.deepEqual(await grows(), place, 'it is where the valley showed it grow')
     assert.match(await page.locator('.evolve-banner').getAttribute('aria-label'), new RegExp(`${oldName} became ${newName}!`))
     await shot(`${id}-05-reveal-banner`)
 

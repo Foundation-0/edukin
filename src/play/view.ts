@@ -758,6 +758,7 @@ export function createPlayView(hooks: PlayHooks) {
     rand,
     body: () => life.feels(),
     handsFull,
+    waits: (env) => ready(env),
     leap: () => leapNow(),
     sound: (s) => hooks.sound(s),
     call: (id) => hooks.call?.(id),

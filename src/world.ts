@@ -1319,8 +1319,10 @@ export function world(
     }
     return at
   }
-  /** From a tap to the middle of the companion, or to where a finger that chases it saw it last. */
-  const ofKin = (p: Point) => Math.min(distance(p, { x: partner.x, y: partner.y - 13 }), ran.from(p, 13))
+  /** The middle of the companion as it is drawn: on top of the rock it lies on, or up in a leap. */
+  const kinMiddle = (): Point => ({ x: partner.x, y: partner.y - 13 - (events.play?.partner(playEnv())?.hop ?? 0) })
+  /** From a tap to there, or to where a finger that chases it saw it last. */
+  const ofKin = (p: Point) => Math.min(distance(p, kinMiddle()), ran.from(p))
   const onKin = (p: Point) => companionHere() && ofKin(p) < 18
   const friendAt = (p: Point, near = 16) => {
     const id = tailHere() ? tail.at(p, near) : undefined
@@ -1371,7 +1373,7 @@ export function world(
       hero: free ? hero : { x: 1e9, y: 1e9 },
       held: (free && events.play?.inHand) || 'none',
       // Its middle, where a finger would press it.
-      kin: free && companionHere() ? { x: partner.x, y: partner.y - 13 } : undefined,
+      kin: free && companionHere() ? kinMiddle() : undefined,
       looseAt: (p) => (free ? events.play?.looseAt(p, playEnv()) : undefined),
       scale: cssNow(),
       view: cam,
@@ -2527,7 +2529,7 @@ export function world(
     if (distance(partner, lastPartner) > 40) partnerVel.vx = partnerVel.vy = 0
     Object.assign(heroWas, { x: hero.x, y: hero.y })
     Object.assign(partnerWas, { x: partner.x, y: partner.y })
-    ran.note(partner, wall)
+    if (companionHere()) ran.note(kinMiddle(), wall)
     const keyed = dx !== 0 || dy !== 0
     const land = fields.ground(hero.x, hero.y),
       grip = land.grip
@@ -2634,7 +2636,11 @@ export function world(
       notice = undefined
     // While the lead kin is off at play (chasing seeds), play says where it is.
     const romp = staying ? { ...staying, vx: 0, vy: 0 } : companionHere() && !on ? events.play?.partner() : undefined
-    if (romp) {
+    if (ceremony?.id === g.lead) {
+      // The one that grows stays where the valley sees it grow, and is still there when the light is gone.
+      Object.assign(partner, ceremony.spot)
+      partnerVel.vx = partnerVel.vy = 0
+    } else if (romp) {
       partner.x = romp.x
       partner.y = romp.y
       // It goes on at the speed it had when play lets go of it.

@@ -80,7 +80,7 @@ export const sameDoing = (a: Doing | undefined, b: Doing | undefined) =>
 
 /** For so long, seconds, a tap is still on a kin where it was: a finger comes down where the eye saw it a moment ago. */
 export const LATE = 0.35
-/** Where a kin has been in the last moment, for a finger that is chasing one on the run. */
+/** Where the middle of a kin has been in the last moment, for a finger that is chasing one on the run. */
 export function trail() {
   let been: { x: number; y: number; t: number }[] = []
   return {
@@ -91,9 +91,8 @@ export function trail() {
       been = been.filter((b) => t - b.t <= LATE)
       been.push({ x: p.x, y: p.y, t })
     },
-    /** How near `p` is to the nearest place it has been, `up` above its feet. */
-    from: (p: { x: number; y: number }, up: number) =>
-      been.reduce((least, b) => Math.min(least, Math.hypot(p.x - b.x, p.y - b.y + up)), Infinity),
+    /** How near `p` is to the nearest place it has been. */
+    from: (p: { x: number; y: number }) => been.reduce((least, b) => Math.min(least, Math.hypot(p.x - b.x, p.y - b.y)), Infinity),
   }
 }
 

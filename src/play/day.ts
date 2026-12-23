@@ -49,6 +49,8 @@ export interface DayHost {
   leap: () => Hop
   /** The child, or the page, has something in hand. */
   handsFull: () => boolean
+  /** The kin has something of its own to show the child, and waits beside them for it: no rock and no tree draws it off. */
+  waits?: (env: PlayEnv) => boolean
   sound: (s: 'chirp' | 'purr' | 'pick' | 'shake' | 'skid' | 'tok' | 'catch') => void
   /** It sings the call of its kind. */
   call: (id: Id) => void
@@ -208,14 +210,14 @@ export function createDay(host: DayHost) {
       // A place it is at stays its place, for as long as that is one.
       places = {
         crown:
-          sky.weather.rain > 0 && !sky.weather.thunder
+          sky.weather.rain > 0 && !sky.weather.thunder && !host.waits?.(env)
             ? k.act === 'cover' && places.crown && underLeaves(env, places.crown)
               ? places.crown
               : crown(env, k)
             : undefined,
         door: sky.weather.thunder ? porch(env, k) : undefined,
         rock:
-          !sky.sunny || (k.act !== 'bask' && (!calm || devoted(env.sim)))
+          !sky.sunny || host.waits?.(env) || (k.act !== 'bask' && (!calm || devoted(env.sim)))
             ? undefined
             : k.act === 'bask' && places.rock
               ? { ...places.rock, warmer: host.rockK() }
