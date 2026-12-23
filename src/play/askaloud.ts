@@ -75,6 +75,9 @@ export function askAloud(host: HTMLElement, o: AskOptions): void {
   // Filled after it is on the page, so a screen reader hears it arrive.
   el.querySelector('.ask-text')!.innerHTML = `<b>${esc(o.name)} wonders</b> ${esc(o.text)}${o.note ? `<small>${esc(o.note)}</small>` : ''}`
   const born = performance.now()
+  // Its minute runs only while it can be seen. Behind a card it waits.
+  let asked = born,
+    looked = born
   let raf = 0
   const end = () => {
     cancelAnimationFrame(raf)
@@ -121,8 +124,11 @@ export function askAloud(host: HTMLElement, o: AskOptions): void {
       el.hidden = !free
       o.turned?.()
     }
+    const now = performance.now()
+    if (!free) asked += now - looked
+    looked = now
     if (!free) return
-    if (!o.near() || performance.now() - born > WAIT_MS) return later()
+    if (!o.near() || now - asked > WAIT_MS) return later()
     const head = o.head(),
       w = el.offsetWidth,
       h = el.offsetHeight

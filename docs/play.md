@@ -195,7 +195,8 @@ no mood to keep up. A kin that is left alone is content.
   would carry a name far up from its own thing, it goes under them instead (`src/play/names.ts`).
 - **A tap finds the kin where the child sees it:** on top of its rock, up in a leap, and for a third of a second where it
   has just run across the picture (`trail` in `src/play/doing.ts`), because a finger comes down where the eye was. One that
-  trots along behind the hero keeps its place in the picture, so what it has passed is not taken for it. What lies behind a kin does
+  trots along behind the hero, or stands while the hero walks past, has not run from the finger, so what is beside it is
+  not taken for it. What lies behind a kin does
   not light up when the tap is for the kin.
 - **Ready to grow, it waits beside you.** No warm rock and no tree draws it off, only the door in thunder. It is still
   standing where the valley showed it grow when the light has gone.

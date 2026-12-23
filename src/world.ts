@@ -559,7 +559,7 @@ export function world(
   // hero can walk out; a hero standing on a wall steps to the nearest open ground.
   Object.assign(hero, settleOnLoad(paths, hero, () => stampBoxes(paths, blocks)))
   const partner = { x: hero.x - 32, y: hero.y + 7 }
-  /** Where in the picture the companion has just run: a finger that comes down there was still meant for it. */
+  /** Where the companion has just run: a finger that comes down there was still meant for it. */
   const ran = trail()
   let hopEnds = 0
   /** Where the lead kin waits while someone new is welcomed, with the view on them. */
@@ -1322,11 +1322,9 @@ export function world(
   }
   /** The middle of the companion as it is drawn: on top of the rock it lies on, or up in a leap. */
   const kinMiddle = (): Point => ({ x: partner.x, y: partner.y - 13 - (events.play?.partner(playEnv())?.hop ?? 0) })
-  /**
-   * From a tap to there, or to where a finger that chases it saw it last. That is a place in the picture: one that
-   * trots along behind the hero keeps its place there, and what it has passed on the ground is its own again.
-   */
-  const ofKin = (p: Point) => Math.min(distance(p, kinMiddle()), ran.from({ x: p.x - cam.x, y: p.y - cam.y }))
+  const inPicture = (p: Point) => ({ x: p.x - cam.x, y: p.y - cam.y })
+  /** From a tap to there, or to where a finger that chases it saw it last. */
+  const ofKin = (p: Point) => Math.min(distance(p, kinMiddle()), ran.from(p, inPicture(p)))
   const onKin = (p: Point) => companionHere() && ofKin(p) < 18
   const friendAt = (p: Point, near = 16) => {
     const id = tailHere() ? tail.at(p, near) : undefined
@@ -2547,7 +2545,7 @@ export function world(
     Object.assign(partnerWas, { x: partner.x, y: partner.y })
     if (companionHere()) {
       const at = kinMiddle()
-      ran.note({ x: at.x - cam.x, y: at.y - cam.y }, wall)
+      ran.note(at, inPicture(at), wall)
     }
     const keyed = dx !== 0 || dy !== 0
     const land = fields.ground(hero.x, hero.y),

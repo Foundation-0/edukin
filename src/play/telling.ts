@@ -123,7 +123,7 @@ export function createTelling(root: HTMLElement, /** The kin has just done talki
     },
     key(e) {
       // Behind a card the child has opened it hears nothing.
-      if (!now || !box.checkVisibility()) return false
+      if (!now || !box.offsetHeight) return false
       const k = e.key.toLowerCase()
       if (k === 'escape') {
         if (!e.repeat) now.later()

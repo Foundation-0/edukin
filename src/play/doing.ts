@@ -80,19 +80,25 @@ export const sameDoing = (a: Doing | undefined, b: Doing | undefined) =>
 
 /** For so long, seconds, a tap is still on a kin where it was: a finger comes down where the eye saw it a moment ago. */
 export const LATE = 0.35
-/** Where the middle of a kin has been in the last moment, for a finger that is chasing one on the run. */
+type Spot = { x: number; y: number }
+/**
+ * Where the middle of a kin has been in the last moment, for a finger that is chasing one on the run: on the ground, and
+ * in the picture, which moves with the hero. Only one that has moved in both was running from the finger. One that trots
+ * along behind the hero keeps its place in the picture, and one that stands still keeps its place on the ground.
+ */
 export function trail() {
-  let been: { x: number; y: number; t: number }[] = []
+  let been: { ground: Spot; seen: Spot; t: number }[] = []
+  const far = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.y - b.y)
   return {
-    note(p: { x: number; y: number }, t: number) {
+    note(ground: Spot, seen: Spot, t: number) {
       const last = been.at(-1)
       // One that was put down somewhere else has not run there.
-      if (last && (t < last.t || Math.hypot(p.x - last.x, p.y - last.y) > 40)) been = []
+      if (last && (t < last.t || far(ground, last.ground) > 40 || far(seen, last.seen) > 40)) been = []
       been = been.filter((b) => t - b.t <= LATE)
-      been.push({ x: p.x, y: p.y, t })
+      been.push({ ground: { ...ground }, seen: { ...seen }, t })
     },
-    /** How near `p` is to the nearest place it has been. */
-    from: (p: { x: number; y: number }) => been.reduce((least, b) => Math.min(least, Math.hypot(p.x - b.x, p.y - b.y)), Infinity),
+    /** How near a tap is to the nearest place it has been. */
+    from: (ground: Spot, seen: Spot) => been.reduce((least, b) => Math.min(least, Math.max(far(ground, b.ground), far(seen, b.seen))), Infinity),
   }
 }
 

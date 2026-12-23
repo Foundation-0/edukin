@@ -265,6 +265,19 @@ try {
     asked.row = (await look()).row
   }
 
+  // Beside the question one sees the valley, and a tap there is for it. Between two answers it is not.
+  const beside = await page.evaluate(() => {
+    const box = document.querySelector('#kin-choices').getBoundingClientRect(),
+      ask = document.querySelector('#kin-asks').getBoundingClientRect(),
+      [a, b] = [...document.querySelectorAll('#kin-choices [data-answer]')].map((el) => el.getBoundingClientRect()),
+      on = (x, y) => document.elementFromPoint(x, y)?.closest('#kin-choices, #world')?.id
+    return {
+      left: ask.left - box.left > 12 ? on((box.left + ask.left) / 2, ask.top + ask.height / 2) : 'world',
+      between: b.top > a.top + 4 ? on(a.left + a.width / 2, (a.bottom + b.top) / 2) : on((a.right + b.left) / 2, a.top + a.height / 2),
+    }
+  })
+  assert.deepEqual(beside, { left: 'world', between: 'kin-choices' })
+
   // A card the child opens itself comes first. The question waits behind it, out of sight and deaf to the keys.
   const box = page.locator('#kin-choices')
   assert.equal(await box.isVisible(), true)

@@ -197,6 +197,12 @@ try {
   await page.waitForTimeout(1500)
   assert.equal(await page.locator('.seen').count(), 1, 'the card stays until the child has done with it')
   assert.equal(await wonders.isVisible(), false, 'one question at a time')
+  // However long they look at the card, the question behind it has its whole time afterwards.
+  await page.evaluate(() => {
+    const now = performance.now.bind(performance)
+    performance.now = () => now() + 61000
+  })
+  await page.waitForTimeout(300)
   await page.keyboard.press('Escape')
   await page.locator('.seen').waitFor({ state: 'detached' })
   await wonders.waitFor()

@@ -1060,10 +1060,13 @@ body:has(> .seen) #kin-choices {
   align-items: center;
   gap: 8px;
   margin-bottom: 8px;
-  /* Beside the words one sees the valley, and a tap there is for it. */
+}
+/* Beside the question one sees the valley, and a tap there is for it. A near miss between two answers is not. */
+#kin-choices {
   pointer-events: none;
 }
-.kin-top > * {
+.kin-top > *,
+.kin-answers {
   pointer-events: auto;
 }
 .kin-later {

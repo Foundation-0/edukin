@@ -440,17 +440,33 @@ test('the shore is sand under frost as well: slippery, and never like a path', (
 })
 
 test('a finger that chases a running kin lands on it, and one that comes long after does not', () => {
-  const ran = trail()
-  assert.equal(ran.from({ x: 0, y: 0 }), Infinity, 'it has not been anywhere yet')
-  // A gallop of 160 units a second to the right, drawn 60 times a second.
+  const ran = trail(),
+    at = (x: number) => ({ x, y: 0 })
+  assert.equal(ran.from(at(0), at(0)), Infinity, 'it has not been anywhere yet')
+  // A gallop of 160 units a second to the right, drawn 60 times a second, over a picture that stands still.
   let t = 0
-  for (; t < 1; t += 1 / 60) ran.note({ x: 160 * t, y: 0 }, t)
+  for (; t < 1; t += 1 / 60) ran.note(at(160 * t), at(160 * t), t)
   const now = 160 * (t - 1 / 60),
-    seen = (ago: number) => ran.from({ x: now - 160 * ago, y: 0 })
+    seen = (ago: number) => ran.from(at(now - 160 * ago), at(now - 160 * ago))
   assert.ok(seen(0) < 1)
   assert.ok(seen(0.2) < 2, 'where it was when the child saw it')
   assert.ok(seen(LATE + 0.3) > 40, 'and no longer than that')
   // Put down somewhere else, it was never on the way there.
-  ran.note({ x: 900, y: 0 }, t)
-  assert.ok(ran.from({ x: now, y: 0 }) > 700)
+  ran.note(at(900), at(900), t)
+  assert.ok(ran.from(at(now), at(now)) > 700)
+})
+
+test('a kin that trots along behind the hero, or stands while they walk past, takes no tap beside it', () => {
+  // The picture moves with the hero, 100 units a second.
+  for (const [what, speed] of [['trots along', 100], ['stands still', 0]] as const) {
+    const ran = trail()
+    let t = 0
+    for (; t < 1; t += 1 / 60) ran.note({ x: speed * t, y: 0 }, { x: (speed - 100) * t, y: 0 }, t)
+    const last = t - 1 / 60
+    for (const off of [-45, -36, -26, 26, 36, 45]) {
+      const ground = { x: speed * last + off, y: 0 },
+        near = ran.from(ground, { x: ground.x - 100 * last, y: 0 })
+      assert.ok(near >= Math.abs(off) - 1, `one that ${what} takes a tap ${off} units off: ${near}`)
+    }
+  }
 })
