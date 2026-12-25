@@ -81,10 +81,13 @@ export function expedition(
     scratch: Works | undefined
   let reading = { wind, air: -wind, ground: 0, lift: 0, draft: 0 }
   let mode: 'fly' | 'panel' | 'duel' | 'lens' | 'cine' = 'fly'
-  let guide: { text: string; tone: string } | null = null
   let starting = false,
-    cardOpen = false,
-    landing: Extract<Cue, { kind: 'landing' }> | null = null
+    cardOpen = false
+  /** What the lighthouse scene leads to: the panel that says who joined. */
+  let after: (() => void) | null = null
+  /** Old saves have no word on it, but a child who has docked or met something in the air can steer. */
+  const flown = () => seen.steered === true || seen.arrived.length > 0 || seen.log.length > 0
+  let unfold = 0
   let lastFrame = -1
   const pilot = () => (sky.lead === null ? nameOf(active(g)) : leadName(sky, sky.lead))
   const pilotImg = (frame = 0) =>
@@ -99,12 +102,15 @@ export function expedition(
       cue,
       firstArrival: (i) => !seen.arrived.includes(i),
       air: learn,
-      guide(text, tone) {
-        guide = text ? { text, tone } : null
+      // No label for the air the ship is in ("Thermal! Warm air lifts you"), and no advice about landing. The ship
+      // climbs, the kin at the bow jumps, the seeds go up, the dock's ring shakes: that is the telling (docs/play.md).
+      knows: flown,
+      steered() {
+        seen.steered = true
+        options.persist()
+        openHud()
         prompt()
       },
-      // No label for the air the ship is in ("Thermal! Warm air lifts you"). The ship climbs, the kin at the
-      // bow jumps and the seeds go up: that is the telling (docs/play.md).
       unlocked: () => seen.unlocked.includes(3),
       open: (i) => available(i, sky.crew),
       land,
@@ -119,6 +125,7 @@ export function expedition(
       paused: () => mode !== 'fly' || document.hidden,
       reduced: options.reduced,
       progress: () => sky.crew,
+      solved: () => sky.solved,
       repairs: () => scratch ?? sky.works,
       wind: () => wind,
       telemetry(sample) {
@@ -145,6 +152,7 @@ export function expedition(
       puffed: () => {
         if (g.audio) playSound('puff')
       },
+      teased: () => sound('tap'),
       // A first time, kept with the valley's (docs/play.md): no card, the sketch is in the field book.
       seedsRose() {
         if (!g.play || g.play.firsts['first-sky']) return
@@ -171,13 +179,19 @@ export function expedition(
   function prompt() {
     const area = hud.querySelector('.sk-prompt')
     if (!area) return
-    area.innerHTML = guide
-      ? `<span class="sk-guide ${guide.tone}">${guide.text}</span>`
+    // The first thing in the sky is how to fly, and only that. Once the child can, the hint is gone for good.
+    area.innerHTML = !flown()
+      ? '<span class="sk-keys">Drag to fly, or tap an island</span>'
       : near !== null
         ? button('dock', `Dock at ${islands[near].name} ${svg(ChevronRight, 17)}`, 'frame')
         : hover !== null
           ? `<span>${islands[hover].clue}</span>`
-          : '<span class="sk-keys">Drag to fly, or tap an island</span>'
+          : ''
+  }
+  /** The goal, the wind and the buttons along the bottom wait until the ship has been steered (or a while has passed). */
+  function openHud() {
+    clearTimeout(unfold)
+    hud.classList.remove('sk-first')
   }
   function controls() {
     const ready = available(3, sky.crew)
@@ -198,7 +212,7 @@ export function expedition(
   }
   function clear() {
     voyage.clear()
-    voyage.boost(null)
+    voyage.dropGo()
     voyage.skip(false, skipScene)
     cleanup?.()
     cleanup = undefined
@@ -342,6 +356,7 @@ export function expedition(
     sound('learn')
     voyage.log(id)
   }
+  /** Three guardians aboard: the storm draws apart. The lighthouse behind it is still dark. */
   function maybeUnlock() {
     if (starting || mode !== 'fly' || vessel.busy() || sky.duel) return
     if (![0, 1, 2].every((i) => sky.crew.includes(i)) || seen.unlocked.includes(3)) return
@@ -353,17 +368,11 @@ export function expedition(
       if (g.audio) soundtrack.cue(name, i)
     }
     if (c.kind === 'approach') {
-      if (mode !== 'fly') return
-      const open = available(c.i, sky.crew)
-      voyage.banner(
-        c.full
-          ? { title: islands[c.i].name, line: open ? islands[c.i].clue : 'Hidden in the storm', art: beast(c.i), ms: 3200 }
-          : { title: islands[c.i].name, ms: 1500 },
-      )
+      // The island's sign pops and its guardian looks out (flight.ts). Nothing is written over the sky.
+      if (mode === 'fly') bell('island', c.i)
     } else if (c.kind === 'bump') {
       bell('bump')
     } else if (c.kind === 'landing') {
-      landing = c
       enterScene()
       if (!seen.arrived.includes(c.i)) seen.arrived.push(c.i)
       if (c.i === 3) voyage.dropChip()
@@ -376,6 +385,16 @@ export function expedition(
         starting = false
         leaveScene()
         maybeUnlock()
+      } else if (c.scene === 'bloom') {
+        voyage.skip(false, skipScene)
+        const i = c.i!
+        close = back
+        voyage.go((sky.crew.includes(i) ? 'Spar with ' : 'Meet ') + islands[i].species, () => begin(i))
+      } else if (c.scene === 'relight') {
+        const next = after
+        after = null
+        leaveScene()
+        next?.()
       } else if (c.scene === 'unlock') {
         if (!seen.unlocked.includes(3)) seen.unlocked.push(3)
         options.persist()
@@ -402,34 +421,39 @@ export function expedition(
       else if (n.startsWith('island:')) {
         bell('island', Number(n.slice(7)))
       } else if (n === 'title') voyage.title('The Sky Islands', 'Four islands are waiting')
-    } else if (c.scene === 'landing' && landing) {
-      if (n === 'banner')
-        voyage.banner({
-          title: 'Smooth landing!',
-          line: landing.into
-            ? `Into the wind, the ground slid by at only ${Math.round(landing.ground)} m/s`
-            : landing.auto
-              ? `The autopilot eased in. Ground speed ${Math.round(landing.ground)} m/s`
-              : `Ground speed ${Math.round(landing.ground)} m/s`,
-          tone: 'good',
-          ms: landing.full ? 3600 : 1500,
-        })
-      else if (n === 'ropes') sound('tap')
+    } else if (c.scene === 'landing') {
+      if (n === 'ropes') sound('tap')
       else if (n === 'bump') bell('bump')
       else if (n === 'lamps') bell('lamp')
       else if (n === 'cheer') {
         bell('cheer')
         sound('catch')
       }
-    } else if (c.scene === 'unlock') {
-      if (n === 'lamp') bell('lamp')
-      else if (n === 'beam') sound('learn')
+    } else if (c.scene === 'bloom') {
+      if (n.startsWith('tree:')) bell('drop', 3 + Number(n.slice(5)))
+      else if (n === 'bells') bell('pool', sky.works.tanks[0])
+      else if (n.startsWith('pair:')) bell('lamp')
+      else if (n === 'ferry') bell('horn')
+      else if (n === 'guardian') sound('catch')
+    } else if (c.scene === 'relight') {
+      if (n === 'ready') voyage.go('Light the lighthouse', () => {
+        vessel.strike()
+        voyage.skip(true, skipScene)
+      })
+      else if (n === 'lamp') bell('lamp')
+      else if (n === 'beam') bell('swell')
       else if (n === 'fanfare') {
         bell('fanfare')
-        voyage.banner({ title: 'A new island: Stormcrown!', line: 'The lighthouse shines again', tone: 'new', ms: 3600 })
+        voyage.banner({ title: 'The lighthouse shines again', ms: 4200 })
+      }
+    } else if (c.scene === 'unlock') {
+      if (n.startsWith('thread:')) bell('island', Number(n.slice(7)))
+      else if (n === 'part') {
+        bell('swell')
+        voyage.banner({ title: 'A way through the storm', ms: 2400 })
       } else if (n === 'card') {
         voyage.clear()
-        // The storm is gone by now, and the route is on the chart: that is the moment it counts as seen.
+        // The storm stands open by now, and the route is on the chart: that is the moment it counts as seen.
         if (!seen.unlocked.includes(3)) seen.unlocked.push(3)
         options.persist()
         cardOpen = true
@@ -437,7 +461,7 @@ export function expedition(
           names: islands.map((p) => p.name),
           known: [0, 1, 2],
           fresh: 3,
-          line: 'The storm has rolled back. A new route is on your chart.',
+          line: 'Three guardians have opened a path. The lighthouse is still dark.',
           fly() {
             endCeremony()
             voyage.dropChip()
@@ -489,6 +513,13 @@ export function expedition(
     cleanup = renderTrial(pane.querySelector('.sk-trial')!, i, {
       reduced: options.reduced(),
       sound,
+      ring: (level) => {
+        if (g.audio) soundtrack.cue('pool', level)
+      },
+      drop: (n) => {
+        if (g.audio) soundtrack.cue('drop', n)
+      },
+      guardian: islands[i].species,
       changed(stage: number, values: Works) {
         if (i === 3) return
         if (stage === 0) {
@@ -502,9 +533,16 @@ export function expedition(
         if (!sky.solved.includes(i)) sky.solved.push(i)
         sky.works = adjusted
         options.persist()
-        begin(i)
+        // The island answers first. At Stormcrown its answer is the lighthouse, and that comes last of all.
+        if (i < 3) celebrate(i)
+        else begin(i)
       },
     })
+  }
+  /** What the repair does, played on the island itself before anyone is met or any bell is rung. */
+  function celebrate(i: number) {
+    enterScene()
+    vessel.celebrate(i)
   }
   function begin(i: number) {
     if (!startDuel(sky, i)) return
@@ -594,18 +632,23 @@ export function expedition(
       sound('catch')
       const p = islands[i],
         evo = result.evolved
-      const end = result.first && i === 3
-      panel(
-        end ? 'The storm lifts!' : result.first ? p.species + ' joined!' : 'Sparring victory',
+      const joined = () => panel(
+        result.first ? p.species + ' joined!' : 'Sparring victory',
         `${postcard(i, sky.evolved.includes(i))}
         ${result.first ? `<p>${p.after} ${p.voice}</p><p><b>${p.species}</b> leads your crew. ${p.skill} is ready for the next duel.</p>` : ''}
         ${evo !== null ? `<div class="sk-growth"><img class="pixel" src="${beast(evo)}" alt="">${svg(ChevronRight)}<img class="pixel" src="${beast(evo, true)}" alt=""><span>${islands[evo].species} evolved into ${islands[evo].form}!</span></div>` : ''}
-        ${result.first && sky.crew.length === 3 ? '<h2>Stormcrown is open!</h2>' : ''}
+        ${result.first && sky.crew.length === 3 ? '<h2>Something is happening at Stormcrown.</h2>' : ''}
         ${result.first ? choice('lens:' + i, ['Try the wind gauge', 'Test the sluice gates', 'Change the signal', 'Trace the beacon'][i]) : ''}
-        ${choice('close', 'Keep flying', result.first)}`,
+        ${choice('close', result.first && sky.crew.length === 3 ? 'Go and see' : 'Keep flying', result.first)}`,
         back,
         'sk-story',
       )
+      if (result.first && i === 3) {
+        // Everything is mended and the lamp is still dark: the child lights it, and then hears who joined.
+        after = joined
+        enterScene(false)
+        vessel.relight()
+      } else joined()
     }
   }
   // The field lens keeps the actual flight renderer running. Sandbox changes to
@@ -790,6 +833,7 @@ export function expedition(
     vessel.destroy()
     soundtrack.stop()
     clearInterval(animation)
+    clearTimeout(unfold)
     document.removeEventListener('visibilitychange', visible)
     document.removeEventListener('keydown', keydown)
     host.remove()
@@ -821,6 +865,10 @@ export function expedition(
       vessel.takeoff(full)
     }
   }
+  if (!flown()) {
+    hud.classList.add('sk-first')
+    unfold = window.setTimeout(openHud, 24000)
+  }
   options.persist()
   if (import.meta.env?.DEV) {
     // Dev only: start each moment by hand, and read what the air is doing to the ship.
@@ -847,7 +895,15 @@ export function expedition(
           enterScene()
           vessel.unlock()
         },
-        place: (kind: string, i = 0) => vessel.place(kind, i),
+        /** The lighthouse scene, from the dark lamp. */
+        relight() {
+          if (mode !== 'fly') return 'busy'
+          enterScene(false)
+          vessel.relight()
+        },
+        /** An island coming to life after its repair. */
+        celebrate: (i: number) => (mode === 'fly' ? celebrate(i) : 'busy'),
+        place: (kind: string, i = 0, out?: number) => vessel.place(kind, i, out),
         state: () => ({ ...vessel.state(), mode, reading, seen: structuredClone(seen) }),
       },
     })

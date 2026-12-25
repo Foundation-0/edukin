@@ -47,6 +47,9 @@ const TAN_LAT = Math.tan(LATITUDE * RAD)
 const MAX_PRESSURE_RAIN = 1005
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x))
 const mod = (a: number, n: number) => ((a % n) + n) % n
+const POINTS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west']
+/** The nearest of the eight compass points to a bearing in degrees clockwise from north. */
+export const compassName = (azimuth: number) => POINTS[Math.round(mod(azimuth, 360) / 45) % 8]
 const round1 = (x: number) => Math.round(x * 10) / 10
 
 // ---------- Calendar ----------

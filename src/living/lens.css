@@ -381,6 +381,13 @@
 .lens-notes svg {
   color: #2f8a5f;
 }
+.lens-notes li.is-named {
+  animation: lens-named 1.4s ease-out;
+}
+:root.quiet .lens-notes li.is-named {
+  outline: 2px solid #ffb828;
+  animation: none;
+}
 
 /* gauge */
 .lens-read {
@@ -616,13 +623,13 @@
 }
 .lens-widget .lens-options button:disabled {
   opacity: 1;
-  border-color: #c68363;
-  background: #fae3d9;
-  color: #763a29;
+  border: 2px dashed #a98a5c;
+  background: #fbf3dc;
+  color: #6b6152;
   box-shadow: none;
 }
 .lens-options button:disabled span {
-  background: #edab97;
+  background: #efe2bf;
 }
 .lens-widget .lens-options button.is-right {
   border-color: #1f6a4b;
@@ -815,6 +822,13 @@
     transform: scale(1.06);
   }
 }
+@keyframes lens-named {
+  25%,
+  60% {
+    background: #ffe297;
+    box-shadow: 0 0 0 3px #ffb828;
+  }
+}
 @keyframes lens-miss {
   25% {
     transform: translateX(-5px);
@@ -995,4 +1009,20 @@
   .lens-run.is-apply .lens-scene {
     position: static;
   }
+}
+
+/* A thing to try that could answer a question a kin asked. */
+.lens-asked {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 3px;
+  color: #23654e;
+  font-style: normal;
+  font-weight: 850;
+}
+.lens-asked img {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
 }

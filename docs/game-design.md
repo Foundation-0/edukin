@@ -84,7 +84,7 @@ In the next playtest, ask a player why the two crane trials should use the same 
 
 Give each new companion a question worth following into the world. Horolune asks whether two clocks always agree. Its wings are a story device. The actual tests compare clocks at different heights, isolate motion, then ask the player to combine both effects in a satellite.
 
-Keep a species ID stable through evolution. Add its rules and signature effect in [game.ts](../src/game.ts), three questions in [lessons.ts](../src/lessons.ts), and matching demonstrations in [study.ts](../src/study.ts).
+Keep a species ID stable through evolution. Its names and moves are in [species.ts](../src/species.ts), and nowhere else: Afield reads them from there too. Add its rules and signature effect in [game.ts](../src/game.ts), three questions in [lessons.ts](../src/lessons.ts), and matching demonstrations in [study.ts](../src/study.ts).
 
 Give it a way to come out too. Add its learning needs and world condition to [emergence.ts](../src/curiosity/emergence.ts), its story, sign and sound to [lore.ts](../src/curiosity/lore.ts) and a sky factor for each move to [conditions.ts](../src/curiosity/conditions.ts). Name the patterns that let it evolve in its lore entry.
 
@@ -185,7 +185,7 @@ Old saves keep the instruments they had. A lesson still earns the matching one f
 | Lantern | On a nail by the Old Mill door | Found only | Light for Echo Cave and for timing its drips |
 | Pond net and tray | At the edge of Reed Pond | Found only | What lives in a pond, counted in a white tray |
 
-A [pattern](../src/living/patterns.ts) fills from the newest readings in the log that fit. It names its fairness rule and says what is still missing. When the set is fair, the player picks the conclusion from three. Each pattern names the companion who cares most about it. A wrong conclusion gets a pointer back to the readings and not the explanation. A pattern found after a wrong try pays no XP.
+A [pattern](../src/living/patterns.ts) fills from the newest readings in the log that fit. It names its fairness rule and says what is still missing. When the set is fair, the player picks the conclusion from three. Each pattern names the companion who cares most about it. A wrong conclusion gets a reply to that very idea and a pointer back to the readings, not the explanation. A pattern found after a wrong try pays no XP.
 
 | Pattern | Readings | Fair when | Conclusion | Companion |
 | --- | --- | --- | --- | --- |
@@ -222,7 +222,7 @@ The skill tree counter shows only its own milestones, so it cannot read above 44
 ### Where it lives
 
 * The [contract](../src/living/types.ts) names every specimen field, instrument, investigation and pattern.
-* [Taxa](../src/living/taxa.ts) hold the facts and sources for each kind. [Specimens](../src/living/specimens.ts) place each one by its ecology.
+* [Taxa](../src/living/taxa.ts) hold the facts and sources for each kind. Each one stands in the [table](../src/living/specimen-table.ts), first placed by its ecology, and [specimens](../src/living/specimens.ts) reads it ([how to move or add one](science.md#moving-or-adding-a-plant)).
 * [Investigations](../src/living/investigations.ts) turn a specimen and the sky into steps, then grade the answers. [Saved state](../src/living/state.ts) restores only ids the contract knows.
 * The lens, the field book and the [sky view](../src/living/skyview.ts) are the panels. The [close-up scenes](../src/art/closeups.ts) draw each scale from the numbers the step holds.
 * The [world](../src/world.ts) draws each sprite from the [specimen art](../src/art/specimens.ts) and casts its shadow along the Sun’s bearing.
@@ -236,7 +236,7 @@ The birch polypore fact says it grows only on birch, yet the generator had put o
 
 ### What the tests cover
 
-Ten living test files hold 197 tests. The five rules files (almanac, investigations, patterns, specimens, taxa) hold the most, and the [curious tests](../tests/living-curious.test.ts) cover the wider valley.
+Eleven living test files hold 210 tests. The five rules files (almanac, investigations, patterns, specimens, taxa) hold the most, and the [curious tests](../tests/living-curious.test.ts) cover the wider valley.
 
 * The [almanac tests](../tests/living-almanac.test.ts) check the Sun at the equinox and solstices, the Moon’s phases, and that pressure falls before every rain.
 * A [checker in Python](../tools/verify-almanac.py) shares no code with the game. It recomputes the sky at 600 random moments and 8 fixed anchor moments and agrees on all 50 checks.
@@ -345,7 +345,7 @@ The floating "?" markers are gone. The world hints and does not label.
 * Things in the world carry no name labels. Only the thing the player can examine now (the E target) is labelled.
 * A thing that has been examined tells again only when something new has opened, such as a season, the weather, the hour or a new instrument. This counts once for each kind, so the valley stays calm.
 * Every 20 to 60 seconds the lead companion trots to the most interesting thing within about 65 m that the player has not examined and sits facing it. A big thought bubble shows a leaf, stone, drop, sun, spark or star for 12 seconds, and never words.
-* Pressing E or tapping the companion while the bubble shows makes it wonder aloud, in a speech card. The question never holds its answer. It goes in the field book's Wonderings page, and it ticks when the player has a matching reading or pattern.
+* Pressing E or tapping the companion while the bubble shows makes it wonder aloud, in a speech bubble over its head, with a button that walks to the thing itself. The question never holds its answer. It is kept in the field book under "Things we wondered", with the way to go and try it, and the player's own reading or pattern is written under it as the answer. (With `#full` it is a card, and the question goes on the Wonderings page.)
 * An instrument lying in the grass can be examined from about 13 m. Before the first companion, the hand lens glints toward the nearest plants for two minutes.
 
 ### The wider valley, the field book and sound
@@ -355,6 +355,8 @@ The map is four times the area of the first valley and has 14 named places. A ne
 Reaching the very top of the ridge gives a short line and a slow pan across the valley, and shows the whole map in the field book. A ledge at the falls lets the player stand beside the waterfall, and the cave flowstones can all be reached.
 
 The stepping stones open only after a dry week at low water. Echo Cave opens once the lantern is in the kit. The [science notes](science.md) give the numbers.
+
+In the alpha the map button's own map shows only visited places and pencil marks for what lies just past the walked ground ([play.md](play.md) has the rules).
 
 In the alpha the field book has four tabs: Sketches, Patterns, Guide (only what has been found) and Reactions.
 
@@ -388,7 +390,7 @@ A save from before this work has no `curiosity` field. On load the game rebuilds
 
 ### What the tests cover
 
-`npm test` runs 859 rules tests in 78 files, all passing. The curiosity rules have their own test files under `tests/curiosity-*.test.ts`, and the fixes from the code, science and play reviews have theirs under `tests/w4-*.test.ts`. They cover emergence for all six companions, the move factors across a year, the saved state, the game rules, the wider land and its walkable places, the tells and reveals, the wonders and the map pages.
+`npm test` runs 2,205 rules tests in 139 files, all passing. The curiosity rules have their own test files under `tests/curiosity-*.test.ts`, and the fixes from the code, science and play reviews have theirs under `tests/w4-*.test.ts`. They cover emergence for all six companions, the move factors across a year, the saved state, the game rules, the wider land and its walkable places, the tells and reveals, the wonders and the map pages.
 
 `tests/old-start.ts` builds the old-save shape. Wonder tests sweep a year on two seeds. The drawings were checked against a fake canvas, and not all of them have been looked at on screen.
 

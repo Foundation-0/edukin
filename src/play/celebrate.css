@@ -63,8 +63,22 @@
   }
 }
 /* One chip at a time: while a postcard chip is showing, the airship's invitation waits behind it. */
-body:has(.wonder-chip.postcard-chip:not([hidden])) .airship-chip {
+body:has(.wonder-chip.postcard-chip:not([hidden])) .airship-chip,
+body:has(.seen-peek) .airship-chip {
   display: none;
+}
+/* While the first question is asked it is the only thing with words. */
+body.asking #keys {
+  visibility: hidden;
+}
+/* A berry on its way from the bag to a kin. */
+.celebrate-berry {
+  position: fixed;
+}
+.celebrate-berry img {
+  display: block;
+  width: 44px;
+  height: 44px;
 }
 /* A postcard chip is paper: cream, a little tilted. The airship's invitation is a big gold call. They look nothing alike. */
 .wonder-chip.postcard-chip {
@@ -72,7 +86,7 @@ body:has(.wonder-chip.postcard-chip:not([hidden])) .airship-chip {
   border-color: #a88b63;
   color: #4a3a28;
   border-radius: 6px;
-  transform: translateX(-50%) rotate(-1.5deg);
+  transform: rotate(-1.5deg);
 }
 .wonder-chip.airship-chip {
   background: #f0b530;

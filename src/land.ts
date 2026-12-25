@@ -12,7 +12,9 @@ export const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 export const halfW = 1240,
   halfH = 936
 export const home = { x: -155, y: -61 },
-  sign = { x: 45, y: -36 }
+  sign = { x: 45, y: -36 },
+  /** Where the airship is tied up. */
+  mooring = { x: -55, y: -43, id: 'airship' as const }
 /**
  * Where wild companions live once their kind has emerged, each in a place that suits it: Spriglets among the
  * Old Wood bluebells and the orchard, Rillips by the river, the pond and the plunge pool, Cindrifts on warm
@@ -426,5 +428,35 @@ export class Trails {
     const path: Point[] = []
     for (let i = best; i !== start; i = parent[i]) path.push(this.pos(i))
     return path.reverse()
+  }
+  /** Whether a straight walk from `a` to `b` is clear all the way. */
+  clear(a: Point, b: Point) {
+    const n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y))
+    for (let i = 1; i <= n; i++) if (!this.walkable(a.x + ((b.x - a.x) * i) / n, a.y + ((b.y - a.y) * i) / n)) return false
+    return true
+  }
+  /**
+   * The same way as `route` found, walked as a person would: straight across open ground, bending only where something
+   * is in the way, and not along the lines of the grid. It ends on `to` itself when that can be stood on. The points
+   * are still about a step (4 units) apart.
+   */
+  smooth(from: Point, path: Point[], to?: Point): Point[] {
+    if (!path.length) return path
+    const last = path[path.length - 1],
+      line = to && Math.hypot(to.x - last.x, to.y - last.y) < Trails.step * 1.5 && this.clear(last, to) ? [...path, { x: to.x, y: to.y }] : path,
+      out: Point[] = []
+    let at = from
+    for (let i = 0; i < line.length; ) {
+      let k = i
+      // The furthest point with a straight way to it. Looking a while past the first that has none finds a way that
+      // opens again round a small thing.
+      for (let j = i + 1; j < line.length && j <= k + 12; j++) if (this.clear(at, line[j])) k = j
+      const next = line[k],
+        n = Math.max(1, Math.round(Math.hypot(next.x - at.x, next.y - at.y) / Trails.step))
+      for (let q = 1; q <= n; q++) out.push({ x: at.x + ((next.x - at.x) * q) / n, y: at.y + ((next.y - at.y) * q) / n })
+      at = next
+      i = k + 1
+    }
+    return out
   }
 }

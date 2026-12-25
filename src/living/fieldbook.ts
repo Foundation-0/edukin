@@ -18,24 +18,25 @@ import { renderMapPage, renderWonderingsPage, renderWondersPage } from '../curio
 import { QUESTIONS } from '../curiosity/questions'
 import { WONDERS } from '../curiosity/wonders'
 import { region } from '../land'
-import { clockText, dateText, skyAt } from './almanac'
+import { placeForPattern } from '../curiosity/asks'
+import { compassName, dateText } from './almanac'
 import { investigations, namedBy } from './investigations'
 import { claim, instruments, pending } from './kit'
+import { capital, ownText, placeText, readingText, whenText } from './readingwords'
 import { conclude, progress } from './patterns'
-import { closeIcon, compassName, esc, svg } from './skyview'
+import { closeIcon, esc, svg } from './skyview'
 import { inspectable, nearestInspectable } from './reach'
 import { specimen, specimenName, specimensOf } from './specimens'
 import { taxaOf, taxon } from './taxa'
-import { pagesFilled, sketchesPage } from '../play/sketchbook'
+import { pagesFilled, postcardBack, sketchesPage } from '../play/sketchbook'
 import { ALPHA } from '../flags'
 import { REACTIONS } from '../field/surfaces'
-import { FIELD_NAMES, PATTERNS, PATTERN_KEYS, REACTION_TAGS, LIVING_TAGS, isPattern, type PatternKey } from '../patterns/tags'
-import { byField, sightingLine, sightingTitle } from '../patterns/sightings'
+import { FIELD_NAMES, PATTERNS, PATTERN_KEYS, REACTION_TAGS, LIVING_TAGS, UNPAIRED, type PatternKey } from '../patterns/tags'
+import { byField, choicesFor, pairOf, readyPair, sightingLine, sightingTitle, sightingsOf, tryPair, type Sighting } from '../patterns/sightings'
+import { burst } from '../patterns/seen'
 import { sightingPicture } from '../patterns/pictures'
 import {
-  DAY,
   METRES_PER_UNIT,
-  YEAR_DAYS,
   type InstrumentId,
   type InvestigationId,
   type Living,
@@ -56,6 +57,10 @@ export interface BookHooks {
   reduced(): boolean
   /** Close the book and walk the hero to this specimen. */
   walkTo(s: Specimen): void
+  /** Close the book and walk the hero to this spot (a tool waiting to be found). */
+  goTo?(p: { x: number; y: number }): void
+  /** Ask an instrument's one question now, so it can go into the kit. */
+  calibrate?(id: InstrumentId): void
   /** Move the game clock on to this moment. */
   rest(until: Minutes): void
   /** Play a companion's evolution again (the book closes first). No rewards change. */
@@ -109,6 +114,8 @@ const KINDS: [SpecimenKind, string][] = [
 ]
 /** Readings listed at a time, and added by each press of "Show more". */
 const PAGE = 30
+/** Findings listed for one kind of thing before "Show more". */
+const FOUND = 5
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const links = (sources: Source[]) =>
   sources.length
@@ -120,98 +127,8 @@ const links = (sources: Source[]) =>
         .join('')}</ul></div>`
     : ''
 
-// ---------- words for readings ----------
-
-function whenText(t: Minutes, now: Minutes): string {
-  const [date, year] = dateText(t).split(', ')
-  const sameYear = Math.floor(t / DAY / YEAR_DAYS) === Math.floor(now / DAY / YEAR_DAYS)
-  return `${date}${sameYear ? '' : `, ${year}`}, ${clockText(t)}`
-}
-
-/** The specimen's name as the player knows it, and the part of the valley it stands in. */
-function placeText(r: Reading, living: Living): string {
-  const s = specimen(r.specimen)
-  return s ? `${specimenName(living, s)}, ${region(s)}` : taxon(r.taxon).unknown
-}
-
-/** A reading in plain words: the value with its unit, and the conditions that make it comparable. */
-function readingText(r: Reading, living: Living): { value: string; note: string } {
-  const x = r.extra ?? {},
-    name = taxon(r.taxon).common
-  switch (r.investigation) {
-    case 'tree-girth':
-      return {
-        value: `${r.value} cm`,
-        note: x.estimatedAge === undefined ? '' : `About ${x.estimatedAge} years old by girth`,
-      }
-    case 'tree-rings':
-      return {
-        value: plural(r.value, 'ring'),
-        note: x.thin ? `Thin rings ${String(x.thin).split(',').join(', ')} years ago` : 'No thin rings',
-      }
-    case 'tree-leaf':
-      return {
-        value: name,
-        note:
-          typeof x.waterDistance === 'number'
-            ? `Identified. ${x.waterDistance} m from the water`
-            : 'Identified',
-      }
-    case 'tree-height':
-      return {
-        value: `${r.value} ${r.unit}`,
-        note:
-          typeof x.stickShadow === 'number' && typeof x.treeShadow === 'number'
-            ? `Stick shadow ${x.stickShadow} m, tree shadow ${x.treeShadow} m`
-            : '',
-      }
-    case 'flower-look':
-    case 'fungus-look':
-      return { value: name, note: 'Identified' }
-    case 'shrub-fruit':
-      return { value: `${r.value} ${r.unit}`, note: r.value > 0 ? 'Ripe fruit counted' : 'No ripe fruit' }
-    case 'flower-visitors':
-      return {
-        value: `${r.value} visits in 30 s`,
-        note: `${x.temperature} °C, ${x.sunny ? 'in sunshine' : 'no direct Sun'}, ${windText(skyAt(r.t, living.seed).weather.windSpeed)}`,
-      }
-    case 'rock-look': {
-      // A look-alike that has not been tested has no family yet, so there is nothing to name.
-      const family = typeof x.family === 'string' && x.family ? capital(x.family) : null
-      if (r.value === 1)
-        return { value: name, note: family ? `Identified. ${family}, ${x.texture}` : String(x.texture ?? 'Identified') }
-      return { value: family ? `${family} rock` : 'Unknown rock', note: String(x.texture ?? '') }
-    }
-    case 'rock-scratch':
-      return { value: `${x.low} to ${x.high} Mohs`, note: 'Hardness bracket' }
-    case 'rock-acid':
-      return r.value
-        ? { value: 'Fizzes', note: 'Holds carbonate' }
-        : { value: 'No fizz', note: 'No carbonate found' }
-    case 'water-speed':
-      return {
-        value: `${r.value} m/s`,
-        note: `${x.bank === 'straight' ? 'Straight reach' : `${capital(String(x.bank))} bank`}, ${x.rain48} mm of rain in 48 h${typeof x.recent === 'number' ? `, ${x.recent} mm counted with newer rain first` : ''}`,
-      }
-    case 'air-temp':
-      return { value: `${r.value} °C`, note: `In the ${x.inSun ? 'Sun' : 'shade'}, ${x.altitude} m up` }
-    case 'shadow-bearing':
-      return {
-        value: `${r.value}°`,
-        note: `Shadow ${x.length} m long at ${clockText(Math.round(Number(x.hour) * 60))}`,
-      }
-    case 'stone-sight':
-      return { value: `${r.value}°`, note: `Sun at ${x.event}` }
-    default:
-      return { value: `${r.value} ${r.unit}`, note: '' }
-  }
-}
-/** The wind the way the game sees it: calm, a breeze, or strong enough to keep insects down (over 8 m/s). */
-const windText = (speed: number) =>
-  `${speed < 3 ? 'light wind' : speed <= 8 ? 'breezy' : 'strong wind'}, ${speed.toFixed(1)} m/s`
 const listOf = (items: string[]) =>
   items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
-const capital = (text: string) => (text ? text[0].toUpperCase() + text.slice(1) : text)
 
 // ---------- what the player knows ----------
 
@@ -230,14 +147,14 @@ function isKnown(living: Living, tx: Taxon, seen: Map<TaxonId, number>): boolean
 function nearest(id: TaxonId, g: Game): { s: Specimen; text: string } | null {
   const found = nearestInspectable(id, g.position)
   if (!found) return null
-  const best = found.s,
-    least = found.distance
-  const metres = Math.round(least * METRES_PER_UNIT)
+  return { s: found.s, text: wayTo(found.s, g) }
+}
+/** How far a thing is from the hero, which way, and in which part of the valley. */
+function wayTo(best: Specimen, g: Game): string {
+  const metres = Math.round(Math.hypot(best.x - g.position.x, best.y - g.position.y) * METRES_PER_UNIT)
   // North is up the map, so it is the negative y direction.
   const bearing = (Math.atan2(best.x - g.position.x, g.position.y - best.y) * 180) / Math.PI
-  const text =
-    metres < 3 ? 'Right beside you' : `${metres} m to the ${compassName(bearing)}, in ${region(best)}`
-  return { s: best, text }
+  return metres < 3 ? 'Right beside you' : `${metres} m to the ${compassName(bearing)}, in ${region(best)}`
 }
 
 // ---------- instrument pictures ----------
@@ -345,8 +262,19 @@ function kitIcon(id: InstrumentId): string {
 
 // ---------- the book ----------
 
-/** Opens the field book in a dialog panel, on the tab asked for. */
-export function openFieldbook(panel: HTMLElement, g: Game, hooks: BookHooks, tab: Tab = 'sketches'): void {
+/** The id of the first card on the Patterns page with a question the child can answer now, or null. */
+export function firstReady(g: Game): string | null {
+  const pair = readyPair(g)
+  if (pair) return `fb-pg-${pair.pattern}`
+  const p = g.living && progress(g.living).find((x) => !x.found && x.blocked === null)
+  return p ? `fb-pattern-${p.pattern.id}` : null
+}
+
+/**
+ * Opens the field book in a dialog panel, on the tab asked for. `at` is the id of the page or card to open it at: a
+ * pattern (`fb-pattern-one-sun`), a kind in the guide (`fb-taxon-oak`), or a wonder's postcard (`fb-postcard-rainbow`).
+ */
+export function openFieldbook(panel: HTMLElement, g: Game, hooks: BookHooks, tab: Tab = 'sketches', at?: string): void {
   panel.setAttribute('aria-label', 'Field book')
   const living = g.living
   const head = `<header class="panel-title">${icon('guide')}<h1>Field book</h1>
@@ -370,6 +298,11 @@ export function openFieldbook(panel: HTMLElement, g: Game, hooks: BookHooks, tab
     wrong: new Map<string, number[]>(),
     /** What the book last said about a question. */
     said: new Map<string, { ok: boolean; text: string }>(),
+    /** What it said back to each wrong idea, by question and choice, so every reply stays under its own idea. */
+    replies: new Map<string, string>(),
+    /** The postcards lying face down, and whether the older questions are shown. */
+    turned: new Set<string>(),
+    older: false,
   }
   panel.innerHTML = `${head}<div class="panel-body">
     <div class="fb-tabs" role="tablist" aria-label="Field book sections">${TABS.map(
@@ -436,7 +369,11 @@ export function openFieldbook(panel: HTMLElement, g: Game, hooks: BookHooks, tab
     const n = seen.get(id) ?? 0,
       // Only those someone can stand beside: the outer rows of the border forest are scenery.
       total = specimensOf('valley').filter((s) => s.taxon === id && inspectable(s)).length
-    const count = `<p class="fb-count">You have examined ${n} of the ${total} in the valley.</p>`
+    const count = ALPHA
+      ? n
+        ? `<p class="fb-count">You have looked closely at ${n === 1 ? 'one of these' : `${n} of these`}.</p>`
+        : ''
+      : `<p class="fb-count">You have examined ${n} of the ${total} in the valley.</p>`
     const backButton = `<button class="fb-back" data-act="back">${svg(ArrowLeft, 18)} All kinds</button>`
     if (!known) {
       const by = namedBy[tx.kind],
@@ -448,13 +385,14 @@ export function openFieldbook(panel: HTMLElement, g: Game, hooks: BookHooks, tab
       return `${backButton}
         <div class="fb-head unknown"><img class="pixel" alt="" src="${taxonIcon(id, false)}">
           <div><h2>${esc(tx.unknown)}</h2><p>You have not named this one yet.</p></div></div>
-        <p class="fb-how">${how}</p>${count}`
+        <p class="fb-how">${how}</p>${foundOut(id)}${count}`
     }
     const near = nearest(id, g)
     return `${backButton}
       <div class="fb-head"><img class="pixel" alt="" src="${taxonIcon(id, true)}">
         <div><h2>${esc(tx.common)}</h2>${tx.scientific ? `<em>${esc(tx.scientific)}</em>` : ''}
         <p>${esc(tx.summary)}</p></div></div>
+      ${foundOut(id)}
       <ul class="fb-facts">${tx.facts.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>
       ${count}
       ${
@@ -464,6 +402,49 @@ export function openFieldbook(panel: HTMLElement, g: Game, hooks: BookHooks, tab
           : ''
       }
       ${links(tx.sources)}`
+  }
+
+  /** What the child has measured on this kind of thing, in their own numbers, newest first. */
+  function foundOut(id: TaxonId): string {
+    const mine = book.readings.filter((r) => r.taxon === id).reverse()
+    if (!mine.length) return ''
+    // Two different answers to one question, side by side, ask the best question there is.
+    const text = (r: Reading) => ownText(r, book)
+    let two: [Reading, Reading] | undefined
+    for (const b of mine) {
+      // The newest, beside the earlier one that is most unlike it. Two that nearly agree leave nothing to ask about.
+      const gap = (r: Reading) => Math.abs(r.value - b.value) / Math.max(Math.abs(r.value), Math.abs(b.value), 1e-9)
+      const a = mine
+        .filter((r) => r.n < b.n && r.investigation === b.investigation && gap(r) > 0.05)
+        .sort((x, y) => gap(y) - gap(x))[0]
+      if (a) {
+        two = [a, b]
+        break
+      }
+    }
+    const face = (r: Reading) => `<img class="pixel" alt="" src="${kitIcon(investigations[r.investigation].instrument ?? 'lens')}">`
+    const cell = (r: Reading) => `<div>${face(r)}<b>${esc(text(r).value)}</b>${text(r).note ? `<span>${esc(text(r).note)}</span>` : ''}
+      <small>${esc(placeText(r, book))}<br>${whenText(r.t, book.t)}</small></div>`
+    const rest = mine.filter((r) => !two?.includes(r)),
+      listed = rest.slice(0, view.shown === PAGE ? FOUND : rest.length)
+    return `<section class="fb-mine"><h2>What you found out</h2>
+      ${
+        two
+          ? `<div class="fb-two"><p>${esc(investigations[two[0].investigation].title)}</p>${two.map(cell).join('')}
+          <strong>${two[0].specimen === two[1].specimen ? 'What changed?' : 'Why are they not the same?'}</strong></div>`
+          : ''
+      }
+      ${
+        listed.length
+          ? `<ul>${listed
+              .map(
+                (r) => `<li>${face(r)}<div><small>${esc(investigations[r.investigation].title)}</small><b>${esc(text(r).value)}</b>
+          ${text(r).note ? `<span>${esc(text(r).note)}</span>` : ''}<small>${esc(placeText(r, book))}, ${whenText(r.t, book.t)}</small></div></li>`,
+              )
+              .join('')}</ul>`
+          : ''
+      }
+      ${listed.length < rest.length ? '<button class="fb-back" data-act="more">Show more</button>' : ''}</section>`
   }
 
   // ----- readings -----
@@ -507,16 +488,16 @@ export function openFieldbook(panel: HTMLElement, g: Game, hooks: BookHooks, tab
 
   // ----- questions shared by patterns and the kit -----
   function question(key: string, ask: string, choices: readonly string[]): string {
-    const wrong = view.wrong.get(key) ?? [],
-      said = view.said.get(key)
+    const wrong = view.wrong.get(key) ?? []
     return `<p class="fb-question">${esc(ask)}</p>
       <div class="fb-choices">${choices
         .map(
           (c, i) =>
-            `<button data-act="answer" data-id="${key}" data-choice="${i}" ${wrong.includes(i) ? 'disabled' : ''}><span aria-hidden="true">${'ABC'[i]}</span>${esc(c)}</button>`,
+            `<button data-act="answer" data-id="${key}" data-choice="${i}" ${wrong.includes(i) ? 'disabled' : ''}><span aria-hidden="true">${'ABC'[i]}</span>${esc(c)}</button>${
+              wrong.includes(i) ? `<p class="fb-hint" role="status">${esc(view.replies.get(`${key}/${i}`) ?? '')}</p>` : ''
+            }`,
         )
-        .join('')}</div>
-      <p class="fb-hint" role="status">${said && !said.ok ? esc(said.text) : ''}</p>`
+        .join('')}</div>`
   }
 
   // ----- patterns -----
@@ -549,64 +530,90 @@ export function openFieldbook(panel: HTMLElement, g: Game, hooks: BookHooks, tab
       .join('')
     const c = pattern.conclusion
     const end = p.found
-      ? `${said?.ok ? `<p class="fb-won" role="status">${esc(said.text)}</p>` : ''}
+      ? `${said?.ok ? `<p class="fb-won" role="status">${ALPHA ? 'You worked it out!' : esc(said.text)}</p>` : ''}
         <div class="fb-explain"><b>${esc(c.choices[c.answer])}</b><p>${esc(c.why)}</p><p>${esc(pattern.reward)}</p></div>
         ${links(pattern.sources)}`
       : ready
         ? question(key, c.question, c.choices)
-        : `<p class="fb-blocked">${esc(p.blocked ?? '')}</p>`
+        : ALPHA
+          ? invitation(p)
+          : `<p class="fb-blocked">${esc(p.blocked ?? '')}</p>`
     return `<article class="fb-card${p.found ? ' found' : ready ? ' ready' : ''}" id="fb-${key.replace(':', '-')}" tabindex="-1">
       <header>${isEmerged(g, pattern.companion) ? portrait({ id: pattern.companion }) : `<span class="mb-silhouette">${portrait({ id: pattern.companion })}</span>`}<div><h2>${esc(pattern.title)}</h2>
         <small>${isEmerged(g, pattern.companion) ? `${species[pattern.companion].name} wants to know` : 'Someone in the valley wants to know'}</small></div>${badge}</header>
       <p class="fb-wonder">${esc(pattern.wonder)}</p>
       ${slots.trim() ? `<ol class="fb-slots">${slots}</ol>` : ''}
-      <p class="fb-fair"><b>Fair test</b> ${esc(pattern.fairness)}</p>
+      ${ALPHA ? '' : `<p class="fb-fair"><b>Fair test</b> ${esc(pattern.fairness)}</p>`}
       ${end}</article>`
   }
+  /** What to try next for a pattern, and the way there when a reading taken now would really fill the gap. */
+  function invitation(p: PatternProgress): string {
+    const place = p.next ? placeForPattern(book, p, g.position) : null
+    return `<div class="fb-invite"><p>${esc(p.next?.invite ?? p.blocked ?? '')}</p>${
+      place ? `<button class="action" data-act="go" data-id="${place.id}">Walk there</button><small>${esc(wayTo(place, g))}</small>` : ''
+    }</div>`
+  }
   // ----- pattern pages: one for each pattern the player has met, with a slot for each field it was seen in -----
-  const evidenceFor = (key: PatternKey) =>
-    progress(book).filter(
-      (p) => LIVING_TAGS[p.pattern.id].pattern === key && (p.found || p.blocked === null || p.filled.some(Boolean)),
-    )
-  function patternPage(key: PatternKey): string {
+  // What the child has measured for each. A few have a cause that is none of the patterns, so they stand by themselves.
+  const started = () => progress(book).filter((p) => p.found || p.blocked === null || p.filled.some(Boolean))
+  const pageOf = (p: PatternProgress) =>
+    UNPAIRED.has(`living:${p.pattern.id}`) ? null : LIVING_TAGS[p.pattern.id].pattern
+  /** `open`: the pair is still a question, so a reaction's line, which says why it happens, waits for the answer. */
+  const slotFigure = (s: Sighting, open = false) => `<figure class="pg-slot"><img class="pixel" alt="" src="${sightingPicture(s.source, s.field)}">
+          <b>${esc(sightingTitle(s))}</b><small>${esc(FIELD_NAMES[s.field])}${s.place ? `, ${esc(s.place)}` : ''}</small>
+          ${open && !/^(first|wonder):/.test(s.source) ? '' : `<p>${esc(sightingLine(s))}</p>`}</figure>`
+  function patternPage(key: PatternKey, evidence: PatternProgress[]): string {
     const def = PATTERNS[key],
-      slots = byField(g, key),
       linked = (g.linked ?? []).includes(key),
-      evidence = ALPHA ? evidenceFor(key) : []
-    const status = linked
-      ? ''
-      : slots.length >= 2
-        ? `<p class="pg-status">Seen in ${slots.length} fields. What is the same?</p>`
-        : slots.length === 1
-          ? '<p class="pg-status">Seen in 1 field. Where else?</p>'
-          : '<p class="pg-status">You are measuring something here. Where else might it happen?</p>'
-    return `<article class="fb-card pg${linked ? ' found' : ''}" id="fb-pg-${key}" tabindex="-1">
-      <header><div><h2>${esc(linked ? def.name : 'A pattern you are finding')}</h2></div>${
+      pair = linked ? null : pairOf(g, key),
+      // While the question is open only the two pictures it is about are on the page.
+      slots = pair ? [pair.a, pair.b] : byField(g, key)
+    const title = linked
+      ? def.name
+      : pair
+        ? `${sightingTitle(pair.a)} and ${sightingTitle(pair.b)}`
+        : // Named after the first picture on the page: a later one may be about something else as well.
+          `${sightingTitle(slots[0])}: where else?`
+    return `<article class="fb-card pg${linked ? ' found' : pair ? ' ready' : ''}" id="fb-pg-${key}" tabindex="-1">
+      <header><div><h2>${esc(title)}</h2></div>${
         linked ? `<span class="fb-badge found">${svg(Check, 14)} Same in two places</span>` : ''
       }</header>
-      ${
-        slots.length
-          ? `<div class="pg-slots">${slots
-              .map(
-                (s) => `<figure class="pg-slot"><img class="pixel" alt="" src="${sightingPicture(s.source, s.field)}">
-          <b>${esc(sightingTitle(s))}</b><small>${esc(FIELD_NAMES[s.field])}${s.place ? `, ${esc(s.place)}` : ''}</small>
-          <p>${esc(sightingLine(s))}</p></figure>`,
-              )
-              .join('')}</div>`
-          : ''
-      }
-      ${status}
+      <div class="pg-slots">${slots.map((s) => slotFigure(s, !!pair)).join('')}</div>
+      ${pair ? question(`pair:${key}`, 'What is the same?', choicesFor(key).map((c) => c.text)) : ''}
       ${linked ? `<div class="fb-explain"><b>What is the same</b><p>${esc(def.line)}</p></div>` : ''}
       ${evidence.length ? `<h3 class="pg-evidence">What you measured</h3>${evidence.map(patternCard).join('')}` : ''}</article>`
   }
+  /**
+   * The Patterns page: what can be answered now comes first, then what the child did most lately, then what they have
+   * worked out. A measured pattern sits on its shared pattern's page once that has been seen, else by itself.
+   */
   function patternPages(): string {
-    const keys = PATTERN_KEYS.filter((k) => byField(g, k).length || (ALPHA && evidenceFor(k).length)).sort((a, b) => {
-      const last = (k: PatternKey) => Math.max(0, ...(g.sightings ?? []).filter((s) => s.pattern === k).map((s) => s.t))
-      return last(b) - last(a)
-    })
-    if (!keys.length)
+    const mine = ALPHA ? started() : []
+    const isReady = (p: PatternProgress) => !p.found && p.blocked === null
+    const last = (list: PatternProgress[]) => Math.max(0, ...list.flatMap((p) => p.filled.map((r) => r?.t ?? 0)))
+    const entries: { rank: number; t: number; html: string }[] = []
+    for (const key of PATTERN_KEYS) {
+      const seen = sightingsOf(g, key)
+      if (!seen.length) continue
+      const evidence = mine.filter((p) => pageOf(p) === key).sort((a, b) => rank(a) - rank(b) || last([b]) - last([a]))
+      const linked = (g.linked ?? []).includes(key)
+      entries.push({
+        rank: (!linked && pairOf(g, key)) || evidence.some(isReady) ? 0 : linked ? 2 : 1,
+        t: Math.max(last(evidence), ...seen.map((s) => s.t)),
+        html: patternPage(key, evidence),
+      })
+    }
+    for (const p of mine) {
+      const key = pageOf(p)
+      if (key && sightingsOf(g, key).length) continue
+      entries.push({ rank: isReady(p) ? 0 : p.found ? 2 : 1, t: last([p]), html: patternCard(p) })
+    }
+    if (!entries.length)
       return `<p class="fb-empty">Nothing here yet. When you see the same thing happen in two different places, a page opens here.</p>`
-    return keys.map(patternPage).join('')
+    return entries
+      .sort((a, b) => a.rank - b.rank || b.t - a.t)
+      .map((e) => e.html)
+      .join('')
   }
   function patternsPage(): string {
     if (ALPHA) return patternPages()
@@ -739,7 +746,8 @@ export function openFieldbook(panel: HTMLElement, g: Game, hooks: BookHooks, tab
 
   // ----- drawing and input -----
   function counts() {
-    const ready = progress(book).filter((p) => !p.found && p.blocked === null).length
+    const pairs = PATTERN_KEYS.filter((k) => !(g.linked ?? []).includes(k) && pairOf(g, k)).length
+    const ready = pairs + progress(book).filter((p) => !p.found && p.blocked === null).length
     const waiting = pending(g).filter((id) => !book.kit.includes(id)).length
     const set = (id: Tab, n: number) => {
       const button = panel.querySelector<HTMLElement>(`#fb-tab-${id}`)
@@ -761,7 +769,7 @@ export function openFieldbook(panel: HTMLElement, g: Game, hooks: BookHooks, tab
     page.className = `fb-page fb-${view.tab}`
     page.innerHTML =
       view.tab === 'sketches'
-        ? sketchesPage(g) + grownCards()
+        ? sketchesPage(g, view) + grownCards()
         : view.tab === 'guide'
         ? view.detail
           ? detail(view.detail)
@@ -791,8 +799,27 @@ export function openFieldbook(panel: HTMLElement, g: Game, hooks: BookHooks, tab
     if (!keepScroll)
       target?.scrollIntoView({ block: 'nearest', behavior: hooks.reduced() ? 'auto' : 'smooth' })
   }
+  /** Brings one card to the top of the page and lights it for a moment, so the eye lands where the news is. */
+  function show(target: string) {
+    const el = panel.querySelector<HTMLElement>(`#${CSS.escape(target)}`)
+    if (!el) return
+    el.scrollIntoView({ block: 'start' })
+    el.focus({ preventScroll: true })
+    if (!hooks.reduced()) el.classList.add('is-lit')
+  }
   function answer(key: string, choice: number) {
     const [what, id] = key.split(':')
+    if (what === 'pair') {
+      const said = tryPair(g, id as PatternKey, choice)
+      if (said.right) {
+        hooks.chime('win')
+        hooks.persist()
+        burst(hooks.reduced())
+        draw()
+        return show(`fb-pg-${id}`)
+      }
+      return miss(key, choice, said.reply)
+    }
     const result =
       what === 'pattern'
         ? conclude(g, id as PatternProgress['pattern']['id'], choice)
@@ -802,12 +829,43 @@ export function openFieldbook(panel: HTMLElement, g: Game, hooks: BookHooks, tab
       hooks.chime('win')
       hooks.persist()
       draw(`#fb-${what}-${id}`)
-    } else {
-      view.wrong.set(key, [...(view.wrong.get(key) ?? []), choice])
-      hooks.chime('wrong')
-      // Stay on the question: move to the first choice still open.
-      draw(`[data-act="answer"][data-id="${key}"]:enabled`, true)
+    } else miss(key, choice, result.message)
+  }
+  /** A wrong idea gets its own reply, right under it, and the other ideas stay open. */
+  function miss(key: string, choice: number, reply: string) {
+    view.wrong.set(key, [...(view.wrong.get(key) ?? []), choice])
+    view.replies.set(`${key}/${choice}`, reply)
+    hooks.chime('wrong')
+    // Stay on the question: move to the first choice still open.
+    draw(`[data-act="answer"][data-id="${key}"]:enabled`, true)
+  }
+  /** Turns a wonder's postcard over in place. */
+  function turn(id: string) {
+    const card = panel.querySelector<HTMLElement>(`#fb-postcard-${id}`)
+    if (!card) return
+    hooks.chime('tap')
+    if (!view.turned.delete(id)) view.turned.add(id)
+    const swap = () => {
+      const down = view.turned.has(id)
+      card.classList.toggle('is-turned', down)
+      card.querySelector<HTMLElement>('.sk-face')!.hidden = down
+      const back = card.querySelector<HTMLElement>('.sk-reverse')!
+      back.hidden = !down
+      if (down) back.innerHTML = postcardBack(g, id as keyof typeof WONDERS)
+      const button = card.querySelector<HTMLButtonElement>('.sk-turn')!
+      button.setAttribute('aria-expanded', String(down))
+      button.textContent = down ? 'Turn it back' : 'Turn it over'
     }
+    if (hooks.reduced()) return swap()
+    // Edge on, the two sides trade places.
+    const half = { duration: 110, easing: 'ease-in' }
+    card.animate([{ transform: 'rotate(var(--tilt, 0deg))' }, { transform: 'scaleX(0)' }], half).finished.then(
+      () => {
+        swap()
+        card.animate([{ transform: 'scaleX(0)' }, { transform: 'none' }], { ...half, easing: 'ease-out' })
+      },
+      swap,
+    )
   }
   panel.onclick = (e) => {
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')
@@ -839,6 +897,23 @@ export function openFieldbook(panel: HTMLElement, g: Game, hooks: BookHooks, tab
         if (near) hooks.walkTo(near.s)
         return
       }
+      case 'go': {
+        const s = specimen(id)
+        if (s) hooks.walkTo(s)
+        return
+      }
+      case 'find':
+        return hooks.goTo?.({ x: Number(el.dataset.x), y: Number(el.dataset.y) })
+      case 'turn':
+        return turn(id)
+      case 'older':
+        view.older = true
+        return draw('.sk-ask:nth-of-type(3)', true)
+      case 'page':
+        hooks.chime('tap')
+        view.tab = 'patterns'
+        draw()
+        return show(id)
       case 'filter':
         view.filter = id as InvestigationId | 'all'
         view.shown = PAGE
@@ -871,5 +946,11 @@ export function openFieldbook(panel: HTMLElement, g: Game, hooks: BookHooks, tab
     hooks.chime('tap')
     draw(`#fb-tab-${view.tab}`)
   }
+  // Opened at one page: the kind it names, a postcard already turned over, or the card itself.
+  const [, what, id] = /^fb-(taxon|postcard)-(.+)$/.exec(at ?? '') ?? []
+  if (what === 'taxon' && view.tab === 'guide') view.detail = id as TaxonId
+  if (what === 'postcard') view.turned.add(id)
   draw()
+  const target = at ?? (view.tab === 'patterns' ? firstReady(g) : null)
+  if (target) show(target)
 }

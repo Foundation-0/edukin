@@ -65,6 +65,10 @@ img.pixel,
   cursor: crosshair;
   touch-action: none;
   outline: none;
+  /* Holding a finger down leads the hero: it never selects text or brings up a picture menu. */
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 #hud,
 #stage,
@@ -79,6 +83,17 @@ img.pixel,
 }
 #hud button {
   pointer-events: auto;
+}
+/*
+ * A child who sits with a friend and touches nothing has the valley to themselves. Only the look of the buttons goes:
+ * they can still be reached with the keys. Any touch takes the class away, and they are back at once. A finger on one that
+ * could not be seen does no more than that (`tooFaint` in src/main.ts). The
+ * arrow to a place far off goes with them: nobody has to be anywhere now.
+ */
+body.resting #hud,
+body.resting .valley-arrow {
+  opacity: 0;
+  transition: opacity 3s ease;
 }
 .frame {
   background: #23304b;
@@ -339,18 +354,41 @@ kbd {
   font-size: 26px;
   background: #253451;
   border: 2px solid var(--gold);
+  max-width: calc(100vw - 16px);
+}
+/* A long name on a narrow screen ends in dots, and the button stays on the screen. */
+.prompt .what {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .mobile {
   display: none;
 }
-#notice {
+/* Everything said over the valley has one home, above the buttons and the prompt: the line at the bottom, and the
+   chips to tap stacked on top of it. They share one column, so none of them can lie over another. */
+#says {
+  --floor: 124px;
   position: absolute;
-  bottom: 22%;
   left: 50%;
+  bottom: calc(var(--bottom) + var(--floor));
   transform: translateX(-50%);
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 10px;
+  width: min(92%, 680px);
+  pointer-events: none;
+  z-index: 9;
+}
+#says button {
+  pointer-events: auto;
+}
+#notice {
   text-align: center;
   width: max-content;
-  max-width: 92%;
+  max-width: 100%;
+  text-wrap: balance;
   background: var(--ink);
   border: 3px solid #f7db9e;
   color: var(--paper);
@@ -359,7 +397,6 @@ kbd {
   border-radius: 10px;
   pointer-events: none;
   box-shadow: 0 4px 0 #1c263a70;
-  z-index: 9;
 }
 #notice:empty {
   display: none;
@@ -562,13 +599,14 @@ kbd {
     padding: 7px 12px;
     min-height: 44px;
   }
-  /* Below the hero's feet, short, and a tap puts it away. */
+  /* Between the hero's feet and the kin plate, short, and a tap puts it away. */
+  #says {
+    --floor: 222px;
+  }
   #notice {
-    bottom: auto;
-    top: calc(50% + 70px);
     font-size: 20px;
     padding: 8px 14px;
-    max-width: 80%;
+    max-width: 94%;
     pointer-events: auto;
   }
 }
@@ -582,6 +620,9 @@ kbd {
   .goal,
   .tools {
     zoom: 0.8;
+  }
+  #says {
+    --floor: 92px;
   }
   #keys {
     bottom: 17px;
@@ -606,16 +647,23 @@ kbd {
   .goal {
     font-size: 16px;
   }
+  .prompt {
+    font-size: 19px;
+    gap: 6px;
+  }
 }
 @media (max-height: 690px) and (max-width: 610px) {
   .lead {
     zoom: 0.86;
   }
+  #says {
+    --floor: 188px;
+  }
   .controls {
     display: none;
   }
   #keys {
-    bottom: 145px;
+    bottom: 153px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -706,8 +754,38 @@ kbd {
   }
 }
 @media (max-height: 600px) and (min-width: 611px) and (max-width: 1030px) {
+  /* The button sits between the kin plate and the row of buttons, and what is said just above them, under the
+     explorer's feet. */
   #keys {
-    bottom: 98px;
+    bottom: 17px;
+  }
+  .prompt {
+    min-height: 44px;
+    max-width: calc(100vw - 400px);
+  }
+  #says {
+    --floor: 78px;
+    width: min(92%, 600px);
+  }
+  /* The full game has four buttons in that row and no room between, so its button sits above them. */
+  main:not(:has(.alpha)) {
+    #keys {
+      bottom: 98px;
+    }
+    .prompt {
+      max-width: calc(100vw - 16px);
+    }
+    #says {
+      --floor: 86px;
+    }
+    &:has(#keys .prompt) #says {
+      --floor: 138px;
+      width: min(100% - 244px, 600px);
+    }
+  }
+  #notice {
+    font-size: 21px;
+    padding: 8px 14px;
   }
 }
 @media (min-width: 611px) and (max-width: 700px) {
@@ -904,12 +982,7 @@ kbd {
   background: #ffecac;
 }
 .wonder-chip {
-  position: absolute;
-  bottom: 31%;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 8;
-  max-width: 92%;
+  max-width: 100%;
   min-height: 52px;
   padding: 10px 22px;
   border: 3px solid #f7db9e;
@@ -936,29 +1009,212 @@ kbd {
 .quiet .wonder-chip {
   animation: none;
 }
+/* From above, never up through the button under it. */
 @keyframes chip-in {
   from {
     opacity: 0;
-    transform: translateX(-50%) translateY(14px);
+    translate: 0 -14px;
   }
 }
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-height: 600px) {
   .wonder-chip {
     font-size: 20px;
     padding: 9px 16px;
-    bottom: 34%;
+  }
+}
+
+/* ---------- what the companion says and asks ---------- */
+/* Heard by a screen reader. The same words are in the bubble over the kin (src/art/shows.ts). */
+#kin-says {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* In the field book, under a first time: what the child has worked out about it since. */
+.sk-card .sk-know {
+  color: #2f6a58;
+}
+/* The kin asks why: its question and three answers along the foot of the screen. The valley goes on above. */
+#kin-choices {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--bottom) + 116px);
+  transform: translateX(-50%);
+  z-index: 10;
+  width: min(94%, 940px);
+  box-sizing: border-box;
+  animation: chip-in 0.35s ease-out;
+}
+/* A card is read first. The world waits behind it, and so does the question. */
+#kin-choices[hidden],
+main:has(#overlay:not([hidden])) #kin-choices,
+body:has(> .seen) #kin-choices {
+  display: none;
+}
+.kin-top {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+/* Beside the question one sees the valley, and a tap there is for it. A near miss between two answers is not. */
+#kin-choices {
+  pointer-events: none;
+}
+.kin-top > *,
+.kin-answers {
+  pointer-events: auto;
+}
+.kin-later {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 4px 14px;
+  border: 3px solid var(--ink);
+  border-radius: 18px;
+  background: #fff3cf;
+  color: #2a3554;
+  font: 400 20px/1 var(--display);
+  cursor: pointer;
+}
+.kin-later:focus-visible {
+  outline: 4px solid #fff;
+}
+#kin-asks {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 6px 18px 7px;
+  border: 3px solid var(--ink);
+  border-radius: 18px;
+  background: #fff7e0;
+  color: #2a3554;
+  font: 400 24px/1.1 var(--display);
+  text-align: center;
+  text-wrap: balance;
+}
+.kin-answers {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 420px);
+  justify-content: center;
+  gap: 10px;
+}
+.kin-answers button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 8px 14px;
+  border: 3px solid #f7db9e;
+  border-radius: 18px;
+  background: #2f6a58;
+  color: #fff8e4;
+  font: 400 21px/1.1 var(--display);
+  text-align: left;
+  box-shadow: 0 4px 0 #1c263a70;
+  cursor: pointer;
+}
+.kin-answers button:hover,
+.kin-answers button:focus-visible {
+  background: #3a8069;
+}
+.kin-answers button:focus-visible {
+  outline: 4px solid #fff;
+}
+.kin-answers button:active {
+  transform: translateY(2px);
+}
+.kin-answers kbd {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #f7db9e;
+  color: #2a3554;
+  font: 400 20px/28px var(--display);
+  text-align: center;
+}
+.quiet #kin-choices {
+  animation: none;
+}
+/* While the question is open, what else is said stands on top of the answers. */
+main:has(#kin-choices:not([hidden])) #says {
+  bottom: calc(var(--answers, 0px) + 10px);
+}
+/* The big chip of a kin ready to grow would lie over the kin and the choices. A tap on the kin itself does the same. */
+main:has(#kin-choices:not([hidden])) .evolve-chip {
+  visibility: hidden;
+}
+/* One thing at a time: the small chips and notes wait until the kin has said its sentence. */
+body.kin-talking #says,
+body.kin-talking .evolve-chip,
+body.kin-showing .goal,
+body.kin-showing .chips,
+body.kin-showing .valley-arrow {
+  visibility: hidden;
+}
+@media (max-width: 760px) {
+  /* On a narrow screen the sky dial hangs low enough to lie over the bubble. */
+  body.kin-showing #hud .dial {
+    visibility: hidden;
+  }
+  .kin-answers {
+    grid-auto-flow: row;
+    grid-auto-columns: minmax(0, 1fr);
+    justify-content: stretch;
+    gap: 7px;
+  }
+  .kin-answers button {
+    min-height: 48px;
+    padding: 5px 12px;
+    border-radius: 16px;
+    font-size: 20px;
+  }
+  #kin-asks {
+    font-size: 22px;
+  }
+  .kin-top {
+    align-items: end;
+    margin-bottom: 7px;
+  }
+}
+/* On a phone the question has the foot of the screen to itself, so that the kin and the explorer stay in sight. */
+@media (max-width: 760px), (max-height: 600px) {
+  #kin-choices {
+    bottom: 10px;
+  }
+  main:has(#kin-choices:not([hidden])) :is(.lead, .dock, #keys) {
+    visibility: hidden;
+  }
+}
+/* Held sideways, the answers stand side by side. */
+@media (max-height: 600px) and (min-width: 611px) {
+  .kin-answers {
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 300px);
+    justify-content: center;
+  }
+  .kin-answers button {
+    min-height: 60px;
+    padding: 5px 11px;
+    font-size: 18px;
+  }
+}
+@media (pointer: coarse) {
+  .kin-answers kbd {
+    display: none;
   }
 }
 
 /* ---------- the evolution moment ---------- */
 .evolve-chip {
-  position: absolute;
-  bottom: 20%;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 9;
   width: max-content;
-  max-width: 92%;
+  max-width: 100%;
   min-height: 64px;
   padding: 12px 28px;
   border: 4px solid #fff3b0;
@@ -988,17 +1244,15 @@ kbd {
       0 0 44px #fff3b0;
   }
 }
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-height: 600px) {
   .evolve-chip {
-    width: 92%;
     font-size: 23px;
     padding: 10px 18px;
-    bottom: 24%;
   }
 }
 /* While a companion changes the screen belongs to it: the controls step back. */
 body.evolving #hud,
-body.evolving #notice {
+body.evolving #says {
   opacity: 0;
   transition: opacity 0.5s ease;
   pointer-events: none;
@@ -1144,6 +1398,27 @@ body.evolving #notice {
 .evo-line {
   margin: 0 0 8px;
 }
+.evo-told {
+  display: grid;
+  gap: 5px;
+  margin-bottom: 10px;
+  padding: 9px 14px;
+  border-radius: 10px;
+  background: #e9f1da;
+  text-align: left;
+}
+.evo-told small {
+  color: #2a6a50;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.evo-close {
+  margin: 0 0 10px;
+}
+.evolve-card .panel-body > .evo-close {
+  font: 400 26px/1.1 var(--display);
+}
 .evo-learned {
   text-align: left;
   background: #f1dfa9;
@@ -1209,6 +1484,10 @@ body.evolving #notice {
   }
 }
 .airship-chip {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 8;
   /* Up under the top bar, clear of the hero, the other chips and the notice. */
   top: calc(var(--top, 12px) + 100px);
   bottom: auto;
@@ -1318,6 +1597,10 @@ main:has(#overlay:not([hidden])) #keys {
   pointer-events: none;
   transform: translate(-50%, -110%);
   filter: drop-shadow(0 3px 0 rgba(24, 32, 44, 0.28));
+}
+/* A page that is open has the screen to itself. The sketch lands behind it all the same. */
+body:has(#overlay:not([hidden])) .sketch-flyer {
+  visibility: hidden;
 }
 #hud .book-link.just-sketched {
   animation: sketch-landed 0.9s ease-out;
@@ -1454,6 +1737,21 @@ main:has(#overlay:not([hidden])) #keys {
   border: 2px solid #131d33;
   color: #fff8df;
 }
+/* The hero is on the way there: the arrow walks along until it is time. */
+.prompt.going svg:last-child {
+  animation: prompt-going 0.7s steps(3) infinite;
+}
+@keyframes prompt-going {
+  from {
+    transform: translateX(-3px);
+  }
+  to {
+    transform: translateX(3px);
+  }
+}
+.quiet .prompt.going svg:last-child {
+  animation: none;
+}
 .prompt .tap {
   font: inherit;
   color: var(--gold);
@@ -1505,11 +1803,12 @@ main:has(#overlay:not([hidden])) #keys {
 @media (max-width: 610px) {
   /* The sky dial is a small face under the tools, not a wide card. */
   #hud .dial {
-    padding: 3px 4px;
+    padding: 2px 3px;
   }
+  /* One dot of the picture to one of the screen, so the numbers of the clock keep their shape. */
   .dial canvas {
-    width: 72px;
-    height: 36px;
+    width: 78px;
+    height: 38px;
   }
   /* The place name shows in full for two seconds, then shrinks to the pin. */
   .place #region {
@@ -1542,5 +1841,61 @@ main:has(#overlay:not([hidden])) #keys {
   }
   .lead-name {
     font-size: 24px;
+  }
+}
+
+/* The calm screen has no Roadmap button, so the way to Skybound sits next to the tools and not a button's width off. */
+@media (min-width: 961px) {
+  #hud.alpha .sky-link {
+    right: calc(var(--margin) + 54px * 2 + 12px * 2);
+  }
+}
+/* Fingers: nothing along the top is smaller than 44 px, whatever the shape of the screen. */
+@media (pointer: coarse) {
+  #hud .tool,
+  #hud .place,
+  #hud .goal,
+  #hud .book-link,
+  #hud .sky-link {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+@media (pointer: coarse) and (max-height: 600px) and (min-width: 611px) {
+  /* A phone on its side: smaller words, not smaller buttons. */
+  .place,
+  .goal,
+  .tools {
+    zoom: 1;
+  }
+  #hud .tool {
+    width: 44px;
+    height: 44px;
+  }
+  #hud .place {
+    font-size: 23px;
+    padding: 4px 13px 4px 9px;
+  }
+  #hud .goal {
+    font-size: 17px;
+    padding: 4px 11px;
+  }
+  #hud .sky-link {
+    top: calc(var(--top) + 52px);
+  }
+}
+/* A tablet or a small window: the keys sit above the kin plate there, so the line sits above the keys. */
+@media (min-width: 611px) and (max-width: 1180px) and (min-height: 601px) {
+  #says {
+    --floor: 180px;
+  }
+}
+/* A short phone has no room to spare: while a line is being said, the arrow and the chips wait until it is read. */
+@media (max-height: 690px) {
+  #notice:not(:empty) ~ button {
+    display: none;
+  }
+  main:has(#notice:not(:empty)) .valley-arrow {
+    visibility: hidden;
   }
 }

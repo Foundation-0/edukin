@@ -51,3 +51,54 @@ jobs:
             ${{ runner.temp }}/playwright-artifacts/
             test-results/
           if-no-files-found: ignore
+
+  # The physics, the walk, the touch, the lines and buttons and the friends, on a desktop and a phone side by side.
+  valley:
+    name: valley (${{ matrix.screen }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - screen: desktop
+            mobile: ''
+          - screen: phone
+            mobile: '1'
+    env:
+      BASE_URL: http://127.0.0.1:5173/valley/
+      MOBILE: ${{ matrix.mobile }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Start the dev server
+        run: |
+          npm run dev -- --host 127.0.0.1 --port 5173 > "${{ runner.temp }}/vite.log" 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:5173/valley/ > /dev/null && exit 0; sleep 1; done
+          cat "${{ runner.temp }}/vite.log"; exit 1
+      - run: npm run physics
+      - run: npm run walk
+      - run: npm run motion
+      - run: npm run hand
+      - run: npm run hands
+      - run: npm run shows
+      - run: npm run kin
+      - run: npm run frame
+      - run: npm run arc
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: valley-browser-failure-${{ matrix.screen }}
+          path: |
+            ${{ runner.temp }}/playwright-artifacts/
+            test-results/
+          if-no-files-found: ignore

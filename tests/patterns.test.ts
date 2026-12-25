@@ -16,6 +16,7 @@ import {
   PATTERNS,
   PATTERN_KEYS,
   REACTION_TAGS,
+  UNPAIRED,
   WONDER_TAGS,
   allTags,
   fieldLens,
@@ -24,19 +25,36 @@ import {
   patternInvariant,
   patternInvariants,
   tagOf,
+  UNTAGGED,
+  thingOf,
 } from '../src/patterns/tags'
 import { EDUMON_INVARIANT_IDS, getFeynmanTeachBackTriggerForEvent, listEdumonFeynmanTeachBackTriggers } from '../src/backend/edumon-bridge'
-import { restoreLinked, restoreSightings } from '../src/patterns/save'
-import { APART, byField, choicesFor, link, readyPair, recordSightings, sightingsOf } from '../src/patterns/sightings'
+import { SHOW_IDS } from '../src/physics/shows'
+import { restoreLinked, restoreSightings, tagOfSource } from '../src/patterns/save'
+import {
+  APART,
+  byField,
+  choicesFor,
+  link,
+  readyPair,
+  recordSightings,
+  sightingLine,
+  sightingTitle,
+  sightingsOf,
+  tryPair,
+} from '../src/patterns/sightings'
 import { ids as companionIds } from '../src/game'
 import { lessons } from '../src/lessons'
 import { origins } from '../src/origin-rules'
 
 const keysOf = (o: object) => Object.keys(o).sort()
 
-test('every reaction, first time, wonder, living pattern, calm need and valley event has a tag', () => {
+test('every reaction, wonder, living pattern, calm need and valley event has a tag, and every first time that shows a pattern', () => {
   assert.deepEqual(keysOf(REACTION_TAGS), keysOf(REACTIONS))
-  assert.deepEqual(keysOf(FIRST_TAGS), keysOf(FIRSTS))
+  // Tagged plus untagged is every first time. Some of them (a friend that remembers what it was told) show none of the
+  // patterns, and a tag would claim a likeness that is not there. Each is in one list or the other, never in both.
+  assert.deepEqual([...Object.keys(FIRST_TAGS), ...UNTAGGED].sort(), keysOf(FIRSTS))
+  for (const id of UNTAGGED) assert.equal(tagOf('first', id), null, id)
   assert.deepEqual(keysOf(WONDER_TAGS), keysOf(WONDERS))
   assert.deepEqual(keysOf(LIVING_TAGS), keysOf(living))
   assert.deepEqual(keysOf(NEED_TAGS), ['coldwet', 'fog', 'fright', 'hot', 'mud'])
@@ -119,6 +137,27 @@ test('a kin explained a reaction: it counts as a sighting, read structurally', (
   recordSightings(g, 'Reed Pond')
   assert.deepEqual(g.sightings!.map((s) => s.source), ['told:pip:steam'])
   assert.equal(g.sightings![0].pattern, 'states-change')
+})
+
+test('a show explained to a kin is a sighting of its pattern, with a title, a sentence and a sketch of its own', () => {
+  const g = fixture()
+  ;(g as { explained?: unknown }).explained = SHOW_IDS.map((id, i) => ({ kin: 'pip', id, line: 'It went that way.', t: 50 + i }))
+  recordSightings(g, 'Sunleaf Meadow')
+  assert.deepEqual(
+    g.sightings!.map((s) => [s.source, s.pattern, s.field]),
+    [
+      ['told:pip:show-downwind', 'wind-carries', 'air'],
+      ['told:pip:show-lee', 'wind-carries', 'plants'],
+      ['told:pip:show-rise', 'heat-hot-to-cold', 'air'],
+      ['told:pip:show-outside', 'difference-moves', 'water'],
+    ],
+  )
+  assert.deepEqual(restoreSightings(g.sightings), g.sightings, 'and it survives a save')
+  for (const s of g.sightings!) {
+    assert.ok(!sightingTitle(s).includes('show-'), sightingTitle(s))
+    assert.ok(sightingLine(s).length > 10)
+  }
+  assert.equal(tagOfSource('told:pip:show-nothing'), null)
 })
 
 test('a pattern seen in a second field is ready; the same field twice is not', () => {
@@ -213,6 +252,71 @@ test('sightings and links survive a save and load, and damaged ones are dropped'
   const clean = loadGame(s)!
   assert.equal(clean.sightings, undefined)
   assert.equal(clean.linked, undefined)
+})
+
+test('a clock that shuts in the wet is not living where its needs are met, so it is never paired with a friend', () => {
+  const g = fixture()
+  g.play = { blown: {}, sown: [], firsts: { 'first-friend': 100 }, tally: {} }
+  recordSightings(g, 'Sunleaf Meadow')
+  g.play.firsts['first-damp'] = 400
+  recordSightings(g, 'Willow Banks')
+  assert.deepEqual(g.sightings!.map((s) => s.source), ['first:first-friend'])
+  assert.equal(readyPair(g), null)
+  // Three measured patterns stand on another cause than the one they sit by, so they are kept out as well.
+  for (const id of ['cooler-ridge', 'fizzing-stone', 'thunder-distance']) assert.ok(UNPAIRED.has('living:' + id), id)
+})
+
+test('the same thing seen twice is not a pair: a dandelion seed is one thing in the meadow and by the river', () => {
+  const g = fixture()
+  g.play = { blown: {}, sown: [], firsts: { 'first-puff': 100 }, tally: {} }
+  recordSightings(g, 'Sunleaf Meadow')
+  g.play.firsts['first-far'] = 400
+  recordSightings(g, 'Willow Banks')
+  assert.equal(thingOf('first:first-puff'), thingOf('first:first-far'))
+  assert.equal(readyPair(g), null, 'seeds and seeds')
+  g.play.firsts['first-shake'] = 500
+  recordSightings(g, 'Reed Pond')
+  const pair = readyPair(g)!
+  assert.equal(pair.pattern, 'wind-carries')
+  assert.notEqual(thingOf(pair.a.source), thingOf(pair.b.source), 'seeds and leaves')
+})
+
+test('a story told to a kin is the thing it tells of, not a second thing', () => {
+  assert.equal(thingOf('told:pip:steam'), thingOf('reaction:steam'))
+  assert.notEqual(thingOf('reaction:drift'), thingOf('reaction:steam'))
+  // The seeds a kin lets go in a show of its own are the dandelion seeds the child has blown.
+  for (const id of ['show-downwind', 'show-lee']) assert.equal(thingOf('told:pip:' + id), thingOf('first:first-puff'), id)
+  assert.equal(thingOf('told:pip:show-outside'), thingOf('show:show-outside'))
+  assert.notEqual(thingOf('told:pip:show-outside'), thingOf('told:pip:show-lee'))
+})
+
+test('every wrong idea gets its own short reply, which tests the idea and does not hand over the answer', () => {
+  const seen = new Set<string>()
+  for (const p of PATTERN_KEYS)
+    for (const c of choicesFor(p)) {
+      if (c.right) {
+        assert.equal(c.reply, '')
+        continue
+      }
+      assert.ok(!seen.has(c.reply), 'its own words: ' + c.reply)
+      seen.add(c.reply)
+      const n = c.reply.split(/[.?!](?:\s|$)/).filter(Boolean).length
+      assert.ok(n >= 1 && n <= 3 && c.reply.length > 20 && c.reply.length <= 170, c.reply)
+      assert.ok(!c.reply.toLowerCase().includes(PATTERNS[p].name.toLowerCase()), 'gives it away: ' + c.reply)
+      assert.doesNotMatch(c.reply, /not quite|wrong|does not fit|—/i)
+    }
+})
+
+test('picking an idea: a wrong one replies and links nothing, the right one links', () => {
+  const g = fixture()
+  const c = choicesFor('wind-carries')
+  const wrong = c.findIndex((x) => !x.right),
+    right = c.findIndex((x) => x.right)
+  assert.equal(tryPair(g, 'wind-carries', wrong).reply, c[wrong].reply)
+  assert.equal(g.linked, undefined)
+  assert.equal(tryPair(g, 'wind-carries', 9).right, false, 'no such idea')
+  assert.equal(tryPair(g, 'wind-carries', right).right, true)
+  assert.deepEqual(g.linked, ['wind-carries'])
 })
 
 // ---- Plain words in every prompt the player can see -----------------------------------------------------------------

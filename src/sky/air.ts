@@ -121,8 +121,10 @@ export interface Puff {
   rx: number
   ry: number
 }
+// The first one lies below the gap between the lower docks, not in it: the way from Bellwater to Lantern Peak stays
+// clear, and a child who wants to know what a cloud is like inside can dive into it.
 export const puffs: Puff[] = [
-  { x: 8, y: 58, rx: 48, ry: 20 },
+  { x: 16, y: 158, rx: 52, ry: 20 },
   { x: 28, y: -168, rx: 58, ry: 22 },
   { x: -262, y: 6, rx: 50, ry: 20 },
   { x: 268, y: 168, rx: 52, ry: 20 },
@@ -133,6 +135,12 @@ export function cloudDepth(x: number, y: number) {
   for (const p of puffs) best = Math.max(best, 1 - Math.hypot((x - p.x) / p.rx, (y - p.y) / p.ry))
   return clamp(best * 1.6, 0, 1)
 }
+
+/**
+ * How misty the view gets after `seconds` inside a cloud. It is thickest on the way in and then thins, so a ship that
+ * stays there can still be seen and steered.
+ */
+export const cloudMist = (depth: number, seconds: number) => depth * 0.8 * (0.45 + 0.55 * Math.exp(-seconds / 1.5))
 
 // ---- Rainbow ---------------------------------------------------------------------------------------------
 // The primary bow is a circle of angular radius 42 degrees about the antisolar point, the spot exactly

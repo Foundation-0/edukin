@@ -15,8 +15,11 @@
   white-space: nowrap;
   box-shadow: 0 2px 0 rgba(22, 32, 58, 0.5);
 }
-.valley-arrow[hidden],
-.in-moment .valley-arrow {
+.valley-arrow[hidden] {
+  display: none;
+}
+/* The airship is up. #skybound is in the page only while it flies, and the arrow points at places in the valley. */
+body:has(#skybound) .valley-arrow {
   display: none;
 }
 /* A full panel or card is open (field book, journal, kin card, a wonder card, "Seen this before"): the pointer waits.
@@ -29,9 +32,10 @@ body:has(.seen:not(.seen-peek)) .valley-arrow {
   display: block;
   width: 0;
   height: 0;
-  border-left: 16px solid #e8602a;
-  border-top: 10px solid transparent;
-  border-bottom: 10px solid transparent;
+  /* Clearly longer than wide, so that it is plain which corner is the point. */
+  border-left: 20px solid #e8602a;
+  border-top: 7px solid transparent;
+  border-bottom: 7px solid transparent;
   filter: drop-shadow(0 0 0 #16203a);
 }
 .valley-arrow[data-kind^='trail'] i {

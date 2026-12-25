@@ -1,12 +1,27 @@
 // The play of Afield: kin that carry warmth and water about the valley, and what the valley does in answer.
 // No drawing and no input devices here. `stepGame` is told what the player is doing and what the weather is,
 // moves warmth and water by the rules in rules.ts, and reports what happened so it can be shown and heard.
-import { KNACKS, WONDER_ORDER, type KinId, type KnackId, type WonderId } from './content'
+import { KNACKS, WONDER_ORDER, WONDERS, type KinId, type KnackId, type WonderId } from './content'
 import type { Vec3 } from './gl/math'
+import {
+  APART,
+  ASK_WITHIN,
+  FEEL,
+  LEFT,
+  LEFT_FOR,
+  newGuess,
+  shadeOf,
+  sideOf,
+  sunny,
+  sunPair,
+  type Guess,
+  type Shade,
+} from './guess'
 import type { Follower, Hero } from './play'
 import {
   CUP,
   drying,
+  LATENT,
   lively,
   pour,
   rising,
@@ -38,7 +53,9 @@ export interface Rock {
   body: Body
   /** Pots carried off by drying since water was last poured on it while it was hot. */
   dried: number
-  /** A fire is kept burning against it: the temperature the fire holds it near. */
+  /** How warm it was as the last drop landed on it: only what it loses after that is the drying's own work. */
+  poured?: number
+  /** Warm water rises out of the ground against it: how warm that water is. */
   fed?: number
 }
 /** A patch of ground that has been wetted or warmed. */
@@ -76,9 +93,17 @@ export interface Game {
   wonders: Partial<Record<WonderId, 'open' | 'told'>>
   knacks: KnackId[]
   /** The hug going on now: who with, and the pots gained and lost so far. */
-  hug: { body?: Body; gained: number; lost: number }
-  /** Sunlit rocks felt today: the temperature of the last dark one and the last pale one. */
-  felt: { dark?: number; pale?: number }
+  hug: { body?: Body; gained: number; lost: number; held: number }
+  /**
+   * The stone Cindrift hugged last and what it got from it, over all its hugs of that one, and what it has given away
+   * to stones since it last got any warmth.
+   */
+  stone: { body?: Body; got: number; gave: number }
+  /** Sunlit rocks felt lately: how warm the last dark one and the last pale one were, and how many seconds ago. */
+  felt: Partial<Record<Shade, { temp: number; ago: number }>>
+  /** Two rocks in one Sun that Cindrift has asked about, and whether it has asked on this visit. */
+  guess?: Guess
+  asked: boolean
   /** Seconds spent being carried up by rising air, and seconds with a rainbow in view. */
   soared: number
   bowed: number
@@ -96,6 +121,11 @@ export type Happening =
   | { kind: 'wisp'; at: Vec3 }
   | { kind: 'wonder'; id: WonderId }
   | { kind: 'join'; id: KinId }
+  /** Two rocks in one Sun: Cindrift asks which is warmer, then says what the first one it was taken to feels like. */
+  | { kind: 'ask' }
+  | { kind: 'felt'; temp: number }
+  /** Both have been felt and there was no difference to speak of (a cloud came, or one was hugged cool). */
+  | { kind: 'alike' }
 
 export type Aim =
   | { kind: 'rock'; rock: Rock; body: Body; at: Vec3; name: string }
@@ -109,13 +139,18 @@ export const REACH = 50,
   FILL = 2.4,
   POUR = 1.1,
   /** A kin that takes its warmth from outside will follow once it is this warm. */
-  JOINS_AT = 17
+  JOINS_AT = 17,
+  /** Seconds after which a rock felt earlier no longer counts as "just now": the Sun has moved on. */
+  FELT_FOR = 180
 
 const KIN_BODY: Record<KinId, () => Body> = {
   // Pale coats: on their own the kin take in little of the Sun, so their warmth has to come from somewhere.
   ember: () => ({ temp: 9, mass: 6, dark: 0.25, wet: 0, bare: 0.35 }),
   dew: () => ({ temp: 9, mass: 5, dark: 0.2, wet: 0, bare: 0.35 }),
 }
+
+/** What dries off can be seen as a wisp only where it is warm and the air over it is a good deal cooler. */
+const steams = (b: Body, air: Air) => drying(b, air) > 0.04 && b.temp > air.air + 8
 
 export const newKin = (id: KinId, x: number, z: number, joined: boolean): Kin => ({
   id,
@@ -137,15 +172,19 @@ export interface RockSource {
   /** Half its width on the map, in units. */
   half: number
 }
-/** A ring of stones with a fire kept burning in it. The fire holds the stones near `fed` degrees. */
-export const newHearth = (x: number, y: number, z: number, fed = 48): Rock => ({
-  id: 'hearth',
-  name: 'hearth stones',
+/**
+ * A ring of stones round a small warm spring. The water was warmed deep underground and comes up at `fed` degrees, day
+ * and night. That is a little above a warm bath, and the stones round it rest a few degrees below.
+ */
+export const newSpring = (x: number, y: number, z: number, fed = 42): Rock => ({
+  id: 'spring',
+  name: 'spring stones',
   x,
   y,
   z,
   tall: 9,
-  body: { temp: fed, mass: 30, dark: 0.6, wet: 0, shaded: true },
+  // Where they have come to rest long before anybody is there to feel them.
+  body: { temp: fed - 4, mass: 30, dark: 0.6, wet: 0, shaded: true },
   dried: 0,
   fed,
 })
@@ -180,8 +219,10 @@ export const newGame = (kin: Kin[], rocks: Rock[]): Game => ({
   mists: [],
   wonders: {},
   knacks: [],
-  hug: { gained: 0, lost: 0 },
+  hug: { gained: 0, lost: 0, held: 0 },
+  stone: { got: 0, gave: 0 },
   felt: {},
+  asked: false,
   soared: 0,
   bowed: 0,
   due: 0,
@@ -195,9 +236,21 @@ export const leadOf = (g: Game): Kin | undefined => {
 /** Wonders the kin are waiting to talk about, in the order they bring them up. */
 export const waiting = (g: Game): WonderId[] => WONDER_ORDER.filter((id) => g.wonders[id] === 'open')
 
+/**
+ * Which question a talk is about. The kin that was tapped is heard first (`who`); then the question just asked out
+ * loud (`fresh`); then whatever the leading kin is waiting to ask; then the oldest.
+ */
+export function nextTalk(g: Game, who?: KinId, fresh?: WonderId): WonderId | undefined {
+  const open = waiting(g),
+    of = (id: KinId | undefined) => open.find((w) => WONDERS[w].kin === id)
+  if (who) return of(who)
+  return fresh && open.includes(fresh) ? fresh : (of(leadOf(g)?.id) ?? open[0])
+}
+
 /** The talk is done: the wonder is settled and the kin has its knack. */
 export function settle(g: Game, id: WonderId, knack: KnackId) {
   g.wonders[id] = 'told'
+  if (id === 'dark-warms') g.guess = undefined
   if (!has(g, knack)) g.knacks.push(knack)
   const ember = g.kin.find((k) => k.id === 'ember')
   if (knack === 'soot-coat' && ember) ember.body.dark = 0.95
@@ -291,6 +344,44 @@ function open(g: Game, id: WonderId, out: Happening[]) {
   out.push({ kind: 'wonder', id })
 }
 
+/** Cindrift notices a dark and a pale rock in one Sun and asks which is warmer; walking right away ends it. */
+function wonderWhich(g: Game, hero: Hero, lead: Kin | undefined, air: Air, dt: number, out: Happening[]) {
+  const q = g.guess
+  if (q) {
+    const far = Math.min(
+      Math.hypot(q.dark.x - hero.x, q.dark.z - hero.z),
+      Math.hypot(q.pale.x - hero.x, q.pale.z - hero.z),
+    )
+    q.away = far > LEFT ? q.away + dt : 0
+    if (q.away > LEFT_FOR) g.guess = undefined
+    return
+  }
+  if (g.asked || g.wonders['warmth-moves'] !== 'told' || g.wonders['dark-warms']) return
+  if (lead?.id !== 'ember' || !hero.grounded) return
+  // One of the two hugged a moment ago would give it away.
+  if (g.felt.dark || g.felt.pale) return
+  const pair = sunPair(g.rocks, air, hero, ASK_WITHIN)
+  if (!pair) return
+  g.guess = newGuess(pair)
+  g.asked = true
+  out.push({ kind: 'ask' })
+}
+
+/** A rock has been held long enough to know how warm it is. */
+function feltRock(g: Game, r: Rock, out: Happening[]) {
+  const q = g.guess,
+    side = sideOf(q, r),
+    { dark, pale } = side && q ? q.felt : { dark: g.felt.dark?.temp, pale: g.felt.pale?.temp }
+  if (!shadeOf(r)) return
+  if (dark !== undefined && pale !== undefined) {
+    if (dark - pale >= APART) open(g, 'dark-warms', out)
+    else if (side) {
+      out.push({ kind: 'alike' })
+      g.guess = undefined
+    }
+  } else if (side) out.push({ kind: 'felt', temp: q!.felt[side]! })
+}
+
 const chest = (k: Kin): Vec3 => [k.x, k.y + 9, k.z]
 
 /** Finds the patch of ground at (x, z), or makes one. Ground starts at the air's temperature. */
@@ -336,19 +427,32 @@ export function stepGame(
     for (const r of g.rocks) {
       const wet = r.body.wet > 0,
         a = weather(r.body, air, span)
-      // A fire goes on putting warmth into its stones, a little at a time.
-      if (r.fed !== undefined && r.body.temp < r.fed)
-        r.body.temp += (r.fed - r.body.temp) * (1 - Math.exp(-span / 12))
+      // The spring goes on putting warmth into its stones, a little at a time. While they are wet all of it goes into
+      // making the water fly off, so the stones go on cooling until they are dry.
+      let vapour = a.vapour
+      if (r.fed !== undefined && r.body.temp < r.fed) {
+        const given = (r.fed - r.body.temp) * (1 - Math.exp(-span / 12))
+        if (r.body.wet > 0.02) {
+          const cups = Math.min(r.body.wet, (given * r.body.mass) / LATENT)
+          r.body.wet -= cups
+          vapour += cups * LATENT
+        } else r.body.temp += given
+      }
       if (wet) {
-        r.dried += a.vapour
-        if (drying(r.body, air) > 0.04) out.push({ kind: 'wisp', at: [r.x, r.y + r.tall, r.z] })
-        if (r.dried > 300) open(g, 'wet-cools', out)
-      } else r.dried = 0
+        r.dried += vapour
+        if (steams(r.body, air))
+          out.push({ kind: 'wisp', at: [r.x, r.y + r.tall, r.z] })
+        // The surprise is that it goes on cooling after the last drop, so that has to have happened.
+        if (r.dried > 300 && r.poured !== undefined && r.body.temp < r.poured - 1) open(g, 'wet-cools', out)
+      } else {
+        r.dried = 0
+        r.poured = undefined
+      }
     }
     for (const p of g.patches) {
       p.age += span
       weather(p.body, air, span)
-      if (p.body.wet > 0 && drying(p.body, air) > 0.04) out.push({ kind: 'wisp', at: [p.x, p.y + 3, p.z] })
+      if (p.body.wet > 0 && steams(p.body, air)) out.push({ kind: 'wisp', at: [p.x, p.y + 3, p.z] })
     }
     g.patches = g.patches.filter((p) => p.body.wet > 0.02 || p.body.temp - air.air > 1.5 || p.age < 4)
   }
@@ -386,8 +490,14 @@ export function stepGame(
     if (g.bowed > 1) open(g, 'mist-bow', out)
   }
 
+  for (const s of ['dark', 'pale'] as const) {
+    const f = g.felt[s]
+    if (f && (f.ago += dt) > FELT_FOR) delete g.felt[s]
+  }
+  wonderWhich(g, hero, lead, air, dt, out)
+
   if (!doing.act || !lead) {
-    g.hug = { gained: 0, lost: 0 }
+    g.hug = { gained: 0, lost: 0, held: 0 }
     return out
   }
   const target = aim && aim.kind !== 'water' ? aim : undefined
@@ -397,14 +507,19 @@ export function stepGame(
       // The kin has to be up against the thing before any warmth can pass.
       if (Math.hypot(lead.x - target.at[0], lead.z - target.at[2]) > 24) return out
       if (g.hug.body !== target.body) {
-        g.hug = { body: target.body, gained: 0, lost: 0 }
-        if (target.kind === 'rock' && !target.body.shaded && air.sun * air.clear > 0.25) {
-          if (target.body.dark >= 0.75) g.felt.dark = target.body.temp
-          else if (target.body.dark <= 0.45) g.felt.pale = target.body.temp
-          if (g.felt.dark !== undefined && g.felt.pale !== undefined && g.felt.dark - g.felt.pale >= 6)
-            open(g, 'dark-warms', out)
+        g.hug = { body: target.body, gained: 0, lost: 0, held: 0 }
+        const s = target.kind === 'rock' ? shadeOf(target.rock) : undefined
+        if (s && !target.body.shaded && sunny(air)) g.felt[s] = { temp: target.body.temp, ago: 0 }
+        const side = target.kind === 'rock' ? sideOf(g.guess, target.rock) : undefined
+        if (g.guess && side) {
+          g.guess.first ??= side
+          g.guess.felt[side] ??= target.body.temp
         }
       }
+      // It takes a moment up against a rock to know how warm it is.
+      const before = g.hug.held
+      g.hug.held += dt
+      if (before < FEEL && g.hug.held >= FEEL && target.kind === 'rock') feltRock(g, target.rock, out)
       const moved = touch(target.body, lead.body, dt, has(g, 'belly-hug') ? TOUCH * 2 : TOUCH)
       if (moved > 0) g.hug.gained += moved
       else g.hug.lost -= moved
@@ -414,8 +529,18 @@ export function stepGame(
             ? { kind: 'flow', from: target.at, to: chest(lead), pots: moved }
             : { kind: 'flow', from: chest(lead), to: target.at, pots: -moved },
         )
-      if (g.hug.gained > 45) open(g, 'warmth-moves', out)
-      if (g.hug.lost > 35 && g.wonders['warmth-moves'] && target.kind === 'rock') open(g, 'downhill', out)
+      // Short hugs count together, so a child who taps comes to the same question as one who holds. What it gets counts
+      // for one stone only: a little from each of many, and none of them would have grown cooler that anyone could see.
+      // What it gives counts for all of them, for there the thing to see is Cindrift growing colder.
+      if (target.kind === 'rock') {
+        if (g.stone.body !== target.body) g.stone = { body: target.body, got: 0, gave: g.stone.gave }
+        if (moved > 0) {
+          g.stone.got += moved
+          g.stone.gave = 0
+        } else g.stone.gave -= moved
+        if (g.stone.got > 45) open(g, 'warmth-moves', out)
+        if (g.stone.gave > 35 && g.wonders['warmth-moves']) open(g, 'downhill', out)
+      }
     } else if (has(g, 'updraft') && lead.body.temp > air.air + 2) {
       // Breathing warmth into the ground: the same rule as a hug, with the ground as the cooler thing.
       const p = patchAt(g, lead.x, footing(lead.x, lead.z), lead.z, air.air),
@@ -442,8 +567,12 @@ export function stepGame(
   if (target) {
     if (Math.hypot(lead.x - target.at[0], lead.z - target.at[2]) > 30) return out
     const gave = Math.min(lead.cups, POUR * dt),
-      hot = target.body.temp - air.air > 10
+      over = target.body.temp - air.air,
+      dry = target.body.wet <= 0,
+      hot = over > 10
     pour(target.body, gave, lead.body.temp)
+    // Only a rock that was warm to begin with can go cold: the others are wetted and nothing is made of it.
+    if (target.kind === 'rock' && ((dry && over > 5) || target.rock.poured !== undefined)) target.rock.poured = target.body.temp
     lead.cups -= gave
     if (target.kind === 'rock' && hot && target.rock.dried === 0) target.rock.dried = 0.001
     out.push({ kind: 'pour', at: target.at, steam: target.body.temp - air.air > 14 })

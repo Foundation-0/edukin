@@ -8,15 +8,20 @@ import type { Game } from '../game'
 import { chime } from '../audio'
 import { sightingPicture } from './pictures'
 import { FIELD_NAMES, type PatternKey } from './tags'
-import { choicesFor, link, readyPair, recordSightings, sightingTitle, type Pair, type Sighting } from './sightings'
+import { choicesFor, readyPair, recordSightings, sightingTitle, tryPair, type Pair, type Sighting } from './sightings'
 
 export interface TickOptions {
   /** The child is doing something else: a card, a moment, a battle, a ceremony. */
   busy: boolean
+  /** The kin has a question up. No note comes by itself beside it, but a card the child has opened stays. */
+  asking?: boolean
   /** The name of the part of the valley the hero is in. */
   here: string
   persist(): void
-  openBook(tab: string): void
+  /** Opens the field book on a tab, at the element with this id when one is given. */
+  openBook(tab: string, at?: string): void
+  /** The small note has come up at the top of the screen. */
+  noted?(): void
 }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
@@ -38,7 +43,8 @@ function figure(s: Sighting): string {
     <b>${esc(sightingTitle(s))}</b><small>${esc(FIELD_NAMES[s.field])}${s.place ? `, ${esc(s.place)}` : ''}</small></figure>`
 }
 
-function burst(reduced: boolean) {
+/** The motes that fly when a child works out what two things share: the card and the book's page both let them go. */
+export function burst(reduced: boolean) {
   if (reduced) return
   const box = document.createElement('div')
   box.className = 'seen-burst'
@@ -57,7 +63,10 @@ function burst(reduced: boolean) {
   window.setTimeout(() => box.remove(), 1100)
 }
 
+/** Lets go of the keys the open card holds. */
+let freeKeys = () => {}
 function close() {
+  freeKeys()
   card?.remove()
   card = null
 }
@@ -87,9 +96,10 @@ function peek(g: Game, pair: Pair, opts: TickOptions) {
   document.body.append(el)
   card = el
   chime('tap')
+  opts.noted?.()
 }
 
-function show(g: Game, pair: Pair, opts: TickOptions) {
+function show(g: Game, pair: Pair, opts: Pick<TickOptions, 'persist' | 'openBook'>) {
   const el = document.createElement('section')
   el.className = 'seen'
   el.setAttribute('role', 'dialog')
@@ -104,35 +114,71 @@ function show(g: Game, pair: Pair, opts: TickOptions) {
     <p class="seen-why" role="status"></p>
     <button type="button" class="seen-later">Later</button>`
   const why = el.querySelector<HTMLElement>('.seen-why')!
+  // The keyboard's place goes back to the pill it came from, or else to the valley.
+  const fromPill = !!document.activeElement?.matches('.goal:focus-visible')
+  const putOff = () => {
+    later.set(pair.pattern, performance.now() + LATER_MS)
+    close()
+    const back = (fromPill && document.querySelector<HTMLElement>('#hud .goal')) || document.querySelector<HTMLElement>('#world')
+    back?.focus({ preventScroll: true })
+  }
+  // Escape means "Later", and Tab stays on the card, wherever the focus has got to. The game's own keys never hear them.
+  const keys = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape' && e.key !== 'Tab') return
+    e.preventDefault()
+    e.stopPropagation()
+    if (e.key === 'Escape') return putOff()
+    const all = [...el.querySelectorAll<HTMLElement>('button:enabled')],
+      at = all.indexOf(document.activeElement as HTMLElement)
+    all.at(e.shiftKey ? Math.max(at, 0) - 1 : (at + 1) % all.length)?.focus()
+  }
+  document.addEventListener('keydown', keys, true)
+  freeKeys = () => document.removeEventListener('keydown', keys, true)
   el.addEventListener('click', (e) => {
     const t = e.target as HTMLElement
-    if (t.closest('.seen-later')) {
-      later.set(pair.pattern, performance.now() + LATER_MS)
-      close()
-      return
-    }
+    if (t.closest('.seen-later')) return putOff()
     const button = t.closest<HTMLButtonElement>('[data-i]')
     if (!button || button.disabled) return
     const choice = choices[Number(button.dataset.i)]
-    if (choice.right) {
-      link(g, pair.pattern)
+    if (tryPair(g, pair.pattern, Number(button.dataset.i)).right) {
       opts.persist()
       chime('learn')
       burst(document.documentElement.classList.contains('quiet'))
       close()
-      opts.openBook('patterns')
+      opts.openBook('patterns', 'fb-pg-' + pair.pattern)
       return
     }
-    // A wrong idea does not fit the pictures: point back at them, and let the child pick again (no answer given away).
+    // A wrong idea is taken seriously: it gets a test of that very idea, and the child picks again (the answer is
+    // never given away).
     chime('miss')
     button.disabled = true
-    why.textContent = 'That idea does not fit both pictures. Look at them again. What made each one happen?'
+    // The reply sits right under the idea it answers.
+    button.after(why)
+    why.textContent = choice.reply
+    why.scrollIntoView({ block: 'nearest' })
+    el.querySelector<HTMLButtonElement>('[data-i]:enabled')?.focus({ preventScroll: true })
   })
   document.body.append(el)
   card = el
   // Focus the card, not an answer, so Enter never picks one by accident.
   el.tabIndex = -1
   el.focus({ preventScroll: true })
+}
+
+/** The card with the two sketches is open. Whatever the kin asks waits behind it. */
+export const pairOpen = () => !!card?.matches('.seen')
+
+/**
+ * Opens the card at once, because the child asked for it (the trail's question). A pair set aside with "Later" is
+ * offered again. False when there is nothing yet to compare.
+ */
+export function openPair(g: Game, opts: Pick<TickOptions, 'persist' | 'openBook'>): boolean {
+  const pair = readyPair(g)
+  if (!pair) return false
+  close()
+  later.delete(pair.pattern)
+  show(g, pair, opts)
+  return true
 }
 
 /**
@@ -155,6 +201,11 @@ export function patternsTick(g: Game, opts: TickOptions): void {
   if (opts.busy || document.body.classList.contains('celebrating')) {
     // Something else has the screen (a card, a moment, a ceremony): step aside, and come back later.
     if (card) close()
+    quietUntil = Math.max(quietUntil, now + BUSY_MS)
+    return
+  }
+  if (opts.asking) {
+    if (card?.matches('.seen-peek')) close()
     quietUntil = Math.max(quietUntil, now + BUSY_MS)
     return
   }
