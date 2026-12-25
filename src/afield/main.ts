@@ -73,7 +73,7 @@ import { nearestTo, STICK, stickTo, TAP_FOR, TAP_WITHIN, type Mark } from './han
 import { createHud, type Spot } from './hud'
 import { inklingOf } from './inkling'
 import { deck, footing, poolSurface, UP, waterOver } from './land'
-import { createLens, type Matter } from './lens'
+import { createLens, type Matter } from '../close/lens'
 import {
   facing,
   follow,

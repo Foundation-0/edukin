@@ -390,7 +390,7 @@ A save from before this work has no `curiosity` field. On load the game rebuilds
 
 ### What the tests cover
 
-`npm test` runs 2,205 rules tests in 139 files, all passing. The curiosity rules have their own test files under `tests/curiosity-*.test.ts`, and the fixes from the code, science and play reviews have theirs under `tests/w4-*.test.ts`. They cover emergence for all six companions, the move factors across a year, the saved state, the game rules, the wider land and its walkable places, the tells and reveals, the wonders and the map pages.
+`npm test` runs 2,210 rules tests in 140 files, all passing. The curiosity rules have their own test files under `tests/curiosity-*.test.ts`, and the fixes from the code, science and play reviews have theirs under `tests/w4-*.test.ts`. They cover emergence for all six companions, the move factors across a year, the saved state, the game rules, the wider land and its walkable places, the tells and reveals, the wonders and the map pages.
 
 `tests/old-start.ts` builds the old-save shape. Wonder tests sweep a year on two seeds. The drawings were checked against a fake canvas, and not all of them have been looked at on screen.
 

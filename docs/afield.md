@@ -104,7 +104,7 @@ differ by 6 degrees or more, Cindrift asks which one is warmer: "Take me to it!"
 hugged first is the guess. Cindrift says what it feels there, never right or wrong, and asks to feel the other. When both
 have been felt the two numbers stand side by side ("Quartz 15° · slate 22°") and the wonder opens with a line that
 remembers which one the child walked to. If a cloud has come and they feel alike, it says that. Walk away and the rings
-go, with nothing said. The rules are in `guess.ts`.
+go, with nothing said. The rules are in `src/close/guess.ts`.
 
 The notebook (Notes, or N) keeps each telling in the kin's words, with the knack that came of it. It keeps no score
 and shows no count of what is left.
@@ -162,6 +162,10 @@ pictures, map, almanac and music.
   right beside the camera, thins out into dots so the hero is never lost.
 - **The sky** (`sky.ts`) puts the Sun, Moon and stars where the almanac says. Shadows lie away from the Sun and grow
   long when it is low.
+- **What the valley can use too** is in `src/close/`, and needs nothing from Afield, its map or its engine: the lens with
+  the tiny bits (`lens.ts`), the rules of warmth and water (`rules.ts`) and the guess about two rocks (`guess.ts`, which
+  is told where a rock lies). `rules.ts` and `guess.ts` in `src/afield/` only pass them on. These rules are for single
+  things that are touched, in seconds. The heat of the whole land is the valley's own (`src/physics/heat.ts`).
 - **The rules** (`rules.ts`, `game.ts`) know nothing about drawing. They are plain functions with unit tests.
 - **Play** (`play.ts`) is walking, jumping, the kite, the camera, and kin that follow.
 - **What is alive** (`alive.ts`) is the kin's breath, hop, leap, tilt and squash, and which way they look. The pictures

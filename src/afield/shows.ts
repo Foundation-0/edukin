@@ -2,7 +2,7 @@
 // tried out. The same drawing as the lens (lens.ts), run through a few seconds and then over again.
 import { NAMES, type ShowId } from './content'
 import { clamp, mix, smooth } from './gl/math'
-import type { Matter } from './lens'
+import type { Matter } from '../close/lens'
 
 const ROCK = '#a59a8c',
   EMBER = '#f08a4b',
