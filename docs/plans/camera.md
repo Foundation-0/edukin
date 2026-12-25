@@ -51,6 +51,24 @@ The kin's own body has to show this, as with all kin. It is not designed yet.
 
 **Other kin are not won by pictures.** Each keeps its own first meeting. A picture may be a clue, though: two shots of one hillside, a week apart, and one of the heaps has moved. That is Cobblet, and it will deny it.
 
+## Later: from light to numbers
+
+A picture is already data, so Iris is the way from the living valley into the world of tech. The child keeps its own pictures in hand and goes one step further into them each time. All of it is true of real cameras, simply told.
+
+1. **What is it made of?** Lay the near ring on one of your own pictures, closer and closer. The meadow turns into small squares, each of one colour. *There is nothing smaller in there.*
+2. **How does Iris know the colour?** Behind its eye is a field of tiny cups, and light falls in like rain. It counts how full each cup is. So a square is a number: 0 is dark, 255 is full. Red, green and blue have cups of their own, and the kin of light can run into just one kind.
+3. **Now you.** A floor of stone tiles in the old hall, light side or dark side up. Lay a picture from a row of numbers, or lay your own and Iris reads it. How few tiles are enough for you to still see that it is Fernip?
+4. **Change the numbers, change the picture.** Add to every one: brighter. Take each from its neighbour: only the edges stay. **Take one picture from another: only what moved stays.** Two shots of one hillside, and what is left is a heap with feet. Cobblet is not amused.
+5. **Say it shorter.** *Blue, blue, blue, blue* or *forty times blue*. A clear sky packs small, a meadow hardly at all. What may be left out before somebody notices?
+6. **Send it.** The kin of light stands on the hill and blinks: on, off. Across the valley Wheelie lays the tiles. One blink is lost in the mist, one tile is wrong. Which? If every row and column has an even number of dark tiles, the child can find it.
+7. **What has Iris learned?** It tugs at the strap for what it knows from your pictures. If you only ever took sleeping kin, it thinks that kin sleep. It is not stupid. It has only seen what you showed it. Show it something else, and it changes its mind.
+
+**Also true, and worth saying early:** a picture tells more than you meant it to, such as where and when. Ask before you take somebody, and before you show them. A copy costs nothing and is hard to call back. Choosing what not to keep is part of the craft.
+
+Then the **metal seed** goes on from here: it has rules, *when this, then that*, and Iris can give it eyes. A machine that sees, and a machine that decides: together they are the beginning of programming.
+
+Steps 1 and 4 can come soon after Iris. The others belong to the world of tech, and none of them stands in the way of the valley.
+
 ## How it feels
 
 1. **Take it out.** One button, any time, nearly anywhere outdoors. The explorer kneels, the view glides down behind the camera, half a second. Put it away, and you stand where you stood.
