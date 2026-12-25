@@ -106,36 +106,47 @@ try {
   // The note that greets a new companion goes first: a kin does not begin to wonder under one.
   await page.waitForFunction(() => !document.querySelector('#notice').textContent, null, { timeout: 15000 })
 
-  // 2. Somewhere with a ripe clock in reach, which the kin can stand beside in plain sight.
-  const spot = await page.evaluate((id) => {
-    const d = window.edumonDev,
-      h = d.g.position,
-      home = { x: h.x, y: h.y }
-    for (let r = 0; r < 900; r += 80)
-      for (let a = 0; a < 12; a++) {
-        const o = d.openSpot({ x: home.x + Math.cos((a / 6) * Math.PI) * r, y: home.y + Math.sin((a / 6) * Math.PI) * r })
-        if (!o || Math.abs(o.x) > 1150 || Math.abs(o.y) > 850) continue
-        Object.assign(h, o)
-        if (d.physics.show(id)) return o
-      }
-    return null
-  }, ID)
-  assert.ok(spot, 'there is a clock the kin can show something with')
-  // The hero was put there from afar. A kin that far off lets its thought go at once, so it is brought along,
-  // once it is done with any seeds that a gust has just blown loose.
-  await page.waitForFunction(
-    () => {
-      const w = window.edumonWorld,
-        k = w.partnerAt(),
-        h = window.edumonDev.g.position
-      // It may sit down by the thing it wonders about, up to 105 from the hero (LEASH in src/play/show.ts).
-      if (k && Math.hypot(k.x - h.x, k.y - h.y) <= 105) return true
-      w.placePartner({ x: h.x - 26, y: h.y + 6 })
-      return false
-    },
-    null,
-    { timeout: 40000, polling: 100 },
-  )
+  /**
+   * Puts the hero somewhere with a ripe clock in reach, which the kin can stand beside in plain sight, and brings the
+   * kin along. The nearest such place: where the hero stands already, if it will do.
+   */
+  const toClock = async () => {
+    const spot = await page.evaluate((id) => {
+      const d = window.edumonDev,
+        h = d.g.position,
+        home = { x: h.x, y: h.y }
+      if (d.physics.show(id)) return home
+      for (let r = 0; r < 900; r += 80)
+        for (let a = 0; a < 12; a++) {
+          const o = d.openSpot({ x: home.x + Math.cos((a / 6) * Math.PI) * r, y: home.y + Math.sin((a / 6) * Math.PI) * r })
+          if (!o || Math.abs(o.x) > 1150 || Math.abs(o.y) > 850) continue
+          Object.assign(h, o)
+          if (d.physics.show(id)) return o
+        }
+      Object.assign(h, home)
+      return null
+    }, ID)
+    if (!spot) return null
+    // The hero was put there from afar. A kin that far off lets its thought go at once, so it is brought along,
+    // once it is done with any seeds that a gust has just blown loose.
+    await page.waitForFunction(
+      () => {
+        const w = window.edumonWorld,
+          k = w.partnerAt(),
+          h = window.edumonDev.g.position
+        // It may sit down by the thing it wonders about, up to 105 from the hero (LEASH in src/play/show.ts).
+        if (k && Math.hypot(k.x - h.x, k.y - h.y) <= 105) return true
+        w.placePartner({ x: h.x - 26, y: h.y + 6 })
+        return false
+      },
+      null,
+      { timeout: 40000, polling: 100 },
+    )
+    return spot
+  }
+
+  // 2. A place for a show.
+  assert.ok(await toClock(), 'there is a clock the kin can show something with')
   // It does not begin while the wind that is coming would show nothing, so it is asked until the wind is right.
   await page.waitForFunction(
     (id) => window.edumonDev.play.state().show?.phase === 'wonder' || window.edumonDev.physics.show(id),
@@ -384,15 +395,24 @@ try {
     })
     if (at) await press(at.x, at.y)
   }
-  // It lets its thought go for something it notices, and is asked again until it has none but this one.
+  // It lets its thought go for something it notices, and is asked again until it has none but this one. The clocks round
+  // here have been shaken by now, and a gust may take the last of them. Then it has nothing to show, and says so by
+  // not beginning: the hero goes on to the next place that has a ripe one.
+  let no = 0
   for (const end = Date.now() + 60000; ; await wait(100)) {
-    const { show } = await look()
+    const { show, overlay } = await look()
     if (show?.phase === 'run') break
-    assert.ok(Date.now() < end, 'the kin sets to once more')
-    if (!show) {
-      await page.evaluate((id) => window.edumonDev.physics.show(id), ID)
+    assert.ok(Date.now() < end, `the kin sets to once more: ${JSON.stringify({ show, overlay, no })}`)
+    if (show) {
+      no = 0
+      await tapKin()
+    } else if (await page.evaluate((id) => window.edumonDev.physics.show(id), ID)) {
+      no = 0
       await wait(700)
-    } else await tapKin()
+    } else if (++no >= 20) {
+      no = 0
+      await toClock()
+    }
   }
   assert.equal(await page.evaluate(() => window.edumonDev.evolve('pip')), true)
   // It is running, so a finger may come down behind it.
