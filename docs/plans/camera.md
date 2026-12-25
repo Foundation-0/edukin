@@ -35,6 +35,20 @@ A plan. Nothing here is built yet. It takes the place of Afield, the third-perso
 
 Iris and the kin of light belong together, as Seedy does with Fernip and Sola with Baskling.
 
+**Together they teach optics.** Iris is how light is caught, the kin is what light does. Each idea is something to try with both, never a page to read:
+
+| Idea | What the child does |
+|---|---|
+| Light goes straight | a small hole turns the valley upside down; a shadow has the shape of what stands in the way |
+| It bounces | send the kin across the pool or a small mirror, round a corner, into a dark cave |
+| It bends | it dips into the brook and its path has a kink, like a straw in a glass |
+| A lens gathers it | a drop of water on a leaf makes the veins large; Iris's near ring is the same thing |
+| White is many colours | it runs through falling drops and comes out as a rainbow, always in the same order |
+| Things have the colour they send back | in red light a green leaf turns nearly black |
+| Faint light adds up | the slow shutter, the stars, and how the two of you met |
+
+The kin's own body has to show this, as with all kin. It is not designed yet.
+
 **Other kin are not won by pictures.** Each keeps its own first meeting. A picture may be a clue, though: two shots of one hillside, a week apart, and one of the heaps has moved. That is Cobblet, and it will deny it.
 
 ## How it feels
