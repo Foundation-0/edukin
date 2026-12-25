@@ -26,6 +26,10 @@
     "moments": "node tests/moments.mjs",
     "first-moment": "node tests/first-moment.mjs",
     "play": "node --import tsx tests/play.mjs",
+    "hand": "node --import tsx tests/hand.mjs",
+    "hands": "node --import tsx tests/hands.mjs",
+    "shows": "node --import tsx tests/shows.mjs",
+    "kin": "node --import tsx tests/kin.mjs",
     "music": "node --import tsx tests/music.mjs",
     "stir": "node --import tsx tests/stir.mjs",
     "engine": "node tests/engine.mjs",
@@ -33,8 +37,13 @@
     "evolution": "node tests/evolution.mjs",
     "afield": "node tests/afield.mjs",
     "site": "node tests/site.mjs",
+    "frame": "node tests/frame.mjs",
     "patterns": "node --import tsx tests/patterns.mjs",
-    "trail": "node --import tsx tests/trail.mjs"
+    "trail": "node --import tsx tests/trail.mjs",
+    "physics": "node --import tsx tests/physics.mjs",
+    "walk": "node --import tsx tests/walk.mjs",
+    "motion": "node --import tsx tests/motion.mjs",
+    "arc": "node --import tsx tests/arc.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",

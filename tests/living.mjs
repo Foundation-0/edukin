@@ -36,10 +36,10 @@ try {
     await page.addInitScript(
       ({ r, key, fixture }) => {
         Math.random = () => r
-        if (fixture && !sessionStorage.getItem('living-fixture')) {
-          localStorage.setItem(key, JSON.stringify(fixture))
-          sessionStorage.setItem('living-fixture', 'loaded')
-        }
+        // Never on a reload: a reload must show what the game itself kept. (See `reload` for why this does not
+        // rely on a mark in sessionStorage.)
+        const again = performance.getEntriesByType('navigation')[0]?.type === 'reload'
+        if (fixture && !again) localStorage.setItem(key, JSON.stringify(fixture))
       },
       { r: RANDOM, key: saveKey, fixture },
     )
@@ -56,6 +56,24 @@ try {
   const tools = (page) => {
     const press = (control) => (mobile ? control.tap() : control.click())
     const save = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key)), saveKey)
+    /**
+     * The save with the clock as it is now. The game saves now and then, so a plain read can be a minute behind the
+     * screen. It also saves when the page is hidden, so this tells it that, as a browser would.
+     */
+    const saveNow = async () => {
+      await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+      return save()
+    }
+    /**
+     * Reloads the page. Chromium showing a phone sometimes empties all storage when a file: page reloads (about one
+     * time in five, on a blank page with no game in it, and never over http). When it has, the game is handed back
+     * the very text it had saved, so what is checked is still what the game wrote and what it makes of it.
+     */
+    const reload = async () => {
+      const raw = await page.evaluate((key) => localStorage.getItem(key), saveKey)
+      await page.addInitScript(({ key, raw }) => localStorage.getItem(key) ?? localStorage.setItem(key, raw), { key: saveKey, raw })
+      await page.reload()
+    }
     /** Screen position of a world point, from the same camera the world uses. */
     const screen = async (wx, wy) => {
       const g = await save()
@@ -75,12 +93,12 @@ try {
       )
     }
     const tapAt = (p) => (mobile ? page.touchscreen.tap(p.x, p.y) : page.mouse.click(p.x, p.y))
-    return { press, save, screen, tapAt }
+    return { press, save, saveNow, reload, screen, tapAt }
   }
 
   // ---- a fresh save ----
   let page = await open()
-  let { press, save, screen, tapAt } = tools(page)
+  let { press, save, saveNow, reload, screen, tapAt } = tools(page)
   // A new game's first wonder shows only as a small chip the child may tap; it opens no card by itself.
   const start = await save()
   assert.ok(start.living, 'a new save has a living world')
@@ -114,7 +132,7 @@ try {
     position: { x: tree.x, y: tree.y + 12 },
     living: { ...first.living, t: leafDay * 1440 + (START_T % 1440) },
   })
-  ;({ press, save, screen, tapAt } = tools(page))
+  ;({ press, save, saveNow, reload, screen, tapAt } = tools(page))
   // The first tap shakes the tree; a second tap on it is the closer look (docs/play.md).
   await tapAt(await screen(tree.x, tree.y - 6))
   // Read from the screen, not a dev handle: this check also runs on the built game, which has none.
@@ -134,7 +152,7 @@ try {
 
   // ---- tree height: wrong reading first, then the right one ----
   // The game is paused while the lens is open, so the saved clock is the clock the plan was made from.
-  const living = (await save()).living
+  const living = (await saveNow()).living
   const height = plan('tree-height', tree, living)
   assert.equal(height.steps.length, 3)
   const readings = () => save().then((g) => g.living.readings.length)
@@ -175,7 +193,11 @@ try {
   const worked = (await save()).living.readings.at(-1)
   assert.match(heightText, /^\d+(\.\d)? m tall by your readings$/i, 'the heading is the child\'s own worked number')
   assert.notEqual(heightText, height.result.text, 'the heading is not the fine tape value')
-  assert.ok(Math.abs(parseFloat(heightText) - height.result.value) < 0.5, 'the child\'s number is close to the true one')
+  // The slider stops at half divisions of the tape, so each reading can be a quarter of a division out. That is all
+  // the child's number may be off by (and the last digit shown), at whatever minute the tree was measured.
+  const slack = height.steps.slice(0, 2).reduce((sum, st) => sum + st.scale.division / 4 / st.truth, 0)
+  const off = Math.abs(parseFloat(heightText) - height.result.value)
+  assert.ok(off <= height.result.value * slack * 1.05 + 0.1, `the child's number is as close as the tape allows, off by ${off}`)
   const trueHeight = tree.tree.height.toFixed(1)
   assert.match(
     await page.locator('.lens-meaning').textContent(),
@@ -216,19 +238,21 @@ try {
   await page.locator('.fb-tile:not(.unknown)').first().waitFor()
   assert.match(await page.locator('.fb-page').innerText(), commonName)
   assert.match(await page.locator('.fb-page').innerText(), /1 of \d+ kinds named/)
-  await press(page.locator('.fieldbook [data-act="close"]'))
-  await page.locator('#keys .prompt').waitFor()
-  assert.match(await page.locator('#keys .prompt').textContent(), new RegExp('Examine\\s*·\\s*' + commonName.source))
+  // The button has the new name the moment the book closes, not a frame later.
+  const told = await page.evaluate(() => {
+    document.querySelector('.fieldbook [data-act="close"]').click()
+    return document.querySelector('#keys .prompt')?.textContent
+  })
+  assert.match(told ?? 'no button', new RegExp('Examine\\s*·\\s*' + commonName.source))
 
   // ---- the sky view: time and weather ----
   if (mobile) await page.locator('#hud .dial').tap()
   else await page.keyboard.press('y')
   await page.locator('.paper.skyview').waitFor()
-  const now = (await save()).living
+  const now = (await saveNow()).living
   const sky = skyAt(Math.floor(now.t), now.seed)
   const skyText = await page.locator('.paper.skyview').innerText()
   assert.match(skyText, /\d\d:\d\d/)
-  // The game is paused while the sky view is open, so the saved clock is the clock on the panel.
   assert.ok(skyText.includes(clockText(now.t)), `the sky view shows ${clockText(now.t)}, got: ${skyText.slice(0, 120)}`)
   assert.match(skyText, new RegExp(sky.season.replace(/^./, (c) => c.toUpperCase())), 'the season is named')
   assert.match(
@@ -237,6 +261,23 @@ try {
     'the sky picture describes the weather',
   )
   assert.match(skyText, /Wait one hour/i)
+  assert.doesNotMatch(await page.locator('.sv-plain').innerText(), /°|m\/s|knot/, 'the first words about the sky are plain ones')
+  // Pull the Sun along its path: the stick's shadow answers, and the game's own clock does not move.
+  const sun = page.locator('.sv-sun')
+  const grip = await sun.boundingBox()
+  assert.ok(grip.width >= 44 && grip.height >= 44, 'the Sun is big enough for a finger')
+  const shadow = await sun.getAttribute('aria-valuetext')
+  const dome = await page.locator('.skyview .sv-dome canvas').evaluate((c) => c.toDataURL())
+  await sun.focus()
+  for (let i = 0; i < 8; i++) await page.keyboard.press(shadow < '13' ? 'ArrowRight' : 'ArrowLeft')
+  await page.locator('.sv-pull', { hasText: /^Looking (ahead|back) to \d\d:\d\d/ }).waitFor()
+  assert.notEqual(await sun.getAttribute('aria-valuetext'), shadow, 'the shadow is told in words too')
+  assert.notEqual(await page.locator('.skyview .sv-dome canvas').evaluate((c) => c.toDataURL()), dome, 'and drawn')
+  assert.equal((await saveNow()).living.t, now.t, 'looking ahead never moves the clock')
+  // It goes home by itself when the child moves on.
+  await sun.blur()
+  await page.locator('.sv-pull', { hasText: /shadow/ }).waitFor()
+  assert.equal(await sun.getAttribute('aria-valuetext'), shadow)
   await press(page.locator('[data-sv="close"]'))
 
   // ---- rest at the cottage: the clock goes to 06:00 ----
@@ -258,7 +299,7 @@ try {
 
   // ---- reload keeps readings ----
   const kept = (await save()).living
-  await page.reload()
+  await reload()
   await page.locator('#hud .dial').waitFor()
   const reloaded = (await save()).living
   assert.deepEqual(reloaded.readings, kept.readings)
@@ -286,6 +327,12 @@ try {
   assert.doesNotMatch(guideText, /\d+ of \d+/, 'no N of M counter')
   assert.match(guideText, /\d+ kinds out here\./, 'the kinds not found are one line')
   assert.doesNotMatch(guideText, /Undefined/)
+  // A reading is not lost: the page of the kind it was taken on keeps the child's own number.
+  await tools(alpha).press(alpha.locator('.fb-tile:not(.unknown)', { hasText: commonName }).first())
+  const mine = alpha.locator('.fb-mine')
+  await mine.waitFor()
+  assert.match(await mine.innerText(), /What you found out/)
+  assert.match(await mine.innerText(), /\d m\b/, 'the height is on its page')
   await tools(alpha).press(alpha.locator('#fb-tab-reactions'))
   // Reactions opens; with none found yet it holds one line, not a wall of grey slots.
   await alpha.locator('.fb-page .fb-lead').first().waitFor()

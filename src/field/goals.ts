@@ -233,6 +233,11 @@ const fireDef: GoalDef = {
       // Wet the fuel just ahead of the flames, and pile earth further on to make a strip with nothing to burn.
       out.push({ id: 'fire-front', at: toward(c, a.at, 14), wants: ['drench', 'flood', 'bank'], urgency: 4 - d / 200 })
       if (d > a.r + 40) out.push({ id: 'fire-strip', at: toward(c, a.at, Math.min(d - a.r - 10, 48)), wants: ['bank'], urgency: 3 - d / 200 })
+      // A kin that cannot get at the front (the fire is in its way) works on the flames nearest to it.
+      for (const u of allies(f)) {
+        const near = u.downed ? -1 : nearestTo(f, u.pos, (i) => f.grid.ground[i] === 'fire')
+        if (near >= 0) out.push({ id: 'fire-near-' + u.key, at: cellCentre(f.grid, near), wants: ['drench', 'flood'], urgency: 1 })
+      }
     }
     return out
   },
@@ -352,7 +357,44 @@ export const HURT_AT = -2
 /** A frost night needs the air this cold or colder: cold enough that seedlings are hurt with nobody helping. */
 export const FROST_COLD = HURT_AT - 0.5
 /** A frost settles: the cuttings start this many degrees warmer than the air, and the cold closes in over `opening` seconds. */
-export const FROST_TUNE = { settle: 6, opening: 30 }
+export const FROST_TUNE = {
+  settle: 6, opening: 30,
+  /** The longest a frost night lasts: time for a bare cutting to freeze and for a covered one to come through. */
+  limit: 60,
+  /** How near a move has to land to help a cutting: only that one, so a bare one beside it stays bare. */
+  radius: 16,
+  /** How near the child has to come to the cutting the kin left, for them to see to it too. */
+  near: 28,
+}
+/**
+ * The kin see to the cuttings by themselves, all but one: the one farthest from the child. Come near it and they help
+ * it too. Left alone it stays bare beside the covered ones, and what the cold does to it can be seen.
+ */
+export function leaveOne(f: Moment) {
+  if (f.goal.kind !== 'frost' || f.goal.seedlings.length < 2) return
+  const far = [...f.goal.seedlings].sort((a, b) => dist(b.at, f.player) - dist(a.at, f.player))[0]
+  for (const s of f.goal.seedlings) {
+    if (s === far) s.wait = true
+    else delete s.wait
+  }
+}
+
+/** Whether a rock stands close enough to a young plant for its warmth to reach it. */
+export const rockBy = (f: Moment, at: Point): boolean => {
+  const rock = surr(f, at).ground.nearRock
+  return !!rock && dist(rock, at) <= 36
+}
+
+/**
+ * The cutting the kin left for the child, once it really is the only one that nobody has covered or sprayed. While others
+ * are bare too there is nothing to compare, and "one is still bare" would not be so.
+ */
+export function loneBare(f: Moment) {
+  if (f.goal.kind !== 'frost') return null
+  const bare = f.goal.seedlings.filter((s) => !s.lost && s.cover <= 0 && s.spray <= 0)
+  return bare.length === 1 && bare[0].wait ? bare[0] : null
+}
+
 const frostDef: GoalDef = {
   prepare(f) {
     const g = f.goal
@@ -362,21 +404,20 @@ const frostDef: GoalDef = {
     const warmDay = day.sun.elevation > 20 && day.weather.cover < 0.6
     for (const s of g.seedlings) {
       s.temp = f.sky.air + FROST_TUNE.settle
-      const rock = surr(f, s.at).ground.nearRock
-      s.rock = !!rock && dist(rock, s.at) <= 36 && warmDay
+      s.rock = warmDay && rockBy(f, s.at)
     }
+    leaveOne(f)
   },
   objectives(f) {
     const g = f.goal
     if (g.kind !== 'frost') return []
     const out: Objective[] = []
     g.seedlings.forEach((s, i) => {
-      if (s.lost) return
+      if (s.lost || s.wait) return
       const wants: Effect[] = []
       if (s.cover < 15) wants.push('cover')
       if (f.sky.air < 0 && s.spray < 8) wants.push('drench')
-      const rock = surr(f, s.at).ground.nearRock
-      if (!s.rock && rock && dist(rock, s.at) <= 36) wants.push('warm')
+      if (!s.rock && rockBy(f, s.at)) wants.push('warm')
       if (wants.length && s.temp < 3) out.push({ id: 'seedling-' + i, at: { ...s.at }, wants, urgency: 3 - s.temp / 4 })
     })
     return out
@@ -387,6 +428,7 @@ const frostDef: GoalDef = {
     for (let i = 0; i < g.seedlings.length; i++) {
       const s = g.seedlings[i]
       if (s.lost) continue
+      if (s.wait && dist(s.at, f.player) <= FROST_TUNE.near) delete s.wait
       s.cover = Math.max(0, s.cover - dt)
       s.spray = Math.max(0, s.spray - dt)
       let eq = f.sky.air + (s.cover > 0 ? 2.5 : 0) + (s.rock ? 2 : 0) + FROST_TUNE.settle * Math.max(0, 1 - f.time / FROST_TUNE.opening)
@@ -403,7 +445,7 @@ const frostDef: GoalDef = {
     const g = f.goal
     if (g.kind !== 'frost') return
     g.seedlings.forEach((s, i) => {
-      if (s.lost || dist(s.at, at) > 30) return
+      if (s.lost || dist(s.at, at) > FROST_TUNE.radius) return
       if (effect === 'cover') {
         s.cover = 60
         tell(f, 'cover', at)
@@ -412,8 +454,7 @@ const frostDef: GoalDef = {
         s.spray = 25
         tell(f, 'freezeHeat', at)
       } else if (effect === 'warm' && !s.rock) {
-        const rock = surr(f, s.at).ground.nearRock
-        if (rock && dist(rock, s.at) <= 36) {
+        if (rockBy(f, s.at)) {
           s.rock = true
           tell(f, 'rockHeat', at)
         }

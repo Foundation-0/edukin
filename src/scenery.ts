@@ -14,15 +14,25 @@ export interface Sprite extends Point {
   flip?: boolean
   priority?: number
   alpha?: number
+  /**
+   * An empty margin round the picture to the left, to the right and above, in painted pixels: room for an ear that
+   * blows out. The picture is as large, and stands where it would, as if it had none.
+   */
+  pad?: number
 }
-export function stamp(ctx: Ctx, { x, y, art, scale, flip, alpha }: Sprite) {
-  const w = Math.round(art.width * scale),
-    h = Math.round(art.height * scale)
+export function stamp(ctx: Ctx, { x, y, art, scale, flip, alpha, pad = 0 }: Sprite) {
+  const w = Math.round((art.width - 2 * pad) * scale),
+    h = Math.round((art.height - pad) * scale)
   ctx.save()
   if (alpha) ctx.globalAlpha = alpha
   ctx.translate(Math.round(x), Math.round(y))
   if (flip) ctx.scale(-1, 1)
-  ctx.drawImage(art, -Math.floor(w / 2), -h, w, h)
+  if (pad) {
+    // The margin is drawn at the exact scale of the picture in it, so each pixel of that is chosen as it was without.
+    const kx = w / (art.width - 2 * pad),
+      ky = h / (art.height - pad)
+    ctx.drawImage(art, -Math.floor(w / 2) - pad * kx, -h - pad * ky, art.width * kx, art.height * ky)
+  } else ctx.drawImage(art, -Math.floor(w / 2), -h, w, h)
   ctx.restore()
 }
 
@@ -51,6 +61,31 @@ export function stampSway(ctx: Ctx, sprite: Sprite, sway: number, rooted = 0) {
   )
   if (!done) return lean(ctx, sprite, sway, rooted)
   ctx.drawImage(done.canvas, Math.round(x) - half - reach, Math.round(y) - h)
+}
+/**
+ * The same picture held another way: squashed or drawn up, leaning about its feet, shifted a little (see `Pose` in
+ * src/play/kinlife.ts), and lower as it swims. With `sway` its top streams in the wind besides.
+ */
+export function stampPosed(ctx: Ctx, sprite: Sprite, pose: { sy: number; rot: number; dx: number; dip?: number }, sway = 0, rooted = 0) {
+  const at = { ...sprite, x: 0, y: 0 },
+    h = Math.max(1, Math.round((sprite.art.height - (sprite.pad ?? 0)) * sprite.scale))
+  ctx.save()
+  const x = Math.round(sprite.x + pose.dx),
+    y = Math.round(sprite.y),
+    dip = Math.round(pose.dip ?? 0)
+  if (dip > 0) {
+    // As it swims it is lower by that much, and what is under the water is not seen.
+    ctx.beginPath()
+    ctx.rect(x - h * 2, y - h * 3, h * 4, h * 3)
+    ctx.clip()
+  }
+  ctx.translate(x, y + dip)
+  if (pose.rot) ctx.rotate(pose.rot)
+  // Whole pixels tall, so that a squashed picture keeps clean rows.
+  ctx.scale(1, Math.round(h * pose.sy) / h)
+  if (sway) stampSway(ctx, at, sway, rooted)
+  else stamp(ctx, at)
+  ctx.restore()
 }
 /** Where the level bands of a picture `h` tall begin: band `i` runs from `cut(i)` to `cut(i + 1)`. */
 const bandsOf = (h: number) => Math.min(12, Math.max(2, Math.floor(h / 3)))

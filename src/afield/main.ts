@@ -17,15 +17,20 @@ import { explorer } from '../art/village'
 import { audioUnlocked, chime, playSound, setSoundOn, sharedAudio } from '../audio'
 import { createMusic, type Scene, type Setting, type Walk } from '../music'
 import { stir } from '../stir'
+import { faceAlong, LEAP, newLife, poseOf, stepLife, TILT, type Life } from './alive'
 import {
+  GUESS,
+  INKLINGS,
   KNACKS,
   NAMES,
+  NOTHING,
   REMARKS,
   WONDER_ORDER,
   WONDERS,
   type KinId,
   type KnackId,
   type RemarkId,
+  type ShowId,
   type WonderId,
 } from './content'
 import { figures, motes, sheetOf } from './cutouts'
@@ -37,10 +42,11 @@ import {
   leadOf,
   liftAt,
   newGame,
-  newHearth,
+  newSpring,
   newKin,
   newRock,
   nextLead,
+  nextTalk,
   settle,
   stepGame,
   waiting,
@@ -49,15 +55,31 @@ import {
   type Kin,
   type Mist,
 } from './game'
-import { basis, clamp, dot, lookAt, multiply, perspective, project, type Vec3 } from './gl/math'
-import { createHud } from './hud'
+import {
+  basis,
+  clamp,
+  dot,
+  lookAt,
+  mix,
+  multiply,
+  perspective,
+  project,
+  turn,
+  type Mat4,
+  type Vec3,
+} from './gl/math'
+import { sideOf } from './guess'
+import { nearestTo, STICK, stickTo, TAP_FOR, TAP_WITHIN, type Mark } from './hands'
+import { createHud, type Spot } from './hud'
+import { inklingOf } from './inkling'
 import { deck, footing, poolSurface, UP, waterOver } from './land'
-import { createLens, type Matter } from './lens'
+import { createLens, type Matter } from '../close/lens'
 import {
   facing,
   follow,
   followHero,
   holdFrame,
+  JUMP,
   kinSlot,
   newCamera,
   newHero,
@@ -67,7 +89,8 @@ import {
   type Terrain,
 } from './play'
 import { createRenderer } from './render'
-import { drying, lively, rising } from './rules'
+import { drying, lively, rising, type Body } from './rules'
+import { showAt } from './shows'
 import { stand } from './scenery'
 import { heavens } from './sky'
 
@@ -76,7 +99,11 @@ const SEED = 902022322,
   RATE = 0.5,
   SAVE = 'afield.save.v1',
   /** The kin are drawn a little smaller than their pictures, so they stand below the hero's shoulder. */
-  KIN_SIZE = 0.68
+  KIN_SIZE = 0.68,
+  /** A tap on the big button is a whole hug, this many seconds long. Holding it goes on for as long as it is held. */
+  A_HUG = 2.2,
+  /** How long a question just asked out loud is the one a talk will be about, seconds. */
+  FRESH = 20
 
 interface Save {
   v: 1
@@ -151,11 +178,31 @@ const askPicture = () =>
     ['.ooooo.', 'ooyyyoo', 'oyyoyyo', 'ooooyyo', '..oyyoo', '..oyyo.', '..oooo.', '..oyyo.', '..oooo.'],
     { o: '#1d2941', y: '#ffd86c' },
   )
-/** A ring of stones with the fire laid in it. The flames are drawn as light, not as part of the picture. */
-function hearthPicture() {
+/** A wet patch on the ground, seen from above: darker than any ground here, broken at the edge, with a glint on it. */
+function wetPicture() {
+  const ctx = blank(32, 32),
+    p = painter(ctx)
+  for (let y = 0; y < 32; y++)
+    for (let x = 0; x < 32; x++) {
+      const a = Math.atan2(y - 15.5, x - 15.5),
+        edge = 12.4 + Math.sin(a * 3 + 1) * 1.6 + Math.sin(a * 7) * 0.9,
+        d = Math.hypot(x - 15.5, y - 15.5)
+      if (d < edge) p.box(x, y, 1, 1, d > edge - 2 ? '#4c5560' : '#39434f')
+    }
+  p.box(9, 10, 6, 1, '#8fb4c8')
+  p.box(11, 11, 3, 1, '#8fb4c8')
+  p.box(19, 20, 4, 1, '#6f93a8')
+  return ctx.canvas
+}
+/** A small pool in a ring of stones. The bubbles and the mist over it move, so they are not part of the picture. */
+function springPicture() {
   const ctx = blank(30, 15),
     p = painter(ctx)
-  p.oval(15, 9, 12, 4, '#2b2f3a')
+  p.oval(15, 9, 12, 4, '#2b4a55')
+  p.oval(15, 9, 10, 3, '#3f93a0')
+  p.oval(15, 9, 6, 2, '#63bcbf')
+  p.box(9, 8, 4, 1, '#a8e2dc')
+  p.box(17, 10, 5, 1, '#a8e2dc')
   for (const [x, y, c] of [
     [9, 5, '#6c707a'],
     [15, 4, '#7c8089'],
@@ -165,12 +212,11 @@ function hearthPicture() {
     [8, 12, '#a3a6ad'],
     [15, 13, '#b3b6bc'],
     [22, 12, '#a3a6ad'],
-  ] as const)
+  ] as const) {
+    p.oval(x, y, 4, 2, '#2b3440')
     p.oval(x, y, 3, 2, c)
-  p.line(9, 10, 20, 7, '#5a3a22', 2)
-  p.line(10, 7, 20, 10, '#6e4a2c', 2)
-  p.box(13, 7, 4, 3, '#ff9b3d')
-  p.box(14, 6, 2, 2, '#ffd86c')
+    p.box(x - 1, y - 2, 2, 1, '#d5d8dc')
+  }
   return ctx.canvas
 }
 
@@ -185,7 +231,8 @@ async function begin() {
     kinArt: Record<KinId, HTMLCanvasElement> = { ember: creature('ember'), dew: creature('dew') },
     kiteArt = kitePicture(),
     askArt = askPicture(),
-    hearthArt = hearthPicture(),
+    springArt = springPicture(),
+    wetArt = wetPicture(),
     arts = [
       ...new Set([
         ...placed.map((p) => p.art),
@@ -194,7 +241,8 @@ async function begin() {
         kinArt.dew,
         kiteArt,
         askArt,
-        hearthArt,
+        springArt,
+        wetArt,
       ]),
     ],
     { canvas: sheet, cells } = sheetOf(arts),
@@ -208,12 +256,12 @@ async function begin() {
     underTree = (x: number, z: number) =>
       trees.some((t) => Math.abs(t.x - x) < t.r && Math.hypot(t.x - x, t.z - z) < t.r)
   const sky0 = skyAt(Math.floor(living.t), living.seed)
-  // The fire is kept in the yard in front of the cottage door, a few steps from where the day begins.
-  const hearthAt = { x: home.x - 34, z: home.y + 62 },
-    hearth = newHearth(hearthAt.x, footing(hearthAt.x, hearthAt.z), hearthAt.z)
+  // The warm spring is in the yard in front of the cottage door, a few steps from where the day begins.
+  const springAt = { x: home.x - 34, z: home.y + 62 },
+    spring = newSpring(springAt.x, footing(springAt.x, springAt.z), springAt.z)
   {
-    const c = cells.get(hearthArt)!
-    standing.stand(c, hearth.x, hearth.y - 0.5, hearth.z, c.w * 1.3, c.h * 1.3)
+    const c = cells.get(springArt)!
+    standing.stand(c, spring.x, spring.y - 0.5, spring.z, c.w * 1.3, c.h * 1.3)
   }
   const renderer = createRenderer(canvas, ground.canvas(season), sheet, standing)
   if (!renderer) {
@@ -226,11 +274,11 @@ async function begin() {
   const cam = newCamera()
   if (old) cam.yaw = old.yaw
   else {
-    // A new visit opens turned towards the fire, a little off to one side so the hero does not stand in front of
+    // A new visit opens turned towards the spring, a little off to one side so the hero does not stand in front of
     // it, with the hero facing it too: the first frame shows where the warmth is.
-    const toFire = Math.atan2(hearthAt.x - hero.x, -(hearthAt.z - hero.z))
-    cam.yaw = toFire + 0.6
-    hero.heading = toFire
+    const toSpring = Math.atan2(springAt.x - hero.x, -(springAt.z - hero.z))
+    cam.yaw = toSpring + 0.6
+    hero.heading = toSpring
   }
   let sky = sky0,
     hv = heavens(sky)
@@ -259,7 +307,7 @@ async function begin() {
         air,
       ),
     )
-  rocks.push(hearth)
+  rocks.push(spring)
   // Rillip waits on the west bank just above the middle bridge, too cold to do more than shiver.
   const bankZ = bridges[1] - 30,
     kinAt: Record<KinId, [number, number]> = {
@@ -284,11 +332,11 @@ async function begin() {
     if (has(game, 'soot-coat')) kin[0].body.dark = 0.95
   }
   const said = new Set<string>(old?.said ?? [])
-  // The ring on the fire is only for someone who has not yet hugged it.
+  // The ring round the spring is only for someone who has not yet hugged it.
   if (old && game.wonders['warmth-moves']) said.add('ringed')
   let soundOn = old?.sound ?? true
 
-  const blocks = [...specimenBlocks('valley'), { x: hearth.x, y: hearth.z, rx: 13, ry: 8 }],
+  const blocks = [...specimenBlocks('valley'), { x: spring.x, y: spring.z, rx: 13, ry: 8 }],
     slopeAt = (x: number, z: number): [number, number] => [
       (footing(x + 6, z) - footing(x - 6, z)) / 12,
       (footing(x, z + 6) - footing(x, z - 6)) / 12,
@@ -366,12 +414,19 @@ async function begin() {
   let jumpNow = false,
     padAct = false,
     padUp = false,
-    lensOn = false
+    lensOn = false,
+    /** The big button has just been pressed, and until when a tap on it goes on working. */
+    actNow = false,
+    actUntil = 0,
+    pressing = false
   const hud = createHud(
     ui,
     { ember: kinArt.ember, dew: kinArt.dew },
     {
-      act: (down) => (padAct = down),
+      act: (down) => {
+        padAct = down
+        if (down) actNow = true
+      },
       up: (down) => {
         padUp = down
         if (down) jumpNow = true
@@ -387,7 +442,8 @@ async function begin() {
       notes,
     },
   )
-  const lens = createLens(hud.lensView)
+  const lens = createLens(hud.lensView),
+    replyLens = createLens(hud.showView)
   hear()
   function swap(id?: KinId) {
     const before = leadOf(game)
@@ -426,10 +482,20 @@ async function begin() {
       seen.length < WONDER_ORDER.length,
     )
   }
-  function talk() {
+  /** The question a kin has just asked out loud, and when. */
+  let asked: { id: WonderId; at: number } | undefined,
+    /** Who is asking in the talk that is open, and the picture beside its last reply. */
+    asker: Kin | undefined,
+    reply: { id: ShowId; at: number } | undefined
+  function talk(who?: KinId) {
     if (hud.talking) return
-    const id = waiting(game)[0]
+    const id = nextTalk(game, who, asked && clock - asked.at < FRESH ? asked.id : undefined)
     if (!id) return
+    // A kin that is touched is also the one that acts from now on, whether its question is talked over or left.
+    if (who) {
+      game.lead = game.kin.findIndex((k) => k.id === who)
+      team()
+    }
     hud.notes(undefined)
     const w = WONDERS[id],
       parts = w.steps.length + 1
@@ -437,6 +503,9 @@ async function begin() {
     hud.hush()
     keys.clear()
     padAct = padUp = false
+    actUntil = 0
+    reply = undefined
+    asker = game.kin.find((x) => x.id === w.kin)
     music.reading(true)
     music.activity(0, parts)
     hud.tell(
@@ -451,15 +520,22 @@ async function begin() {
           if (music.playing()) music.event('answer')
           else chime('learn')
           const k = game.kin.find((x) => x.id === w.kin)
-          if (k) burst(k.x, k.y + 12, k.z, 26, [1, 0.85, 0.4])
+          if (k) {
+            burst(k.x, k.y + 12, k.z, 26, [1, 0.85, 0.4])
+            lives[k.id].leap = LEAP
+          }
+          curious = clock + 6
           if (WONDER_ORDER.every((x) => game.wonders[x] === 'told')) later(4, () => remark('told'))
           save()
         }
         canvas.focus()
       },
-      (ok) => {
-        music.went(ok)
-        if (ok) music.activity(++fits, parts)
+      (c) => {
+        music.went(!!c.fits)
+        if (c.fits) music.activity(++fits, parts)
+        reply = c.show && { id: c.show, at: clock }
+        // The kin acts the answer out: a leap when it fits, a tilt of the head when it does not.
+        lives[w.kin][c.fits ? 'leap' : 'tilt'] = c.fits ? LEAP : TILT
       },
     )
   }
@@ -479,46 +555,175 @@ async function begin() {
   addEventListener('keyup', (e) => keys.delete(e.code))
   addEventListener('blur', () => keys.clear())
   const stick = { id: -1, x0: 0, y0: 0, across: 0, along: 0 },
-    look = { id: -1, x: 0, y: 0 }
+    look = { id: -1, x: 0, y: 0 },
+    /** Where each finger came down, and when: one that goes up again soon and in the same place was a tap. */
+    downs = new Map<number, { x: number; y: number; at: number }>()
+  let stickKnown = !!old
   canvas.addEventListener('pointerdown', (e) => {
     // Keep the finger or the mouse even if it slides off the picture. (A made-up pointer cannot be kept.)
     try {
       canvas.setPointerCapture(e.pointerId)
     } catch {}
-    if (e.pointerType === 'touch' && e.clientX < innerWidth * 0.45 && stick.id < 0)
+    downs.set(e.pointerId, { x: e.clientX, y: e.clientY, at: performance.now() })
+    if (e.pointerType === 'touch' && e.clientX < innerWidth * 0.45 && stick.id < 0) {
       Object.assign(stick, { id: e.pointerId, x0: e.clientX, y0: e.clientY, across: 0, along: 0 })
-    else if (look.id < 0) Object.assign(look, { id: e.pointerId, x: e.clientX, y: e.clientY })
+      if (!hud.talking) hud.stick({ x: e.clientX, y: e.clientY, dx: 0, dy: 0 })
+    } else if (look.id < 0) Object.assign(look, { id: e.pointerId, x: e.clientX, y: e.clientY })
   })
   canvas.addEventListener('pointermove', (e) => {
     if (e.pointerId === stick.id) {
-      stick.across = clamp((e.clientX - stick.x0) / 46, -1, 1)
-      stick.along = clamp((stick.y0 - e.clientY) / 46, -1, 1)
+      // The ring is towed along behind a thumb that goes far, so turning back always answers at once.
+      Object.assign(stick, stickTo(stick, e.clientX, e.clientY))
+      if (!hud.talking)
+        hud.stick({ x: stick.x0, y: stick.y0, dx: stick.across * STICK, dy: -stick.along * STICK })
     } else if (e.pointerId === look.id) {
       cam.yaw += (e.clientX - look.x) * 0.006
       cam.pitch = clamp(cam.pitch + (e.clientY - look.y) * 0.004, -0.35, 1.15)
-      cam.idle = 0
+      // A tap that wobbles a little is not a hand on the camera.
+      const from = downs.get(e.pointerId)
+      if (!from || Math.hypot(e.clientX - from.x, e.clientY - from.y) > TAP_WITHIN) cam.idle = 0
       look.x = e.clientX
       look.y = e.clientY
-    }
+    } else if (e.pointerType === 'mouse' && !e.buttons)
+      canvas.style.cursor = !hud.talking && kinAtSpot(e.clientX, e.clientY, 44) ? 'pointer' : ''
   })
   const lift = (e: PointerEvent) => {
-    if (e.pointerId === stick.id) Object.assign(stick, { id: -1, across: 0, along: 0 })
+    if (e.pointerId === stick.id) {
+      Object.assign(stick, { id: -1, across: 0, along: 0 })
+      hud.stick(undefined)
+    }
     if (e.pointerId === look.id) look.id = -1
+    const from = downs.get(e.pointerId)
+    downs.delete(e.pointerId)
+    if (
+      e.type === 'pointerup' &&
+      from &&
+      !hud.talking &&
+      performance.now() - from.at < TAP_FOR &&
+      Math.hypot(e.clientX - from.x, e.clientY - from.y) < TAP_WITHIN
+    ) {
+      const id = kinAtSpot(e.clientX, e.clientY, e.pointerType === 'mouse' ? 44 : 56)
+      if (id) tapped(id)
+    }
   }
   canvas.addEventListener('pointerup', lift)
   canvas.addEventListener('pointercancel', lift)
+
+  /** Where a point of the valley is on the screen, or nothing if it is behind the camera or off the picture. */
+  function spotOf(x: number, y: number, z: number): Spot | undefined {
+    if (!view) return undefined
+    const p = project(view, [x, y, z])
+    if (p.w <= 0 || Math.abs(p.x) > 1.05 || Math.abs(p.y) > 1.15) return undefined
+    return { x: (p.x * 0.5 + 0.5) * innerWidth, y: (0.5 - p.y * 0.5) * innerHeight }
+  }
+  const headOf = (k: Kin) => k.y + kinArt[k.id].height * KIN_SIZE
+  /** The kin (or the "?" over it) that a finger or the mouse is on. */
+  function kinAtSpot(x: number, y: number, within: number) {
+    const open = new Set(waiting(game).map((id) => WONDERS[id].kin)),
+      marks: Mark<KinId>[] = []
+    for (const k of game.kin) {
+      const body = spotOf(k.x, k.y + 12, k.z),
+        ask = open.has(k.id) ? spotOf(k.x, headOf(k) + 8, k.z) : undefined
+      if (body) marks.push({ id: k.id, ...body })
+      if (ask) marks.push({ id: k.id, ...ask })
+    }
+    return nearestTo(marks, x, y, within)
+  }
+  /** A kin is touched. One with a question asks it. One without is glad of it, and is the one that acts from now on. */
+  function tapped(id: KinId) {
+    const k = game.kin.find((x) => x.id === id)!
+    if (waiting(game).some((w) => WONDERS[w].kin === id)) return talk(id)
+    if (!k.joined) {
+      lives[id].shiver = 1
+      speak('ember', REMARKS.someone.say, 6)
+      said.add('someone')
+      sound('squeak', 0.6)
+      return
+    }
+    if (leadOf(game) !== k) swap(id)
+    else music.event('call', id)
+    lives[id].leap = LEAP
+    const warm = clamp((k.body.temp - 8) / 26)
+    burst(k.x, k.y + 14, k.z, 6, [0.75 + 0.25 * warm, 0.85, 1 - 0.65 * warm])
+  }
   const held = (...codes: string[]) => (codes.some((c) => keys.has(c)) ? 1 : 0)
 
   // ---- Things said once, and things to do a little later ----------------------------------------
   const todo: { at: number; fn: () => void }[] = []
   const later = (seconds: number, fn: () => void) => todo.push({ at: clock + seconds, fn })
+  /** Who the words on the screen belong to: they stand over its head. */
+  let speaker: Kin | undefined
+  /** The words last put over a head. */
+  let spoken = ''
+  /** How long what it says about the spring has been up, and from when on it is quiet enough for it. */
+  let springFor = 0,
+    quietFrom = 0
+  function speak(id: KinId, words: string, seconds = 7) {
+    if (hud.talking) return
+    speaker = game.kin.find((k) => k.id === id)
+    spoken = words
+    hud.say(NAMES[id], words, seconds)
+  }
   function remark(id: RemarkId) {
     if (said.has(id) || hud.talking) return false
     const r = REMARKS[id]
     if (!game.kin.find((k) => k.id === r.kin)?.joined) return false
     said.add(id)
-    hud.say(NAMES[r.kin], r.say, 7)
+    speak(r.kin, r.say)
     return true
+  }
+
+  // ---- What the kin are up to on their own --------------------------------------------------------
+  const drawn: Record<KinId, -1 | 1> = { ember: -1, dew: -1 }
+  const lives: Record<KinId, Life> = { ember: newLife(0), dew: newLife(1.9) }
+  /** When a kin next looks for something to be curious about, what has been pointed at, and the trot toward it. */
+  let curious = old ? 12 : 40,
+    beckon: { kin: KinId; x: number; z: number; until: number; lights: number; yaw?: number } | undefined,
+    grumbled = -99
+  const pointed = new Set<string>()
+  function getCurious() {
+    curious = clock + 5
+    const width = riverWidth(hero.z) + 6,
+      side = hero.x < river(hero.z) ? -1 : 1,
+      i = inklingOf(
+        game,
+        hero,
+        air,
+        { spring, river: { x: river(hero.z) + side * width, z: hero.z }, falls: FALLS },
+        pointed,
+      )
+    if (!i) return
+    pointed.add(i.id)
+    if (i.id === 'someone') said.add('someone')
+    curious = clock + 60
+    const to = Math.atan2(i.x - hero.x, hero.z - i.z)
+    beckon = {
+      kin: i.kin,
+      x: i.x,
+      z: i.z,
+      until: clock + 7,
+      lights: clock + 4.5,
+      yaw: to - Math.sign(turn(cam.yaw, to) || 1) * 0.6,
+    }
+    lives[i.kin].leap = LEAP
+    music.event('call', i.kin)
+    speak(i.kin, INKLINGS[i.id], 8)
+  }
+  /** True when the big button would do something here. */
+  const canAct = (k: Kin) =>
+    k.id === 'ember'
+      ? (!!aim && aim.kind !== 'water') || (has(game, 'updraft') && k.body.temp > air.air + 2)
+      : aim?.kind === 'water'
+        ? k.cups < CUPS - 0.05
+        : k.cups > 0.05
+  /** The big button was pressed with nothing it could do: the kin looks round for something, and may say so. */
+  function nothingToDo(k: Kin) {
+    lives[k.id].leap = LEAP
+    lives[k.id].tilt = TILT
+    music.event('call', k.id)
+    if (clock - grumbled < 12) return
+    grumbled = clock
+    speak(k.id, k.id === 'ember' ? NOTHING.hug : k.cups < 0.05 ? NOTHING.empty : NOTHING.full, 5)
   }
 
   // ---- Specks: warmth, water, steam, mist, light ------------------------------------------------
@@ -628,8 +833,19 @@ async function begin() {
     wasGliding = false,
     liftNow = 0,
     hugging = false,
-    lastView: { eye: Vec3; target: Vec3 } | undefined,
-    hugTrack: { body: object; from: number; until: number } | undefined,
+    view: Mat4 | undefined,
+    /** The thing being hugged or poured on: how warm it was at the start, and whether water has been thrown on it. */
+    hugTrack: { body: Body; from: number; until: number; wet: boolean } | undefined,
+    /** How far apart the two were when the hug began, for the ring round the button. */
+    hugGap = 1,
+    /** Whether the thing hugged is drawn on the left of the close look: as it is on the screen, for the whole hug. */
+    lensLeft: boolean | undefined,
+    /** Who the picture is about in a talk or a hug, and how far what stands in front of them has opened, 0 to 1. */
+    star: Kin | undefined,
+    focus = 0,
+    kiteOpen = 0,
+    landed = 9,
+    fell = 0,
     tipOn = false,
     tipMoved = 0
   const drift: [number, number] = [0, 0]
@@ -682,43 +898,127 @@ async function begin() {
           along: clamp(held('KeyW', 'ArrowUp') - held('KeyS', 'ArrowDown') + stick.along, -1, 1),
           up: keys.has('Space') || padUp,
         }
+    const wasUp = !hero.grounded,
+      falling = hero.vy
     const { depth } = stepHero(hero, steer, cam.yaw, dt, land, jumpNow && !talking)
+    if (hero.grounded && wasUp) {
+      // Down again: the harder the landing, the more it shows.
+      if (falling < -45) {
+        landed = 0
+        fell = clamp(-falling / JUMP)
+        const wet = depth > 1
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * 6.283 + around(0.3)
+          bit(hero.x + Math.cos(a) * 5, hero.y + 1.5, hero.z + Math.sin(a) * 5, {
+            ...(wet ? WET : { r: 0.78, g: 0.68, b: 0.48 }),
+            vx: Math.cos(a) * 22,
+            vz: Math.sin(a) * 22,
+            vy: 12 + rnd(8),
+            fall: 60,
+            span: 0.45,
+            size: 3.4,
+            a: 0.75,
+          })
+        }
+        sound(wet ? 'plop' : 'rustle', 0.1)
+      }
+    } else if (!hero.grounded && !wasUp && hero.vy > 0) sound('tok', 0.1)
     jumpNow = false
+    landed += dt
     followHero(cam, hero, dt)
-    const acting = !talking && (keys.has('KeyE') || padAct) && hero.grounded,
-      lead = leadOf(game)
+    const lead = leadOf(game)
     aim = hero.grounded ? aimOf(game, hero, waterOver) : undefined
-    // A held hug or pour is seen from the side, with the kin and what it touches both in the picture.
+    // ---- The big button. A tap starts a whole hug; held, it goes on. With nothing to do, the kin says so. ----
+    const press = !talking && (keys.has('KeyE') || padAct),
+      ready = !!lead && hero.grounded && canAct(lead)
+    if ((actNow || (press && !pressing)) && !talking && lead && hero.grounded) {
+      if (ready) actUntil = clock + A_HUG
+      else nothingToDo(lead)
+    }
+    actNow = false
+    pressing = press
+    // Walking off, jumping, or coming level ends what a tap began.
+    const gap = aim && aim.kind !== 'water' && lead ? Math.abs(aim.body.temp - lead.body.temp) : undefined
+    if (
+      Math.hypot(steer.across, steer.along) > 0.3 ||
+      !hero.grounded ||
+      !ready ||
+      (lead?.id === 'ember' && gap !== undefined && gap < 0.5)
+    )
+      actUntil = 0
+    const acting = !talking && hero.grounded && (press || clock < actUntil)
+    const right: Vec3 = [Math.cos(cam.yaw), 0, Math.sin(cam.yaw)]
+    if (acting && aim && lead) {
+      lensLeft ??= (aim.at[0] - lead.x) * right[0] + (aim.at[2] - lead.z) * right[2] < 0
+    } else lensLeft = undefined
+    // A held hug or pour is seen from the side, with the kin and what it touches both in the picture. So is a talk,
+    // with the kin that asks and the hero, lifted clear of the words along the foot of the screen.
+    const quiet = reduced.matches
+    // Curious about something, the view swings gently round too, so that the place is ahead and the hero is not in
+    // front of it. Never while the player is walking or has just turned it by hand.
+    if (beckon && (talking || acting || quiet || hero.pace > 0.1 || cam.idle < 1.2)) beckon.yaw = undefined
     holdFrame(
       cam,
-      acting && aim && lead ? { a: lead, b: { x: aim.at[0], z: aim.at[2] }, from: hero } : undefined,
-      hero.pace > 0.3,
+      talking && asker
+        ? { a: asker, b: hero }
+        : acting && aim && lead
+          ? { a: lead, b: { x: aim.at[0], z: aim.at[2] }, from: hero }
+          : undefined,
+      !talking && hero.pace > 0.3,
       dt,
+      quiet,
+      beckon?.yaw,
     )
+    const lowTo = talking ? 6 + hud.covered * (canvas.width < canvas.height ? 84 : 62) : 0
+    cam.low += (lowTo - cam.low) * (quiet ? 1 : Math.min(1, dt * 4))
     const { eye, target } = viewOf(cam, hero, footing),
-      right: Vec3 = [Math.cos(cam.yaw), 0, Math.sin(cam.yaw)],
       forward = basis(eye, target).forward,
       under = footing(hero.x, hero.z)
-    lastView = { eye, target }
+    view = multiply(perspective(fovNow(), canvas.width / canvas.height, 1, 6000), lookAt(eye, target))
     const joined = game.kin.filter((k) => k.joined),
       order = lead ? [lead, ...joined.filter((k) => k !== lead)] : joined
+    if (beckon && (clock > beckon.until || acting || talking || !hero.grounded)) beckon = undefined
     let leadMoved = false
     order.forEach((k, i) => {
       const quick = dt * (0.4 + 0.6 * lively(k.body.temp)),
-        hop = k.hop
+        hop = k.hop,
+        l = lives[k.id]
+      if (talking) {
+        // Everyone stands where they are and looks at the one who is explaining.
+        stepLife(l, k, dt)
+        return faceAlong(k, hero.x - k.x, hero.z - k.z, right)
+      }
       if (i === 0 && acting && aim) {
         // Asked to do something: it goes right up to the thing.
         const gap =
           aim.kind === 'rock' ? Math.min(16, aim.rock.tall * 0.5 + 5) : aim.kind === 'water' ? 3 : 11
         follow(k, { x: aim.at[0], z: aim.at[2] }, gap, quick * 1.7, footing, right)
+      } else if (beckon?.kin === k.id) {
+        // Curious about something: it trots out ahead that way and looks at it.
+        const dx = beckon.x - hero.x,
+          dz = beckon.z - hero.z,
+          d = Math.hypot(dx, dz) || 1,
+          out = Math.min(34, Math.max(0, d - 20))
+        follow(k, { x: hero.x + (dx / d) * out, z: hero.z + (dz / d) * out }, 3, quick, footing, right)
       } else follow(k, kinSlot(hero, i), 6, quick, footing, right)
       if (i === 0) leadMoved = k.hop - hop > 6 * dt
-      // At the start, with the fire not yet touched, the cold kin stands looking at it.
-      if (i === 0 && k.id === 'ember' && !said.has('ringed') && !leadMoved && !(acting && aim))
-        k.flip = (hearth.x - k.x) * right[0] + (hearth.z - k.z) * right[2] < 0
+      stepLife(l, k, dt)
+      // Which way it looks. Doing something, at the thing; curious, that way; otherwise where the hero looks.
+      if (i === 0 && acting && aim) faceAlong(k, aim.at[0] - k.x, aim.at[2] - k.z, right)
+      else if (beckon?.kin === k.id) {
+        if (l.still > 0.05) faceAlong(k, beckon.x - k.x, beckon.z - k.z, right)
+      } else if (i === 0 && k.id === 'ember' && !said.has('ringed') && !leadMoved)
+        // At the start, with the spring not yet touched, the cold kin stands looking at it.
+        faceAlong(k, spring.x - k.x, spring.z - k.z, right)
+      else if (l.still > 0.4) faceAlong(k, Math.sin(hero.heading), -Math.cos(hero.heading), right)
     })
+    if (talking && asker)
+      hero.heading += turn(hero.heading, Math.atan2(asker.x - hero.x, hero.z - asker.z)) * Math.min(1, dt * 6)
     for (const k of game.kin) {
-      if (!k.joined) k.y = footing(k.x, k.z)
+      if (!k.joined) {
+        k.y = footing(k.x, k.z)
+        stepLife(lives[k.id], k, dt)
+      }
       const top = waterOver(k.x, k.z)
       if (top !== undefined) k.y = Math.max(k.y, top - 4)
     }
@@ -733,6 +1033,8 @@ async function begin() {
       seen = dot(bow.toward, forward) > 0.6 ? bow.strength : 0
     const unjoined = game.kin.find((k) => !k.joined),
       wasCold = unjoined?.body.temp ?? 0
+    const wasTemp = aim && aim.kind !== 'water' ? aim.body.temp : 0,
+      wasGap = gap ?? 0
     const happened = talking
       ? []
       : stepGame(
@@ -750,10 +1052,13 @@ async function begin() {
         hugging = true
         if (aim && aim.kind !== 'water') {
           // The target's own temperature at the start of the hug, to show beside what it is now.
-          if (hugTrack?.body !== aim.body || hugTrack.until < clock)
-            hugTrack = { body: aim.body, from: aim.body.temp, until: 0 }
-          hugTrack.until = clock + 2.5
-          if (aim.kind === 'rock' && aim.rock === hearth) said.add('ringed')
+          if (hugTrack?.body !== aim.body || hugTrack.until < clock) {
+            hugTrack = { body: aim.body, from: wasTemp, until: 0, wet: false }
+            hugGap = Math.max(0.5, wasGap)
+          }
+          hugTrack.until = Math.max(hugTrack.until, clock + 2.5)
+          if (has(game, 'belly-hug') && aim.kind === 'rock' && !hud.saying) remark('belly')
+          if (aim.kind === 'rock' && aim.rock === spring) said.add('ringed')
         }
         // A stream of warm specks from the warmer thing to the cooler one. How many, and how big, follows the
         // warmth the rules moved this frame, so a bigger gap shows as a thicker stream.
@@ -762,6 +1067,12 @@ async function begin() {
           send(h.from, h.to, 0.7, 5, { ...WARM, size: clamp(3.4 + rate * 0.12, 3.4, 6), light: true })
         sound('purr', 1.4)
       } else if (h.kind === 'pour') {
+        // How warm it was before the first drop, kept beside what it is now for as long as it is drying.
+        if (aim && aim.kind !== 'water') {
+          if (hugTrack?.body !== aim.body || hugTrack.until < clock || !hugTrack.wet)
+            hugTrack = { body: aim.body, from: wasTemp, until: 0, wet: true }
+          hugTrack.until = clock + 4
+        }
         if (lead)
           for (let i = some(34, dt); i > 0; i--)
             send(chest(lead), h.at, 0.42, 2, { ...WET, size: 2.6, fall: -160, a: 0.9 })
@@ -820,18 +1131,76 @@ async function begin() {
       else if (h.kind === 'wonder') {
         const won = WONDERS[h.id],
           k = game.kin.find((x) => x.id === won.kin)
-        if (k) burst(k.x, k.y + 14, k.z, 18, [1, 0.88, 0.45])
-        hud.say(NAMES[won.kin], won.noticed, 9)
+        if (k) {
+          burst(k.x, k.y + 14, k.z, 18, [1, 0.88, 0.45])
+          lives[k.id].leap = LEAP
+        }
+        const first = h.id === 'dark-warms' ? game.guess?.first : undefined
+        speak(won.kin, first ? GUESS.noticed[first] : won.noticed, 9)
+        asked = { id: h.id, at: clock }
+        curious = clock + 40
         music.event('question', won.kin)
         save()
+      } else if (h.kind === 'ask') {
+        speak('ember', GUESS.ask, 10)
+        lives.ember.leap = LEAP
+        beckon = undefined
+        curious = clock + 40
+        music.event('question', 'ember')
+      } else if (h.kind === 'felt') {
+        speak('ember', GUESS.felt(h.temp), 7)
+        music.event('call', 'ember')
+      } else if (h.kind === 'alike') {
+        speak('ember', GUESS.alike, 7)
+        curious = clock + 40
       } else if (h.kind === 'join') {
         const k = game.kin.find((x) => x.id === h.id)
-        if (k) burst(k.x, k.y + 12, k.z, 30, [1, 0.7, 0.8])
+        if (k) {
+          burst(k.x, k.y + 12, k.z, 30, [1, 0.7, 0.8])
+          lives[k.id].leap = LEAP
+        }
+        curious = clock + 40
         music.event('friend', h.id)
         playSound('friend')
         team()
         save()
       }
+    }
+
+    if (hugTrack?.wet && hugTrack.body.wet > 0.02) hugTrack.until = clock + 4
+    // Level with what it is hugging: nothing more will pass, and the kin can feel that.
+    if (
+      acting &&
+      lead?.id === 'ember' &&
+      aim?.kind === 'rock' &&
+      gap !== undefined &&
+      gap < 0.6 &&
+      game.hug.held > 2 &&
+      !hud.saying
+    )
+      remark('level')
+    // ---- Nothing new for a while, or a talk just over: a kin is curious about something it can see. ----
+    if (clock > curious && !talking && !acting && !hud.reading && !hud.saying && hero.grounded && !game.guess)
+      if (waiting(game).length) curious = clock + 10
+      else getCurious()
+    if (beckon && clock < beckon.lights) {
+      const k = game.kin.find((x) => x.id === beckon!.kin)!,
+        dx = beckon.x - k.x,
+        dz = beckon.z - k.z,
+        d = Math.hypot(dx, dz) || 1
+      for (let i = some(quiet ? 2 : 6, dt); i > 0; i--)
+        bit(k.x + around(7), k.y + 12 + rnd(12), k.z + around(7), {
+          r: 1,
+          g: 0.93,
+          b: 0.62,
+          vx: (dx / d) * (34 + rnd(16)),
+          vz: (dz / d) * (34 + rnd(16)),
+          vy: 5 + rnd(6),
+          span: 2.2,
+          size: 3.2,
+          light: true,
+          a: 0.9,
+        })
     }
 
     // The walking tip goes once the player has walked a little, or after a while.
@@ -840,11 +1209,13 @@ async function begin() {
       if (tipMoved > 1.2 || clock > 25) {
         tipOn = false
         hud.tip(undefined)
+        if (!stickKnown && stick.id < 0) hud.stick(undefined)
+        stickKnown = true
       }
     }
 
     // ---- Things noticed once ----
-    // Said only if the morning chill is still on it: a player who went straight to the fire needs no telling.
+    // Said only if the morning chill is still on it: a player who went straight to the spring needs no telling.
     if (clock > 2.5 && !said.has('start')) {
       if (lead?.id === 'ember' && lead.body.temp < air.air + 2 && !game.wonders['warmth-moves'])
         remark('start')
@@ -875,7 +1246,7 @@ async function begin() {
     if (
       hugging &&
       aim?.kind === 'rock' &&
-      aim.rock !== hearth &&
+      aim.rock !== spring &&
       aim.body.temp - air.air < 3 &&
       // "Too" is only true while Cindrift is cold as well.
       lead?.id === 'ember' &&
@@ -883,6 +1254,23 @@ async function begin() {
       said.has('start')
     )
       remark('coldrock')
+    // Once it has felt the spring it says where that warmth comes from, and what to do at a real one. This is worth
+    // hearing to the end: if something else is said over it too soon, it comes again at the next quiet moment.
+    if (said.has('ringed') && !said.has('spring')) {
+      const { kin: who, say: words } = REMARKS.spring
+      if (hud.saying && spoken === words) {
+        springFor += dt
+        if (springFor > 8) said.add('spring')
+      } else {
+        // On a slow machine the words are gone before the valley has counted that far: what was heard adds up.
+        if (spoken !== words) springFor = 0
+        if (hero.grounded && !talking && !acting && !hud.saying && !hud.reading && clock > quietFrom && Math.hypot(hero.x - spring.x, hero.z - spring.z) < 120) {
+          speak(who, words, 10)
+          curious = Math.max(curious, clock + 12)
+        }
+      }
+    }
+    if (acting || talking || hud.saying) quietFrom = clock + 1
     if (hero.gliding && !wasGliding) later(1.2, () => remark('kite'))
     wasGliding = hero.gliding
     if (hv.night > 0.85) remark('night')
@@ -940,20 +1328,22 @@ async function begin() {
           size: 1.8,
           a: 0.55,
         })
-      if (r.fed !== undefined)
-        for (let i = some(26, dt); i > 0; i--)
-          bit(r.x + around(6), r.y + 5 + rnd(4), r.z + around(3), {
-            ...WARM,
-            g: 0.45 + rnd(0.45),
-            vy: 18 + rnd(22),
-            vx: air.blow[0] * air.wind * 0.6,
-            vz: air.blow[1] * air.wind * 0.6,
-            span: 0.5 + rnd(0.4),
-            size: 6.5,
-            grow: -6,
-            light: true,
-            a: 0.85,
+      if (r.fed !== undefined) {
+        // The pool gives off mist, more of it the cooler the air, and none to be seen on a hot day. Bubbles come up in the middle.
+        for (let i = some(clamp((25 - air.air) / 20) * 22, dt); i > 0; i--)
+          bit(r.x + around(9), r.y + 5 + rnd(3), r.z + around(3), {
+            ...PALE,
+            vy: 9 + rnd(8),
+            vx: air.blow[0] * air.wind * 0.8 + around(2),
+            vz: air.blow[1] * air.wind * 0.8,
+            span: 1.8 + rnd(0.8),
+            size: 4,
+            grow: 6,
+            a: 0.3,
           })
+        for (let i = some(5, dt); i > 0; i--)
+          bit(r.x + around(5), r.y + 4.5, r.z + around(1.5), { ...PALE, vy: 1.5, span: 0.5, size: 1.6, grow: 1.6, a: 0.8 })
+      }
     }
     for (const p of game.patches) {
       const up = rising(p.body, air.air, 0, 1)
@@ -1049,19 +1439,42 @@ async function begin() {
     const stride = hero.pace > 0.2 && hero.grounded ? [1, 0, 2, 0][Math.floor(hero.stride / 11) % 4] : 0,
       hc = cells.get(explorer(hero.gliding ? 'up' : facing(hero.heading, cam.yaw), stride))!,
       slope = slopeAt(hero.x, hero.z)
-    moving.stand(hc, hero.x, hero.y, hero.z, hc.w, hc.h, 0, 0, false, undefined, [
+    // A jump stretches the hero for a moment as they leave the ground, and landing squashes them.
+    const up = !hero.grounded && !hero.gliding ? clamp((hero.vy - JUMP * 0.55) / (JUMP * 0.45)) : 0,
+      down = landed < 0.16 ? Math.sin((landed / 0.16) * Math.PI) * fell : 0,
+      high = quiet ? 1 : 1 + up * 0.09 - down * 0.13
+    moving.stand(hc, hero.x, hero.y, hero.z, hc.w * (2 - high), hc.h * high, 0, 0, false, undefined, [
       slope[0],
       slope[1],
       hero.y - under,
     ])
     if (hero.gliding) {
-      const kc = cells.get(kiteArt)!
-      moving.stand(kc, hero.x, hero.y + hc.h - 5, hero.z, kc.w * 1.5, kc.h * 1.5, 0, 0, false, undefined, [
+      if (kiteOpen === 0) sound('puff', 0.2)
+      kiteOpen = Math.min(1, kiteOpen + dt / 0.18)
+      const kc = cells.get(kiteArt)!,
+        open = 1.5 * (quiet ? 1 : mix(0.2, 1, kiteOpen * (2 - kiteOpen)))
+      moving.stand(kc, hero.x, hero.y + hc.h - 5, hero.z, kc.w * open, kc.h * open, 0, 0, false, undefined, [
         slope[0],
         slope[1],
         hero.y + hc.h - 5 - under,
       ])
+    } else kiteOpen = 0
+    // Water lies dark at the foot of whatever is wet, and shrinks as it dries.
+    const puddle = (x: number, z: number, size: number) => {
+      const c = cells.get(wetArt)!,
+        a = size * 0.62,
+        at = (px: number, pz: number) => [px, footing(px, pz) + 0.35, pz] as const
+      moving.fix(c, [at(x - size, z + a), at(x + size, z + a), at(x + size, z - a), at(x - size, z - a)])
     }
+    for (const q of game.rocks)
+      if (q.body.wet > 0.02)
+        puddle(
+          q.x,
+          q.z + 2,
+          (q === spring ? 27 : q.tall * 0.9 + 9) * (0.35 + 0.65 * Math.min(1, Math.sqrt(q.body.wet / 3))),
+        )
+    for (const p of game.patches)
+      if (p.body.wet > 0.02) puddle(p.x, p.z, 4 + 11 * Math.min(1, Math.sqrt(p.body.wet / 3)))
     const asking = new Set(waiting(game).map((id) => WONDERS[id].kin))
     for (const k of game.kin) {
       const c = cells.get(kinArt[k.id])!,
@@ -1069,21 +1482,27 @@ async function begin() {
         spry = lively(k.body.temp),
         // A kin too cold to move only shivers.
         // A joined one shivers too while it is colder than the air it stands in.
+        hard = lives[k.id].shiver > 0 ? 2.4 : 1,
         shiver = k.joined
           ? clamp((air.air - 0.5 - k.body.temp) / 3) * Math.sin(clock * 31) * 0.5
-          : Math.sin(clock * 31) * 0.5,
-        y = k.y + Math.abs(Math.sin(k.hop * 0.16)) * (1.5 + 3 * spry),
+          : Math.sin(clock * 31) * 0.5 * hard,
+        hug = hugging && k === lead ? (has(game, 'belly-hug') ? 2 : 1) : 0,
+        pose = poseOf(lives[k.id], clock, spry, hug, quiet),
+        y = k.y + pose.up,
+        // Both pictures are drawn facing left, so it is a kin that faces right that has to be mirrored.
+        mirrored = k.flip === pose.round,
         s = slopeAt(k.x, k.z)
+      drawn[k.id] = mirrored ? 1 : -1
       moving.stand(
         c,
-        k.x + shiver,
+        k.x + (quiet ? 0 : shiver),
         y,
         k.z,
-        c.w * KIN_SIZE,
-        c.h * KIN_SIZE,
+        c.w * KIN_SIZE * pose.wide,
+        c.h * KIN_SIZE * pose.tall,
         0,
         0,
-        k.flip,
+        mirrored,
         [0.8 + 0.3 * warm, 0.9 + 0.06 * warm, 1.12 - 0.3 * warm],
         [s[0], s[1], Math.max(0, y - footing(k.x, k.z))],
       )
@@ -1104,24 +1523,27 @@ async function begin() {
         )
       }
     }
-    // Until the first hug, a soft ring pulses on the fire. It is the one place that is warm, and says so.
-    if (!said.has('ringed') && lead?.id === 'ember' && !talking) {
-      const beat = 0.5 + 0.5 * Math.sin(clock * 2.6)
-      for (let i = 0; i < 18; i++) {
-        const a = (i / 18) * Math.PI * 2 + clock * 0.4,
-          r = 17 + beat * 5
-        bright.add(
-          hearth.x + Math.cos(a) * r,
-          hearth.y + 3,
-          hearth.z + Math.sin(a) * r * 0.8,
-          2.6 + beat * 1.2,
-          1,
-          0.8,
-          0.4,
-          0.5 + beat * 0.4,
-        )
+    const halo = (at: { x: number; y: number; z: number }, wide: number, show: number) => {
+      const beat = quiet ? 0.5 : 0.5 + 0.5 * Math.sin(clock * 2.6),
+        n = Math.max(18, Math.round(wide * 1.1)),
+        spin = quiet ? 0 : clock * 0.4
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2 + spin,
+          out = wide + beat * 5,
+          x = at.x + Math.cos(a) * out,
+          z = at.z + Math.sin(a) * out * 0.8,
+          size = 2.6 + beat * 1.2
+        bright.add(x, Math.max(at.y, footing(x, z)) + 3, z, size, 1, 0.8, 0.4, (0.5 + beat * 0.4) * show)
       }
     }
+    // Until the first hug, a soft ring pulses round the spring. It is the one place that is warm, and says so.
+    if (!said.has('ringed') && lead?.id === 'ember' && !talking) {
+      halo(spring, 17, 1)
+    }
+    // While Cindrift wonders which of two rocks is warmer, both wear a ring. The one already felt wears a fainter one.
+    if (game.guess && !talking && !game.wonders['dark-warms'])
+      for (const side of ['dark', 'pale'] as const)
+        halo(game.guess[side], game.guess[side].tall + 5, game.guess.felt[side] === undefined ? 1 : 0.35)
     // A small light over whatever the hero is facing.
     if (aim && !talking)
       bright.add(
@@ -1165,13 +1587,55 @@ async function begin() {
     }
     const [words, verb] = talking ? ['', 'Hug'] : promptOf(lead)
     hud.prompt(words, verb)
+    // The words about a thing stand at its foot; what a kin says stands over its head.
+    let foot: Spot | undefined
+    if (words && aim) {
+      // A little toward the camera from the middle of the thing, and clear of the water if it is wet.
+      const near = aim.kind !== 'water' && aim.body.wet > 0.02 ? 25 : 9,
+        dx = eye[0] - aim.at[0],
+        dz = eye[2] - aim.at[2],
+        d = Math.hypot(dx, dz) || 1,
+        x = aim.at[0] + (dx / d) * near,
+        z = aim.at[2] + (dz / d) * near
+      foot = spotOf(x, footing(x, z) - 3, z)
+    }
+    hud.promptAt(foot)
+    if (hud.saying && speaker)
+      hud.sayAt(
+        // From under a kite the kin is far below: its words go to the foot of the screen, off the hero.
+        hero.grounded
+          ? spotOf(speaker.x, headOf(speaker) + (asking.has(speaker.id) ? 17 : 3), speaker.z)
+          : undefined,
+        spotOf(hero.x, hero.y + hc.h + 1, hero.z),
+      )
     hud.up(hero.grounded ? 'Jump' : 'Kite')
+    hud.acting(
+      ready,
+      !acting || !ready || !lead
+        ? undefined
+        : lead.id === 'dew'
+          ? lead.cups / CUPS
+          : gap === undefined
+            ? clamp((lead.body.temp - air.air) / 20)
+            : hugging
+              ? clamp(1 - Math.abs(gap) / hugGap)
+              : 0,
+    )
+    if (talking && reply) {
+      const { matter, labels } = showAt(reply.id, clock - reply.at)
+      replyLens.draw(matter, dt)
+      hud.showing(labels)
+    }
     if (lensOn && !talking) {
-      const [matter, said] = closeLook(lead, depth)
+      const [matter, said, halves] = closeLook(lead, depth)
       lens.draw(matter, dt)
-      hud.lens(said)
+      hud.lens(said, halves)
     } else hud.lens(undefined)
 
+    // What stands in front of the two in a talk or a hug opens up over a moment, and closes again the same way.
+    const wanted = talking ? asker : acting && aim ? lead : undefined
+    star = wanted ?? (focus > 0.02 ? star : undefined)
+    focus += ((wanted ? 1 : 0) - focus) * Math.min(1, dt * 6)
     const from = (w.windFrom * Math.PI) / 180
     drift[0] -= Math.sin(from) * w.windSpeed * dt * 0.002
     drift[1] += Math.cos(from) * w.windSpeed * dt * 0.002
@@ -1185,6 +1649,8 @@ async function begin() {
       drift,
       bow,
       hero: [hero.x, hero.y, hero.z],
+      also: star && { at: [star.x, star.y, star.z], much: focus },
+      keep: aim && (acting || changed()) ? [aim.at[0], aim.at[2]] : undefined,
       moving,
       soft,
       bright,
@@ -1195,6 +1661,25 @@ async function begin() {
   }
 
   const title = (s: string) => s[0].toUpperCase() + s.slice(1)
+  /** While warmth or water is passing, both halves are shown: what the thing was at the start, and what it is now. */
+  function changed() {
+    if (!aim || aim.kind === 'water' || hugTrack?.body !== aim.body || hugTrack.until < clock)
+      return undefined
+    const a = Math.round(hugTrack.from),
+      b = Math.round(aim.body.temp),
+      words = aim.kind === 'kin' ? NAMES[aim.kin.id] : title(aim.name)
+    return words + (a === b ? ` ${a}°` : ` ${a}° to ${b}°`) + (aim.body.wet > 0.02 ? ' · drying' : '')
+  }
+  /** Both rocks of the guess, once both have been felt, in the order they were hugged. */
+  function bothRocks() {
+    const q = game.guess
+    if (!q?.first || aim?.kind !== 'rock' || !sideOf(q, aim.rock)) return undefined
+    const other = q.first === 'dark' ? 'pale' : 'dark',
+      a = q.felt[q.first],
+      b = q.felt[other]
+    if (a === undefined || b === undefined) return undefined
+    return `${title(q[q.first].name)} ${Math.round(a)}° · ${q[other].name} ${Math.round(b)}°`
+  }
   /** What the act button would do here: a few words about what is faced, and the word on the button. */
   function promptOf(lead: Kin | undefined): [string, string] {
     if (!lead) return ['', 'Hug']
@@ -1210,37 +1695,31 @@ async function begin() {
           const gap = aim.body.temp - lead.body.temp
           words +=
             Math.abs(gap) < 1
-              ? ' · as warm as Cindrift'
+              ? ` · as warm as ${NAMES.ember}`
               : gap > 0
-                ? ' · warmer than Cindrift'
-                : ' · cooler than Cindrift'
+                ? ` · warmer than ${NAMES.ember}`
+                : ` · cooler than ${NAMES.ember}`
         }
-        // While warmth is passing, both halves are shown: what the thing hugged was, and what it is now.
-        if (hugTrack && hugTrack.body === aim.body && hugTrack.until >= clock) {
-          const a = Math.round(hugTrack.from),
-            b = Math.round(aim.body.temp)
-          words = aim.kind === 'kin' ? NAMES[aim.kin.id] : title(aim.name)
-          words += a === b ? ` ${a}°` : ` ${a}° to ${b}°`
-        }
-        return [words, 'Hug']
+        return [bothRocks() ?? changed() ?? words, 'Hug']
       }
       if (has(game, 'updraft'))
         return [
-          lead.body.temp > air.air + 2 ? 'Open ground' : 'Open ground · Cindrift has no warmth to spare',
+          lead.body.temp > air.air + 2 ? 'Open ground' : `Open ground · ${NAMES.ember} has no warmth to spare`,
           'Breathe',
         ]
       return ['', 'Hug']
     }
-    if (aim?.kind === 'water') return [lead.cups < CUPS - 0.05 ? 'Water' : 'Water · Rillip is full', 'Fill']
+    if (aim?.kind === 'water') return [lead.cups < CUPS - 0.05 ? 'Water' : `Water · ${NAMES.dew} is full`, 'Fill']
     const verb = !aim && has(game, 'fine-mist') ? 'Spray' : 'Pour'
     if (lead.cups < 0.05)
       return [
-        aim ? title(aim.kind === 'kin' ? NAMES[aim.kin.id] : aim.name) + ' · Rillip is empty' : '',
+        changed() ??
+          (aim ? title(aim.kind === 'kin' ? NAMES[aim.kin.id] : aim.name) + ` · ${NAMES.dew} is empty` : ''),
         verb,
       ]
     return [
       aim
-        ? title(aim.kind === 'kin' ? NAMES[aim.kin.id] : aim.name)
+        ? (changed() ?? title(aim.kind === 'kin' ? NAMES[aim.kin.id] : aim.name))
         : verb === 'Spray'
           ? 'Open air'
           : 'Open ground',
@@ -1252,22 +1731,24 @@ async function begin() {
     coat: Record<KinId, string> = { ember: '#f08a4b', dew: '#5ab8e8' },
     deg = (t: number) => `${Math.round(t)}°`
   /** The close look: what the bits of the thing in front of the hero are doing, and a line about it. */
-  function closeLook(lead: Kin | undefined, depth: number): [Matter, string] {
+  function closeLook(lead: Kin | undefined, depth: number): [Matter, string, string[]?] {
     if (hugging && lead && aim && aim.kind !== 'water') {
       const gap = aim.body.temp - lead.body.temp,
-        other = aim.kind === 'kin' ? NAMES[aim.kin.id] : 'the ' + aim.name,
-        tint = aim.kind === 'kin' ? coat[aim.kin.id] : stone(aim.body.dark)
-      return [
-        {
-          kind: 'touch',
-          left: { temp: aim.body.temp, tint },
-          right: { temp: lead.body.temp, tint: coat[lead.id] },
+        other = aim.kind === 'kin' ? NAMES[aim.kin.id] : aim.kind === 'rock' ? 'rock' : 'ground',
+        it = {
+          temp: aim.body.temp,
+          tint: aim.kind === 'kin' ? coat[aim.kin.id] : stone(aim.body.dark),
+          name: aim.kind === 'rock' && aim.rock === spring ? 'stones' : other,
         },
+        me = { temp: lead.body.temp, tint: coat[lead.id], name: NAMES[lead.id] },
+        // The same way round as they stand on the screen.
+        [left, right] = lensLeft === false ? [me, it] : [it, me]
+      return [
+        { kind: 'touch', left, right },
         Math.abs(gap) < 1
-          ? `${title(other)} and ${NAMES[lead.id]} are both ${deg(lead.body.temp)}. Their bits shake alike, so nothing passes.`
-          : gap > 0
-            ? `${title(other)}, ${deg(aim.body.temp)}, on the left. Its bits shake harder and knock ${NAMES[lead.id]}'s bits faster.`
-            : `${NAMES[lead.id]}, ${deg(lead.body.temp)}, on the right. Its bits shake harder and knock the bits of ${other} faster.`,
+          ? 'Both shake alike now, so nothing passes.'
+          : 'Fast bits knock slow bits, and the slow ones speed up.',
+        [left, right].map((h) => `${h.name}\n${deg(h.temp)}`),
       ]
     }
     if (bowNear())
@@ -1349,21 +1830,20 @@ async function begin() {
         step,
         save,
         talk,
+        speak,
         swap,
         pause: (yes: boolean) => (paused = yes),
         sky: () => sky,
         air: () => air,
         aim: () => aim,
         /** Where a point of the valley lands on the screen last drawn: x and y from -1 to 1, w positive in front. */
-        project: (x: number, y: number, z: number) =>
-          project(
-            multiply(
-              perspective(fovNow(), canvas.width / canvas.height, 1, 6000),
-              lookAt(lastView!.eye, lastView!.target),
-            ),
-            [x, y, z],
-          ),
-        hearth,
+        project: (x: number, y: number, z: number) => project(view!, [x, y, z]),
+        /** Which way a kin was last drawn facing, as the camera sees it: -1 left, 1 right. */
+        facing: (id: KinId) => drawn[id],
+        /** Where things are on the screen, in its own pixels. */
+        spot: spotOf,
+        lives,
+        spring,
         lens: (on: boolean) => (lensOn = on),
       },
     })
@@ -1374,9 +1854,10 @@ async function begin() {
     tipOn = true
     hud.tip(
       matchMedia('(pointer: coarse)').matches
-        ? 'Drag on the left of the screen to walk.'
+        ? 'Slide a thumb on the left to walk.'
         : 'Walk with the arrow keys or WASD. Drag to look around.',
     )
+    if (matchMedia('(pointer: coarse)').matches) hud.stick(true)
   }
   requestAnimationFrame(frame)
 }

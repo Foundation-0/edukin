@@ -10,7 +10,12 @@ try {
   const page = await browser.newPage({ viewport, isMobile: mobile, hasTouch: mobile })
   page.setDefaultTimeout(6500)
   const errors = []
-  page.on('pageerror', (error) => errors.push(error.message))
+  // While the old save is being set up, the page still running has had its curiosity data taken away under it. If a
+  // wonder shows in that moment it throws, and that is this test's doing. Everything before and after counts.
+  let settingUp = false
+  page.on('pageerror', (error) => {
+    if (!settingUp) errors.push(error.message)
+  })
   const press = async (selector) => {
     const control = page.locator(selector)
     if (mobile) await control.tap()
@@ -29,30 +34,54 @@ try {
     await sky('trial:' + i)
     if (i === 0 || i === 3) {
       if (i === 0) {
+        // The sign asks and the pump answers. A try is never marked wrong: some pears are still thirsty.
+        const sign = () => page.locator('.st-product').innerText()
+        assert.equal(await sign(), '2 × 2 = ?')
         await check()
-        await see('Still short by 8')
+        await see('8 pears are still thirsty.')
+        assert.equal(await sign(), '2 × 2 = 4')
+        assert.equal(await page.locator('.st-need .st-full').count(), 4, 'four pears had a drop')
         assert.deepEqual((await saved()).solved, [])
       }
       await press('[data-step="sails-up"]')
+      if (i === 0) assert.equal(await page.locator('.st-product').innerText(), '3 × 2 = ?', 'a new guess hides the answer again')
       await press('[data-step="turns-up"]')
       if (i === 0) await press('[data-step="turns-up"]')
       await check()
+      await see(i === 0 ? 'Every pear had a drink!' : 'Step 2 of 3')
     }
     if (i === 1 || i === 3) {
       const pours = i === 1 ? ['01', '01', '01', '12', '12', '12'] : ['10', '10', '12']
+      if (i === 1) {
+        await check()
+        await see('They wobble. The left pool sounds the lowest.')
+      }
       for (const pair of pours) await press(`[data-pour="${pair}"]`)
       await check()
+      await see(i === 1 ? 'One clear note!' : 'Step 3 of 3')
     }
     if (i === 2 || i === 3) {
+      if (i === 2) {
+        await check()
+        await see('From the ferry, left and right swap.')
+      }
       for (const lamp of i === 2 ? [1, 4] : [2, 3, 4]) await press(`[data-light="${lamp}"]`)
       await check()
     }
-    assert.equal(await page.locator('[data-check]').innerText(), 'Meet guardian')
+    assert.equal(await page.locator('[data-check]').innerText(), i === 3 ? 'Meet Nimbusong' : 'Look!')
     await check()
     assert.deepEqual(
       (await saved()).solved,
       islands.slice(0, i + 1).map((_, j) => j),
     )
+    if (i < 3) {
+      // The island comes to life in front of the child before anyone is met.
+      assert.equal(await page.locator('.sk-arena').count(), 0, 'no duel yet')
+      const meet = page.locator('.vy-go')
+      await meet.waitFor()
+      assert.equal(await meet.innerText(), 'Meet ' + ['Gustkit', 'Brooklet', 'Wickwit'][i])
+      await press('.vy-go')
+    }
   }
 
   async function recruit(i) {
@@ -80,8 +109,16 @@ try {
       islands.slice(0, i + 1).map((_, j) => j),
     )
     if (i > 0) assert.ok(progress.evolved.includes(i - 1))
-    if (i === 2) await see('Stormcrown is open!')
-    if (i === 3) await see('The storm lifts!')
+    if (i === 2) await see('Something is happening at Stormcrown.')
+    if (i === 3) {
+      // The last thing is the child's own doing: the lamp stays dark until they light it.
+      const light = page.locator('.vy-go')
+      await light.waitFor()
+      assert.equal(await light.innerText(), 'Light the lighthouse')
+      assert.equal(await page.getByText('Nimbusong joined!').count(), 0)
+      await press('.vy-go')
+      await see('Nimbusong joined!')
+    }
   }
 
   async function observe(i) {
@@ -89,6 +126,14 @@ try {
     await sky('lens:' + i)
     const experiment = (value) => press(`[data-exp="${value}"]`)
     if (i === 0) {
+      if (!mobile) {
+        // The board used to run half a screen away from the pointer.
+        const board = page.locator('.sk-board')
+        const left = (await board.boundingBox()).x
+        await board.locator('h2').hover()
+        await page.waitForTimeout(250)
+        assert.ok(Math.abs((await board.boundingBox()).x - left) < 5, 'the board stays under the mouse')
+      }
       await experiment(-4)
       await see('11 m/s')
     } else if (i === 1) {
@@ -114,6 +159,8 @@ try {
   // The airship is a feature old saves keep, so this journey starts from one: Spriglet on the team and no
   // curiosity data, set up in the dev build (window.edumonDev) and loaded as an old save.
   await page.waitForFunction(() => window.edumonDev)
+  settingUp = true
+  page.once('framenavigated', () => (settingUp = false)) // the reload, before the new page runs anything
   await page.evaluate(() => {
     const { g, persist } = window.edumonDev
     delete g.curiosity
@@ -125,7 +172,11 @@ try {
   await page.reload()
   await press('[data-do="sky"]')
   // The first takeoff plays before the controls appear. It is skippable, but this run lets it finish.
-  await page.locator('.sk-bar [data-sky="chart"]').waitFor({ timeout: 25000 })
+  // A first flight shows them once the ship has been steered for a moment.
+  await page.locator('.sk-keys').waitFor({ timeout: 25000 })
+  await page.keyboard.down('d')
+  await page.locator('.sk-bar [data-sky="chart"]').waitFor()
+  await page.keyboard.up('d')
   await chart()
   await sky('fly:3')
   await see('The storm is too thick')
@@ -138,7 +189,7 @@ try {
     await recruit(i)
     await observe(i)
     if (i === 2) {
-      // The third guardian opens Stormcrown: the lighthouse relights, then a chart card offers the flight.
+      // The third guardian opens a way to Stormcrown: the storm draws apart, then a chart card offers the flight.
       await page.waitForSelector('.vy-card', { timeout: 25000 })
       assert.ok((await saved()).seen.unlocked.includes(3))
       await press('[data-vy="later"]')

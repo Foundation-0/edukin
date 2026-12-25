@@ -5,6 +5,12 @@ import { skipCreator } from './lib/creator.mjs'
 // The in-game roadmap button only exists with #full (the alpha keeps the Settings link).
 const base = new URL(process.env.BASE_URL || 'http://127.0.0.1:5173/valley/')
 base.hash = 'full'
+// What a save holds, without the time the child was last here: that moves on with every save.
+const held = (text) => {
+  const { play, ...rest } = JSON.parse(text)
+  if (play) delete play.left
+  return { play, ...rest }
+}
 const browser = await chromium.launch()
 try {
   for (const width of [1280, 640, 390, 320]) {
@@ -82,7 +88,7 @@ try {
     assert.equal(await page.locator('.node').count(), 3)
     await press(page.locator('#grow'))
     assert.equal(await page.locator('.node').count(), 1)
-    assert.deepEqual(JSON.parse(await save()), JSON.parse(before), 'the save holds the same things (key order may differ)')
+    assert.deepEqual(held(await save()), held(before), 'the save holds the same things (key order may differ)')
     await press(stops.nth(9))
     await press(page.locator('#next'))
     await page.locator('#stop a[href="../valley/"]').waitFor()
@@ -96,7 +102,7 @@ try {
     await page.locator('#hud .dial').waitFor()
     assert.equal(await page.locator('#hud .roadmap').count(), 0, 'the alpha HUD has no roadmap button')
     assert.equal(await page.locator('[data-origin]').count(), 0)
-    assert.deepEqual(JSON.parse(await save()), JSON.parse(before), 'the save holds the same things (key order may differ)')
+    assert.deepEqual(held(await save()), held(before), 'the save holds the same things (key order may differ)')
     await page.goto(new URL('../roadmap/', base).href)
     await press(page.locator('.top .play'))
     await page.locator('#hud .dial').waitFor()

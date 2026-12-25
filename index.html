@@ -13,14 +13,16 @@
     <link rel="stylesheet" href="/src/landing/landing.css" />
   </head>
   <body>
+    <!-- The air the dandelion's seeds fly in: in front of the title, behind the cards (src/landing/clock.ts). -->
+    <canvas id="sky" aria-hidden="true"></canvas>
     <main>
       <header>
         <h1>Edukin</h1>
         <p>A valley full of things to wonder about.</p>
       </header>
-      <!-- The links name index.html and are relative, so they work under any path and from a folder on disk. -->
+      <!-- The link names index.html and is relative, so it works under any path and from a folder on disk. -->
       <div class="choices">
-        <a class="card big" href="./valley/index.html" data-version="valley">
+        <a class="card big" href="./valley/index.html">
           <span class="preview">
             <img
               src="/src/landing/valley.png"
@@ -33,27 +35,11 @@
             <h2>Play</h2>
             <p>Explore the valley, meet shy little kin, and find out why things happen.</p>
           </div>
-          <span class="last" hidden>Last played</span>
-        </a>
-        <a class="card small" href="./afield/index.html" data-version="afield">
-          <span class="preview">
-            <img
-              src="/src/landing/afield-ground.png"
-              width="416"
-              height="260"
-              alt="The cottage seen from behind the explorer's shoulder, a fox-like kin beside them and hills beyond."
-            />
-          </span>
-          <div class="words">
-            <h3>Walk in close</h3>
-            <span class="label">Early version</span>
-            <p>Stand right beside your kin and see how warmth moves.</p>
-          </div>
-          <span class="last" hidden>Last played</span>
         </a>
       </div>
     </main>
     <footer>
+      <button type="button" class="clock" aria-label="A dandelion clock"><canvas width="17" height="28"></canvas></button>
       <a href="./roadmap/index.html">Roadmap</a>
     </footer>
     <script type="module" src="/src/landing/main.ts"></script>

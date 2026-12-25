@@ -8,11 +8,11 @@
       content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no"
     />
     <meta name="theme-color" content="#23384a" />
-    <title>Edumon · Sunleaf Valley</title>
+    <title>Edukin · Sunleaf Valley</title>
     <link rel="icon" href="data:," />
   </head>
   <body>
-    <main aria-label="Edumon">
+    <main aria-label="Edukin">
       <canvas
         id="world"
         aria-label="Explore Sunleaf Valley. Move with the arrow keys or WASD, or tap to walk. Press E near a creature, a landmark, or any plant, rock or stretch of river to examine it."
@@ -21,7 +21,10 @@
       <div id="hud"></div>
       <div id="stage" hidden></div>
       <div id="overlay" hidden></div>
-      <div id="notice" role="status"></div>
+      <!-- One place for everything said over the valley: the line at the bottom, tappable chips stacked above it. -->
+      <div id="says">
+        <div id="notice" role="status"></div>
+      </div>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>
