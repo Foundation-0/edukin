@@ -145,14 +145,31 @@ try {
     return spot
   }
 
+  /**
+   * Asks for the show until it has come to `phase`, `tap` being what the child does while there is one. It does not
+   * begin while the wind that is coming would show nothing, nor without a ripe clock, and a gust may take the last one
+   * in reach at any time. So when it has not begun for a while the hero goes on to the next place that will do.
+   */
+  const toPhase = async (phase, what, tap = async () => {}) => {
+    let no = 0
+    for (const end = Date.now() + 60000; ; await wait(100)) {
+      const { show, overlay } = await look()
+      if (show?.phase === phase) return
+      assert.ok(Date.now() < end, `${what}: ${JSON.stringify({ show, overlay, no })}`)
+      if (show) {
+        no = 0
+        await tap()
+      } else if (await page.evaluate((id) => window.edumonDev.physics.show(id), ID)) no = 0
+      else if (++no >= 20) {
+        no = 0
+        await toClock()
+      }
+    }
+  }
+
   // 2. A place for a show.
   assert.ok(await toClock(), 'there is a clock the kin can show something with')
-  // It does not begin while the wind that is coming would show nothing, so it is asked until the wind is right.
-  await page.waitForFunction(
-    (id) => window.edumonDev.play.state().show?.phase === 'wonder' || window.edumonDev.physics.show(id),
-    ID,
-    { timeout: 30000, polling: 100 },
-  )
+  await toPhase('wonder', 'the kin begins to wonder')
   await until((v) => v.show?.phase === 'wonder' && v.show.id === ID, 3000, 'the kin wonders')
   await wait(1500)
   const wonder = await until((v) => v.show?.phase === 'wonder', 1000, 'the kin is still wondering')
@@ -395,25 +412,8 @@ try {
     })
     if (at) await press(at.x, at.y)
   }
-  // It lets its thought go for something it notices, and is asked again until it has none but this one. The clocks round
-  // here have been shaken by now, and a gust may take the last of them. Then it has nothing to show, and says so by
-  // not beginning: the hero goes on to the next place that has a ripe one.
-  let no = 0
-  for (const end = Date.now() + 60000; ; await wait(100)) {
-    const { show, overlay } = await look()
-    if (show?.phase === 'run') break
-    assert.ok(Date.now() < end, `the kin sets to once more: ${JSON.stringify({ show, overlay, no })}`)
-    if (show) {
-      no = 0
-      await tapKin()
-    } else if (await page.evaluate((id) => window.edumonDev.physics.show(id), ID)) {
-      no = 0
-      await wait(700)
-    } else if (++no >= 20) {
-      no = 0
-      await toClock()
-    }
-  }
+  // It lets its thought go for something it notices, and is asked again until it has none but this one.
+  await toPhase('run', 'the kin sets to once more', tapKin)
   assert.equal(await page.evaluate(() => window.edumonDev.evolve('pip')), true)
   // It is running, so a finger may come down behind it.
   for (let i = 0; i < 20 && !(await page.evaluate(() => window.edumonWorld.ceremony)); i++) {
