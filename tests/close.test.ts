@@ -1,10 +1,12 @@
-// The close look, the rules of warmth and water and the guess about two rocks (src/close/): they stand on their own, so
-// that any game can use them, on whatever map it has. How they behave in Afield is in tests/afield-*.test.ts.
+// The close look, the rules of warmth and water, the guess about two rocks, the rainbow and what carries a kite
+// (src/close/): they stand on their own, so that any game can use them, on whatever map it has. How they behave in Afield is in tests/afield-*.test.ts.
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { BOW, bowOf, fromShadow, towards, type Vec3 } from '../src/close/bow'
 import { newGuess, pairOf, sideOf, type Stone } from '../src/close/guess'
 import { createLens, jiggle, type Matter } from '../src/close/lens'
+import { thermal, upslope } from '../src/close/lift'
 import { pots, touch, type Body, type Weather } from '../src/close/rules'
 
 const morning: Weather = { air: 13, sun: 0.6, clear: 0.9, wind: 1 }
@@ -58,6 +60,53 @@ test('what is hugged gets cooler by just as much as the kin gains', () => {
   assert.ok(stone.temp < 38 && kin.temp > 12 && kin.temp < stone.temp)
   assert.ok(Math.abs(pots(kin) - had - moved) < 1e-9)
   assert.ok(Math.abs(pots(stone) + pots(kin) - all) < 1e-9)
+})
+
+test('a bow stands opposite the Sun: with the Sun in the west it is in the east', () => {
+  const sun = towards({ elevation: 15, azimuth: 270 }),
+    // Drops 300 off in each direction, as high as the top of the bow: 42 degrees less the height of the Sun.
+    at = (azimuth: number) => {
+      const [x, y, z] = towards({ elevation: BOW - 15, azimuth })
+      return { x: x * 300, y: y * 300, z: z * 300, r: 20, life: 5 }
+    }
+  assert.ok(bowOf([at(90)], [0, 0, 0], sun, 1).strength > 0.6)
+  for (const azimuth of [0, 180, 270]) assert.equal(bowOf([at(azimuth)], [0, 0, 0], sun, 1).strength, 0)
+  assert.equal(bowOf([at(90)], [0, 0, 0], sun, 0).strength, 0, 'none behind cloud')
+  // One's own shadow points to the middle of the ring.
+  assert.ok(fromShadow(towards({ elevation: -15, azimuth: 90 }), sun) < 1e-5)
+})
+
+test('the bow sinks as the Sun climbs, and over 42 degrees there is none above the ground', () => {
+  // The highest place on the ring, looked for in a shower all round.
+  const top = (elevation: number) => {
+    const sun = towards({ elevation, azimuth: 180 })
+    let best = -Infinity
+    for (let up = -60; up <= 60; up += 0.5)
+      for (let azimuth = 0; azimuth < 360; azimuth += 3) {
+        const d: Vec3 = towards({ elevation: up, azimuth })
+        if (Math.abs(fromShadow(d, sun) - BOW) < 0.4) best = Math.max(best, up)
+      }
+    return best
+  }
+  assert.ok(Math.abs(top(5) - (BOW - 5)) < 1)
+  assert.ok(top(5) > top(20) && top(20) > top(35) && top(35) > 0)
+  // The valley's own rainbow goes by the same rule (SUN_MAX_ELEVATION in src/curiosity/wonders.ts).
+  assert.ok(top(43) < 0)
+})
+
+test('a kite is carried over a warm rock and up a slope that the wind meets, and nowhere else', () => {
+  const hot = { x: 0, y: 0, z: 0, body: rock(0, 0, 45, 0.9).body },
+    cool = { x: 0, y: 0, z: 0, body: rock(0, 0, 15, 0.9).body }
+  assert.ok(thermal([hot], 15, [0, 30, 0]) > thermal([hot], 15, [30, 30, 0]))
+  assert.equal(thermal([hot], 15, [200, 30, 0]), 0)
+  assert.equal(thermal([cool], 15, [0, 30, 0]), 0)
+  // Two warm rocks side by side carry better than one.
+  assert.ok(thermal([hot, { ...hot, x: 20 }], 15, [10, 30, 0]) > thermal([hot], 15, [10, 30, 0]))
+  const windy: Weather = { ...morning, wind: 6 }
+  assert.ok(upslope(windy, [1, 0], [0.4, 0], 30) > 0)
+  assert.equal(upslope(windy, [-1, 0], [0.4, 0], 30), 0, 'down the far side it does not')
+  assert.equal(upslope({ ...windy, wind: 0 }, [1, 0], [0.4, 0], 30), 0)
+  assert.ok(upslope(windy, [1, 0], [0.4, 0], 200) < upslope(windy, [1, 0], [0.4, 0], 30), 'less, the higher one is')
 })
 
 test('the bits are never still, and faster where it is warm', () => {

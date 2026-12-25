@@ -163,8 +163,8 @@ pictures, map, almanac and music.
 - **The sky** (`sky.ts`) puts the Sun, Moon and stars where the almanac says. Shadows lie away from the Sun and grow
   long when it is low.
 - **What the valley can use too** is in `src/close/`, and needs nothing from Afield, its map or its engine: the lens with
-  the tiny bits (`lens.ts`), the rules of warmth and water (`rules.ts`) and the guess about two rocks (`guess.ts`, which
-  is told where a rock lies). `rules.ts` and `guess.ts` in `src/afield/` only pass them on. These rules are for single
+  the tiny bits (`lens.ts`), the rules of warmth and water (`rules.ts`), the guess about two rocks (`guess.ts`, which is
+  told where a rock lies), where a rainbow stands (`bow.ts`) and what carries a kite (`lift.ts`). `rules.ts` and `guess.ts` in `src/afield/` only pass them on. These rules are for single
   things that are touched, in seconds. The heat of the whole land is the valley's own (`src/physics/heat.ts`).
 - **The rules** (`rules.ts`, `game.ts`) know nothing about drawing. They are plain functions with unit tests.
 - **Play** (`play.ts`) is walking, jumping, the kite, the camera, and kin that follow.
