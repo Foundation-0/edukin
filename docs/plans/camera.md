@@ -4,6 +4,39 @@ A plan. Nothing here is built yet. It takes the place of Afield, the third-perso
 
 **In one line:** the explorer takes out a camera, the picture sinks from above down to eye level, and the living valley stands in front of you. You cannot walk there. You look, wait, and catch something true.
 
+**The camera is somebody.** It is the child's first mechakin, and the two become friends by taking pictures. Those pictures then lead to a kin that nobody can see with their eyes alone.
+
+## Iris, the first mechakin
+
+**Name (a proposal).** *Iris* is the ring in your eye that opens and shuts, and the ring in a camera too. It is also an old Greek name for the rainbow. All three are true, and all three are what it does.
+
+**Body.** A small round box with one eye and three thin legs that fold away. The ring of the eye goes wide in the dark and small in the Sun, as yours does. Folded, it is just an old camera on a strap. Like the other machines it never speaks. **It answers in pictures.**
+
+**What it cannot do.** It sees everything and does not know where to look. That is what the child gives it.
+
+1. **Who it is.** It lies on Professor A's table, and he lends it to you, a little hurt: *"It only ever takes my thumb."* It seems to be a plain camera. The first pictures come out wrong, and it does not say that it did that.
+2. **Its challenge: find out why.** Each fault has a reason that a hand can mend, in the order the child meets them:
+   - *Upside down.* Light goes straight through a small hole, so what was high lands low. This happens in your own eye, and your brain turns it round. A leaf held before the hole shows it.
+   - *All white, or all black.* Too much light, or too little. Turn the ring.
+   - *A smear.* Something moved while the eye was open. Was it the world, or you? Lay it on a stone.
+3. **Its yes.** The child stops hunting for a while and simply watches something. Click, by itself. The picture slides out, and it shows **the child, looking.** That is the first picture it ever wanted to take. *"Well,"* says Professor A. *"It never did that for me."* He does not ask for it back.
+
+**The bond grows by seeing, not by feeding a number.** After that Iris tugs softly at the strap when something is worth a look, at first often wrong, later well: it goes by what the child has liked to photograph. Its presents (near ring, slow button, long glass) are new eyes for it, and it puts each on by itself.
+
+**Iris and the metal seed.** Two different friends. Iris is lent at the start and turns out to be yours. The seed is grown from nothing over a long time. Iris can keep a picture of every stage.
+
+## The kin that only a picture can catch
+
+**The kin of light** (see [secrets](secrets.md), no. 16) is met this way. By day it is so faint that an eye misses it. An eye lets go of its light again and again, many times a second. **A slow shutter goes on collecting,** and what is faint adds up. That is how real cameras find stars that nobody can see.
+
+1. **Who it is.** One evening there is a small glow in a slow picture. Nobody saw it, and Iris's glass is clean. In the next it stands somewhere else. No arrow, no sign: the child notices, or notices later when looking back. Old pictures count, because it was truly there.
+2. **Its challenge.** Point the camera at it, and it is gone: it likes to be seen, not aimed at. So the child has to do what no hunter does: lay Iris down, open the shutter, and **step into the picture.** Then stand still, while something that you cannot see comes near.
+3. **Its yes.** The picture slides out. You are in it, a little blurred, because nobody stands quite still. Beside you, quite sharp, for it had made up its mind, stands somebody made of light. From then on you can see it without a camera, too.
+
+Iris and the kin of light belong together, as Seedy does with Fernip and Sola with Baskling.
+
+**Other kin are not won by pictures.** Each keeps its own first meeting. A picture may be a clue, though: two shots of one hillside, a week apart, and one of the heaps has moved. That is Cobblet, and it will deny it.
+
 ## How it feels
 
 1. **Take it out.** One button, any time, nearly anywhere outdoors. The explorer kneels, the view glides down behind the camera, half a second. Put it away, and you stand where you stood.
@@ -88,11 +121,12 @@ A picture is kept as a small image and a note of what is in it: at most 24 on th
 ## Order
 
 1. **One view, no game:** the meadow from the ground, morning, Fernip at work. Is it beautiful? Does the way down feel good?
-2. Click, keep, the wall, one wish and one present.
+2. Iris: the three faults, and the picture it takes by itself. Click, keep, the wall, one wish and one present.
 3. What he sees in a picture, the kin that notice you, two more wishes.
 4. The near ring with the jiggling bits, the slow button, the secret in the picture.
 5. More places, weather, hours, the long glass.
+6. The kin of light, once it is drawn. The glow is not put into any picture before the friend behind it exists.
 
 It comes after the new way of moving and the clearer flow, because it needs both.
 
-**Open:** is the album one book for all, or one page for each kin? May a child send a wish back to him?
+**Open:** is Iris the right name? Is the album one book for all, or one page for each kin? May a child send a wish back to him?

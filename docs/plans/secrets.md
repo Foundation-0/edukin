@@ -54,7 +54,7 @@ One valley day is 24 minutes. Day 3: two leaves. Day 6: as high as its mother ev
 
 *True:* it is a whitebeam, [white under its leaves](https://wildlifetrusts.org/node/610)°. The seed needs [two weeks of warmth, then 12 to 16 of cold](https://cdn.forestresearch.gov.uk/2022/02/fcpg018-1.pdf). Small cliff trees can be [about 1,000 years old](https://www.fs.usda.gov/database/feis/plants/tree/thuocc/all.html)°. Whether the child of such a tree grows tall, the book leaves honest: "Most gardeners would guess so." *Only kin:* berries in days, a winter in three nights, a tree in weeks. *Safe:* no climbing. One berry, only when there are more, not for eating.
 
-**What grows on it, later (16): the kin of light.** Lamps hang in the tree and shine as long as the day was sunny. Pick one and carry it into a cave. One is heavier, and one evening it opens: a new friend, the same for every child. With it, shadows stay on the wall of the gem cave, and you see flowers as a bee does. Lamps and friend are made up, and the book says so. They come together or not at all, with no hint before this kin is drawn and tested.
+**What grows on it, later (16): the kin of light.** *(Newer: it is met [through the camera](camera.md). The tree is then its home, and no longer the only way to it.)* Lamps hang in the tree and shine as long as the day was sunny. Pick one and carry it into a cave. One is heavier, and one evening it opens: a new friend, the same for every child. With it, shadows stay on the wall of the gem cave, and you see flowers as a bee does. Lamps and friend are made up, and the book says so. They come together or not at all, with no hint before this kin is drawn and tested.
 
 ## After release
 
