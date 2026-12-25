@@ -1,7 +1,7 @@
 // Run against the Vite dev server (the default) or set BASE_URL to its afield/ page. MOBILE=1 plays with touch.
 //
 // Afield (docs/afield.md), the way a player meets it:
-//   1. the landing page offers both versions, and its second card opens this one;
+//   1. the landing page no longer offers it: this page opens by its own address;
 //   2. the valley is drawn, and the hero walks when asked (keys, or a thumb on the left of the screen);
 //   3. a hug at the spring's stones warms Cindrift and cools the stones, and Cindrift asks why;
 //   4. the talk: a wrong answer is tried and set aside, not marked wrong; the right ones lead to the kin telling
@@ -107,13 +107,11 @@ try {
   // ---- 1. The landing page ----
   await page.goto(new URL('../', base).href)
   const cards = page.locator('a.card')
-  assert.equal(await cards.count(), 2, 'the landing page should offer two versions')
+  assert.equal(await cards.count(), 1, 'the landing page should offer one way in')
   assert.match(await cards.nth(0).getAttribute('href'), /valley\/index\.html$/)
-  assert.match(await cards.nth(1).getAttribute('href'), /afield\/index\.html$/)
   for (const img of await page.locator('a.card img').all())
     assert.ok(await img.evaluate((i) => i.complete && i.naturalWidth > 0), 'a preview picture did not load')
-  await cards.nth(1).click()
-  await page.waitForURL(/afield\/index\.html/)
+  await page.goto(base)
   await ready()
 
   // ---- 2. A new day: the valley is drawn and the hero walks ----
@@ -538,13 +536,6 @@ try {
   assert.equal(await page.locator('a.home').textContent(), 'Home')
   await page.locator('a.home').click()
   await page.waitForSelector('a.card')
-  // The cards are in the page itself. The script that marks one comes a moment later.
-  await page.locator('a.card .last:visible').first().waitFor({ timeout: 10_000 })
-  assert.deepEqual(
-    await page.locator('a.card:has(.last:visible)').evaluateAll((cards) => cards.map((c) => c.dataset.version)),
-    ['afield'],
-    'the card of what was played last',
-  )
 
   assert.deepEqual(errors, [])
   console.log(`afield: ok (${mobile ? 'touch' : 'keys'})`)

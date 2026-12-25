@@ -1,9 +1,14 @@
 # Afield: the valley from the ground
 
+> **Retired as a mode, 25 December.** Two games in one valley divided the work and asked a child to choose before it
+> had begun. The page is still built and tested, but the front page no longer offers it. What moves into the valley:
+> the close look at the bits, warmth and water that are carried and never made, the kite on real wind, and guessing
+> before finding out. The view from the ground comes back as a camera: see [the plan](plans/camera.md). Nothing new
+> is added here.
+
 This is the design record for Afield, the experimental third-person version of the game. It is a different game from
-the classic one, with its own engine and its own rules, set in the same Sunleaf Valley. The site has one front door: a
-big "Play" card into the classic valley, and a smaller card called "Walk in close" (tagged "Early version") into
-Afield. The page marks the one played last. Inside Afield a "Home" button leads back to the front page; the game
+the classic one, with its own engine and its own rules, set in the same Sunleaf Valley. It had a small
+card of its own on the front page, called "Walk in close", until it was retired. Inside Afield a "Home" button leads back to the front page; the game
 saves as the page closes, so leaving loses nothing.
 
 ## The idea

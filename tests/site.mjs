@@ -1,13 +1,13 @@
 // Run against the built site: `npm run build`, then `npm run preview`, then this. BASE_URL is the site's root
 // (the default is the preview server's). MOBILE=1 uses a phone-sized screen.
 //
-// The site has one front door: a big Play card into the valley, and a smaller card into Afield. This checks that
+// The site has one front door and one way in: a Play card into the valley. Afield is no longer offered there (its best
+// ideas move into the valley), but its page is still built, so whoever kept its address can open it. This checks that
 // each of them opens and runs from the built files, with nothing asked of any other site:
-//   1. the front page shows both cards with their pictures, plain words and no jargon, both on the screen at once
-//      (also on a phone, with no scrolling), and marks the one played last,
-//      and its dandelion clock lets go of its seeds;
-//   2. the big card opens the classic game, which draws its world;
-//   3. the small card opens Afield, which draws the valley, shows who is with you, and opens the close look;
+//   1. the front page shows the one card with its picture, plain words and no jargon, whole on the screen
+//      (also on a phone, with no scrolling), and its dandelion clock lets go of its seeds;
+//   2. the card opens the classic game, which draws its world;
+//   3. Afield, opened by its address, draws the valley, shows who is with you, and opens the close look;
 //   4. Afield's Home button leads back to the front page, and the roadmap link opens the roadmap.
 // Every page goes by the one name, Edukin, in what it shows and what it says to a screen reader.
 import assert from 'node:assert/strict'
@@ -63,25 +63,16 @@ try {
   await page.goto(base)
   await oneName()
   const cards = page.locator('a.card')
-  assert.equal(await cards.count(), 2)
+  assert.equal(await cards.count(), 1, 'there is one way in')
+  assert.equal(await page.locator('a[href*="afield"]').count(), 0, 'the third-person version is still offered')
   for (const img of await page.locator('a.card img').all())
     assert.ok(await img.evaluate((i) => i.decode().then(() => i.naturalWidth > 0)), 'a picture did not load')
-  assert.equal(await page.locator('.last:visible').count(), 0, 'nothing has been played yet')
-  // The big card leads to the valley, the small one to Afield, and both are on the screen without scrolling.
-  const big = page.locator('a.card.big'),
-    small = page.locator('a.card.small')
+  // The card leads to the valley, and is on the screen without scrolling.
+  const big = page.locator('a.card.big')
   assert.match(await big.getAttribute('href'), /valley\/index\.html$/)
-  assert.match(await small.getAttribute('href'), /afield\/index\.html$/)
   assert.equal(await big.locator('h2').textContent(), 'Play')
-  assert.equal(await small.locator('.label').textContent(), 'Early version')
-  const bb = await big.boundingBox(),
-    sb = await small.boundingBox()
-  assert.ok(bb.width * bb.height > sb.width * sb.height * 1.8, 'the Play card is not clearly the bigger one')
-  for (const [name, b] of [
-    ['Play', bb],
-    ['small', sb],
-  ])
-    assert.ok(b.y >= 0 && b.y + b.height <= size.height, `the ${name} card is not fully on the screen`)
+  const bb = await big.boundingBox()
+  assert.ok(bb.y >= 0 && bb.y + bb.height <= size.height, 'the Play card is not fully on the screen')
   assert.ok(
     await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1),
     'the page scrolls',
@@ -96,7 +87,7 @@ try {
   assert.equal(await flying(), false, 'the air is empty at first')
   const clockBox = await clock.boundingBox()
   assert.ok(clockBox.width >= 44 && clockBox.height >= 44, 'the clock is big enough for a finger')
-  assert.ok(clockBox.y + 1 >= sb.y + sb.height, 'the clock stands clear of the cards')
+  assert.ok(clockBox.y + 1 >= bb.y + bb.height, 'the clock stands clear of the card')
   if (mobile) await clock.tap()
   else await clock.click()
   await page.waitForTimeout(1500)
@@ -115,15 +106,9 @@ try {
   assert.ok((await colours('#world')) > 100, 'the classic world was not drawn')
   await page.goBack()
   await page.waitForSelector('a.card')
-  assert.equal(
-    await page.locator('a.card[data-version="valley"] .last:visible').count(),
-    1,
-    'the card played last is not marked',
-  )
 
   // ---- 3. Afield ----
-  await cards.nth(1).click()
-  await page.waitForURL(/afield\/index\.html/)
+  await page.goto(new URL('afield/index.html', base).href)
   await page.waitForSelector('.chip', { timeout: 90000 })
   await page.waitForFunction(() => !document.querySelector('.veil:not(.gone)'))
   assert.ok((await colours('#view')) > 200, 'the valley was not drawn')
@@ -138,7 +123,6 @@ try {
   // ---- 4. The ways back ----
   await page.locator('a.home').click()
   await page.waitForSelector('a.card')
-  assert.equal(await page.locator('a.card[data-version="afield"] .last:visible').count(), 1)
   await page.locator('footer a').click()
   await page.waitForURL(/roadmap\/index\.html/)
   await page.waitForLoadState('load')
