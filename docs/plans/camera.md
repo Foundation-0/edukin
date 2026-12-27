@@ -16,7 +16,7 @@ A plan. Nothing here is built yet. It takes the place of Afield, the third-perso
 
 1. **Who it is.** It lies on Professor A's table, and he lends it to you, a little hurt: *"It only ever takes my thumb."* It seems to be a plain camera. The first pictures come out wrong, and it does not say that it did that.
 2. **Its challenge: find out why.** Each fault has a reason that a hand can mend, in the order the child meets them:
-   - *Upside down.* Light goes straight through a small hole, so what was high lands low. This happens in your own eye, and your brain turns it round. A leaf held before the hole shows it.
+   - *Upside down.* Light goes straight through a small hole, so light from the top lands low and light from the bottom lands high. The same happens in your own eye. Hold a leaf in front of the hole and see.
    - *All white, or all black.* Too much light, or too little. Turn the ring.
    - *A smear.* Something moved while the eye was open. Was it the world, or you? Lay it on a stone.
 3. **Its yes.** The child stops hunting for a while and simply watches something. Click, by itself. The picture slides out, and it shows **the child, looking.** That is the first picture it ever wanted to take. *"Well,"* says Professor A. *"It never did that for me."* He does not ask for it back.
@@ -102,7 +102,7 @@ He has a wall with empty frames, and he is hopeless with a camera himself: every
 
 | | When it can be seen | What it shows |
 |---|---|---|
-| Rainbow | shower, Sun low and behind you | turn your back to the Sun and look opposite your own shadow |
+| Rainbow | shower, Sun low and behind you | put the Sun behind you and look for the bow above the tip of your shadow |
 | Mist on the river | clear, still, cold dawn | the water is warmer than the air |
 | Dew on a web | after a clear night | it was never rain |
 | The longest shadow | first and last light | how low the Sun stands |
