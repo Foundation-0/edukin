@@ -14,7 +14,7 @@ You found the cave and the squirrel, and then nothing could be done. This is the
 
 **Before all that,** a tap on a kin no longer makes it join. It looks at you. The first friend, Fernip, is won by a small scene.
 
-The hum, the hand and the quiet floor were tried in small simulations. No child has played any of it yet, and nothing is built.
+The hum, the hand and the quiet floor were tried in small simulations. No child has played any of it yet. A first version now stands in the [painted valley](../../painted/README.md).
 
 ---
 
@@ -41,7 +41,7 @@ Below the hanging three, at (505, 388), is an arch 44 wide and 54 high, full of 
 
 **The colours are crossed on purpose.** Everyone tries pink for pink. Pink on the floor wakes *teal* above. That "Huh?" is the first lesson.
 
-**The drawing.** The three walkers and the turning sun stay. (The broad third one is the rock kin. Nobody says so.) New above them, in the same red earth: a tall line 48 high standing on the ground at (540, 280), with a **red hand** on it, 20 up. Above the hand short strokes on both sides, as when something shakes; below it none. Beside it, from a stroke of rock, hangs a line 28 long, just as long as the part above the hand, with the same strokes. When the child comes near, light runs up from the hand and jumps to the hanging line. Tap the drawing, and it opens in the round close view of `nest.ts`, 80 percent of the screen wide.
+**The drawing.** The three walkers and the turning sun stay. (The broad third one is the rock kin. Nobody says so.) New above them, in the same red earth: a tall line 48 high standing on the ground at (540, 280), with a **red hand** on it, 20 up. Above the hand short strokes on both sides, as when something shakes; below it none. Beside it, from a stroke of rock, hangs a line 28 long, just as long as the part above the hand, with the same strokes. When the child touches the drawing, light runs up from the hand and jumps to the hanging line. *(It used to run when the child came near. That was a sign, and signs are gone.)* Tap the drawing, and it opens in the round close view of `nest.ts`, 80 percent of the screen wide.
 
 ## What the finger does
 
@@ -65,7 +65,7 @@ There are two gestures, and a child knows both without being told.
 
 **Two more ways are right too.** Teal, held a little above its foot, is as long as gold. And violet alone can wake all three.
 
-**Help comes after tries, never by the clock.** *Six touches and nothing lit:* Fernip pats pink once. *Six touches with only gold left:* Fernip reaches up teal, and its note jumps higher: the rule, not the place. *Six more:* the light runs through the drawing slowly, and the hand stays bright. *Six more:* Fernip stretches as high as it can on violet, 27 up. Gold swings a third of its way. It cannot reach higher, and looks at you.
+**Help comes after tries, never by the clock.** *(Newer, in the [painted valley](../../painted/README.md): one thing does come after waiting. If a child stands there and tries nothing new, the picture leans toward all three crystals, or toward the way on, and comes back. It shows the place and never the answer.)* *Six touches and nothing lit:* Fernip pats pink once. *Six touches with only gold left:* Fernip reaches up teal, and its note jumps higher: the rule, not the place. *Six more:* the light runs through the drawing slowly, and the hand stays bright. *Six more:* Fernip stretches as high as it can on violet, 27 up. Gold swings a third of its way. It cannot reach higher, and looks at you.
 
 **No sound, colour or movement needed.** Length and sway tell everything. The sway is the true one, slowed 130 times. With reduced motion a singing crystal stands inside a pale fan as wide as its swing. Nothing flashes.
 

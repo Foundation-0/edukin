@@ -32,7 +32,7 @@ Nobody can fail, and nothing understood is ever lost. A child who reads badly, p
 
 At most two of these stories are open at once.
 
-**The finger.** Tap the ground: walk. Tap yourself: sit. Pull a thing to you: carry it. Pull from yourself: set down, pour, let go. Tap a small thing: it opens large.
+**The finger.** Tap the ground: walk. Tap yourself: sit. Pull a thing to you: carry it. Pull from yourself: set down, pour, let go. Tap a small thing: it opens large. *(Newer: two fingers bring the whole picture nearer or farther, whenever the child likes.)*
 
 ## Rules for all
 
@@ -42,7 +42,7 @@ At most two of these stories are open at once.
 4. **No trust number.** The game keeps only: met, understood, friend. *Understood* is set by an act in the world, never by taps, gifts, days or answers.
 5. **A step is never lost.** The child may leave at the worst moment. The kin gets itself home and is seen doing so. Next time it is there again and says no word about it.
 6. **Wrong tries pay:** each shows something funny or true. **Right at once is right,** and misses none of the best moments.
-7. **Help counts tries, never seconds.** It comes first from the kin that asked, by its own body. Then the clue opens large. Fernip may show half of it, never the answer. The last act stays the child's.
+7. **Help counts tries, never seconds.** It comes first from the kin that asked, by its own body. Then the clue opens large. Fernip may show half of it, never the answer. The last act stays the child's. *(Newer, and tried in the [painted valley](../../painted/README.md): if a child does not get on, the picture may lean toward the place for a moment, three times at most. That does count seconds, but only while nothing new is tried. It shows where, never what to do.)*
 8. **Holding still is never a test and waiting is never the price.** No clock runs against the child.
 9. **No story holds a thing another story needs.** Lantern and boots stay with the child. We say *head*, never *hat*: what an explorer wears there is their own free choice, and nothing in a scene ever uncovers it.
 10. **Words:** at most eight in a line, at most seven bubbles before the yes on any road. Every scene works with words and sound off. "Never" belongs to Tickory alone, and so does "You're late."

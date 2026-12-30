@@ -1,0 +1,48 @@
+// The whole story played by children made of rules: node test.mjs. Nothing here waits for a person, and all must end as a friend.
+import { newStory, pass, save, tell, type Bed, type Fact, type Story } from './story'
+const DT = 1 / 60, HEAP = [205, 322], STAIR = [72, 300], sandy = (y: number) => y > 330
+const line = (q: number[][]) => q
+const STONE = line([STAIR, [190, 318]]), SAND = line([STAIR, [80, 336], [186, 340]]), BACK = line([[186, 340], [84, 336], STAIR])
+let bad = 0; const ok = (b: boolean, t: string) => { if (!b) { bad++; console.log('  WRONG:', t) } }
+class Child {
+  s: Story; x = STAIR[0]; y = STAIR[1]; a = 0; t = 0; near = false; far = true; cobAt = 0; log: string[] = []; said: string[] = []; seen = ''; news: string[] = []; pip = 'sand' as 'stone' | 'sand'
+  constructor(s = newStory()) { this.s = s }
+  tell(f: Fact) { tell(this.s, f) }
+  tick(dt = DT) { const s = this.s; pass(s, dt); this.t += dt; if (s.say && s.say.text !== this.said[this.said.length - 1]) this.said.push(s.say.text); if (s.phase !== this.log[this.log.length - 1]) this.log.push(s.phase); this.news.push(...s.news.splice(0)); if (s.pip === 'sand' && this.pip === 'stone') { this.pip = 'sand'; this.tell({ k: 'step', who: 'pip', on: 'sand' }) }
+    if (s.phase === 'come') { this.cobAt += dt; if (this.cobAt > 1.2 && Math.hypot(this.x - HEAP[0], this.y - HEAP[1]) < 60) { this.cobAt = 0; this.tell({ k: 'reach' }) } }
+    const d = Math.hypot(this.x - HEAP[0], this.y - HEAP[1]); if (d < 30 && !this.near) { this.near = true; this.tell({ k: 'arrive' }) } if (d > 60) this.near = false; if (d > 100 && !this.far) { this.far = true; this.tell({ k: 'leave' }) } if (d < 60) this.far = false }
+  walk(p: number[][], v = 52, during?: () => void) { for (const [X, Y] of p) for (;;) { const d = Math.hypot(X - this.x, Y - this.y), l = v * DT; if (d <= l) { this.x = X; this.y = Y; break } this.x += ((X - this.x) / d) * l; this.y += ((Y - this.y) / d) * l; if ((this.a += l) > 13) { this.a -= 13; this.tell({ k: 'step', who: 'child', on: sandy(this.y) ? 'sand' : 'stone' }) } during?.(); this.tick() } }
+  wait(n: number, until?: () => boolean) { for (let i = 0; i < n * 60; i++) { if (until?.()) return true; this.tick() } return !until || until() }
+  tap(on: any) { this.tell({ k: 'tap', on }) }
+}
+const half1 = (c: Child, v = 52) => { c.walk(SAND, v); ok(c.wait(20, () => c.s.view === 'back'), 'its back is shown after the walk on the sand, not in ' + c.s.phase); ok(c.s.met && !c.s.friend, 'met and not a friend'); c.tell({ k: 'close' }); c.wait(0.2) }
+const end = (c: Child, name: string) => { ok(c.s.friend, name + ' ends as a friend, not in ' + c.s.phase); console.log(name.padEnd(34), c.t.toFixed(0).padStart(4) + ' s', c.log.join(' > ')); console.log('    ' + c.said.join(' | ')) }
+const work = (c: Child, beds: Bed[]) => { c.tap('stone'); ok(c.s.stone === 'hand', 'the stone is picked up'); c.tap('heap'); c.wait(6); c.tap('wall'); ok(c.s.view === 'beds', 'the beds open'); for (const b of beds) { c.tell({ k: 'try', bed: b }); c.wait(5) } }
+const press = (c: Child, miss = 0) => { ok(c.wait(12, () => c.s.phase === 'press' && c.s.view === 'shell'), 'it turns its back, not in ' + c.s.phase); for (let i = 0; i < miss; i++) c.tell({ k: 'press', fits: false }); c.tell({ k: 'press', fits: true }); c.wait(9) }
+
+{ // 1. Only wrong tries, as long as there are any.
+  const c = new Child(); for (let i = 0; i < 4; i++) { c.walk(STONE); ok(c.s.beds < 5, 'over the stone the heap is not whole on arrival'); c.tap('heap'); c.wait(3); ok(c.s.phase === 'quiet', 'it does not come near over the stone'); if (i === 1) ok(c.s.pip === 'ahead', 'after two walks Fernip goes ahead'); c.walk([STAIR]) }
+  c.walk(STONE); c.tap('heap'); ok(c.news.includes('lead'), 'after four a tap leads by the sand'); c.wait(2); c.walk([STAIR]); half1(c)
+  for (let i = 0; i < 5; i++) { c.tap('heap'); c.wait(1) } ok(c.s.pip === 'stone', 'Fernip stares at the stone'); c.tap('stone'); c.tap('heap'); for (let i = 0; i < 5; i++) { c.tap('heap'); c.wait(1) } ok(c.s.view === 'beds', 'the beds open by themselves'); ok(c.s.pip === 'wall', 'Fernip stares at the wall')
+  for (const b of ['red', 'grey', 'red', 'red', 'grey', 'grey'] as Bed[]) { c.tell({ k: 'try', bed: b }); c.wait(4) } ok(c.said.includes('Lower.') && c.said.includes('Lower is older.'), 'it says lower'); c.tell({ k: 'try', bed: 'pale' }); press(c, 3); ok(c.news.includes('slip'), 'a miss slides off'); end(c, 'only wrong tries') }
+{ // One wrong, then right.
+  const c = new Child(); half1(c); work(c, ['red', 'pale']); ok(c.said.includes('You looked twice.'), 'it saw that'); press(c); end(c, 'one wrong, then right') }
+{ // 2. Right at once, everywhere. The question is still asked.
+  const c = new Child(); half1(c); work(c, ['pale']); ok(c.s.phase === 'asked', 'right at once is asked'); c.wait(30); ok(c.s.phase === 'asked' && !c.s.friend, 'nobody gets past being asked'); c.tell({ k: 'match', by: 'shells' }); press(c); ok(c.said.includes('How did you know THAT?') && c.said.includes('Hm. Most people start at the top.'), 'the question and its answer'); end(c, 'right at once') }
+{ // 3. Walking away at the worst moment, at every one of them, and coming back.
+  const c = new Child(), away = () => { c.walk(BACK, 96); c.wait(1) }, again = () => c.walk(SAND, 96), phases = ['meet', 'come', 'paw']
+  for (const p of phases) { again(); ok(c.wait(20, () => c.s.phase === p), 'reaches ' + p); c.wait(0.3); away(); ok(!c.s.friend && c.s.cob.to === 'home' && !c.s.view, 'it gets itself home from ' + p) } again(); c.wait(20, () => c.s.view === 'back'); away(); ok(c.s.met && c.s.phase === 'let', 'met stays met')
+  again(); c.tap('stone'); c.tap('heap'); c.wait(1); away(); ok(c.s.stone === 'hand', 'the stone stays in the hand'); again(); c.tap('heap'); c.tap('wall'); c.tell({ k: 'try', bed: 'red' }); away(); again(); c.tap('wall'); c.tell({ k: 'try', bed: 'pale' }); c.wait(1); away(); ok(c.s.found, 'the right bed stays found')
+  again(); c.tap('heap'); ok(c.wait(9, () => c.s.phase === 'turn'), 'it goes on'); away(); again(); c.tap('heap'); ok(c.wait(9, () => c.s.phase === 'press'), 'its back again'); away(); ok(!c.s.friend, 'no click yet'); const kept = JSON.parse(JSON.stringify(save(c.s))); c.s = newStory(kept); c.near = false; again(); c.tap('heap'); press(c); end(c, 'walking away at the worst moment') }
+{ // 4. Never standing still: up and down the sand, tapping everything, closing every view at once.
+  const c = new Child(), to = [[100, 336], [186, 340], [120, 338], [180, 340]]; let i = 0, n = 0; c.walk([[80, 336]], 96); const fid = () => { n++; if (n % 50 === 0) c.tap((['heap', 'pip', 'wall', 'stone'] as const)[(n / 50) % 4 | 0]); if (c.s.view === 'back') c.tell({ k: 'close' }) }
+  for (; i < 60 && !c.s.friend; i++) { c.walk([to[i % 4]], 70, () => { fid(); const s = c.s; if (s.view === 'beds' && n % 40 === 0) { if (s.phase === 'asked') c.tell({ k: 'match', by: 'colour' }); else c.tell({ k: 'try', bed: (['red', 'pale'] as Bed[])[(n / 40) % 2 | 0] }) } if (s.view === 'shell' && n % 30 === 0) c.tell({ k: 'press', fits: n % 60 === 0 }) }) } end(c, 'never standing still') }
+{ // Fernip came over the stone and hops: called by a tap, or it comes by itself after twelve.
+  for (const call of [true, false]) { const c = new Child(); c.pip = 'stone'; c.tell({ k: 'step', who: 'pip', on: 'stone' }); c.walk(SAND, 52); c.wait(1.5); ok(c.s.pip === 'hop' && c.s.phase === 'quiet', 'Fernip hops, and the heap stays shut, not ' + c.s.pip + ' ' + c.s.phase); if (call) c.tap('pip'); ok(c.wait(20, () => c.s.view === 'back'), 'then it is quiet'); console.log(call ? 'Fernip called' : 'Fernip by itself', c.t.toFixed(1) + ' s, hops', c.news.filter((q) => q === 'hop').length) } }
+{ // Speeds of the walk: a child who never stops finds it whole on arrival.
+  for (const v of [52, 96]) { const a = new Child(); a.walk(SAND, v); const b = new Child(); b.walk(STONE, v); console.log('speed', v, 'by the sand', a.s.beds, 'beds, over the stone', b.s.beds, 'beds'); ok(a.s.beds === 5 && b.s.beds < 5, 'the ground decides') } }
+{ // Taps by dice, ten thousand of them in a row for each of 40 children: nothing breaks, and the way on is still open.
+  for (let q = 0; q < 40; q++) { let z = q * 7919 + 13; const die = () => ((z = (Math.imul(z, 1664525) + 1013904223) >>> 0) / 4294967296), c = new Child(), F: (() => Fact)[] = [() => ({ k: 'step', who: die() < 0.7 ? 'child' : 'pip', on: die() < 0.5 ? 'sand' : 'stone' }), () => ({ k: 'arrive' }), () => ({ k: 'leave' }), () => ({ k: 'reach' }), () => ({ k: 'close' }), () => ({ k: 'tap', on: (['heap', 'pip', 'stone', 'wall'] as const)[(die() * 4) | 0] }), () => ({ k: 'try', bed: (['red', 'grey', 'pale'] as const)[(die() * 3) | 0] }), () => ({ k: 'match', by: 'colour' }), () => ({ k: 'press', fits: die() < 0.1 })]
+    let was = c.s.met; for (let i = 0; i < 10000; i++) { tell(c.s, F[(die() * F.length) | 0]()); for (let j = (die() * 40) | 0; j--; ) pass(c.s, DT); ok(!(was && !c.s.met), 'met is never lost'); was = c.s.met; ok(c.s.beds >= 0 && c.s.beds <= 5, 'beds') ; c.s.news.length = 0 }
+    if (!c.s.friend) { tell(c.s, { k: 'close' }); tell(c.s, { k: 'leave' }); c.near = false; c.far = true; c.x = STAIR[0]; c.y = STAIR[1]; if (!c.s.met) half1(c); else c.walk(SAND); c.tap('stone'); for (let i = 0; i < 9 && c.s.phase !== 'press'; i++) { c.tap('heap'); c.tap('wall'); c.tell({ k: 'try', bed: 'pale' }); c.wait(6); c.tell({ k: 'match', by: 'colour' }); c.wait(9) } press(c); ok(c.s.friend, 'child ' + q + ' still gets there') } } console.log('40 children of dice: done') }
+console.log(bad ? bad + ' WRONG' : 'all as it should be')
