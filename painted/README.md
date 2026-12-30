@@ -43,7 +43,7 @@ Good to know:
 * Checks named `speed` and `slow` measure time. They only mean something on a quiet machine. On a slow phone some of them still miss their aim: the page draws fewer pictures there than it should, though the world keeps its pace.
 * `test-zoom.mjs` tries the two fingers, the wheel and the finer brush on the page. `test-glance.mjs` tries when the picture guides and when it does not, most of it without a page.
 * `test-pool.mjs` without a part plays only sixteen children. One of its rules measures a share of the time, and with so few it can miss by chance. The parts are what counts, for example `plays 0 50`.
-* `test-near.mjs bubble` needs ImageMagick (`convert`), and a strip from `scene.mjs` needs `ffmpeg`.
+* `test-zoom.mjs sharp` and `far` need ImageMagick (`convert`), and a strip from `scene.mjs` needs `ffmpeg`.
 
 ## How the parts fit together
 
