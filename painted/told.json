@@ -1,0 +1,39 @@
+{
+  "about": "The words as the stories have them, written down apart from the page. lines.mjs and src/t-fernip.ts want the words in src to be these, letter by letter. Whoever changes a line changes it here too, and on purpose.",
+  "Professor A": {
+    "open-shh": "Shh. Did you see that? It had leaves for ears.",
+    "open-wrong": "Hm. That went in my beard.",
+    "open-yours": "It came out for yours.",
+    "open-kin": "That's a kin. Each one knows one thing about the world, and it shows on its body.",
+    "open-ring": "That's not a cart wheel. Give it a moment.",
+    "open-name": "I'm Professor A. I look after the mill, down the river. Come by some time.",
+    "open-wheelie": "Oh, that's Wheelie. I built it.",
+    "open-hat": "My hat. The wind has better aim than I do.",
+    "ask": "Fancy a match? Later is fine. I've got things to oil.",
+    "wind-ask": "My hat's behind the rock. Closest seed wins. I've measured the wind out here, and Wheelie walks it out.",
+    "wind-line": "The string is as near as we go.",
+    "wind-lost": "Mine's nearer, and it's still short. I wonder what the air does just behind that rock.",
+    "lost-other": "That was close. I honestly don't know who gets the next one.",
+    "wind-won": "On the brim! We measured the wind out here. You thought about the wind in there.",
+    "wind-won-near": "Yours! We measured the wind out here. You thought about the wind in there.",
+    "won-luck": "You won, and from the same spot as us. Then it was the wind's turn to choose. Again?",
+    "peg": "Will you show it? Push the light to your number. Then Wheelie goes your way.",
+    "peg-after": "It goes your way now. I'll have to find another way to beat you.",
+    "again": "Again? Good. I'll fetch it.",
+    "gift-ribbon-first": "You blew, and then you watched where they went. Plant this anywhere. It watches too.",
+    "wheelie-off": "There it goes. It rolls off, and I run after it."
+  },
+  "Professor A, on the first morning": ["My hat!","I'm Professor A.","That's Wheelie. Go, Wheelie!","Wet!","Now it stays."],
+  "Fernip, when it becomes a friend": [
+    "MINE.",
+    "I'm Fernip. I remember EVERYTHING.",
+    "I hide best. Find me!",
+    "TAIL! You told!",
+    "You didn't see that.",
+    "MINE.",
+    "Somebody put a TREE in it!",
+    "OURS.",
+    "Where shall it live? You say.",
+    "Some forgotten acorns become oaks."
+  ]
+}

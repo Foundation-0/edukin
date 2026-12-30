@@ -41,6 +41,10 @@ The field book keeps your sketches, the patterns you found, what you have discov
 
 The music is written as you play and never loops ([docs/music.md](docs/music.md)), and the world moves to it ([docs/stir.md](docs/stir.md)).
 
+### The painted valley
+
+A new look and a new first day are being built beside the game, in [painted](painted/README.md): a meadow, a river, a cave and a golden room in a painted look, played with one finger. Two fingers bring the picture nearer or farther, and where a child does not get on, the picture itself leans a little toward the place that matters, without arrows or hints. The build puts it at `painted/`, but no page links to it yet.
+
 ## Controls
 
 | Control | Action |
@@ -81,6 +85,8 @@ The music is tested with `npm run music` (and `MOBILE=1 npm run music`) against 
 The drawing is tested with `npm run engine`: plants leaning in the wind are looked up from a table of pictures, and the check proves each frame is the same pixel for pixel as drawing them the long way ([docs/engine.md](docs/engine.md)). `npm run music:preview -- <folder>` writes WAV files of named moods and prints how loud each is, so the music can be heard and measured without playing.
 
 Afield is tested with `npm run afield` (and `MOBILE=1 npm run afield`) against a dev server: it plays a visit from the first hug to the kite and the notebook. `npm run site` checks the built site through `npx vite preview`: the landing page has one way in, and every page opens.
+
+The painted valley has its own checks: `npm run painted` puts its page together as `painted/index.html`, `npm run painted:rules` plays its rules without a page, and `npm run painted:page` tries the page in a browser ([painted/README.md](painted/README.md)).
 
 In a dev build only, open the game with `#t=<minute>&seed=<n>` to hold the clock at a moment, and use `window.edumonDev` in the console to trigger a reveal or a wonder.
 

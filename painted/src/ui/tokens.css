@@ -1,0 +1,34 @@
+/* THE LOOK, all of it: colours, letters, marks, sizes, shades and motion. The land is painted; words and buttons are places where the paper is bare.
+   Nothing else in src/ui or on the page names a colour, a letter or a picture of the interface. Another look is a folder with its own tokens.css, signs.json and pics/:
+   LOOK=<folder> node make.mjs. What that folder does not have is taken from here. */
+@font-face{font-family:"Edukin Hand";src:url(pics/edukin-hand.woff) format("woff");font-display:block}
+@font-face{font-family:"Nunito Variable";src:url(pics/nunito.woff2) format("woff2");font-weight:200 1000;font-display:block}
+:root{
+  /* Colours, all of them from the painted valley. Low sun and leaf are grounds or touches, never words on paper. */
+  --paper:#FBF1DA; --paper-low:#E8D5A6; --paper-press:#EBDCB4; --paper-dim:#F1E3C0;
+  --night:#1F3A2E; --moss:#2F5D3A; --leaf:#8DB548; --river:#22627C; --mist:#D9ECE4; --clay:#AC3D29;
+  --sun:#E9993A; --sun-1:#E08E30; --sun-2:#F0A94E; --sun-3:#F6BC68; --sun-press:#D9862C; --sun-under:#B96A1E; --sun-word:#152A20;
+  /* The meadow behind the place where the child is chosen, the ground under each small picture there; what is behind everything before anything is painted; the colour of the browser's own edge. */
+  --meadow:#5D9A4C; --pick:#CBDCA0; --pick-low:#AFC27F; --pick-press:#B9CC8A; --behind:#2B7052; --edge-of-browser:#2F5D3A;
+  /* The colours inside the signs, and the two soft strokes round a thumb that pushes. */
+  --ic-leaf:#5E8F3C; --ic-river:#22627C; --ic-sun:#E08A2E; --ic-clay:#AC3D29; --ic-skin:#D89A66; --ic-hair:#4F7F86; --ic-puff:#D3E4E0; --ic-wood:#8A5A34; --touch:#FFFBE6;
+  /* What the paint of the land does round a piece of paper; there is no other shadow. */
+  --pool:rgba(20,52,46,.42); --pool-paper:rgba(70,66,36,.2); --scrim:rgba(16,44,42,.5); --pool-card:rgba(18,40,48,.42); --sheet-glow:rgba(190,240,224,.55);
+  /* Letters: Edukin Hand for names, buttons and titles, Nunito for everything that is read. Sizes grow with the reader's own setting. */
+  --hand:"Edukin Hand","Nunito Variable",ui-rounded,sans-serif; --read:"Nunito Variable",ui-rounded,"Avenir Next","Trebuchet MS",sans-serif;
+  --t-small:1rem; --t-read:1.125rem; --t-word:1.375rem; --t-button:1.625rem; --t-title:2.125rem; --line:1.34;
+  /* Marks: the name as a picture and its shape, the seed over its i and where it lies on the name, and the meadow of the place to choose. The signs are in signs.json, the pictures of the tab in pics/tab-*.png and home.png. */
+  --pic-word:url(pics/word.webp); --word-shape:2624/1060; --pic-seed:url(pics/seed.webp); --seed-left:72.26%; --seed-top:21.2%; --seed-wide:7.62%; --seed-shape:200/220; --pic-meadow:url(pics/meadow.webp);
+  /* Sizes. Nothing that is touched is smaller than 48 px; what one needs while playing is larger. */
+  --tap:clamp(48px,3.25rem,64px); --tap-big:clamp(76px,5rem,92px); --gap:clamp(8px,.625rem,14px); --edge:clamp(12px,1rem,20px);
+  --at-top:calc(var(--edge) + env(safe-area-inset-top)); --at-right:calc(var(--edge) + env(safe-area-inset-right)); --at-low:calc(var(--edge) + env(safe-area-inset-bottom)); --at-left:calc(var(--edge) + env(safe-area-inset-left));
+  /* Motion: a touch is answered at once, things come as if blown in, and paper goes slowly. */
+  --quick:.14s; --soft:.42s; --slow:1.25s; --light:3s;
+  --settle:cubic-bezier(.2,.9,.3,1); --spring:cubic-bezier(.3,1.45,.55,1); --sweep:cubic-bezier(.5,.05,.2,1);
+}
+/* In the evening the paper takes the light of the evening. */
+.evening{--pick:#C4C98E; --paper:#F4DCB4; --paper-low:#D8AF7C; --paper-press:#E2C290; --paper-dim:#EACC9C; --mist:#D8DCC4; --clay:#A03423; --moss:#2A5434; --river:#1D586F;
+  --sun:#E8943C; --sun-1:#DE8730; --sun-2:#EDA24E; --sun-3:#F2B468; --sun-press:#D5802C; --pool:rgba(22,30,62,.5); --pool-paper:rgba(84,56,36,.24); --scrim:rgba(18,24,54,.56)}
+/* Whoever gets ill from things that move sees the same things, resting. */
+@media (prefers-reduced-motion:reduce){:root{--quick:.01s; --soft:.01s; --slow:.3s; --light:.01s}}
+@media (prefers-contrast:more){:root{--paper:#FFF8E8; --night:#10241C; --moss:#1D4027; --river:#10485E; --pool:rgba(6,24,22,.85); --pool-paper:rgba(20,40,30,.7)}}

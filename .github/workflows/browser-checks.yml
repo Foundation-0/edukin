@@ -102,3 +102,27 @@ jobs:
             ${{ runner.temp }}/playwright-artifacts/
             test-results/
           if-no-files-found: ignore
+
+  # The painted valley (painted/): its page as the site has it, the rules of its world without a page, and a few checks
+  # by real touches and keys. Its README says what the other checks are for.
+  painted:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run painted:types
+      - run: npm run painted:dist
+      # The older page is not part of the site, but its sources are kept, so it has to go on building.
+      - run: npm run painted -- valley
+      - run: npm run painted:rules
+      - run: npx playwright install --with-deps chromium
+      - run: PAGE=../dist/painted/index.html npm run painted:page
