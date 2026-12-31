@@ -42,6 +42,9 @@ const inCave = (x: number, y: number) => {
 /** The same in the golden room: the shore, and the stair up to the arch. */
 const inRoom = (x: number, y: number) => { const u = (x - 72) / -42; return Math.max(Math.min(x - 60, 235 - x, y - wallFoot(x) - 13, edge(x) - 6 - y), onStair(x, y) || /* its foot runs on into the floor: whoever pushes straight along slides down */ u > -0.6 ? Math.min((16 - Math.abs(y - (306 - u * 70))) * 0.6, 322 - y, y - 233, /* its upper end, before the arch */ x - 25) : -9) }
 const deepIn = (X: number, Y: number) => (whereIs(X) === 1 ? inCave(X - CAVE, Y * SQUASH) : inRoom(X - ROOM, Y * SQUASH)) * 1.3
+/** Is this place the wall of a cave: no floor, but floor before it, there or a little to the side? What lies on our side of the floor is no wall. `WALL.pulls`: 0 only for the check, a pull there moves the feet. */
+export const WALL = { pulls: 1 }
+export const isWall = (X: number, Y: number): boolean => { if (!WALL.pulls || !whereIs(X) || deepIn(X, Y) > -9) return false; for (const u of [0, -45, 45, -100, 100]) for (let d = 20; d < 620; d += 20) if (deepIn(X + u, Y + d) > 0) return true; return false }
 /** How deep the water is, px. The brook is knee deep everywhere. */
 export const depth = (X: number, Y: number) => { if (whereIs(X)) return 0; const y = Y * SQUASH, w = wet(X, y); if (w <= 0 || y < 405 || stoneAt(X, Y) >= 0 || (ledge(X, y) && X > END - 6)) return 0; return 9.5 * sm(0, 9, w) }
 export const kind = (X: number, Y: number): Kind => {
@@ -76,7 +79,8 @@ export const cliff = (X: number, Y: number) => {
   let wall = y - foot(X) - 5; if (X > 232 && X < END) wall = Math.min(wall, y - 415)
   if (wall < 14 && X > 360 && X < 485) { wall = Math.max(wall, Math.min(X - END, 453 - X, y - 398, shelfLow(X) + 2 - y), 8 - stair(X, y))
     // The painted back edge of the shelf slopes down to the right: behind it is bare rock.
-    if (X < 457) wall = Math.min(wall, y - shelfTop(X) - 1.5) }
+    // That edge lies nowhere lower than 426: who stands well below it need not know where it is.
+    if (X < 457 && wall > y - 428) wall = Math.min(wall, y - shelfTop(X) - 1.5) }
   return Math.min(d, wall / SQUASH)
 }
 /** How far it is to the left, the right and the lower edge of the page. */

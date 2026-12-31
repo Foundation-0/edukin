@@ -14,8 +14,8 @@
  */
 import { clamp } from '../lib'
 import { PLACES, whereIs } from '../regions'
-/** `near`, `far`: so near and so far it goes, against the wide glass; `whole`: and never so far that a place would lie on the glass much smaller than whole; `low`, `high`: what is still ordinary; `most`: and nearer than this nothing is, however near the eye itself has come just then; `walks`: px of the picture the child has to go before the picture goes with it; `lost`: so many when it is not on the glass at all; `tau`: s in which a push dies away; `wheel`: how fast wheel and keys are followed, 1/s; `rest`: s after the last turn of the wheel; `rim`: how much of a pull beyond the end still counts. */
-export const LOOK = { near: 4, far: 0.5, whole: 0.88, low: 0.75, high: 1.4, most: 1.66, walks: 12, lost: 6, tau: 0.13, wheel: 13, rest: 0.3, rim: 0.28, edge: 14 }
+/** `near`, `far`: so near and so far it goes, against the wide glass; `whole`: and never so far that a place would lie on the glass much smaller than whole; `fills`: nor so far that more than the rest of the glass, above and below a cave, would be nothing but dark; `low`, `high`: what is still ordinary; `most`: and nearer than this nothing is, however near the eye itself has come just then; `walks`: px of the picture the child has to go before the picture goes with it; `lost`: so many when it is not on the glass at all; `tau`: s in which a push dies away; `wheel`: how fast wheel and keys are followed, 1/s; `rest`: s after the last turn of the wheel; `rim`: how much of a pull beyond the end still counts. */
+export const LOOK = { near: 4, far: 0.5, whole: 0.88, fills: 0.7, low: 0.75, high: 1.4, most: 1.66, walks: 12, lost: 6, tau: 0.13, wheel: 13, rest: 0.3, rim: 0.28, edge: 14 }
 export type Spot = [x: number, y: number]
 export interface Look { on: boolean; held: boolean; taste: number; z: number; x: number; y: number; /** a new taste has been found: who keeps it asks for this once */ fresh: boolean
   /** The picture as it lies now: css px for a px of the world when z is 1, and how much of the world is on the glass then. */ fit(zoom: number, W: number, H: number): void
@@ -25,7 +25,7 @@ export interface Look { on: boolean; held: boolean; taste: number; z: number; x:
 /** The corner of a window of this size that lies on the place, as near as can be to (x, y). A place that is smaller than the window lies in its middle. */
 export const within = (place: number, x: number, y: number, VW: number, VH: number): Spot => { const { x: x0, w: W, h: H, top: T } = PLACES[place]; return [VW > W - 1.5 ? x0 + (W - VW) / 2 : clamp(x, x0, x0 + W - VW - 1.5), VH > H - T - 1.5 ? (T + H - VH) / 2 : clamp(y, T, H - VH - 1.5)] }
 /** So far away one may go from this place when so much of the world is on the glass at the ordinary distance. */
-export const farthest = (place: number, W: number, H: number) => { const p = PLACES[place]; return clamp(LOOK.whole * Math.min(W / p.w, H / (p.h - p.top)), LOOK.far, 1) }
+export const farthest = (place: number, W: number, H: number) => { const p = PLACES[place]; const a = W / p.w, b = H / (p.h - p.top); return clamp(Math.max(LOOK.whole * Math.min(a, b), place ? LOOK.fills * b : 0), LOOK.far, 1) }
 export function makeLook(): Look {
   let zoom = 1.5, W = 256, H = 549, two = false, d0 = 1, lz0 = 0, /** the place of the world that is held, and where on the glass it is held */ gx = 0, gy = 0, sx = 0, sy = 0, vz = 0, vx = 0, vy = 0, lz = 0, to = 0, wheel = false, still = 0, gone = 0, told = false, trail: [number, number, number, number][] = []
   let L0 = Math.log(LOOK.far); const L1 = Math.log(LOOK.near), soft = (v: number) => (v < L0 ? L0 + (v - L0) * LOOK.rim : v > L1 ? L1 + (v - L1) * LOOK.rim : v)

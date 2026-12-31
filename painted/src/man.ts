@@ -8,7 +8,7 @@
  *
  * yaw: 0 looks east, PI / 2 to us, -PI / 2 away. All lengths are world px (he is 62 tall, the child 38, a young kin 34).
  */
-import { Paper, type Frame, type Spot } from './kin/paper'
+import { snug, type Box, type Frame, type Paper, type Spot } from './kin/paper'
 import { Palette } from './kin/palette'
 import { aimFrame, frame, setFrame } from './kin/body'
 import { joint, clamp, mix } from './kin/math'
@@ -59,9 +59,10 @@ const add = (a: ArrayLike<number>, b: ArrayLike<number>, k = 1): V3 => [a[0] + b
 const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 const lerp3 = (a: ArrayLike<number>, b: ArrayLike<number>, t: number): V3 => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)]
 
-export function makeProfessor(look: Look = looks.walker) {
+/** `box`: a smaller sheet, as in child.ts, so that he can be painted finer. */
+export function makeProfessor(look: Look = looks.walker, box?: Box) {
   const ink = pal(look)
-  const paper = new Paper(ink.p)
+  const paper = snug(ink.p, box)
   const jumper = look.kind === 'jumper', coat = look.kind === 'coat'
   return (o: Pose) => {
     const r = o.rig, t = o.t ?? 0, p = paper, wind = o.wind ?? 0.6
@@ -323,8 +324,8 @@ function drawHat(p: Paper, fr: Frame, ink: Ink, z: number, [f, l, u]: V3) {
   p.ball(fr, f - 0.1, l, u + 1.6, 5.1, 4.7, 2.7); p.ball(fr, f, l - 1.5, u + 3.2, 3.9, 2.5, 2.1); p.ball(fr, f, l + 1.6, u + 3.1, 3.7, 2.4, 2)
 }
 /** The hat on its own: on the ground, on two boots, or rolling. `tip` lays it over (radians), `yaw` turns it. */
-export function makeHat() {
-  const ink = pal(looks.walker), paper = new Paper(ink.p), fr = frame()
+export function makeHat(box?: Box) {
+  const ink = pal(looks.walker), paper = snug(ink.p, box), fr = frame()
   return (yaw: number, tip = 0, roll = 0) => { paper.begin(); aimFrame(fr, yaw, tip, roll); setFrame(fr, 0, 0, 0); drawHat(paper, fr, ink, 1, [0, 0, 1]); paper.finish(true); return paper }
 }
 const S2 = [-1, 1]

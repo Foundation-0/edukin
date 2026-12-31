@@ -24,14 +24,14 @@ const handShape = (g: G, c: string, fat: number) => {
 }
 /** Only the hand, warm and glowing: laid across a crystal at the height where it belongs. (x, y): the place on the crystal. */
 export const handMark = (g: G, x: number, y: number, a: number, big = 1) => { g.save(); g.translate(x, y); g.scale(big, big); g.globalAlpha = 1; glow(g, 0, 0, 24, 17, '#ff6a3a', 0.62 * a, 'screen'); g.translate(-0.6, HAND); hand(g, '#ff8a4a', 0.55 * a, 0.9); hand(g, '#ff5a3c', 0.95 * a); g.globalCompositeOperation = 'screen'; hand(g, '#ffd9a0', 0.42 * a, -0.7); g.restore() }
-const dab = (g: G, p: number[][], w: number, a: number, seed: number) => { const r = rng(seed), q = p.map(([x, y]) => [x + (r() - 0.5) * 0.5, y + (r() - 0.5) * 0.4]), f = (t: number) => w * (0.78 + 0.22 * Math.sin(t * 17 + seed)) * (t < 0.05 ? 0.7 : t > 0.95 ? 0.6 : 1); ribbon(g, q, f, fade(EARTH, a)); ribbon(g, q.map(([x, y]) => [x - w * 0.16, y - 0.1]), (t) => f(t) * 0.42, fade(PALE, a * 0.62)) }
+const dab = (g: G, p: number[][], w: number, a: number, seed: number) => { const r = rng(seed), q = curve(p.filter((_, i) => i % 2 === 0 || i === p.length - 1).map(([x, y]) => [x + (r() - 0.5) * 0.5, y + (r() - 0.5) * 0.4]), false, 5), f = (t: number) => w * (0.78 + 0.22 * Math.sin(t * 17 + seed)) * (t < 0.05 ? 0.7 : t > 0.95 ? 0.6 : 1); ribbon(g, q, f, fade(EARTH, a)); ribbon(g, q.map(([x, y]) => [x - w * 0.16, y - 0.1]), (t) => f(t) * 0.42, fade(PALE, a * 0.62)) }
 /** The whole thing in red earth. */
 export const paintArt = (g: G, a = 0.86) => {
   dab(g, curve([[-13, 0.8], [-4, 0], [7, 0.6], [15, -0.2]], false, 6), 1.9, a * 0.9, 3); dab(g, curve(TALL, false, 6), 4, a, 5)
   dab(g, curve([[ASIDE - 11, -48.6], [ASIDE - 3, -50.4], [ASIDE + 5, -49.4], [ASIDE + 12, -51]], false, 6), 4.6, a * 0.9, 8); dab(g, curve(HUNG, false, 6), 3.6, a, 9)
   STROKES.forEach((s, i) => dab(g, s, i % 2 ? 1.2 : 1.6, a * 0.86, i + 20))
   // Red is another earth than the brown, and lies over it.
-  hand(g, '#5a1c2c', 0.3 * a, 0.7); hand(g, RED, a); g.save(); g.beginPath(); g.rect(-10, -30, 12, 9); g.rect(4, -24, 3, 5); g.clip(); hand(g, '#ee6a4a', 0.5 * a, -0.45); g.restore()
+  hand(g, '#5a1c2c', 0.3 * a, 0.7); hand(g, RED, a); g.save(); g.beginPath(); g.rect(-10, -30, 12, 9); g.ellipse(5.4, -21, 1.9, 2.6, 0.1, 0, TAU); g.clip(); hand(g, '#ee6a4a', 0.5 * a, -0.45); g.restore()
   const r = rng(77); for (let i = 0; i < 26; i++) { g.fillStyle = fade(i % 3 ? EARTH : RED, 0.42 * a); g.beginPath(); g.arc(-14 + r() * 54, -54 + r() * 58, 0.25 + r() * 0.5, 0, TAU); g.fill() }
 }
 const soft = (g: G, p: number[][], w: number, a: number) => { for (const [k, v] of [[4.2, 0.08], [3, 0.12], [1.9, 0.2]]) ribbon(g, p, w * k, fade('#ff9d4a', v * a)); ribbon(g, p, w, fade('#ffe7ae', 0.95 * a)) }
@@ -43,11 +43,21 @@ const run = (g: G, f: number, a: number) => {
   line(part(T, u), 2.2, 1); if (j > 0 && j < 1) { const n = J.length - 1, e = Math.ceil(n * j), q = J.slice(Math.max(0, e - 8), e + 1); if (q.length > 2) line(q, 1.6, 0.8) } if (h > 0) { line(part(H, h), 2.2, 1); STROKES.forEach((s, i) => { if (i > 3) line(s, 0.8, sm(0.3, 1, h)) }) }
   STROKES.forEach((s, i) => { if (i < 4) line(s, 0.8, sm(0.3, 1, u)) }); g.globalCompositeOperation = 'source-over'
 }
+/** The same for a slow phone: each line of light is painted once, and only laid on, as far as the light has come. */
+let lit: Pic[] | null = null
+const swift = (g: G, f: number, a: number) => {
+  if (a < 0.02 || f <= 0) return
+  lit ??= [[[0, -HAND], [0.3, -30], [-0.2, -39], [0.2, -HIGH]], HUNG].flatMap((p, k) => [layer(k ? ASIDE - 12 : -12, -58, 24, 66, (q) => { q.globalCompositeOperation = 'screen'; soft(q, curve(p, false, 8), 2.2, 1) }, 2), layer(k ? ASIDE - 18 : -18, -58, 36, 66, (q) => { q.globalCompositeOperation = 'screen'; STROKES.forEach((s, i) => { if (i > 3 === !!k) soft(q, s, 0.8, 1) }) }, 2)])
+  const u = clamp(f / 0.4), h = clamp((f - 0.52) / 0.36), on = (p: Pic, k: number, y0 = -58, y1 = 8) => { if (k < 0.02 || y1 - y0 < 1) return; const m = p.c.height / p.h; g.globalAlpha = a * k; g.drawImage(p.c, 0, (y0 - p.y) * m, p.c.width, (y1 - y0) * m, p.x, y0, p.w, y1 - y0) }
+  g.save(); g.globalCompositeOperation = 'screen'; on(lit[0], 1, u < 1 ? -HAND - (HIGH - HAND) * u : -58, u < 1 ? -HAND + 6 : 8); on(lit[1], sm(0.3, 1, u)); on(lit[2], 1, -58, h > 0 && h < 1 ? -HIGH + HANGS * h : h ? 8 : -58); on(lit[3], sm(0.3, 1, h))
+  const j = clamp((f - 0.38) / 0.16); if (j > 0 && j < 1) { const J = curve([[0.2, -HIGH], [6, -56], [16, -58], [ASIDE, -49]], false, 6), e = Math.ceil((J.length - 1) * j), q = J.slice(Math.max(0, e - 8), e + 1); if (q.length > 2) { ribbon(g, q, 4, fade('#ff9d4a', 0.2 * a)); ribbon(g, q, 1.6, fade('#ffe7ae', 0.76 * a)) } }
+  g.restore()
+}
 const red = (g: G, a: number) => { if (a < 0.02) return; g.globalCompositeOperation = 'screen'; glow(g, 0, -20, 15, 12, '#ff6a3a', 0.5 * a); hand(g, '#ff8a5a', 0.75 * a); g.globalCompositeOperation = 'source-over' }
 /** On the wall: near is how near the child is, 0 to 1. bright: Fernip's help; then it runs slowly and does not fade, and the hand stays bright. */
-export const lightArt = (g: G, near: number, t: number, still: boolean, bright: number) => {
+export const lightArt = (g: G, near: number, t: number, still: boolean, bright: number, slow = false) => {
   const a = Math.max(near, bright), c = bright > 0 ? 9 : 7, q = t % c; if (a < 0.02) return
-  g.save(); g.translate(ART[0], ART[1]); red(g, 0.55 * a + 0.45 * bright); run(g, still ? 1 : clamp(q / (bright > 0 ? 4.6 : 3.2)), a * (still ? 0.8 : clamp((c - q) / 1.8))); g.restore()
+  g.save(); g.translate(ART[0], ART[1]); red(g, 0.55 * a + 0.45 * bright); (slow ? swift : run)(g, still ? 1 : clamp(q / (bright > 0 ? 4.6 : 3.2)), a * (still ? 0.8 : clamp((c - q) / 1.8))); g.restore()
 }
 let wall: Pic | null = null
 const S = 2.25, X = -33, Y = 47

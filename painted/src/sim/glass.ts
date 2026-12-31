@@ -17,7 +17,7 @@ export function makeEye(): Eye {
   const e: Eye = { want: null, x: 0, y: 0, VW: 256, VH: 549,
     fit(vw, vh) { if (vw === e.VW && vh === e.VH) return; e.VW = vw; e.VH = vh; snap = true }, snap() { snap = true },
     step(dt, x, y, vx, vy, calm = false) {
-      const k = 1 - Math.exp(-dt * 2.4); v.wx += (vx - v.wx) * k; v.wy += (vy - v.wy) * k; calm0 = holds(rests(x, y, e.VW, e.VH), x, y)
+      if (snap) v.wx = v.wy = 0; const k = 1 - Math.exp(-dt * 2.4); v.wx += (vx - v.wx) * k; v.wy += (vy - v.wy) * k; calm0 = holds(rests(x, y, e.VW, e.VH), x, y)
       const at = whereIs(x), { x: x0, w: W, h: H, top: TOP } = PLACES[at]; if (at !== was) { was = at; snap = true; v.wx = v.wy = 0 }
       const [tx, ty] = holds(rests(x + (calm ? 0 : v.wx * 0.35), y + (calm ? 0 : v.wy * 0.35), e.VW, e.VH), x, y)
       if (snap) { v.x = v.tx = tx; v.y = v.ty = ty; v.vx = v.vy = v.dx = v.dy = 0; snap = false } else {

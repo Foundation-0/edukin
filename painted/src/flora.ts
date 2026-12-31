@@ -2,9 +2,9 @@
  * Trees, bushes and all that stands. A crown is 5 to 10 great clusters; the whole plant is painted ready in nine leans,
  * from still to a strong gust, and each cluster goes a little its own way in them. The page then only picks the lean.
  */
-import { A, SHADES, TAU, brushes, cell, clamp, closely, curve, fade, flower, G, glow, layer, leafy, leaves, lerp, lin, canvas, cluster, Pic, poly, put, ramp, ribbon, rng, trace, tuft } from './lib'
+import { A, AIMS, PIECE, SHADES, TAU, brushes, cell, clamp, closely, curve, fade, flower, G, glow, layer, leafy, leaves, lerp, lin, canvas, cluster, Pic, poly, put, ramp, ribbon, rng, trace, tuft } from './lib'
 import type { Kind } from './growth'
-import { blades } from './tile'
+import { blades, spread } from './tile'
 const LEANS = 9
 /** Its leans; and the trunk alone, that stays when the leaves open. */
 export interface Design { pics: Pic[]; sway: number; wood?: Pic }
@@ -134,34 +134,43 @@ export const has = (k: Kind) => ready.get(k)
 export const design = (k: Kind) => { let d = ready.get(k); if (!d) { ready.set(k, (d = make[k]())); d.pics.forEach((p, i) => (p.id = `flora:${k}:${i}`)) } return d }
 
 // ---------- the high grass
-export const GW = 34, GH = 25, GL = 9, GT = 6, GV = 3, SW = 15, WW = 72, WH = GH + 13, WV = 3
-/** One sheet: rows are tones and kinds, columns are leans from -4 to 4 (small ones, for parting) or 0 to 8. */
-export function grassSheet() {
-  const c = canvas(GW * A * GL, GH * A * GT * GV), g = c.getContext('2d')!, s = canvas(SW * A * GL, GH * A * GT), q = s.getContext('2d')!
-  for (let t = 0; t < GT; t++) for (let l = 0; l < GL; l++) {
-    const lean = -0.12 + (l / (GL - 1)) * 1.3, tn = 0.2 + t * 0.13 + 0.07 * (l / (GL - 1))
-    for (let v = 0; v < GV; v++) { g.setTransform(A, 0, 0, A, (l * GW + 9) * A, ((t * GV + v) * GH + GH - 2) * A); g.save(); g.beginPath(); g.rect(-9, -GH + 2, GW, GH); g.clip(); blades(g, 5, 0, 15.5, 13, v * 7 + 1, tn, lean, 20); g.restore() }
-    q.setTransform(A, 0, 0, A, (l * SW + SW / 2) * A, (t * GH + GH - 2) * A); q.save(); q.beginPath(); q.rect(-SW / 2, -GH + 2, SW, GH); q.clip(); blades(q, 0, 0, 13, 5, 3, tn, ((l - 4) / 4) * 0.9, 5); q.restore()
-  }
-  const w = canvas(WW * A * GL, WH * A * GT * WV), d = w.getContext('2d')!
-  for (let t = 0; t < GT; t++) for (let l = 0; l < GL; l++) for (let v = 0; v < WV; v++) { const q = rng(v * 9 + 4); d.setTransform(A, 0, 0, A, (l * WW + 12) * A, ((t * WV + v) * WH + WH - 4.5) * A); d.save(); d.beginPath(); d.rect(-12, 4.5 - WH, WW, WH); d.clip()
-    for (const [i, y] of WHERE(v)) { const ph = q(); blades(d, 1 + i * 12 + (q() - 0.5) * 3, y, 13.4 + q() * 3, 13, v * 31 + i * 7 + 1, clamp(0.2 + t * 0.13 + 0.07 * (l / (GL - 1)) + (q() - 0.5) * 0.09), -0.12 + clamp((l + ph * 1.4 - 0.5) / (GL - 1)) * 1.3, 20) } d.restore() }
-  return { c, s, w }
+/** No blade is cut anywhere: a picture is as wide as its blades are when the strongest gust lays them over. `RAIL`: so far its place lies from the left edge of it; `FOOT`: so far above the lower one. */
+export const GL = 9, GV = 3, GT = 6
+type Kind3 = 'w' | 'c' | 's'
+const HIGH3 = { c: 26, s: 26, w: 39 }, FOOT = { c: 3.4, s: 3.4, w: 5.4 }, RAIL = { c: 18, s: 23, w: 42 }, WIDE = { c: 60, s: 46, w: 110 }, KINDS = { c: GV, s: 1, w: 3 }
+const leanOf = (l: number) => -0.12 + (l / (GL - 1)) * 1.3, aside = (l: number) => ((l - 4) / 4) * 0.9
+type Bunch = [x: number, y: number, h: number, n: number, seed: number, t: number, lean: number, wide: number]
+/** The bunches of one picture. Before the feet of the high ones stand a few low ones, so that the grass does not end in one line. `l`: as it leans; the small ones that give way lean to both sides. */
+const bunches = (what: Kind3, tn: number, l: number, v: number): Bunch[] => {
+  if (what === 's') return [[0, 0, 13, 5, 3, tn, l, 5]]
+  if (what === 'c') return [[0, 0, 15.5, 13, v * 7 + 1, tn, leanOf(l), 20], [1, 1.1, 5.6, 6, v * 5 + 2, tn - 0.03, leanOf(l) * 0.6, 21]]
+  const q = rng(v * 9 + 4), L: Bunch[] = WHERE(v).map(([i, y]) => { const ph = q(); return [-20 + i * 12 + (q() - 0.5) * 3, y, 13.4 + q() * 3, 13, v * 31 + i * 7 + 1, clamp(tn + (q() - 0.5) * 0.09), leanOf(clamp((l + ph * 1.4 - 0.5) / (GL - 1)) * (GL - 1)), 20] })
+  return [...L, [-14, 2.7, 5.4, 6, v * 3 + 5, tn - 0.03, leanOf(l) * 0.6, 26], [10, 3, 6.2, 6, v * 3 + 6, tn - 0.02, leanOf(l) * 0.6, 26]] }
+/** For the check only (test-zoom.mjs, edges): so much narrower are the pictures than their blades. */
+export const SNUG = { by: 0 }
+const reaches = (L: Bunch[]): [number, number] => { let a = 0, b = 0; for (const [x, , h, n, seed, , lean, wide] of L) { const [p, q] = spread(h, n, seed, lean, wide); a = Math.min(a, x + p); b = Math.max(b, x + q) } return [Math.floor(a) - 1 + SNUG.by, Math.ceil(b) + 1 - SNUG.by] }
+const grow = (g: G, L: Bunch[]) => { for (const q of L) blades(g, ...q) }
+export type Sheet3 = Record<Kind3, { c: HTMLCanvasElement; /** from where to where there are blades, for every kind and lean */ e: [number, number][] }>
+/** One sheet each: rows are tones and kinds, columns are leans, from -4 to 4 for the small ones and 0 to 8 for the others. */
+export function grassSheet(): Sheet3 {
+  const make = (what: Kind3) => { const W = WIDE[what], H = HIGH3[what], N = KINDS[what], c = canvas(W * A * GL, H * A * GT * N), g = c.getContext('2d')!, e: [number, number][] = []
+    for (let v = 0; v < N; v++) for (let l = 0; l < GL; l++) for (let t = 0; t < GT; t++) { const L = bunches(what, 0.2 + t * 0.13 + 0.07 * (l / (GL - 1)), what === 's' ? aside(l) : l, v); if (!t) e.push(reaches(L)); g.setTransform(A, 0, 0, A, (l * W + RAIL[what]) * A, ((t * N + v) * H + H - FOOT[what]) * A); grow(g, L) }
+    return { c, e } }
+  return { c: make('c'), s: make('s'), w: make('w') }
 }
+/** Lays one of them down with its foot at (x, y); only so wide as there are blades in it, and not at all when it does not reach into the piece that is painted, as it leans just then. */
+export const layGrass = (g: G, sheet: Sheet3, what: Kind3, t: number, v: number, l: number, x: number, y: number, kx: number, ky: number) => { const { c, e } = sheet[what], [a, b] = e[v * GL + l], W = WIDE[what], H = HIGH3[what], top = y - (H - FOOT[what]) * ky; if (x + b * kx <= PIECE.x0 || x + a * kx >= PIECE.x1 || top >= PIECE.y1 || top + H * ky <= PIECE.y0 || (AIMS.length && !AIMS.some((r) => x + a * kx < r[2] && x + b * kx > r[0] && top < r[3] && top + H * ky > r[1]))) return; g.drawImage(c, (l * W + RAIL[what] + a) * A, (t * KINDS[what] + v) * H * A, (b - a) * A, H * A, x + a * kx, top, (b - a) * kx, H * ky) }
 /** The same for whoever stands near: one picture of each kind, as it leans in a middling wind; the page lets it lean on by itself (feel.ts). `w` a whole piece of a meadow, `c` a clump, `s` a few blades that give way. */
 export const NEARLY = 3
 const nearly = new Map<string, Pic>()
-export const grassPic = (what: 'w' | 'c' | 's', t: number, v: number): Pic => { const id = `grass:${what}:${t}:${v}`; let p = nearly.get(id); if (p) return p; const l = NEARLY / (GL - 1), lean = -0.12 + l * 1.3, tn = 0.2 + t * 0.13 + 0.07 * l, q = brushes.bare; brushes.bare = true
-  if (what === 'c') p = layer(-14, 2 - GH, GW, GH, (g) => blades(g, 0, 0, 15.5, 13, v * 7 + 1, tn, lean, 20))
-  else if (what === 's') p = layer(-SW / 2, 2 - GH, SW, GH, (g) => blades(g, 0, 0, 13, 5, 3, tn, 0, 5))
-  else p = layer(-33, 4.5 - WH, WW, WH, (g) => { const q = rng(v * 9 + 4); for (const [i, y] of WHERE(v)) { const ph = q(); blades(g, -20 + i * 12 + (q() - 0.5) * 3, y, 13.4 + q() * 3, 13, v * 31 + i * 7 + 1, clamp(tn + (q() - 0.5) * 0.09), -0.12 + clamp((NEARLY + ph * 1.4 - 0.5) / (GL - 1)) * 1.3, 20) } })
-  brushes.bare = q; p.id = id; nearly.set(id, p); return p }
+export const grassPic = (what: Kind3, t: number, v: number): Pic => { const id = `grass:${what}:${t}:${v}`; let p = nearly.get(id); if (p) return p; const L = bunches(what, 0.2 + t * 0.13 + 0.07 * (NEARLY / (GL - 1)), what === 's' ? 0 : NEARLY, v), [a, b] = reaches(L), q = brushes.bare; brushes.bare = true
+  p = layer(a, FOOT[what] - HIGH3[what], b - a, HIGH3[what], (g) => grow(g, L)); brushes.bare = q; p.id = id; nearly.set(id, p); return p }
 const WHERE = (v: number) => (v === 2 ? [[1.4, -9.3], [0.4, -7], [1, -1.6], [0, 0.8]] : [[2.5, -9.6], [0.5, -9], [3.4, -7.4], [1.5, -6.2], [1, -2.4], [3, -1.6], [0, 0.6], [2, 1.8]])
 /** Where a gust goes over short grass: a handful of bent, pale tips. */
 export const crests = () => [0, 1, 2].map((k) => layer(-20, -8, 42, 13, (g) => { const r = rng(k * 5 + 2); for (let i = 0; i < 9; i++) blades(g, (r() + r() - 1) * 15, (r() - 0.5) * 7, 5 + r() * 2.5, 2, i + k * 9, 0.6 + r() * 0.14, 0.95, 3) }))
 /** Dandelion clocks: full, half blown, bare. */
 export const clocks = () => [1, 0.5, 0].map((full) => [0, 1, 2].map((k) => layer(-9, -30, 24, 32, (g) => {
-  const s = k / 2, x = s * 4, y = -20 + s * 0.8; ribbon(g, curve([[0, 1], [s * 1.2, -10], [x, y]], false, 6), (t) => 1.5 - 0.6 * t, '#cfe08a')
+  const s = k / 2, x = s * 4, y = -20 + s * 0.8; ribbon(g, curve([[0, 0.9], [s * 0.2, -3], [s * 1.2, -10], [x, y]], false, 6), (t) => (1.5 - 0.6 * t) * Math.min(1, 0.3 + t * 5), '#cfe08a'); ribbon(g, curve([[0.3, 0.6], [s * 0.2 + 0.3, -3], [s * 1.2 + 0.3, -10], [x + 0.2, y]], false, 6), (t) => 0.42 * Math.min(1, t * 5), '#a9c46a'); blades(g, 0.2, 1.1, 5.4, 6, k + 4, 0.55, 0.2 + s * 0.5, 6)
   if (full) { glow(g, x, y, 5.6, 5.6, '#ffffff', 0.7); const r = rng(5), n = 26 * full; for (let i = 0; i < n; i++) { const a = r() * TAU * (full < 1 ? 0.55 : 1) - 2, d = 2.4 + r() * 1.7, X = x + Math.cos(a) * d, Y = y + Math.sin(a) * d; g.strokeStyle = fade('#ffffff', 0.6); g.lineWidth = 0.45; g.beginPath(); g.moveTo(x, y); g.lineTo(X, Y); g.stroke(); g.fillStyle = '#ffffff'; for (let j = -1; j <= 1; j++) { g.beginPath(); g.arc(X + Math.cos(a + j * 0.7) * 1, Y + Math.sin(a + j * 0.7) * 1, 0.42, 0, TAU); g.fill() } } }
   g.fillStyle = '#b79a68'; g.beginPath(); g.arc(x, y, 1.3, 0, TAU); g.fill()
 })))
