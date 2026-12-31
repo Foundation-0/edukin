@@ -385,12 +385,29 @@ try {
     if (at) await press(at.x, at.y)
   }
   // It lets its thought go for something it notices, and is asked again until it has none but this one.
+  // After the reload it has a day of its own first, and may be off somewhere. From too far away it lets its thought go
+  // at once, so it is brought along, as in part 2.
+  const whereabouts = () =>
+    page.evaluate(() => {
+      const w = window.edumonWorld,
+        d = window.edumonDev,
+        k = w.partnerAt(),
+        h = d.g.position,
+        s = d.play.state()
+      return { off: k && Math.round(Math.hypot(k.x - h.x, k.y - h.y)), act: s.day?.act, busy: s.day?.on, rest: s.rest?.is, holding: s.holding }
+    })
   for (const end = Date.now() + 60000; ; await wait(100)) {
     const { show } = await look()
     if (show?.phase === 'run') break
-    assert.ok(Date.now() < end, 'the kin sets to once more')
+    if (Date.now() >= end) assert.fail(`the kin sets to once more: ${JSON.stringify({ show, ...(await whereabouts()) })}`)
     if (!show) {
-      await page.evaluate((id) => window.edumonDev.physics.show(id), ID)
+      await page.evaluate((id) => {
+        const w = window.edumonWorld,
+          k = w.partnerAt(),
+          h = window.edumonDev.g.position
+        if (!k || Math.hypot(k.x - h.x, k.y - h.y) > 105) w.placePartner({ x: h.x - 26, y: h.y + 6 })
+        window.edumonDev.physics.show(id)
+      }, ID)
       await wait(700)
     } else await tapKin()
   }
