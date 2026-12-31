@@ -18,7 +18,7 @@ It is a `Part` of the world, like the things and Professor A, and it is asked la
 - **He comes to the acorn and has it** (`MEET.paw`): as soon as he is near, it lies still. He never pushes it before him out of the picture.
 - **A hand on him gives.** While the child has his acorn (rows `acorn` and `away`, `play`) a touch on Fernip gives it to him, also when he scolds or runs free (`p.begs`): he never only scolds.
 - **Where shall it live?** A touch on the hole or on open ground is `want` in `friend.ts`: they go there and plant. Letting go plants too.
-- **Under the lifted hat** Fernip sits for two and a half seconds (`UNDER.seen`, `perches()`), and also until then if the child has run on (`UNDER.after`), as long as he is on the wide glass: beside the child, his face to us, where neither the child, the hat in its hand, Professor A nor a tree hides him. Only then he bolts, and only then the hat can be given back.
+- **Under the lifted hat** Fernip sits for three seconds (`UNDER.seen`, `perches()`), and also until then if the child has run on (`UNDER.after`), as long as he is on the wide glass: beside the child, his face to us, where neither the child, the hat in its hand, Professor A nor a tree hides him. Only then he bolts. The hat can be given back half a second before that if the child stands still, else when he is gone.
 - **The seed of the title** has been caught (`story.catches()`): `TALE.turns` s later Professor A turns round and waves, without a word, and goes on looking at the child until that goes somewhere (`TALE.stays`): as long as he shows his back one does not know whom to ask.
 - **The hat on feet** comes along by itself, but not over water: if it stands beyond the edge for `UNDER.lost` s while the child stands, a gust brings it back.
 - **Who speaks can be seen**: `faces()` and `beside()` bring him beside or before the child, never behind it, a trunk or Professor A.
@@ -251,7 +251,7 @@ From near nothing is an enlarged picture. Land, plants, stones, water, cave, gol
 
 **The canvases:** one for every distance (`LADDER` in feel.ts); the next one is painted in strips while the last is still seen. From far off a place ends as a painting does: the valley hair by hair on paper, cave and room in the dark (`edges`), and only as far as there is something round it (`rims`).
 
-**Not yet:** a place where one has never looked is wholly sharp at 4 times after 2 to 6 s (the middle first), later on a slow phone; the water of the golden room is coarse while it moves; Wheelie is soft while it walks and for some seconds after it has come to rest; whoever walks or plays is softer than whoever stands; trees sway in steps so small that two bands of the picture may differ by a point where they meet.
+**Not yet:** a place where one has never looked is wholly sharp at 4 times after 2 to 6 s (the middle first), later on a slow phone; the water of the golden room is coarse while it moves; Wheelie is soft while it walks and for some seconds after it has come to rest; whoever walks or plays is softer than whoever stands; trees sway in steps so small that two bands of the picture may differ by a point where they meet; the great oak stays a soft, enlarged picture while the child stands behind it; the streaks of the waterfall have small steps sideways along straight lines.
 
 ## A row of touches means one thing
 
