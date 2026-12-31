@@ -151,15 +151,141 @@
 .st-lamps [aria-pressed='false'] .st-spark {
   visibility: hidden;
 }
+/* The strip under the scene: who needs the water, what the pools sound like, or what the ferry sees. */
+.st-strip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: max(36px, 11cqi);
+  margin-top: -3px;
+  border: 3px solid var(--ink);
+  border-radius: 0 0 10px 10px;
+  overflow: hidden;
+}
+.st-scene:has(+ .st-strip) {
+  border-radius: 10px 10px 0 0;
+}
+.st-need {
+  gap: 0.7cqi;
+  background: linear-gradient(#a7cf6a, #7fb04b);
+}
+.st-need i {
+  position: relative;
+  flex: 0 1 6cqi;
+  height: 82%;
+  --skin: #cfcba6;
+  --shine: #e3e0c4;
+  transform-origin: center top;
+}
+.st-need.st-over i {
+  flex-basis: 5cqi;
+}
+.st-skin {
+  fill: var(--skin);
+}
+.st-shine {
+  fill: var(--shine);
+}
+.st-need .st-full {
+  --skin: #f0c23c;
+  --shine: #fff3b0;
+}
+.st-beads .st-full,
+.st-need .st-spill {
+  --skin: #37b7ec;
+  --shine: #dffcff;
+}
+.st-need .st-droop {
+  --skin: #a98a5a;
+  --shine: #c3a878;
+  transform: rotate(16deg) translateY(2px);
+}
+.st-waves {
+  background: #1d2949;
+}
+.st-waves svg {
+  flex: 1;
+  width: 0;
+  height: 74%;
+  opacity: 0.4;
+}
+.st-waves svg + svg {
+  border-left: 2px solid #40517f;
+}
+.st-waves path {
+  fill: none;
+  stroke: #79efea;
+  stroke-width: 3;
+  vector-effect: non-scaling-stroke;
+}
+.st-waves .st-rung {
+  opacity: 1;
+}
+.st-far {
+  gap: 3cqi;
+  background: linear-gradient(#2c2f63, #6a4d83);
+  color: #fff9db;
+}
+.st-trial .st-ferry {
+  width: auto;
+  height: 86%;
+}
+.st-window {
+  fill: #37335f;
+}
+.st-answer .st-window.on {
+  fill: #ffe479;
+}
+.st-seen {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font: 400 22px/1 var(--display);
+}
+.st-seen:empty {
+  display: none;
+}
+.st-seen i {
+  width: 12px;
+  height: 15px;
+  border: 2px solid var(--ink);
+  border-radius: 4px;
+  background: #56517f;
+}
+.st-seen i.on {
+  background: #ffd65c;
+}
+.st-trial .st-pool {
+  flex: 1;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  cursor: pointer;
+}
+.st-trial .st-pool:active:enabled {
+  transform: none;
+}
+.st-trial .st-pool:focus-visible {
+  outline-offset: -4px;
+}
+.st-trial .st-pool.st-rung b {
+  color: #fff3a8;
+}
+.st-trial .st-pool b {
+  display: block;
+}
+.st-trial [aria-disabled='true']:not(.st-pool, [data-light]) {
+  opacity: 0.55;
+}
 .st-report {
   display: grid;
   place-items: center;
   font-size: 0.94em;
   min-height: 2.7em;
   margin: 7px auto;
-}
-.st-miss .st-report {
-  color: #983919;
 }
 .st-won .st-report {
   color: #206143;
@@ -207,6 +333,24 @@
   .st-won:not(.st-still) .st-scene {
     animation: st-flash 0.7s ease-out;
   }
+  .st-trial:not(.st-still) .st-need .st-full {
+    animation: st-plump 0.34s ease-out;
+  }
+  .st-trial:not(.st-still) .st-need .st-droop {
+    transition: transform 0.4s ease-out;
+  }
+  .st-trial:not(.st-still) .st-spill {
+    animation: st-tumble 0.9s ease-in both;
+  }
+  .st-trial:not(.st-still) .st-waves .st-rung {
+    animation: st-hum 1.1s ease-out both;
+  }
+  .st-trial:not(.st-still) .st-pool.st-rung b {
+    animation: st-ring 0.48s ease-out;
+  }
+  .st-won:not(.st-still) .st-answer .st-window.on {
+    animation: st-blink 1.5s steps(1) 2;
+  }
 }
 @keyframes st-turn {
   to {
@@ -233,6 +377,34 @@
     fill: white;
   }
 }
+@keyframes st-plump {
+  40% {
+    transform: translateY(-3px) scale(1.25);
+  }
+}
+@keyframes st-tumble {
+  30% {
+    transform: translate(3px, -5px);
+  }
+  100% {
+    transform: translate(9px, 60px) rotate(40deg);
+  }
+}
+@keyframes st-hum {
+  from {
+    opacity: 1;
+    transform: scaleY(1.25);
+  }
+  to {
+    opacity: 0.4;
+    transform: none;
+  }
+}
+@keyframes st-blink {
+  50% {
+    fill: #37335f;
+  }
+}
 @keyframes st-ring {
   20% {
     transform: rotate(10deg);
@@ -246,14 +418,8 @@
     filter: brightness(1.55);
   }
 }
-.st-ray {
-  visibility: hidden;
-}
 .st-lens {
   fill: #706986;
-}
-.st-won .st-ray {
-  visibility: visible;
 }
 .st-won .st-lens {
   fill: #fffba4;

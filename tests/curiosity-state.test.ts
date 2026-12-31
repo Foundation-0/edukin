@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { freshCuriosity, restoreCuriosity, EXPLORED_LENGTH } from '../src/curiosity/state'
+import { specimensOf } from '../src/living/specimens'
 
 test('a fresh curiosity is empty with a full-length explored string', () => {
   const c = freshCuriosity()
@@ -52,4 +53,25 @@ test('a good explored string is kept, a bad character resets it, at most 8 minut
 test('restore is idempotent', () => {
   const c = restoreCuriosity({ emerged: { dew: 4 }, places: ['old-mill'] }, ['pip'])
   assert.deepEqual(restoreCuriosity(JSON.parse(JSON.stringify(c)), ['pip']), c)
+})
+
+test('who asked a question, and about what, is kept; damaged or made-up entries are dropped; older saves have none', () => {
+  const oak = specimensOf('valley').find((s) => s.taxon === 'oak')!.id
+  const c = restoreCuriosity(
+    {
+      wonderings: ['tree-height', 'noon-shadow', 'water-temp'],
+      asked: {
+        'tree-height': { who: 'pip', at: oak, t: 500 },
+        'noon-shadow': { who: 'ghost', at: oak, t: 500 },
+        'water-temp': { who: 'pip', at: '<b>x</b>', t: 500 },
+        'tree-rings': { who: 'pip', at: oak, t: 500 },
+        constructor: { who: 'pip', at: oak, t: 500 },
+      },
+    },
+    ['pip'],
+  )
+  assert.deepEqual(c.asked, { 'tree-height': { who: 'pip', at: oak, t: 500 } })
+  assert.deepEqual(restoreCuriosity(JSON.parse(JSON.stringify(c)), ['pip']), c)
+  for (const asked of [undefined, 5, [], 'x', null])
+    assert.equal(restoreCuriosity({ wonderings: ['tree-height'], asked }, ['pip']).asked, undefined)
 })

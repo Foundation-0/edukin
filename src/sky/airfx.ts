@@ -15,6 +15,7 @@ import {
 } from './air'
 
 const clamp = (x: number, l: number, h: number) => Math.max(l, Math.min(x, h))
+// The air fades in after a takeoff, so each picture multiplies its own strengths into the one already set (`base`).
 
 export function bird(ctx: Ctx, x: number, y: number, flap: number, color = '#27304e', size = 1) {
   const { line, box } = painter(ctx)
@@ -29,6 +30,7 @@ export function bird(ctx: Ctx, x: number, y: number, flap: number, color = '#273
 export function drawThermal(ctx: Ctx, th: Thermal, wind: number, t: number, strength = 1) {
   const { box, line } = painter(ctx)
   const height = th.base - th.top
+  const base = ctx.globalAlpha
   ctx.save()
   // The column itself: a warm, faint glow so the whole shape reads at a glance.
   for (let y = th.top; y <= th.base; y += 3) {
@@ -36,9 +38,9 @@ export function drawThermal(ctx: Ctx, th: Thermal, wind: number, t: number, stre
     const cx = thermalCentre(th, y, wind)
     const r = th.radius * (0.75 + 0.5 * along)
     const edge = Math.sin(Math.PI * clamp(along, 0.02, 0.98))
-    ctx.globalAlpha = 0.26 * edge * strength
+    ctx.globalAlpha = base * 0.26 * edge * strength
     box(cx - r, y, r * 2, 3, '#ffcf6a')
-    ctx.globalAlpha = 0.8 * edge * strength
+    ctx.globalAlpha = base * 0.8 * edge * strength
     box(cx - r, y, 3, 3, '#fff0b0')
     box(cx + r - 3, y, 3, 3, '#fff0b0')
   }
@@ -47,13 +49,13 @@ export function drawThermal(ctx: Ctx, th: Thermal, wind: number, t: number, stre
     const rise = (t * 28 + k * (height / 4)) % height
     const y = th.base - rise
     const cx = thermalCentre(th, y, wind)
-    ctx.globalAlpha = Math.sin(Math.PI * clamp(rise / height, 0.02, 0.98)) * strength
+    ctx.globalAlpha = base * Math.sin(Math.PI * clamp(rise / height, 0.02, 0.98)) * strength
     line(cx - 7, y + 5, cx, y - 3, '#fffbe0', 3)
     line(cx + 7, y + 5, cx, y - 3, '#fffbe0', 3)
     line(cx - 7, y + 12, cx, y + 4, '#ffe9a0', 3)
     line(cx + 7, y + 12, cx, y + 4, '#ffe9a0', 3)
   }
-  ctx.globalAlpha = strength
+  ctx.globalAlpha = base * strength
   // Birds circle on the spot and climb with the air, wings still: they are not flapping.
   for (let k = 0; k < 5; k++) {
     const rise = (((t * 9 + k * 31) % 130) / 130) * (height - 50) + 25
@@ -69,6 +71,7 @@ export function drawThermal(ctx: Ctx, th: Thermal, wind: number, t: number, stre
 export function drawRidge(ctx: Ctx, r: Ridge, strength: number, t: number) {
   const { line } = painter(ctx)
   const height = r.bottom - r.top
+  const base = ctx.globalAlpha
   ctx.save()
   for (let k = 0; k < 5; k++) {
     const out = 6 + k * 7
@@ -77,7 +80,7 @@ export function drawRidge(ctx: Ctx, r: Ridge, strength: number, t: number) {
       const rise = (t * speed + j * (height / 3) + k * 13) % height
       const y = r.bottom - rise
       const x = r.face + r.side * (out + Math.sin(rise * 0.05) * 2)
-      ctx.globalAlpha = 0.5 * Math.sin(Math.PI * clamp(rise / height, 0.02, 0.98)) * (1 - k * 0.12)
+      ctx.globalAlpha = base * 0.5 * Math.sin(Math.PI * clamp(rise / height, 0.02, 0.98)) * (1 - k * 0.12)
       line(x - 3, y + 3, x, y - 1, '#f2fdff', 2)
       line(x + 3, y + 3, x, y - 1, '#f2fdff', 2)
     }
@@ -89,7 +92,7 @@ export function drawRidge(ctx: Ctx, r: Ridge, strength: number, t: number) {
 export function drawGeese(ctx: Ctx, f: { x: number; y: number; birds: Point[] }, t: number, near: boolean) {
   const { line } = painter(ctx)
   ctx.save()
-  ctx.globalAlpha = near ? 0.5 : 0.22
+  ctx.globalAlpha *= near ? 0.5 : 0.22
   for (let k = 0; k < 4; k++) {
     const behind = 14 + ((t * 24 + k * 18) % 72)
     for (const s of [-1, 1]) line(f.x - behind, f.y + s * behind * 0.3, f.x - behind - 7, f.y + s * behind * 0.3, '#fffbe0')
@@ -98,10 +101,11 @@ export function drawGeese(ctx: Ctx, f: { x: number; y: number; birds: Point[] },
   f.birds.forEach((b, i) => bird(ctx, b.x, b.y, Math.sin(t * 5 + i * 0.7) * 0.5 + 0.4, '#2b3350'))
 }
 
-export function drawPuff(ctx: Ctx, p: Puff, front: boolean) {
+/** A cloud. Its near side goes thin when the ship is `inside`, so the ship's outline always shows. */
+export function drawPuff(ctx: Ctx, p: Puff, front: boolean, inside = 0) {
   const { oval } = painter(ctx)
   ctx.save()
-  ctx.globalAlpha = front ? 0.55 : 0.95
+  ctx.globalAlpha *= front ? 0.55 - 0.3 * inside : 0.95
   const lobes = [
     [0, 0, 1, 1],
     [-0.55, 0.12, 0.62, 0.7],
@@ -127,12 +131,13 @@ export function drawShower(ctx: Ctx, s: Shower, t: number) {
   ])
     for (const [i, c] of ['#7f8ba8', '#9ba8c4', '#b9c4dc'].entries())
       oval(s.x + dx, s.y + dy - i * 2, r, r * 0.52, c)
+  const base = ctx.globalAlpha
   ctx.save()
   for (let i = 0; i < 26; i++) {
     const x = s.x - 40 + rand(80),
       speed = 70 + rand(40)
     const y = s.y - 30 + ((t * speed + rand(120)) % 130)
-    ctx.globalAlpha = 0.65 * (1 - Math.max(0, (y - s.y - 40) / 60))
+    ctx.globalAlpha = base * 0.65 * (1 - Math.max(0, (y - s.y - 40) / 60))
     line(x, y, x - 2, y + 7, '#dff2ff')
   }
   ctx.restore()
@@ -209,11 +214,29 @@ export function drawMist(screen: Ctx, w: number, h: number, level: number, beads
   }
 }
 
-/** The glowing ring at a dock. `lit` brightens as the ship comes near. `state` flashes it after a bump. */
-export function drawRing(ctx: Ctx, x: number, y: number, lit: number, t: number, state: 'idle' | 'ok' | 'bump') {
+/** Mixes two '#rrggbb' colours, `k` of the way from the first to the second. */
+export function blend(a: string, b: string, k: number) {
+  const at = (c: string, i: number) => parseInt(c.slice(1 + i * 2, 3 + i * 2), 16)
+  return '#' + [0, 1, 2].map((i) => Math.round(at(a, i) + (at(b, i) - at(a, i)) * k).toString(16).padStart(2, '0')).join('')
+}
+/**
+ * The glowing ring at a dock. `lit` brightens as the ship comes near. `state` flashes it after a bump. `hot` is how
+ * much too fast the ship is coming (0 to 1): the ring turns amber and shakes, and says so without a word.
+ */
+export function drawRing(
+  ctx: Ctx,
+  x: number,
+  y: number,
+  lit: number,
+  t: number,
+  state: 'idle' | 'ok' | 'bump',
+  hot = 0,
+  still = false,
+) {
   const { oval, box } = painter(ctx)
   const pulse = 0.5 + 0.5 * Math.sin(t * 3)
-  const color = state === 'bump' ? '#ff9a5a' : state === 'ok' ? '#9efcaf' : '#ffe27a'
+  const color = state === 'bump' ? '#ff9a5a' : state === 'ok' ? '#9efcaf' : blend('#ffe27a', '#ff7a3a', hot)
+  if (!still) x += Math.sin(t * 34) * 2.4 * Math.max(0, hot - 0.25)
   const ry = 25 + lit * 3
   ctx.save()
   ctx.globalAlpha = 0.14 + 0.16 * lit + 0.06 * pulse
@@ -252,8 +275,21 @@ export function drawWindsock(ctx: Ctx, x: number, y: number, wind: number, t: nu
   line(x + 1, y - 23, x + 1, y - 24, '#3a2f4a')
 }
 
-/** The jetty at an island's dock, with lamps that light in turn and a small crew. */
-export function drawJetty(ctx: Ctx, island: Point, side: number, lamps: number, cheer: number, t: number) {
+/**
+ * The jetty at an island's dock, with lamps that light in turn and a small crew. As the ship comes in they beckon with
+ * one arm. When it comes in too fast (`stop`, 0 to 1) they cross both arms overhead. An island nobody can reach yet
+ * has no crew out (`crew` false).
+ */
+export function drawJetty(
+  ctx: Ctx,
+  island: Point,
+  side: number,
+  lamps: number,
+  cheer: number,
+  t: number,
+  signal: { beckon: number; stop: number } = { beckon: 0, stop: 0 },
+  crew = true,
+) {
   const { box, oval } = painter(ctx)
   const deckY = island.y - 20
   const from = island.x + side * 66
@@ -279,6 +315,7 @@ export function drawJetty(ctx: Ctx, island: Point, side: number, lamps: number, 
     box(x - 2, deckY - 23, 6, 6, '#2a2340')
     box(x - 1, deckY - 22, 4, 4, on ? '#fff0a8' : '#5c5472')
   }
+  if (!crew) return
   // The crew: three small people. They hop and wave when the ship is tied up.
   const mid = (from + to) / 2
   for (let k = 0; k < 3; k++) {
@@ -294,6 +331,23 @@ export function drawJetty(ctx: Ctx, island: Point, side: number, lamps: number, 
     if (cheer > 0.01) {
       box(x - 2, y - 11 - Math.round(cheer * 2), 1, 5, '#f4c08a')
       box(x + 5, y - 11 - Math.round(cheer * 2), 1, 5, '#f4c08a')
+    } else if (signal.stop > 0.35) {
+      // Both arms cross over the head and open again, all three together.
+      const shut = Math.sin(t * 7) > -0.2
+      for (let a = 0; a < 7; a++) {
+        const inward = shut ? a * 0.95 : a * 0.2
+        box(x - 2 + inward, y - 9 - a, 1, 1, '#ffffff')
+        box(x + 5 - inward, y - 9 - a, 1, 1, '#ffffff')
+      }
+      box(x - 1, y - 8, 1, 2, '#f4c08a')
+      box(x + 4, y - 8, 1, 2, '#f4c08a')
+    } else if (signal.beckon > 0.05) {
+      // One arm, slowly: this way.
+      const up = Math.sin(t * 2.6 + k * 0.5) > 0 ? 3 : 0
+      const out = side > 0 ? x + 4 : x - 1
+      box(out, y - 8 - up, 1, 3 + up, '#f4c08a')
+      box(out + side, y - 9 - up, 2, 2, '#f4c08a')
+      box(side > 0 ? x - 1 : x + 4, y - 7, 1, 4, '#f4c08a')
     } else {
       box(x - 1, y - 7, 1, 4, '#f4c08a')
       box(x + 4, y - 7, 1, 4, '#f4c08a')
@@ -381,16 +435,18 @@ export function crewLook(sprite: HTMLCanvasElement | null): CrewLook {
 /**
  * The lead kin on the prow, holding a dandelion clock out ahead. Ship coordinates, bow to the right: the caller
  * has already turned the ship. `hop` is its jump (0 to 1), `lean` how hard the air is streaming past (0 to 1) and
- * `head` how full the clock is (0 just blown, 1 ready).
+ * `head` how full the clock is (0 just blown, 1 ready), which fills tuft by tuft. `brace` leans the kin back when
+ * the ship is coming in too fast.
  */
-export function drawCrew(ctx: Ctx, look: CrewLook, s: { hop: number; lean: number; head: number; t: number }) {
+export function drawCrew(ctx: Ctx, look: CrewLook, s: { hop: number; lean: number; head: number; t: number; brace?: number }) {
   const { box } = painter(ctx)
   const ink = '#1d2140'
   const up = Math.round(Math.sin(clamp(s.hop, 0, 1) * Math.PI) * 5)
-  const x = 12,
+  const brace = Math.round((s.brace ?? 0) * 3)
+  const x = 12 - brace,
     y = 3 - up
   // Two tall ears, swept back by the air and fluttering at the tips.
-  const back = Math.round(s.lean * 2),
+  const back = Math.round(s.lean * 2) - (brace ? 1 : 0),
     flap = s.lean > 0.2 && Math.sin(s.t * 14) > 0 ? 1 : 0
   for (const e of [1, 4]) {
     box(x + e - back - 1, y - 1, 3, 3, ink)
@@ -421,6 +477,8 @@ export function drawCrew(ctx: Ctx, look: CrewLook, s: { hop: number; lean: numbe
   // The clock on its stalk, held out ahead of the bow.
   const cx = x + 11,
     cy = y + 2
+  // Braced, its eye goes wide.
+  if (brace) box(x + 4, y + 2, 2, 3, ink)
   box(x + 6, y + 6, 2, 1, look.body)
   box(x + 8, y + 5, 1, 1, '#3f7d33')
   box(x + 9, y + 4, 1, 1, '#3f7d33')
@@ -430,11 +488,30 @@ export function drawCrew(ctx: Ctx, look: CrewLook, s: { hop: number; lean: numbe
     box(cx - 1, cy - 2, 3, 5, '#ffffff')
     box(cx - 2, cy - 1, 5, 3, '#ffffff')
     box(cx, cy, 1, 1, '#d9d0a8')
-  } else if (s.head > 0.45) {
-    box(cx - 1, cy - 1, 3, 3, '#ffffffd0')
-    box(cx, cy, 1, 1, '#d9d0a8')
-  } else box(cx, cy, 1, 2, '#d9d0a8')
+  } else {
+    box(cx, cy, 1, 2, '#d9d0a8')
+    const grown = Math.floor(s.head * tuftSpots.length)
+    for (let k = 0; k < grown; k++) box(cx + tuftSpots[k][0], cy + tuftSpots[k][1], 1, 1, '#ffffff')
+  }
 }
+/** The order the tufts of a head come back in, from the stalk outward. */
+const tuftSpots = [
+  [0, -1],
+  [-1, 0],
+  [1, 0],
+  [-1, -1],
+  [1, -1],
+  [0, 1],
+  [0, -2],
+  [-2, 0],
+  [2, 0],
+  [-1, 1],
+  [1, 1],
+  [-2, -1],
+  [2, -1],
+  [-1, -2],
+  [1, -2],
+]
 
 /** The on-screen stick: a ring where the finger went down and a knob where it is now. */
 export function drawStick(screen: Ctx, a: Point, b: Point, active: boolean) {

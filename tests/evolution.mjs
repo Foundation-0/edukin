@@ -1,4 +1,4 @@
-// The evolution moment, through the real interface: a ready companion glows in its old form with a chip, a tap
+// The evolution moment, through the real interface: a ready companion glows in its old form and the pill asks, a tap
 // plays the ceremony in the world (gather, change, burst, reveal), the card says what the player worked out, a
 // reload does not play it again, and the field book can watch it again. Needs the Vite dev server (it uses the dev
 // hooks window.edumonDev and window.edumonWorld). BASE_URL defaults to http://127.0.0.1:5173/valley/. MOBILE=1 uses touch
@@ -89,6 +89,11 @@ try {
       d.g.lead = id
       d.g.curiosity.emerged[id] ??= 0
       d.evolve(id)
+      // What this child told the kin: the card says it back in the same words.
+      d.g.explained = [
+        { kin: id, id: 'wetStops', line: 'Wet ground does not burn, so the fire has nowhere to go.', t: 1 },
+        { kin: id, id: 'steam', line: 'Heat turns water into steam, and steam rises.', t: 2 },
+      ]
       d.persist()
     }, id)
     await page.reload()
@@ -102,23 +107,34 @@ try {
     assert.equal(f.shownName, oldName)
     assert.equal(f.ruleName, newName)
     const chip = page.locator('.evolve-chip')
-    await chip.waitFor({ state: 'visible', timeout: 4000 })
-    assert.match(await chip.innerText(), new RegExp(`Something is happening to ${oldName}! Tap to watch.`))
+    // The kin glows and the goal pill asks about it. The big chip used to be up at once as well, three invitations to
+    // one thing: now it comes only after 20 seconds without a tap (the last part of this suite waits for it).
+    const pill = page.locator('#hud .goal')
+    await pill.filter({ hasText: 'Your kin is glowing. What happens if you tap it?' }).waitFor({ timeout: 6000 })
+    assert.equal(await chip.count(), 0, 'no chip while the child has only just seen it glow')
     assert.equal(await page.locator('#hud .lead-name').first().innerText().then((t) => t.split(/\s/)[0]), oldName, 'the HUD keeps the old name')
     await wait(500)
     await shot(`${id}-01-glow-and-chip`)
 
-    // 2. Start it: the first species by the chip, the second by tapping the companion itself.
-    if (round % 2 === 0) await press(chip)
+    // 2. Start it: the first species by the goal pill, which plays it at once with no card between, the second by
+    // tapping the companion itself.
+    if (round % 2 === 0) await press(pill)
     else {
-      await chip.evaluate((el) => (el.hidden = true))
-      const hero = await page.evaluate(() => window.edumonWorld.stage.hero)
-      await tapWorld({ x: hero.x - 32, y: hero.y + 7 - 13 })
+      // A little way off, so that it could walk back to the hero unseen while the valley shows it growing here.
+      const kin = await page.evaluate(() => {
+        const w = window.edumonWorld,
+          h = w.stage.hero
+        w.placePartner(window.edumonDev.openSpot({ x: h.x + 58, y: h.y + 4 }))
+        return w.partnerAt()
+      })
+      await tapWorld({ x: kin.x, y: kin.y - 13 })
     }
+    const grows = () => page.evaluate(() => window.edumonWorld.partnerAt())
     let c = await reach('focus')
     assert.equal(c.id, id)
     assert.equal(c.replay, false)
-    assert.equal(await chip.isHidden(), true, 'the chip steps aside')
+    const place = await grows()
+    assert.equal(await page.locator('#overlay').isHidden(), true, 'no card in the way')
     await reach('gather')
     await age(3.0)
     await shot(`${id}-02-gathering`)
@@ -130,6 +146,7 @@ try {
     await shot(`${id}-04-burst`)
     await reach('reveal')
     await age(7.7)
+    assert.deepEqual(await grows(), place, 'it is where the valley showed it grow')
     assert.match(await page.locator('.evolve-banner').getAttribute('aria-label'), new RegExp(`${oldName} became ${newName}!`))
     await shot(`${id}-05-reveal-banner`)
 
@@ -144,7 +161,11 @@ try {
     assert.match(text, /You worked out/i)
     // The alpha shows the kin changing, not numbers: no health or power counts on the card.
     assert.doesNotMatch(text, /Max HP|Power/)
-    assert.match(text, /New look/i)
+    // It used to end with a row "New look". The card now says what the child told this kin, and how it is different.
+    assert.match(text, new RegExp(`You told ${oldName}`, 'i'))
+    assert.match(text, /Wet ground does not burn, so the fire has nowhere to go\./)
+    assert.match(text, /Heat turns water into steam, and steam rises\./)
+    assert.doesNotMatch(text, /New look/i)
     assert.equal(await card.locator('.evo-forms img').count(), 2, 'both forms side by side')
     await wait(2200)
     await shot(`${id}-07-card-done`)
@@ -216,7 +237,9 @@ try {
     d.persist()
   })
   await page.reload()
-  await page.locator('.evolve-chip').waitFor({ state: 'visible', timeout: 6000 })
+  // Left alone, the chip says it in words after 20 seconds.
+  await page.locator('.evolve-chip').waitFor({ state: 'visible', timeout: 40000 })
+  assert.match(await page.locator('.evolve-chip').innerText(), /Something is happening to Rillip! Tap to watch\./)
   await press(page.locator('.evolve-chip'))
   await reach('card', 9000)
   const calm = await page.evaluate(() => window.edumonWorld.ceremony)

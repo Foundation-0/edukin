@@ -1,0 +1,22 @@
+// @ts-nocheck  The numbers of the singing crystals, asked of the real sing.ts. node test.mjs sing
+import { SLOW, makeSong, pitch } from './sing'
+const FLOOR = { violet: 84, teal: 59, pink: 38 }, HANG = { pink: 59, gold: 48, teal: 38 }, F = Object.keys(FLOOR), H = Object.keys(HANG), PX = 1.69
+let bad = 0; const ok = (what, got, want) => { const y = JSON.stringify(got) === JSON.stringify(want); if (!y) bad++; console.log(y ? ' ok ' : 'BAD ', what, JSON.stringify(got), y ? '' : 'wanted ' + JSON.stringify(want)) }
+const song = () => makeSong(Object.values(FLOOR), Object.values(HANG)), lit = (s) => H.filter((_, i) => s.answers[i].lit).join('+') || '-', go = (s, t, f) => { for (let i = 0; i < t * 60; i++) { f?.(i / 60); s.step(1 / 60) } }
+ok('pitches', [84, 59, 48, 38].map((l) => Math.round(pitch(l))), [196, 397, 600, 958]); ok('sway a second', [84, 59, 48, 38].map((l) => +(pitch(l) / SLOW).toFixed(1)), [1.5, 3.1, 4.6, 7.4])
+// Taps at 19 heights, 0.1 to 0.55 s long.
+for (const [n, want] of [['violet', '-'], ['teal', 'pink'], ['pink', 'teal']]) { const c = {}; for (const D of [0.1, 0.25, 0.4, 0.55]) for (let u = 0.05; u < 1; u += 0.05) { const s = song(), i = F.indexOf(n); s.touch(i, u * FLOOR[n]); go(s, D); s.lift(i); go(s, 6); const k = lit(s); c[k] = (c[k] ?? 0) + 1 } ok('76 taps on ' + n, c, { [want]: 76 }) }
+for (const [n, want] of [['violet', '-'], ['teal', 'pink'], ['pink', 'teal']]) { const s = song(), i = F.indexOf(n); go(s, 10, (t) => { const q = Math.round(t * 60) % 12; if (q === 0) s.touch(i, 30); if (q === 5) s.lift(i) }); go(s, 3); ok('hammering ' + n, lit(s), want) }
+// Tapping about wildly, on two or on all three, must not light gold.
+{ let gold = 0, n = 0, z = 5; const die = () => (z = (z * 16807) % 2147483647) / 2147483647; for (let k = 0; k < 60; k++) { const s = song(), set = [[0, 1], [0, 2], [1, 2], [0, 1, 2]][k % 4], gap = 0.12 + 0.35 * ((k >> 2) / 15); let next = 0, up = 9, at = 0; go(s, 14, (t) => { if (t >= up) { s.lift(at); up = 99 } if (t >= next) { at = set[(die() * set.length) | 0]; s.touch(at, die() * 60); up = t + 0.07; next = t + gap * (0.7 + 0.6 * die()) } }); n++; if (s.answers[1].lit) gold++ } ok('gold in ' + n + ' wild tappings', gold, 0) }
+// The hand on violet: where gold lights, in px of a phone.
+const hold = (n, h, t = 4, wob = 0) => { const s = song(), i = F.indexOf(n); s.touch(i, h); let when = 0; for (let f = 0; f < t * 60; f++) { s.slide(i, h + (wob / PX) * Math.sin(f / 5)); if (s.step(1 / 60).includes(1) && !when) when = f / 60 } return [s, when] }
+{ const at = 84 - 48; let hi = 0, lo = 0; while (hold('violet', at + (hi + 0.5) / PX)[0].answers[1].lit) hi += 0.5; while (hold('violet', at - (lo + 0.5) / PX)[0].answers[1].lit) lo += 0.5; console.log('     gold: ' + (at * PX).toFixed(0) + ' px up, may be ' + hi + ' px too high, ' + lo + ' too low, lights after', hold('violet', at)[1].toFixed(1), 's'); ok('room for the hand', [hi >= 5.5 && hi <= 7.5, lo >= 7 && lo <= 9.5], [true, true]); ok('a finger that shakes by 3 px', hold('violet', at, 5, 3)[0].answers[1].lit, true) }
+ok('teal held a little above its foot', lit(hold('teal', 59 - 48)[0]), 'gold')
+console.log('     swing of gold with the hand at', [42, 50, 58, 66, 74].map((p) => { const [s] = hold('violet', p / PX, 2); let m = 0; go(s, 2, () => { m = Math.max(m, s.answers[1].swing) }); return p + ' px: ' + m.toFixed(2) }).join('  '))
+{ const [s] = hold('violet', 27, 2); let m = 0; go(s, 2, () => { m = Math.max(m, s.answers[1].swing) }); ok('Fernip at 27 up: gold swings about a third, and is not lit', [m > 0.24 && m < 0.4, s.answers[1].lit], [true, false]) }
+for (const [D, want] of [[1, '-'], [2, '-'], [2.5, '-'], [7, 'pink+gold+teal']]) for (const way of [1, -1]) { const s = song(); s.touch(0, way > 0 ? 0 : 60); go(s, D, (t) => s.slide(0, way > 0 ? (60 * t) / D : 60 - (60 * t) / D)); s.lift(0); go(s, 1); ok('a slide over all of violet in ' + D + ' s ' + (way > 0 ? 'up' : 'down'), lit(s), want) }
+{ const s = song(); go(s, 12, (t) => { if (Math.round(t * 60) % 9 === 0) s.pluck(1) }); ok('hammering on gold itself', lit(s), '-') }
+{ const run = () => { const s = song(); s.touch(0, 30); go(s, 1); s.lift(0); go(s, 0.7); return JSON.stringify(s.answers) }; ok('the same touch gives the same swing', run() === run(), true) }
+{ const s = song(); s.touch(0, 36); go(s, 2); s.lift(0); go(s, 1); ok('a second after the finger has gone', s.voices[0].push < 0.03, true); go(s, 5); ok('lit stays lit', s.answers[1].lit, true) }
+console.log(bad ? bad + ' BAD' : 'all good'); if (bad) throw new Error('t-sing')

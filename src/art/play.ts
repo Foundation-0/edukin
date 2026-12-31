@@ -23,9 +23,9 @@ const FOOT = PLANT_H - 1
  * A dandelion plant with its foot at the bottom middle of the picture. `lean` (-2 to 2) bends the stalk and
  * head with the wind; `tall` is the plant's own stalk (5 to 8).
  */
-export function plantArt(head: Head, lean = 0, tall = 7, winter = false) {
+export function plantArt(head: Head, lean = 0, tall = 7, winter = false, gone = 0) {
   const bend = Math.max(-2, Math.min(2, Math.round(lean)))
-  return cached(`plant:${head}:${bend}:${tall}:${winter}`, PLANT_W, PLANT_H, ({ box, oval }) => {
+  return cached(`plant:${head}:${bend}:${tall}:${winter}:${gone}`, PLANT_W, PLANT_H, ({ box, oval }) => {
     const leaf = winter ? ['#2c5a44', '#4a7a4c'] : ['#256a44', '#4a9a48']
     if (head === 'seed') {
       // The seed where it came down, its parachute collapsed beside it.
@@ -71,7 +71,8 @@ export function plantArt(head: Head, lean = 0, tall = 7, winter = false) {
       box(hx - 1, hy - 3, 3, 4, '#c9d3d8')
       box(hx, hy - 4, 1, 1, '#e8eef0')
       box(hx - 1, hy, 3, 1, '#9aa8ae')
-    } else {
+    } else if (gone > 0) thinned(box, hx, hy - 3, gone)
+    else {
       // A ripe clock: a ball of open parachutes, bright against the grass.
       oval(hx, hy - 3, 4, 4, '#9db4c4')
       oval(hx, hy - 3, 3, 3, '#f4fbff')
@@ -83,14 +84,38 @@ export function plantArt(head: Head, lean = 0, tall = 7, winter = false) {
   })
 }
 
+/** The order in which the eleven tufts round a clock's middle go, counted round from the right. */
+const GOING = [9, 5, 1, 7, 3, 10, 6, 0, 4, 8, 2]
+/** A clock some of whose seeds have gone: the same ball, with a gap for each tuft the wind has taken. */
+function thinned(box: (x: number, y: number, w: number, h: number, c: string) => void, x: number, y: number, gone: number) {
+  const bare = GOING.slice(0, gone)
+  for (let dy = -4; dy <= 4; dy++)
+    for (let dx = -4; dx <= 4; dx++) {
+      const r = Math.hypot(dx, dy),
+        tuft = Math.floor(((Math.atan2(dy, dx) / (Math.PI * 2) + 1) % 1) * GOING.length)
+      if (r > 4.3 || (r > 1.5 && bare.includes(tuft))) continue
+      box(x + dx, y + dy, 1, 1, r < 0.5 ? '#b9a58a' : r > 3.3 ? '#9db4c4' : r < 1.5 ? '#dbe8ef' : '#f4fbff')
+    }
+}
+
 /** The head of a clock held up in a hand: the ball on a short stalk, hairs streaming to one side. */
-export function heldArt(stream: -1 | 0 | 1) {
-  return cached('held:' + stream, 13, 14, ({ box, oval }) => {
+export function heldArt(stream: -1 | 0 | 1 | 'bare', gone = 0) {
+  return cached('held:' + stream + ':' + gone, 13, 14, ({ box, oval }) => {
+    if (stream === 'bare') {
+      // The stalk, and the little round button the seeds sat on.
+      box(6, 6, 1, 8, '#a8cc7c')
+      box(5, 4, 3, 2, '#d8d2b8')
+      box(5, 5, 3, 1, '#a08a62')
+      return
+    }
     box(6, 8, 1, 6, '#a8cc7c')
-    oval(6, 4, 4, 4, '#9db4c4')
-    oval(6, 4, 3, 3, '#f4fbff')
-    box(4, 2, 2, 2, '#ffffff')
-    box(6, 4, 1, 1, '#b9a58a')
+    if (gone > 0) thinned(box, 6, 4, gone)
+    else {
+      oval(6, 4, 4, 4, '#9db4c4')
+      oval(6, 4, 3, 3, '#f4fbff')
+      box(4, 2, 2, 2, '#ffffff')
+      box(6, 4, 1, 1, '#b9a58a')
+    }
     if (stream) {
       // Loose hairs trail the way the wind is going.
       box(6 + stream * 4, 3, 2, 1, '#ffffff')
@@ -178,14 +203,59 @@ export function drawSeed(ctx: Ctx, x: number, y: number, h: number, tilt: number
   ctx.fillRect(px - 1, Math.round(y), 3, 1)
   ctx.globalAlpha = alpha
   ctx.fillStyle = '#ffffff'
-  ctx.fillRect(px - 2 + lean, py - 4, 5, 1)
-  ctx.fillRect(px - 1 + lean, py - 5, 1, 1)
-  ctx.fillRect(px + 1 + lean, py - 5, 1, 1)
+  // Its hairs stand apart with air between them, so that two seeds side by side are still two.
+  ctx.fillRect(px - 2 + lean, py - 5, 1, 1)
+  ctx.fillRect(px + lean, py - 6, 1, 1)
+  ctx.fillRect(px + 2 + lean, py - 5, 1, 1)
+  ctx.fillRect(px - 1 + lean, py - 4, 3, 1)
   ctx.fillStyle = '#dbe9f1'
-  ctx.fillRect(px - 1 + lean, py - 3, 3, 1)
+  ctx.fillRect(px + lean, py - 3, 1, 1)
   ctx.fillRect(px, py - 2, 1, 2)
   ctx.fillStyle = '#6b523a'
   ctx.fillRect(px - lean, py, 1, 2)
+  ctx.globalAlpha = 1
+}
+
+/**
+ * The hero's picture drawn a pixel or two wider, taller or leaning, with the feet where they are: for a breath in and a
+ * breath out. `way` is -1, 0 or 1, the side it leans to.
+ */
+export function drawPosed(ctx: Ctx, art: HTMLCanvasElement, x: number, y: number, p: { wide: number; tall: number; lean: number }, way: number) {
+  const left = Math.round(x) - Math.floor(art.width / 2),
+    top = Math.round(y) - art.height,
+    waist = 26
+  ctx.drawImage(art, 0, waist, art.width, art.height - waist, left, top + waist, art.width, art.height - waist)
+  ctx.drawImage(art, 0, 0, art.width, waist, left - Math.floor(p.wide / 2) + p.lean * way, top - p.tall, art.width + p.wide, waist + p.tall)
+}
+
+/** One seed still sitting on its head: only its tuft shows. */
+export function drawTuft(ctx: Ctx, x: number, y: number) {
+  const px = Math.round(x),
+    py = Math.round(y)
+  ctx.fillStyle = '#9db4c4'
+  ctx.fillRect(px - 1, py, 3, 1)
+  ctx.fillStyle = '#ffffff'
+  ctx.fillRect(px - 1, py - 1, 3, 1)
+  ctx.fillRect(px, py - 2, 1, 1)
+}
+
+/** Breath leaving the lips: short curved strokes that run outward along `dir`. `t` is seconds since it began. */
+export function drawBreath(ctx: Ctx, x: number, y: number, dir: { x: number; y: number }, t: number) {
+  if (t < 0 || t > 1.1) return
+  ctx.fillStyle = '#ffffff'
+  for (let i = 0; i < 3; i++)
+    for (const start of [0, 0.34, 0.68]) {
+      const u = (t - start - i * 0.05) / 0.42
+      if (u < 0 || u > 1) continue
+      const far = 8 + u * 24,
+        side = (i - 1) * (3 + u * 6)
+      ctx.globalAlpha = 0.75 * Math.sin(Math.PI * Math.min(1, u + 0.12)) * (1 - start * 0.6)
+      for (let k = 0; k < 4; k++) {
+        const a = far + k * 1.6,
+          c = side + (i - 1) * k * 0.4
+        ctx.fillRect(Math.round(x + dir.x * a - dir.y * c), Math.round(y + dir.y * a * 0.7 + dir.x * c), 2, 1)
+      }
+    }
   ctx.globalAlpha = 1
 }
 
@@ -208,6 +278,7 @@ type SketchIcon =
   | 'seeds'
   | 'leap'
   | 'sprout'
+  | 'bloom'
   | 'kin'
   | 'far'
   | 'damp'
@@ -216,7 +287,12 @@ type SketchIcon =
   | 'still'
   | 'mark'
   | 'float'
+  | 'remember'
+  | 'knock'
+  | 'spores'
+  | 'log'
   | 'postcard'
+  | 'question'
 
 /**
  * A page-corner sketch for the field book, as if the child had drawn it: brown pencil on cream paper with one
@@ -275,6 +351,17 @@ export function sketchArt(icon: SketchIcon) {
       box(10, 11, 1, 1, '#9fd27a')
       box(14, 11, 1, 1, '#9fd27a')
       seed(17, 6)
+    } else if (icon === 'bloom') {
+      ground(20)
+      box(12, 10, 1, 9, green)
+      box(7, 18, 5, 1, green)
+      box(13, 18, 5, 1, green)
+      box(8, 17, 2, 1, '#9fd27a')
+      box(15, 17, 2, 1, '#9fd27a')
+      oval(12, 7, 4, 3, '#d99a1e')
+      oval(12, 7, 3, 2, '#f7d23a')
+      box(11, 6, 3, 1, '#fff0a0')
+      for (const [x, y] of [[12, 1], [5, 4], [19, 4]]) box(x, y, 1, 2, '#f0b530')
     } else if (icon === 'kin') {
       kin(10, 13)
       box(15, 5, 2, 2, '#e8558a')
@@ -335,6 +422,57 @@ export function sketchArt(icon: SketchIcon) {
       for (let r = 0; r < 3; r++) for (let i = 0; i < 9; i++) box(3 + i * 2, 13 + r * 3 + (i % 2), 1, 1, blue)
       seed(9, 10)
       seed(16, 14)
+    } else if (icon === 'remember') {
+      // The kin by itself in the lee of a tree, with the wind going by over it.
+      box(5, 11, 2, 9, '#8a6238')
+      oval(6, 8, 4, 4, green)
+      oval(5, 7, 2, 2, '#9fd27a')
+      kin(14, 17)
+      line(11, 5, 20, 5, blue)
+      line(13, 8, 21, 8, blue)
+      box(20, 4, 1, 1, blue)
+      box(1, 9, 1, 1, blue)
+      ground(21)
+    } else if (icon === 'knock') {
+      // A dark stone with sound coming off it, and a pale one with grains falling from it.
+      oval(6, 16, 3, 3, ink)
+      oval(6, 16, 2, 2, '#8d97a6')
+      line(3, 9, 5, 8, '#f0b530')
+      line(5, 8, 8, 9, '#f0b530')
+      line(2, 6, 5, 4, '#f0b530')
+      line(5, 4, 9, 6, '#f0b530')
+      oval(17, 16, 3, 3, ink)
+      oval(17, 16, 2, 2, '#d9b27a')
+      for (const [x, y] of [[13, 19], [15, 20], [19, 20], [21, 18]]) box(x, y, 1, 1, '#b5894c')
+      ground(21)
+    } else if (icon === 'spores') {
+      box(6, 12, 3, 8, white)
+      box(6, 19, 3, 1, soft)
+      oval(7, 9, 5, 3, ink)
+      oval(7, 9, 4, 2, '#d8473c')
+      box(5, 8, 1, 1, white)
+      box(9, 9, 1, 1, white)
+      for (const [x, y] of [[12, 13], [14, 12], [14, 14], [16, 11], [17, 13], [19, 10], [20, 12], [21, 8]]) box(x, y, 1, 1, soft)
+      ground(21)
+    } else if (icon === 'log') {
+      box(4, 9, 14, 6, ink)
+      box(5, 10, 12, 4, '#a9794a')
+      box(6, 11, 8, 1, '#c99a63')
+      oval(18, 12, 2, 3, ink)
+      oval(18, 12, 1, 2, '#e8c890')
+      for (const x of [5, 11, 17]) {
+        box(x, 18, 3, 2, '#7b8190')
+        box(x + 1, 20, 1, 1, ink)
+      }
+      ground(21)
+    } else if (icon === 'question') {
+      // A question on a scrap of paper, with the dot still wet.
+      line(8, 8, 10, 5, ink, 2)
+      line(10, 5, 14, 5, ink, 2)
+      line(14, 5, 15, 9, ink, 2)
+      line(15, 9, 11, 13, ink, 2)
+      box(11, 13, 2, 2, ink)
+      box(11, 18, 2, 2, green)
     } else {
       // A postcard of something seen in the sky: a sun and a small bow of colour over the hills, and a stamp.
       box(3, 5, 18, 14, white)

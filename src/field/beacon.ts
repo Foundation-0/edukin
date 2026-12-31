@@ -5,7 +5,7 @@
  *    high water along the Willow Banks, frost glitter in the Reed Pond hollow. They are tall or wide on purpose, so a
  *    player can see them from about a screen away.
  *  - A small arrow at the screen's edge that points to the sign with the distance in metres, hidden when the spot is
- *    on screen (and while a moment is on).
+ *    on screen. While a moment is on it points back to what the moment is about, if the child has walked away from it.
  *  - The protected things, which are always there in calm weather: beehives on the heath, willow nests on the bank,
  *    willow cuttings by the pond.
  *  - A small mark over a wild kin whose trouble is real right now (the rule that decides the calm).
@@ -17,12 +17,14 @@ import { rainSince } from '../living/almanac'
 import { river, riverWidth } from '../land'
 import type { Game } from '../game'
 import { needFor } from './goals'
-import { CUTTINGS, FROST_SPOT, HIVE_SKEPS, NEST_TREES, type EventKind } from './places'
-import { nextQuestion, noteSeeds, pillShown, type Question } from '../curiosity/trail'
-import { hash } from './paint'
+import { CUTTINGS, FROST_SPOT, HIVE_SKEPS, HOAR, NEST_TREES, hollowHoar, type EventKind } from './places'
+import { arrowShown, hushTrail, nextQuestion, noteSeeds, pillShown, type Question } from '../curiosity/trail'
+import { hash, paintPlant } from './paint'
 import { windToward } from './surfaces'
-import type { Point } from './types'
+import { FROZE, traceStage, type Trace, type TraceStage } from './traces'
+import { CELL, COLS, ROWS, type Point } from './types'
 import type { ViewEnv } from './view'
+import { goalPlace } from './words'
 
 type Ctx = CanvasRenderingContext2D
 const TAU = Math.PI * 2
@@ -36,7 +38,7 @@ const KIND_ICON: Record<EventKind, string> = {
 }
 const KIND_WORD: Record<EventKind, string> = { fire: 'Smoke', flood: 'High water', frost: 'Frost' }
 /** The trail's arrow: a short word for where it points, and a plain pointing hand for its badge. */
-const STEP_WORD: Partial<Record<Question['step'], string>> = { shy: 'Shy kin', water: 'River', event: 'Look' }
+const STEP_WORD: Partial<Record<Question['step'], string>> = { shy: 'Shy kin', water: 'River', event: 'Look', grown: 'Look' }
 const STEP_ICON = '<path d="M5 12h13M13 6l6 6-6 6"/>'
 
 export interface Thing {
@@ -99,15 +101,60 @@ function paintWillow(ctx: Ctx, x: number, y: number, t: number, still: boolean, 
   rect(ctx, x + 1, y - 17, 2, 2, '#bcd9e0')
 }
 
-/** A willow cutting: a short stick pushed into the ground with two new leaves and a tie. */
-function paintCutting(ctx: Ctx, x: number, y: number, t: number, still: boolean, k: number) {
-  blob(ctx, x, y + 1, 6, 2.4, 'rgba(70,46,26,0.5)')
-  rect(ctx, x - 1, y - 11, 2, 11, '#7a5230')
-  rect(ctx, x - 3, y - 4, 6, 1, '#d9c28a')
-  const w = still ? 0 : Math.sin(t * 2 + k) * 0.6
-  rect(ctx, x - 4 + w, y - 13, 4, 2, '#9ccf5a')
-  rect(ctx, x + w, y - 15, 4, 2, '#b5e070')
-  rect(ctx, x - 1, y - 12, 2, 1, '#6f9c4a')
+// ---- What an event left behind (see traces.ts) -----------------------------------------------------------------
+
+/** The ground that burned: black, then with green tips coming up through it, then a patch greener than the rest. */
+function paintBurnt(ctx: Ctx, x: Trace, stage: TraceStage, t: number, still: boolean) {
+  for (const i of x.cells) {
+    const cx = x.origin.x + (i % COLS) * CELL + CELL / 2 + (hash(i, 9) - 0.5) * 6,
+      cy = x.origin.y + Math.floor(i / COLS) * CELL + CELL / 2 + (hash(i, 8) - 0.5) * 7,
+      // Patches of many sizes, so it reads as one burnt place and not as a grid of spots.
+      rx = 8 + hash(i, 5) * 7,
+      ry = 6 + hash(i, 6) * 4
+    if (stage === 'green') blob(ctx, cx, cy, rx, ry, 'rgba(96,168,66,0.4)')
+    else {
+      blob(ctx, cx, cy, rx, ry, stage === 'ash' ? 'rgba(40,37,42,0.62)' : 'rgba(46,44,42,0.42)')
+      if (hash(i, 3) < 0.5) rect(ctx, cx - 5 + hash(i, 4) * 8, cy - 2, 2, 1, 'rgba(206,200,192,0.6)')
+      // Burnt stalks still stand here and there.
+      if (hash(i, 5) < 0.35) rect(ctx, cx + 3, cy - 4, 1, 5, '#201c20')
+    }
+    if (stage === 'ash') continue
+    const n = stage === 'tips' ? 2 : 4
+    for (let k = 0; k < n; k++) {
+      const gx = cx - 6 + hash(i, 20 + k) * 12,
+        gy = cy - 2 + hash(i, 30 + k) * 6,
+        tall = stage === 'tips' ? 3 : 5 + Math.round(hash(i, 40 + k) * 2),
+        sway = still || stage === 'tips' ? 0 : Math.round(Math.sin(t * 1.6 + i + k) * 0.7)
+      rect(ctx, gx, gy - tall, 1, tall, k % 2 ? '#8fdc52' : '#a9ee6a')
+      rect(ctx, gx + 1 + sway, gy - tall - 1, 1, 2, '#c4f58a')
+    }
+  }
+}
+/** The ground the river covered: a skin of mud, and a line of twigs where the water stopped. */
+function paintSilt(ctx: Ctx, x: Trace, dry: boolean) {
+  const wet = new Set(x.cells)
+  ctx.globalAlpha = dry ? 0.5 : 1
+  for (const i of x.cells) {
+    const col = i % COLS,
+      row = Math.floor(i / COLS),
+      cx = x.origin.x + col * CELL + CELL / 2,
+      cy = x.origin.y + row * CELL + CELL / 2
+    blob(ctx, cx, cy, 10.5, 8, 'rgba(122,92,58,0.4)')
+    if (hash(i, 7) < 0.4) rect(ctx, cx - 4, cy + 1, 4, 1, dry ? 'rgba(78,56,34,0.7)' : 'rgba(226,206,168,0.6)')
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const c = col + dx,
+        r = row + dy
+      if (c < 0 || r < 0 || c >= COLS || r >= ROWS || wet.has(r * COLS + c)) continue
+      for (let k = 0; k < 2; k++) {
+        const along = (hash(i, 50 + k + dx * 3 + dy) - 0.5) * 14,
+          px = cx + dx * 9 + (dx ? 0 : along),
+          py = cy + dy * 9 + (dy ? 0 : along)
+        rect(ctx, px - 3, py, 5, 1, '#6b4a2a')
+        rect(ctx, px, py - 1, 3, 1, '#8a6238')
+      }
+    }
+  }
+  ctx.globalAlpha = 1
 }
 
 // ---- The signs ---------------------------------------------------------------------------------------------------
@@ -183,8 +230,8 @@ function paintGlints(ctx: Ctx, at: Point, t: number, still: boolean) {
 }
 
 /** A soft pale wash over the hollow, so the ground there looks white with frost. */
-function paintFrostWash(ctx: Ctx, c: Point) {
-  for (let k = 0; k < 4; k++) blob(ctx, c.x, c.y, 150 - k * 26, 96 - k * 17, 'rgba(214,236,250,0.14)')
+function paintFrostWash(ctx: Ctx) {
+  for (let k = 0; k < 4; k++) blob(ctx, HOAR.x, HOAR.y, HOAR.rx - k * 26, HOAR.ry - k * 17, 'rgba(214,236,250,0.14)')
 }
 /** Frost glitter: little stars that wink on and off over the hollow, drawn above the night's dimming. */
 function paintGlitter(ctx: Ctx, c: Point, t: number, still: boolean) {
@@ -211,12 +258,28 @@ export interface BeaconHooks {
   canvas: HTMLCanvasElement
   parent: HTMLElement
   reduced(): boolean
+  /** Where the lead kin stands beside the hero, so that the arrow does not lie over it. */
+  partner?(): Point
+  /** The friends in the line, and the names that stand on the ground now, for the same reason. */
+  friends?(): Point[]
+  names?(): { x: number; y: number; w: number; h: number }[]
 }
+
+/** A box in css pixels. */
+type Box = Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>
 
 /** A wild kin that can be in trouble (the world passes the ones it shows). */
 export interface WildKin extends Point {
   id: string
 }
+
+/**
+ * What the arrow at the edge keeps off round a pair of feet, in drawn units. Round the child there is room for the
+ * friend who sits against them or comes running: on a phone the edge is near.
+ */
+const BY_HERO = { side: 48, up: 50, down: 18 },
+  BY_LABEL = { side: 80, up: 72, down: 40 },
+  BY_KIN = { side: 20, up: 44, down: 6 }
 
 export function createBeacons(h: BeaconHooks) {
   const g = h.game
@@ -232,12 +295,33 @@ export function createBeacons(h: BeaconHooks) {
   let placed: Point | null = null,
     placedAt = 0
   let skyAt = { minute: -1, wind: { x: 1, y: 0 }, speed: 0 }
-  /** Whether a box on screen has nothing but the world under it (no button, chip or card). */
-  function clear(x: number, y: number, w: number, hh: number): boolean {
-    for (const [px, py] of [[x + 3, y + 3], [x + w - 3, y + 3], [x + 3, y + hh - 3], [x + w - 3, y + hh - 3], [x + w / 2, y + hh / 2]])
+  /** Whether a box on screen has nothing but the world under it (no button, chip or card) and touches none of `keep`. */
+  function clear(x: number, y: number, w: number, hh: number, keep: Box[]): boolean {
+    if (keep.some((b) => x < b.right && x + w > b.left && y < b.bottom && y + hh > b.top)) return false
+    for (const [px, py] of [[x + 3, y + 3], [x + w - 3, y + 3], [x + 3, y + hh - 3], [x + w - 3, y + hh - 3], [x + w / 2, y + hh / 2], ...[0.25, 0.5, 0.75].flatMap((k) => [[x + w * k, y + 3], [x + w * k, y + hh - 3]])])
       for (const el of document.elementsFromPoint(px, py)) if (el !== arrow && el !== h.canvas && !PLAIN.has(el.tagName)) return false
     return true
   }
+  /** Boxes on screen for the hero and the kin out, and for the moment's own lines (a pointer goes through those, so `clear` cannot feel them). */
+  function keepOff(env: ViewEnv, r: DOMRect, k: number): Box[] {
+    const kin = g.moment ? g.moment.units.map((u) => u.pos) : g.team.length && h.partner ? [h.partner(), ...(h.friends?.() ?? [])] : []
+    const folk = [g.position, ...kin].map((p, i) => {
+      const x = r.left + (p.x - env.cam.x) * k,
+        y = r.top + (p.y - env.cam.y) * k,
+        // In a moment "Look closer" stands close round the hero.
+        by = i ? BY_KIN : g.moment ? BY_LABEL : BY_HERO
+      return { left: x - by.side * k, right: x + by.side * k, top: y - by.up * k, bottom: y + by.down * k }
+    })
+    const lines = g.moment ? [...document.querySelectorAll('.km-top > :not([hidden])')].map((el) => el.getBoundingClientRect()) : []
+    return [...folk, ...lines]
+  }
+  /** The names on the ground, as boxes on screen. */
+  const named = (env: ViewEnv, r: DOMRect, k: number): Box[] =>
+    (g.moment ? [] : (h.names?.() ?? [])).map((b) => {
+      const left = r.left + (b.x - env.cam.x) * k,
+        top = r.top + (b.y - env.cam.y) * k
+      return { left, top, right: left + b.w * k, bottom: top + b.h * k }
+    })
   const brewing = () => g.valley?.brewing ?? null
   const clock = () => ({ t: g.living?.t ?? DEFAULT_T, seed: g.living?.seed ?? DEFAULT_SEED })
   const moment = () => !!g.moment
@@ -254,6 +338,9 @@ export function createBeacons(h: BeaconHooks) {
   }
   const inView = (env: ViewEnv, p: Point, pad: number) => p.x > env.cam.x - pad && p.x < env.cam.x + env.w + pad && p.y > env.cam.y - pad && p.y < env.cam.y + env.h + pad
 
+  /** The hollow's own frost under a foot at `p`. The world adds it to the white on the ground (see `hollowHoar`). */
+  const hoar = (p: Point): number => hollowHoar(g.valley, g.moment?.goal.kind === 'frost', p, clock().t)
+
   /** Every protected thing that is near enough to be on screen, as depth-sorted things. */
   function things(env: ViewEnv): Thing[] {
     const out: Thing[] = []
@@ -261,17 +348,32 @@ export function createBeacons(h: BeaconHooks) {
     HIVE_SKEPS.forEach((p, k) => inView(env, p, 40) && out.push({ x: p.x, y: p.y, paint: (c) => paintHive(c, p.x, p.y, env.wall, still, k) }))
     NEST_TREES.forEach((p, k) => inView(env, p, 50) && out.push({ x: p.x, y: p.y, paint: (c) => paintWillow(c, p.x, p.y, env.wall, still, k) }))
     // While a frost night is on, the moment draws the cuttings itself, with their thermometers.
-    if (!(g.moment?.goal.kind === 'frost'))
-      CUTTINGS.forEach((p, k) => inView(env, p, 30) && out.push({ x: p.x, y: p.y, paint: (c) => paintCutting(c, p.x, p.y, env.wall, still, k) }))
+    if (!(g.moment?.goal.kind === 'frost')) {
+      const night = g.valley?.traces?.find((x) => x.kind === 'frost')
+      const stage = night ? traceStage(night, clock().t) : null
+      const cold = { temp: 4, spray: 0, hurt: 0, cover: 0, lost: false }
+      CUTTINGS.forEach((p, k) => {
+        if (!inView(env, p, 30)) return
+        const look = { ...cold, at: p, lost: !!stage && night!.cells.includes(FROZE + k), cover: stage === 'covers' && night!.cells.includes(k) ? 60 : 0 }
+        out.push({ x: p.x, y: p.y, paint: (c) => paintPlant(c, look, env.wall, still, k) })
+      })
+    }
     return out
   }
 
-  /** Under the kin: the band of high water and the white wash of frost. */
+  /** Under the kin: what past events left on the ground, the band of high water and the white wash of frost. */
   function ground(ctx: Ctx, env: ViewEnv) {
+    for (const x of g.valley?.traces ?? []) {
+      const stage = traceStage(x, clock().t)
+      if (!stage || !inView(env, { x: x.origin.x + 192, y: x.origin.y + 192 }, 200)) continue
+      if (x.kind === 'frost') continue // drawn with the cuttings
+      if (stage === 'mud' || stage === 'dry') paintSilt(ctx, x, stage === 'dry')
+      else paintBurnt(ctx, x, stage, env.wall, h.reduced())
+    }
     const b = brewing()
     if (!b || moment()) return
     if (b.kind === 'flood' && inView(env, b.at, 380)) paintBand(ctx, b.at, env.wall, h.reduced())
-    if (b.kind === 'frost' && inView(env, FROST_SPOT, 220)) paintFrostWash(ctx, { x: FROST_SPOT.x + 40, y: FROST_SPOT.y + 40 })
+    if (b.kind === 'frost' && inView(env, FROST_SPOT, 220)) paintFrostWash(ctx)
   }
   /** Over the kin: the smoke. */
   function air(ctx: Ctx, env: ViewEnv) {
@@ -302,7 +404,7 @@ export function createBeacons(h: BeaconHooks) {
     if (moment()) return
     const b = brewing()
     if (b?.kind === 'flood' && inView(env, b.at, 380)) paintGlints(ctx, b.at, env.wall, h.reduced())
-    if (b?.kind === 'frost' && inView(env, FROST_SPOT, 220)) paintGlitter(ctx, { x: FROST_SPOT.x + 40, y: FROST_SPOT.y + 40 }, env.wall, h.reduced())
+    if (b?.kind === 'frost' && inView(env, FROST_SPOT, 220)) paintGlitter(ctx, HOAR, env.wall, h.reduced())
     for (const p of wilds) {
       if (!inView(env, p, 90) || !troubled(p)) continue
       const bob = h.reduced() ? 0 : Math.round(Math.sin(env.wall * 3 + p.x) * 1.5)
@@ -343,20 +445,27 @@ export function createBeacons(h: BeaconHooks) {
     if (text && text.textContent !== q.text) text.textContent = q.text
   }
 
-  /** Each frame: place the arrow at the screen's edge toward a brewing event, or else the trail's next place, when it is off screen. */
+  /** Each frame: place the arrow at the screen's edge toward what the moment is about, a brewing event, or else the trail's next place, when it is off screen. */
   function update(env: ViewEnv) {
     const tick = performance.now()
     noteSeeds(g, tick)
+    const welcome = document.body.classList.contains('celebrating')
+    if (welcome) hushTrail(tick)
     const q = question(tick)
     pill(tick, q)
     const b = brewing()
-    const trail = !b && pillShown(g, tick) && q.target ? q : null
-    const aim: { at: Point; key: string; word: string; icon: string } | null = b
+    const trail = !b && arrowShown(g, tick) && q.target ? q : null
+    const m = g.moment,
+      about = m && !m.over ? goalPlace(m) : null
+    const aim: { at: Point; key: string; word: string; icon: string } | null = m
+      ? about && { ...about, ...(m.goal.kind === 'calm' ? { key: 'trail-calm', icon: STEP_ICON } : { key: m.goal.kind, icon: KIND_ICON[m.goal.kind] }) }
+      : b
       ? { at: b.at, key: b.kind, word: KIND_WORD[b.kind], icon: KIND_ICON[b.kind] }
       : trail
-        ? { at: trail.target!, key: 'trail-' + trail.step, word: STEP_WORD[trail.step] ?? 'Go', icon: STEP_ICON }
+        ? { at: trail.target!, key: 'trail-' + trail.step, word: trail.word ?? STEP_WORD[trail.step] ?? 'Go', icon: STEP_ICON }
         : null
-    if (!aim || moment() || document.body.classList.contains('in-moment')) {
+    // (Once a moment is over its card stays up for a while: nothing is pointed at then.)
+    if (!aim || welcome || (!m && document.body.classList.contains('in-moment'))) {
       arrow.hidden = true
       placed = null
       return
@@ -367,8 +476,8 @@ export function createBeacons(h: BeaconHooks) {
     const sx = r.left + (aim.at.x - env.cam.x) * k,
       sy = r.top + (aim.at.y - env.cam.y) * k
     // The sign is tall: the spot counts as on screen once its foot is well inside the view.
-    const m = 24
-    if (sx > r.left + m && sx < r.right - m && sy > r.top + m && sy < r.bottom - m) {
+    const pad = 24
+    if (sx > r.left + pad && sx < r.right - pad && sy > r.top + pad && sy < r.bottom - pad) {
       arrow.hidden = true
       placed = null
       return
@@ -398,8 +507,21 @@ export function createBeacons(h: BeaconHooks) {
       for (let x = -half.x; x <= half.x; x += 16) ring.push({ x: cx0 + x, y: cy0 - half.y }, { x: cx0 + x, y: cy0 + half.y })
       for (let y = -half.y; y <= half.y; y += 16) ring.push({ x: cx0 - half.x, y: cy0 + y }, { x: cx0 + half.x, y: cy0 + y })
       ring.sort((p, q) => Math.hypot(p.x - ideal.x, p.y - ideal.y) - Math.hypot(q.x - ideal.x, q.y - ideal.y))
-      const pick = ring.find((c) => clear(c.x - w / 2, c.y - hh / 2, w, hh)) ?? ideal
-      placed = pick
+      const folk = keepOff(env, r, k),
+        fits = (c: Point, keep: Box[]) => clear(c.x - w / 2, c.y - hh / 2, w, hh, keep),
+        free = (keep: Box[]) => ring.find((c) => fits(c, keep)),
+        all = [...folk, ...named(env, r, k)],
+        off = (c: Point) => Math.hypot(c.x - ideal.x, c.y - ideal.y),
+        // The window or the words may have changed their size since, and with them the edge it stands along.
+        edge = (c: Point) => {
+          const x = Math.abs(c.x - cx0) - half.x,
+            y = Math.abs(c.y - cy0) - half.y
+          return Math.abs(Math.max(x, y)) <= 2
+        }
+      // On a phone there may be no such place left. Better over a name than over a face, and over that than over a button.
+      const pick = free(all) ?? free(folk) ?? free([]) ?? ideal
+      // Names come and go as the child walks. Where it is will do for as long as that is nearly as good.
+      if (!placed || !edge(placed) || off(placed) > off(pick) + 40 || !fits(placed, all)) placed = pick
     }
     const cx = placed!.x,
       cy = placed!.y
@@ -410,7 +532,7 @@ export function createBeacons(h: BeaconHooks) {
     pointer.style.transform = `rotate(${ang}rad)`
   }
 
-  return { things, ground, air, top, update, troubled, get arrow() { return arrow } }
+  return { things, ground, air, top, update, troubled, hoar, get arrow() { return arrow } }
 }
 
 export type BeaconView = ReturnType<typeof createBeacons>

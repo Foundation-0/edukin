@@ -26,6 +26,37 @@ export interface Breeze {
   windFrom: number
   /** Mean speed in metres a second (the almanac's `windSpeed`). */
   windSpeed: number
+  /**
+   * How far the gust bands have travelled so far, in world units, added up step by step. Without it they are taken
+   * to have travelled at the present speed all along, which is only true while the speed never changes: a small
+   * change late in a long game would throw the whole pattern somewhere else in one step.
+   */
+  travel?: number
+}
+
+/** The gust bands move at this share of the drift speed. */
+export const BAND_PACE = 0.8
+/** Seconds the live wind takes to follow a change in the almanac's. */
+const VEER = 4
+
+/** The breeze as it is in the world: always near the almanac's wind, but never jumping, with its gusts carried along. */
+export interface LiveBreeze extends Breeze {
+  travel: number
+}
+export const breezeOf = (w: Breeze): LiveBreeze => ({ windFrom: w.windFrom, windSpeed: w.windSpeed, travel: 0 })
+
+/**
+ * One step of the live breeze. Its speed and direction ease toward the almanac's, which changes in small steps once
+ * a game minute, and the gust bands move on by what they cover in this step. `jump` sets it to the new wind at once
+ * (a clock moved by hand, a loaded game).
+ */
+export function stepBreeze(b: LiveBreeze, to: Breeze, h: number, jump = false): void {
+  const k = jump ? 1 : 1 - Math.exp(-h / VEER)
+  b.windSpeed += (to.windSpeed - b.windSpeed) * k
+  // The short way round the compass.
+  const turn = ((((to.windFrom - b.windFrom) % 360) + 540) % 360) - 180
+  b.windFrom = (b.windFrom + turn * k + 360) % 360
+  b.travel += b.windSpeed * DRIFT * BAND_PACE * h
 }
 
 /** The way the wind blows toward, as a unit vector. East is +x and south is +y. */
@@ -42,7 +73,7 @@ export function gustAt(w: Breeze, x: number, y: number, seconds: number): number
   const d = downwind(w.windFrom),
     along = x * d.x + y * d.y,
     across = -x * d.y + y * d.x,
-    travel = w.windSpeed * DRIFT * 0.8 * seconds,
+    travel = w.travel ?? w.windSpeed * DRIFT * BAND_PACE * seconds,
     phase = (along - travel) / BAND
   return (
     1 +

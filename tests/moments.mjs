@@ -35,7 +35,10 @@ try {
     await page.goto(`${BASE}/#playtest=${id}`)
     if (['fire', 'flood', 'frost'].includes(id)) {
       // An event link starts the player a short walk away: the event is brewing, the sign is up and the arrow is on.
-      await page.locator('.valley-arrow:not([hidden])').waitFor()
+      // On a screen this short the arrow waits until the line that says the same in words has been read (docs/play.md).
+      if (mobile) await page.locator('#notice', { hasText: /Look (north|south|east|west)/ }).waitFor()
+      await page.locator('.valley-arrow:not([hidden])').waitFor({ timeout: 12000 })
+      if (mobile) assert.equal(await page.locator('#notice').textContent(), '', id + ': the arrow does not lie over the line')
       assert.ok(await page.evaluate(() => typeof window.edumonDev === 'object'), 'this needs a dev build (npm run dev)')
       const link = await page.evaluate(() => {
         const d = window.edumonDev
@@ -52,6 +55,15 @@ try {
       // The arrow stays on the screen and off the HUD while the player walks toward it.
       const box = await page.locator('.valley-arrow').boundingBox()
       assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= viewport.width && box.y + box.height <= viewport.height, id + ': the arrow is wholly on screen')
+      // It stays wholly on the screen when the window gets a little narrower, or wider again.
+      if (!mobile) {
+        for (const less of [38, 18, 0]) {
+          await page.setViewportSize({ width: viewport.width - less, height: viewport.height - less })
+          await wait(600)
+          const b = await page.locator('.valley-arrow').boundingBox()
+          assert.ok(b.x >= 0 && b.y >= 0 && b.x + b.width <= viewport.width - less && b.y + b.height <= viewport.height - less, `${id}: ${less} px less, and the arrow is cut off: ${JSON.stringify(b)}`)
+        }
+      }
       // A child can read it: 16 px on a desktop, 14 px on a phone, with a picture beside the words.
       const chip = await page.evaluate(() => ({ px: parseFloat(getComputedStyle(document.querySelector('.valley-arrow span')).fontSize), icon: !!document.querySelector('.valley-arrow b svg') }))
       assert.ok(chip.px >= (mobile ? 14 : 16), id + ': the arrow text is ' + chip.px + ' px')
@@ -98,6 +110,10 @@ try {
     if (mobile) {
       assert.equal(await page.locator('.km-btn kbd, .km-card i').count(), 0, id + ': no key badges on a phone')
     }
+    if (mobile) {
+      const short = await page.evaluate(() => [...document.querySelectorAll('.km-card')].map((c) => c.getBoundingClientRect().height).filter((h) => h < 44))
+      assert.deepEqual(short, [], id + ': a kin\'s card is 44 px high for a thumb')
+    }
     // Names are shown whole, and the words a child reads are not small (16 px on a desktop, 14 px on a phone).
     const names = await page.evaluate(() =>
       [...document.querySelectorAll('.km-card')].map((c) => {
@@ -143,10 +159,15 @@ try {
     const hero = () => page.evaluate(() => ({ ...window.edumonWorld.stage.hero }))
     const h0 = await hero()
     let walked = 0
-    for (const key of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']) {
+    // Two rounds: flames now send the hero back a step, so in a fire the first way tried can be the way out of them.
+    for (const key of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowDown']) {
       const a = await hero()
       await page.keyboard.down(key)
-      await wait(450)
+      // Held until the hero has got somewhere, not for a set time: legs take a moment to get going, and a busy
+      // machine draws few pictures in half a second. A way that is blocked is given up after a while.
+      await page
+        .waitForFunction((a) => Math.hypot(window.edumonWorld.stage.hero.x - a.x, window.edumonWorld.stage.hero.y - a.y) > 22, a, { timeout: 2500 })
+        .catch(() => {})
       await page.keyboard.up(key)
       const b = await hero()
       walked = Math.max(walked, Math.hypot(b.x - a.x, b.y - a.y))
@@ -161,16 +182,36 @@ try {
     assert.equal(s.acted, true, id + ': the player has acted')
     assert.equal(await page.locator('.km-strip').isVisible(), true, id + ': the strip is there once the player acts')
     assert.equal(s.picked.length, 1, id + ': 1 picks a kin')
+    // The same key again sends it to where the player stands (before, it only let go of the kin and sent nobody
+    // anywhere). Escape lets go.
+    const goes = s.units.filter((u) => u.side === 'ally')[0].key
     await page.keyboard.press('1')
-    await wait(350)
+    // (Read from what the moment tells the screen: a kin that is already beside the player arrives in one tick.)
+    await page.waitForFunction((k) => window.edumonDev.moments.state().lastSent?.who === k, goes, { timeout: 4000 })
+    // In a fire or a flood the flames or the water may have closed the way, and then the kin says so instead.
+    if (id !== 'fire' && id !== 'flood') assert.equal((await state()).lastSent.ok, true, id + ': it can go there')
+    assert.equal((await state()).picked.length, 0, id + ': a sent kin is let go of')
+    await page.keyboard.press('2')
+    await wait(200)
+    assert.equal((await state()).picked.length, 1)
+    if (id === 'fire') await shot('picked-' + id)
+    await page.keyboard.press('Escape')
+    await wait(200)
+    assert.equal((await state()).picked.length, 0, id + ': Escape lets go')
+    // The lead kin is out in the moment, so it does not also follow the hero.
+    assert.ok(await page.evaluate(() => window.edumonDev.moments.hides(window.edumonDev.g.lead)), id + ': the lead kin is in one place only')
     await page.keyboard.press('q')
     await wait(200)
     s = await state()
     assert.ok(s.units.filter((u) => u.side === 'ally').some((u) => u.plan === 'come' || u.plan === 'idle'), id + ': Q sends them')
+    // (A move can end in the quarter second before the state is read again, so who was busy is read before the key too.)
+    const midMove = (await state()).units.filter((u) => u.busy).map((u) => u.key)
     await page.keyboard.press('f')
     await wait(250)
     s = await state()
-    assert.ok(s.units.filter((u) => u.side === 'ally').every((u) => u.plan === 'focus'), id + ': F gathers everyone')
+    // A kin in the middle of a move, or on its way to a place it was sent to, finishes that first.
+    const gathered = s.units.filter((u) => u.side === 'ally')
+    assert.ok(gathered.every((u) => u.plan === 'focus' || u.busy || midMove.includes(u.key) || u.who === 'sent') && gathered.some((u) => u.plan === 'focus'), id + ': F gathers everyone who is free ' + JSON.stringify({ midMove, gathered }))
     // The strip's buttons work by tap or click too, and Space pauses.
     await page.keyboard.press(' ')
     await wait(200)
@@ -269,7 +310,9 @@ try {
       else await page.keyboard.press(String(wrongAt + 1))
       await wait(250)
       const hint = (await page.locator('.km-ask.explain .km-hint').innerText()).replace(/\s+/g, ' ')
-      assert.match(hint, /tried that idea\. .{12,}/, id + ': a counter-line: ' + hint)
+      // The kin really does run to where it happened, when that is on the screen, so the line says so (it used to claim
+      // that it "tried that idea" while standing still).
+      assert.match(hint, /(runs to look|thinks back)\. .{12,}/, id + ': a counter-line: ' + hint)
       assert.equal(await page.locator('.km-ask.explain .km-opt[disabled]').count(), 1, id + ': the wrong idea is greyed out')
       assert.equal((await state()).explain.done, false, id + ': still asking')
       assert.equal(await page.evaluate(() => (window.edumonDev.g.explained ?? []).length), 0, id + ': nothing is written down for a wrong idea')
@@ -323,6 +366,11 @@ try {
     assert.equal((await state()).active, false, id + ': the end card closes')
     assert.equal(await page.locator('.km-hud').isHidden(), true)
     assert.equal(await page.evaluate(() => document.body.classList.contains('in-moment')), false)
+    // The moment fades for a breath, and then the lead kin follows on from where it stood.
+    await page.waitForFunction(() => !window.edumonDev.moments.state().fading, null, { timeout: 6000 })
+    assert.equal(await page.evaluate(() => window.edumonDev.moments.shown), false, id + ': nothing of the moment is left')
+    // What burned or was under water stays on the ground for a while.
+    if (id === 'fire' || id === 'flood') assert.equal(await page.evaluate(() => window.edumonDev.g.valley?.traces?.[0]?.kind), id, id + ': the ground remembers')
     await page.close()
   }
 
@@ -374,6 +422,115 @@ try {
     await page.close()
   }
 
+  // Walking out of a moment: the arrow at the screen's edge leads back to what it is about, and goes once it is in view.
+  if (!only) {
+    const page = await context.newPage()
+    page.on('pageerror', (e) => errors.push('away pageerror: ' + e.message))
+    page.setDefaultTimeout(8000)
+    await page.goto(`${BASE}/#playtest=fire`)
+    await page.locator('.valley-arrow:not([hidden])').waitFor({ timeout: 12000 })
+    const at = await page.evaluate(() => window.edumonDev.moments.state().pending.at)
+    const go = (p) => page.evaluate((p) => Object.assign(window.edumonDev.g.position, p), p)
+    const arrow = page.locator('.valley-arrow')
+    await go({ x: at.x + 30, y: at.y + 30 })
+    await page.locator('.km-hud:not([hidden])').waitFor()
+    await go({ x: at.x + 700, y: at.y - 60 })
+    await arrow.filter({ hasText: /^Beehives \d+ m$/ }).waitFor()
+    await wait(600)
+    const laps = await page.evaluate(() => {
+      const a = document.querySelector('.valley-arrow').getBoundingClientRect()
+      return [...document.querySelectorAll('.km-card, .km-top > :not([hidden]), .km-strip:not([hidden]) .km-btn, .km-leave')]
+        .filter((el) => {
+          const r = el.getBoundingClientRect()
+          return r.width && r.left < a.right && r.right > a.left && r.top < a.bottom && r.bottom > a.top
+        })
+        .map((el) => el.className)
+    })
+    assert.deepEqual(laps, [], 'the arrow lies over none of the moment\'s own cards')
+    const onLabel = await page.evaluate(() => {
+      const p = window.edumonDev.moments.state().prompt
+      if (!p) return false
+      const w = window.edumonWorld,
+        a = document.querySelector('.valley-arrow').getBoundingClientRect(),
+        lo = w.toScreen({ x: p.x - p.w / 2, y: p.y - p.h / 2 }),
+        hi = w.toScreen({ x: p.x + p.w / 2, y: p.y + p.h / 2 })
+      return a.left < hi.x && a.right > lo.x && a.top < hi.y && a.bottom > lo.y
+    })
+    assert.equal(onLabel, false, 'nor over "Look closer"')
+    await shot0(page, 'away')
+    await go({ x: at.x + 30, y: at.y + 30 })
+    await page.waitForFunction(() => document.querySelector('.valley-arrow').hidden)
+    await go({ x: at.x + 700, y: at.y - 60 })
+    await arrow.waitFor()
+    await (mobile ? page.locator('.km-leave').tap() : page.locator('.km-leave').click())
+    await page.locator('.km-end').waitFor()
+    assert.equal(await arrow.isVisible(), false, 'nothing is pointed at once the moment is over')
+    await page.close()
+  }
+
+  // The arrow keeps off the hero and the kin beside them (on a phone it used to lie over the new friend). On a tall
+  // phone, where the arrow does not wait for the spoken line.
+  if (!only) {
+    const fresh = await browser.newContext({ viewport: mobile ? { width: 390, height: 844 } : viewport, isMobile: mobile, hasTouch: mobile })
+    const page = await fresh.newPage()
+    page.on('pageerror', (e) => errors.push('friend pageerror: ' + e.message))
+    await page.goto(`${BASE}/`)
+    await skipCreator(page)
+    await page.locator('#hud .dial').waitFor()
+    await page.evaluate(async () => {
+      const { join } = await import('/src/game.ts')
+      const d = window.edumonDev
+      join(d.g, 'pip', Math.floor(d.g.living.t))
+      d.g.curiosity.emerged.pip = Math.floor(d.g.living.t)
+      Object.assign(d.g.position, { x: -330, y: 0 })
+      d.render()
+    })
+    await page.locator('.valley-arrow:not([hidden])').waitFor({ timeout: 12000 })
+    // The kin on the side the arrow points to, a little way from the hero: where it was covered.
+    await page.evaluate(() => {
+      const d = window.edumonDev,
+        w = window.edumonWorld,
+        turn = Number(/rotate\((-?[\d.]+)rad\)/.exec(document.querySelector('.valley-arrow i').style.transform)[1])
+      // Held there while the arrow is placed (it looks for its place a few times a second).
+      const at = { x: d.g.position.x + 44 * Math.cos(turn), y: d.g.position.y + 44 * Math.sin(turn) }
+      const hold = () => d.g.moment || (w.placePartner(at), requestAnimationFrame(hold))
+      hold()
+    })
+    await wait(500)
+    assert.equal(await page.locator('.valley-arrow').isVisible(), true)
+    const lap = await page.evaluate(() => {
+      const w = window.edumonWorld,
+        a = document.querySelector('.valley-arrow').getBoundingClientRect(),
+        k = w.toScreen({ x: 1, y: 0 }).x - w.toScreen({ x: 0, y: 0 }).x
+      return [w.partnerAt(), window.edumonDev.g.position].filter((p) => {
+        const s = w.toScreen(p)
+        return a.left < s.x + 16 * k && a.right > s.x - 16 * k && a.top < s.y && a.bottom > s.y - 34 * k
+      }).length
+    })
+    await shot0(page, 'friend')
+    assert.equal(lap, 0, 'the arrow lies over neither the hero nor the new friend')
+
+    // The high water with that one kin: "Look closer" keeps off the child and off the nests they are here for.
+    await page.evaluate(() => window.edumonDev.moment('flood'))
+    let seen = 0
+    for (let i = 0; i < 12; i++) {
+      await wait(400)
+      const over = await page.evaluate(() => {
+        const d = window.edumonDev,
+          p = d.moments.state().prompt
+        if (!p) return null
+        const on = (at, half, up) => Math.abs(at.x - p.x) < p.w / 2 + half && p.y + p.h / 2 > at.y - up && p.y - p.h / 2 < at.y
+        return { hero: on(d.g.position, 10, 36), nests: on(d.moments.moment.goal.areas[0].at, 8, 26), p, at: { ...d.g.position } }
+      })
+      if (!over) continue
+      seen++
+      if (i === 5) await shot0(page, 'flood-label')
+      assert.ok(!over.hero && !over.nests, 'the label covers neither: ' + JSON.stringify(over))
+    }
+    assert.ok(seen > 3, 'the label was there to look at: ' + seen)
+    await fresh.close()
+  }
+
   // A valley event that ends lost still gets a gentle look ahead: "What could we try next time?", ideas tied to the
   // event's own reactions, no blame, no numbers, nothing written down as understood. Not for a calm.
   if (!only) {
@@ -383,7 +540,8 @@ try {
       page.setDefaultTimeout(8000)
       const state = () => page.evaluate(() => window.edumonDev.moments.state())
       await page.goto(`${BASE}/#playtest=${id}`)
-      await page.locator('.valley-arrow:not([hidden])').waitFor()
+      // The line comes first on a phone this short, then the arrow.
+      await page.locator('.valley-arrow:not([hidden])').waitFor({ timeout: 12000 })
       const at = await page.evaluate(() => window.edumonDev.moments.state().pending.at)
       await page.evaluate((at) => Object.assign(window.edumonDev.g.position, { x: at.x + 30, y: at.y + 30 }), at)
       await page.locator('.km-hud:not([hidden])').waitFor()

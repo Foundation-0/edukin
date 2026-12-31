@@ -1,0 +1,9 @@
+{
+  "about": "Every word on the page that does not stand in src/lines.ts. lines.mjs reads the whole of src/ and wants each of them here, and each of these there.",
+  "Professor A, on this morning": ["My hat!", "Thank you. I'm Professor A.", "That's Wheelie. Go, Wheelie!", "Wet!", "Now it stays."],
+  "Professor A, in the evening": ["Come, sit.", "That was a good day."],
+  "Fernip": ["MINE.", "I'm Fernip. I remember EVERYTHING.", "I hide best. Find me!", "TAIL! You told!", "You didn't see that.", "Somebody put a TREE in it!", "OURS.", "Where shall it live? You say.", "Some forgotten acorns become oaks.", "Same length, same song. The colour doesn’t matter."],
+  "Cobblet": ["No.", "I'm not a door. I'm Cobblet.", "You have a small drum inside.", "That's you. You have a small drum inside.", "I have lost nothing.", "Lower.", "Lower is older.", "You looked twice.", "Hm. You kept looking.", "How did you know THAT?", "Hm. Most people start at the top.", "I was not looking for anything.", "The whole ground is shouting."],
+  "plain true sentences": ["As deep as your boot.", "In real caves: touch nothing.", "Stay out of the water.", "Here, the crystals like it.", "It hears with its feet.", "Its tail is its blanket.", "It buries them one by one,", "and remembers many of the places.", "This one it forgot.", "A forgotten acorn can become an oak.", "Real ones too: look and keep still.", "Let them sleep."],
+  "interface": ["Who is exploring?"]
+}

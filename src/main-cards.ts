@@ -16,6 +16,13 @@ export function recordSighting(times: readonly number[] | undefined, t: number, 
   return next.length > max ? [next[0], ...next.slice(next.length - (max - 1))] : next
 }
 
+/**
+ * Whether a wonder has been seen with a friend there to share it. One seen before the first kin joined was only noted
+ * down, so the next sighting still counts as the first. `joined` is the minute the first kin came, or null.
+ */
+export const sharedBefore = (times: readonly number[] | undefined, joined: number | null) =>
+  joined !== null && !!times?.some((t) => t >= joined)
+
 /** Cards that wait for the screen to be free. A card with a key already waiting is not added twice. */
 export interface CardQueue {
   push(key: string, show: () => void): boolean

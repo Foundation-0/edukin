@@ -352,6 +352,75 @@ const thinkAgain: Record<InstrumentId, string> = {
   almanac: 'Think about the days when the Sun is exactly half way between its summer and winter heights.',
 }
 
+/**
+ * A reply to each wrong idea about an instrument, in the order of its choices: one thing to notice that tests that very
+ * idea. The right choice has none.
+ */
+const ideaReplies: Record<InstrumentId, [string, string, string]> = {
+  stick: [
+    'Your 1 m stick made only half a metre of shadow. So is a thing taller than its shadow here, or shorter?',
+    '',
+    'Then the tree would be as tall as its shadow is long. Is your stick as tall as its shadow is long?',
+  ],
+  lens: [
+    'That is 5 added to 2. Five times as wide means the 2 mm fits in five times.',
+    '',
+    'That is hardly bigger at all. Five times as wide means the 2 mm fits in five times.',
+  ],
+  tally: [
+    'That is 30 and 7 added together. The 30 was seconds, not insects.',
+    'Seven came in half a minute. Would they all stay away for the other half?',
+    '',
+  ],
+  borer: [
+    '',
+    'In a very good year a tree grows a lot. Would that make a thin ring or a wide one?',
+    'A big tree stays where it is all its life. What can change from one year to the next, right there?',
+  ],
+  thermometer: [
+    'Leave a stone in the Sun and it gets hotter than the air. What would happen to the thermometer?',
+    '',
+    'Then you would find out how warm the rock is. What do you want to know about?',
+  ],
+  stopwatch: [
+    'That was the quickest try. Was your thumb perfect that time, or just a bit early to stop?',
+    '',
+    'That was the slowest try. Was your thumb perfect that time, or just a bit late to stop?',
+  ],
+  compass: [
+    '',
+    'Stand up, face the way the needle points, and turn the way a clock hand turns. Which hand are you turning towards?',
+    'The other end of the needle points straight behind you. Which way is that?',
+  ],
+  scratch: [
+    'Then your fingernail would have left a mark on it. Did it?',
+    '',
+    'Then a copper coin could never mark it. Did the coin leave a scratch?',
+  ],
+  dropper: [
+    'Quartz is very hard, and a drop of vinegar just sits on it. So being hard does not make bubbles.',
+    'Granite is igneous, and a drop of vinegar just sits on it. So what do the fizzy rocks have in them?',
+    '',
+  ],
+  lantern: [
+    '',
+    'Blow the lantern out. If the wall made its own light, what would you still see?',
+    'Blow the lantern out and there is even more dark. Do you see better then?',
+  ],
+  net: [
+    '',
+    'The water in the tray is just as cold as the pond. So who does the white help, the animals or you?',
+    'Watch the tray for a moment. They keep right on swimming. So who does the white help, the animals or you?',
+  ],
+  almanac: [
+    'Eight hours of day leaves sixteen hours of night. That is like the middle of winter. Is March that dark?',
+    'Sixteen hours of day is like the longest days of summer. Is March that light?',
+    '',
+  ],
+}
+/** What to say back to a wrong idea about an instrument: a reply to that idea, else a nudge about the question. */
+export const replyTo = (id: InstrumentId, choice: number): string => ideaReplies[id][choice] || thinkAgain[id]
+
 /** Adds the instrument to the kit when the calibration prediction is right. A miss costs nothing. */
 export function claim(g: Game, id: InstrumentId, choice: number): { ok: boolean; message: string } {
   const living = g.living,
@@ -360,7 +429,7 @@ export function claim(g: Game, id: InstrumentId, choice: number): { ok: boolean;
   if (living.kit.includes(id)) return { ok: true, message: `You already carry the ${ins.name}.` }
   if (!earned(g).includes(id)) return { ok: false, message: ins.earnedBy }
   if (choice !== ins.calibration.answer)
-    return { ok: false, message: `Try another prediction. ${thinkAgain[id]}` }
+    return { ok: false, message: replyTo(id, choice) }
   living.kit.push(id)
   return { ok: true, message: `${ins.name} added to your kit. ${ins.calibration.why}` }
 }

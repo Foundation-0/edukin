@@ -13,6 +13,7 @@ import {
   specimen,
   specimenBlocks,
   specimensOf,
+  trailDistance,
   treeDrawnHeight,
   treeScale,
   stoneRing,
@@ -32,7 +33,7 @@ const all = specimensOf('valley')
 const of = (taxonId: string) => all.filter((s) => s.taxon === taxonId)
 const byKind = (kind: string) => all.filter((s) => s.kind === kind)
 const metres = 0.5
-/** True for a specimen of the first valley, which is generated exactly as it always was. */
+/** True for a specimen of the first valley. */
 const oldValley = (s: Specimen) => Math.abs(s.x) < 620 && Math.abs(s.y) < 468
 
 test('placement is deterministic, memoised and has stable unique ids', () => {
@@ -141,6 +142,32 @@ test('ecology: willows and alders line the water, conifers keep to the ridge, ap
   for (const s of byKind('tree')) assert.ok(!water(s.x, s.y), s.id)
 })
 
+test('everything stands on dry land inside the map, but for what belongs in the water', () => {
+  const wet = ['waterlily', 'bridge', 'steppingstones']
+  for (const s of all) {
+    assert.ok(Math.abs(s.x) < BOUNDS.halfW && Math.abs(s.y) < BOUNDS.halfH, `${s.id} ${s.taxon} is outside the map`)
+    // A river spot is measured from its bank. The river test checks that.
+    if (s.kind === 'water') continue
+    assert.equal(water(s.x, s.y), wet.includes(s.taxon), `${s.id} ${s.taxon} at ${s.x}, ${s.y}: in the water or not`)
+  }
+})
+
+test('no small plant grows on a path', () => {
+  for (const s of all) {
+    if (!['flower', 'shrub', 'fungus', 'moss'].includes(s.kind)) continue
+    assert.ok(!onTrail(s.x, s.y, 24), `${s.id} ${s.taxon} is ${trailDistance(s.x, s.y)} from the middle of a path`)
+  }
+})
+
+test('a flower is called shaded just when a tree stands over it', () => {
+  // The child reads this word: "Trees shade this daisy for most of the day".
+  const trees = byKind('tree')
+  for (const s of byKind('flower')) {
+    const under = trees.some((t) => Math.hypot(t.x - s.x, t.y - s.y) < 26 * t.scale)
+    assert.equal(s.patch!.shaded, under, `${s.id} ${s.taxon} should say ${under ? 'shade' : 'sun'}`)
+  }
+})
+
 test('geology the player can work out', () => {
   for (const s of of('granite').filter(oldValley)) assert.ok(s.y < -204, 'granite only on the ridge')
   for (const s of [...of('marble'), ...of('slate'), ...of('quartz')].filter(oldValley))
@@ -189,7 +216,8 @@ test('trees: size follows the growth law, never beyond the species maximum', () 
       Math.abs(d.height - law) <= 0.05 * t.maxHeight + 0.2,
       `${s.id} height ${d.height} vs law ${law}`,
     )
-    assert.ok(Math.abs(d.girth / (t.girthRate * d.age) - 1) <= 0.2, `${s.id} girth`)
+    const round = t.girthRate * d.age
+    assert.ok(Math.abs(d.girth / round - 1) <= 0.2, `${s.id} girth ${d.girth} vs law ${round}`)
     assert.ok(s.scale >= 0.3 && s.scale <= 1.2)
     assert.equal(s.scale, treeScale(s.taxon as TreeId, d.height))
     assert.deepEqual(s.block, {
@@ -198,6 +226,11 @@ test('trees: size follows the growth law, never beyond the species maximum', () 
       dy: -8,
     })
   }
+})
+
+test('a bush or a rock is walked around a little above its foot', () => {
+  for (const s of byKind('shrub')) assert.equal(s.block!.dy, -4, s.id)
+  for (const s of byKind('rock')) assert.equal(s.block!.dy, -5, s.id)
 })
 
 test('rings: one per year, add up to the trunk, thin in the valley dry years', () => {
@@ -259,6 +292,7 @@ test('river: banks are classified from the bend and speeds follow the bank', () 
     assert.ok(Math.abs(s.x - river(s.y)) < riverWidth(s.y) + 30, `${s.id} is away from the bank`)
     assert.ok(!bridges.some((b) => Math.abs(b - s.y) < 30), `${s.id} is at a bridge`)
     assert.ok(w.baseSpeed >= 0.3 && w.baseSpeed <= 0.9 && w.depth > 0.5 && w.width > 10)
+    assert.ok(Math.abs(w.width - riverWidth(s.y)) <= 0.051, `${s.id} width ${w.width}`)
     if (w.bank === 'outer') assert.ok(w.baseSpeed > 0.7)
     if (w.bank === 'inner') assert.ok(w.baseSpeed < 0.5)
     if (w.bank === 'straight') assert.ok(w.baseSpeed > 0.5 && w.baseSpeed < 0.7)
@@ -271,11 +305,11 @@ test('river: banks are classified from the bend and speeds follow the bank', () 
     }
   }
   // On the inside of a bend the centre of curvature is on that side: the river turns toward it.
-  for (const s of banks.filter((b) => b.water!.bank === 'inner')) {
+  for (const s of banks.filter((b) => b.water!.bank !== 'straight')) {
     const side = Math.sign(s.x - river(s.y)),
       h = 8
     const turn = river(s.y + h) - 2 * river(s.y) + river(s.y - h)
-    assert.equal(Math.sign(turn), side, s.id)
+    assert.equal(Math.sign(turn), s.water!.bank === 'inner' ? side : -side, s.id)
   }
   assert.ok(banks.some((b) => b.water!.pair))
 })

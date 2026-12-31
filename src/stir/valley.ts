@@ -387,9 +387,9 @@ export function rustle(
     // plant no note has picked costs one look a frame.
     const newest = stir.newest(name)
     let plant = plants.get(seed)
-    if (!plant) plants.set(seed, (plant = { newest: -1, loud, picked: [] }))
-    if (plant.newest !== newest || plant.loud !== loud) {
-      const was = plant.loud === loud ? plant.picked : []
+    if (!plant) plants.set(seed, (plant = { newest: -1, loud, picked: [], art: m.art }))
+    if (plant.newest !== newest || plant.loud !== loud || plant.art !== m.art) {
+      const was = plant.loud === loud && plant.art === m.art ? plant.picked : []
       plant.picked = []
       for (const hit of hits) {
         let chosen = was.find((p) => p.hit === hit)
@@ -405,6 +405,7 @@ export function rustle(
       }
       plant.newest = newest
       plant.loud = loud
+      plant.art = m.art
     }
     if (!plant.picked.length && passed <= 0.15) return
     for (const { hit, list: chosen } of plant.picked) {
@@ -496,6 +497,8 @@ interface Plant {
   newest: number
   loud: number
   picked: { hit: Hit; list: readonly Stirred[] }[]
+  /** The picture the leaves were picked on. Another one, of the next season, has leaves of its own. */
+  art: HTMLCanvasElement
 }
 const plants = new Map<number, Plant>()
 // Each plant picture facing the other way, made the first time a plant facing that way has a leaf moved.

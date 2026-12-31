@@ -2,9 +2,9 @@
 // Numbers only: the renderer turns them into a picture.
 import type { Sky } from '../living/types'
 import { LATITUDE } from '../living/types'
+import { towards } from '../close/bow'
 import { clamp, cross, normalize, smooth, type Vec3 } from './gl/math'
 
-const RAD = Math.PI / 180
 type Colour = [number, number, number]
 const hex = (c: number): Colour => [((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255]
 const blend = (a: Colour, b: Colour, t: number): Colour => [
@@ -12,13 +12,6 @@ const blend = (a: Colour, b: Colour, t: number): Colour => [
   a[1] + (b[1] - a[1]) * t,
   a[2] + (b[2] - a[2]) * t,
 ]
-
-/** The direction to something in the sky. Azimuth is degrees clockwise from north; x is east, z is south, y is up. */
-export function towards(b: { elevation: number; azimuth: number }): Vec3 {
-  const e = b.elevation * RAD,
-    a = b.azimuth * RAD
-  return [Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)]
-}
 
 export interface Heavens {
   sun: Vec3

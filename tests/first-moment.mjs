@@ -90,8 +90,19 @@ async function run(variant) {
   s = await state()
   assert.equal(s.guide.id, 'watch')
   await shot('step2-watch')
+  const watched = Date.now()
   for (let i = 0; i < 60 && (await state()).guide.id === 'watch'; i++) await wait(500)
   s = await state()
+  // The line says what was seen. Rillip's own try cools a little. Spriglet has no move for it: it walks up and looks,
+  // and nobody claims that it helped (before, it wandered off, and after 16 seconds the card said "It helped a little").
+  const said = await page.locator('.km-gl').innerText()
+  assert.match(said, s.met > 0 ? /helped a little/ : /does not know how to help yet/, 'the line fits what happened: ' + said)
+  if (variant === 'pip') {
+    assert.equal(s.met, 0, 'Spriglet met no need')
+    const [helper, wild] = ['ally', 'wild'].map((side) => s.units.find((u) => u.side === side))
+    assert.ok(Math.hypot(helper.x - wild.x, helper.y - wild.y) < 50, 'it walked up to the wild kin: ' + JSON.stringify([helper, wild]))
+    assert.ok(Date.now() - watched < 12000, 'and the child does not wait long for the question')
+  }
   assert.equal(s.guide.id, 'predict', 'the prediction comes by itself, before anything glows')
   assert.ok(s.calm < 56, 'the kin helped a little, not enough: ' + s.calm)
   assert.equal(s.near, 0, 'nothing glows yet')
@@ -122,7 +133,8 @@ async function run(variant) {
   await wait(250)
   s = await state()
   assert.equal(s.guide.trial, true, 'the wrong idea is being tried')
-  const calmBefore = s.calm
+  const calmBefore = s.calm,
+    metBefore = s.met
   assert.equal(s.puzzle, false, 'the question steps aside while it runs')
   assert.match(await page.locator('.km-gl').innerText(), /tries it/)
   await shot('step3-trial')
@@ -130,7 +142,9 @@ async function run(variant) {
   s = await state()
   assert.equal(s.guide.trial, true, 'still trying it')
   assert.ok(s.calm <= calmBefore + 0.01, 'the calm bar stayed flat: ' + calmBefore + ' -> ' + s.calm)
-  await wait(1200)
+  assert.equal(s.met, metBefore, 'nothing helped it while the wrong idea was tried')
+  await shot('step3-trial-late')
+  await wait(1900)
   s = await state()
   assert.equal(s.guide.trial, false, 'the trial is over')
   const helperAfter = await page.evaluate((k) => ({ ...window.edumonDev.moments.moment.units.find((u) => u.key === k).pos }), helperKey)
@@ -148,12 +162,22 @@ async function run(variant) {
   assert.equal(s.near, 0, 'the glow is a walk away')
   await shot('step4-walk')
   if (mobile) assert.doesNotMatch(await page.locator('.km-gl').innerText(), /press E/i, 'no E key on a phone')
-  // Walk to the glow with the arrow keys' target (teleport next to it) and press E (a tap on the prompt on a phone).
-  await page.evaluate((g) => Object.assign(window.edumonDev.g.position, { x: g.x - 20, y: g.y + 6 }), s.guide.glow)
-  await wait(600)
-  assert.equal((await state()).near, 1, 'the E prompt shows beside the glow')
-  await shot('step4-prompt')
-  await page.keyboard.press('e')
+  if (variant === 'pip') {
+    // A tap (or a click) on the glow itself, from afar: the player walks there, and arriving is enough.
+    const at = await page.evaluate((g) => window.edumonWorld.toScreen(g), s.guide.glow)
+    if (mobile) await page.touchscreen.tap(at.x, at.y)
+    else await page.mouse.click(at.x, at.y)
+    await wait(150)
+    assert.equal((await state()).guide.going, true, 'the tap on the glow is meant')
+    for (let i = 0; i < 60 && (await state()).guide?.id === 'walk'; i++) await wait(150)
+  } else {
+    // Walk to the glow with the arrow keys' target (teleport next to it) and press E (a tap on the prompt on a phone).
+    await page.evaluate((g) => Object.assign(window.edumonDev.g.position, { x: g.x - 20, y: g.y + 6 }), s.guide.glow)
+    await wait(600)
+    assert.equal((await state()).near, 1, 'the E prompt shows beside the glow')
+    await shot('step4-prompt')
+    await page.keyboard.press('e')
+  }
   await wait(300)
   s = await state()
   assert.equal(s.guide.id, 'calms', 'step five')

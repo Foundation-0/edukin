@@ -1,17 +1,20 @@
 // Run against the Vite dev server (the default) or set BASE_URL to its afield/ page. MOBILE=1 plays with touch.
 //
 // Afield (docs/afield.md), the way a player meets it:
-//   1. the landing page offers both versions, and its second card opens this one;
+//   1. the landing page no longer offers it: this page opens by its own address;
 //   2. the valley is drawn, and the hero walks when asked (keys, or a thumb on the left of the screen);
-//   3. a hug at the fire's stones warms Cindrift and cools the stones, and Cindrift asks why;
+//   3. a hug at the spring's stones warms Cindrift and cools the stones, and Cindrift asks why;
 //   4. the talk: a wrong answer is tried and set aside, not marked wrong; the right ones lead to the kin telling
 //      it back and gaining a knack;
-//   5. the cold kin by the river joins once it has been hugged warm; it fills at the river and pours on the hot
+//   5. the cold kin by the river joins once it has been hugged warm; it fills at the river and pours on the warm
 //      stones, which steam and then dry themselves cooler;
-//   6. over the fire the kite is carried up;
+//   6. over the spring the kite is carried up;
 //   7. the close look opens and says what the bits are doing;
 //   8. nothing sounds before the first touch, the music plays after it, and Sound off stops it;
 //   9. what has been found is still there after the page is loaded again.
+// Along the way: a kin faces what it is doing, a tap on a kin answers, no button moves when another appears, a press
+// with nothing to do is answered, the thumb's stick is drawn and towed, and after a talk a kin is curious about
+// something else.
 //
 // The page is driven two ways. Real key presses and touches prove the hands work. Everything that has to take a
 // known time is stepped through the page's own clock (the dev build's `afieldDev`), so a slow machine cannot
@@ -88,12 +91,12 @@ try {
     ev(() => {
       const d = window.afieldDev,
         [ember, dew] = d.game.kin,
-        hearth = d.game.rocks.at(-1)
+        spring = d.game.rocks.at(-1)
       return {
         hero: { x: d.hero.x, y: d.hero.y, z: d.hero.z, gliding: d.hero.gliding },
         ember: { temp: ember.body.temp, joined: ember.joined },
         dew: { temp: dew.body.temp, joined: dew.joined, cups: dew.cups, x: dew.x, z: dew.z },
-        hearth: { x: hearth.x, z: hearth.z, temp: hearth.body.temp, wet: hearth.body.wet },
+        spring: { x: spring.x, z: spring.z, temp: spring.body.temp, wet: spring.body.wet },
         lead: d.game.kin[d.game.lead].id,
         wonders: { ...d.game.wonders },
         knacks: [...d.game.knacks],
@@ -104,13 +107,11 @@ try {
   // ---- 1. The landing page ----
   await page.goto(new URL('../', base).href)
   const cards = page.locator('a.card')
-  assert.equal(await cards.count(), 2, 'the landing page should offer two versions')
+  assert.equal(await cards.count(), 1, 'the landing page should offer one way in')
   assert.match(await cards.nth(0).getAttribute('href'), /valley\/index\.html$/)
-  assert.match(await cards.nth(1).getAttribute('href'), /afield\/index\.html$/)
   for (const img of await page.locator('a.card img').all())
     assert.ok(await img.evaluate((i) => i.complete && i.naturalWidth > 0), 'a preview picture did not load')
-  await cards.nth(1).click()
-  await page.waitForURL(/afield\/index\.html/)
+  await page.goto(base)
   await ready()
 
   // ---- 2. A new day: the valley is drawn and the hero walks ----
@@ -131,17 +132,28 @@ try {
   // Pixel art: the picture is a whole number of screen pixels to each of its own.
   assert.ok(drawn.w <= size.width && drawn.h <= size.height && drawn.w >= size.width / 4)
   const start = await state()
-  // The first frame is turned to the fire: the hearth is near the middle of the picture, and the walking tip shows.
+  // The first frame is turned to the spring: it is near the middle of the picture, and the walking tip shows.
   const first = await ev(() => {
     const d = window.afieldDev,
-      h = d.hearth
+      h = d.spring
     return d.project(h.x, h.y + 10, h.z)
   })
   assert.ok(
     first.w > 0 && Math.abs(first.x) < 0.45 && Math.abs(first.y) < 0.6,
-    `the fire is at ${first.x}, ${first.y}`,
+    `the spring is at ${first.x}, ${first.y}`,
   )
   assert.ok(await page.locator('.tip').isVisible(), 'no walking tip at the start')
+  // Cindrift looks at the spring it is talking about, whichever side of it that is on the screen.
+  await run(1)
+  const looks = await ev(() => {
+    const d = window.afieldDev,
+      k = d.game.kin[0]
+    return {
+      facing: d.facing('ember'),
+      side: Math.sign(d.spot(d.spring.x, d.spring.y, d.spring.z).x - d.spot(k.x, k.y, k.z).x),
+    }
+  })
+  assert.equal(looks.facing, looks.side, 'Cindrift has its back to the spring')
   assert.equal(
     await page.locator('.sound').textContent(),
     'Tap to hear the valley',
@@ -162,7 +174,21 @@ try {
     await touch('touchStart', [{ x: 80, y: 600 }])
     await touch('touchMove', [{ x: 80, y: 540 }])
     await page.waitForTimeout(1500)
+    // The stick is drawn under the thumb. A thumb that went further than its ring has towed the ring along, so that
+    // coming back one ring's width stands the hero still, and a little more turns them round.
+    const ring = page.locator('.stick'),
+      ringAt = async () => {
+        const b = await ring.boundingBox()
+        return { x: b.x + b.width / 2, y: b.y + b.height / 2 }
+      }
+    assert.ok(await ring.isVisible(), 'no stick is drawn under the thumb')
+    assert.ok(!(await ring.getAttribute('class')).includes('hint'))
+    await touch('touchMove', [{ x: 80, y: 400 }])
+    await page.waitForFunction(() => parseFloat(document.querySelector('.stick').style.top) < 460)
+    const towed = await ringAt()
+    assert.ok(Math.abs(towed.y - 446) < 3 && Math.abs(towed.x - 80) < 3, JSON.stringify(towed))
     await touch('touchEnd', [])
+    await ring.waitFor({ state: 'hidden' })
   } else {
     await page.keyboard.down('w')
     await page.waitForTimeout(1500)
@@ -183,7 +209,7 @@ try {
   // ---- 2b. A first hug on a stone that is no warmer than the air is answered honestly ----
   const plain = await ev(() => {
     const d = window.afieldDev,
-      r = d.game.rocks.find((x) => x.id !== 'hearth' && !x.body.shaded) ?? d.game.rocks[0]
+      r = d.game.rocks.find((x) => x.id !== 'spring' && !x.body.shaded) ?? d.game.rocks[0]
     r.body.temp = d.air().air
     return { x: r.x, z: r.z }
   })
@@ -191,13 +217,19 @@ try {
   await run(4, ['KeyE'])
   assert.match(await page.locator('.say').textContent(), /Barely warm\. This one is cold too\./)
 
-  // ---- 3. A hug at the fire's stones ----
-  const H = start.hearth
+  // ---- 3. A hug at the spring's stones ----
+  const H = start.spring
   await face(H.x + 28, H.z + 14, H.x, H.z)
   // (The hero was set down from another hillside: a moment to land.)
   await run(2.5)
-  assert.equal(await page.locator('.prompt').textContent(), 'Hearth stones')
-  const cold = await state()
+  assert.equal(await page.locator('.prompt').textContent(), 'Spring stones')
+  const cold = await state(),
+    places = async () => {
+      const at = {}
+      for (const name of ['big', 'jump', 'look']) at[name] = await page.locator('.pad .' + name).boundingBox()
+      return at
+    },
+    buttons = await places()
   if (mobile) {
     // The big button, held with a thumb.
     const b = await page.locator('.pad .big').boundingBox()
@@ -212,21 +244,58 @@ try {
     warm.ember.temp > cold.ember.temp + 10,
     `Cindrift only went from ${cold.ember.temp} to ${warm.ember.temp}`,
   )
-  assert.ok(warm.hearth.temp < cold.hearth.temp - 1, 'the stones gave warmth and did not cool')
+  assert.ok(warm.spring.temp < cold.spring.temp - 1, 'the stones gave warmth and did not cool')
   // Both halves of the exchange are shown: what the stones were and what they are now.
   const both = await page.locator('.prompt').textContent()
-  assert.match(both, /^Hearth stones \d+° to \d+°$/, both)
+  assert.match(both, /^Spring stones \d+° to \d+°$/, both)
   const [from, to] = both.match(/\d+/g).map(Number)
   assert.ok(from > to, 'the stones should show cooling')
   assert.equal(warm.wonders['warmth-moves'], 'open')
   assert.match(await page.locator('.say').textContent(), /Why\?/)
   assert.equal(await page.locator('.chip em').count(), 1, 'the kin with a question is not marked')
+  // Talk has come, and nothing under the thumb has moved to make room for it.
+  assert.ok(await page.locator('.pad .talk').isVisible())
+  assert.deepEqual(await places(), buttons, 'the buttons moved when Talk appeared')
+  // In the hug Cindrift faces the stones.
+  await run(0.5, ['KeyE'])
+  const hugs = await ev(() => {
+    const d = window.afieldDev,
+      k = d.game.kin[0]
+    return {
+      facing: d.facing('ember'),
+      side: d.spot(d.spring.x, d.spring.y, d.spring.z).x - d.spot(k.x, k.y, k.z).x,
+    }
+  })
+  assert.ok(Math.abs(hugs.side) < 6 || hugs.facing === Math.sign(hugs.side), 'it hugs with its back')
 
   // ---- 4. The talk ----
   const tell = page.locator('.tell')
+  // A finger or the mouse on Cindrift itself, with its "?" over it, opens the talk. (T and the Talk button do too.)
+  const kinSpot = (i) =>
+    ev((i) => {
+      const d = window.afieldDev,
+        k = d.game.kin[i]
+      d.step(1 / 30)
+      return d.spot(k.x, k.y + 12, k.z)
+    }, i)
+  const tapAt = (s) => (mobile ? page.touchscreen.tap(s.x, s.y) : page.mouse.click(s.x, s.y))
+  await tapAt(await kinSpot(0))
+  await tell.waitFor()
+  await tell.locator('.leave').click()
+  await tell.waitFor({ state: 'hidden' })
   if (mobile) await page.locator('.pad .talk').tap()
   else await page.keyboard.press('t')
   await tell.waitFor()
+  // The two who are talking stay in sight above the words.
+  await run(1.5)
+  const seen = await ev(() => {
+      const d = window.afieldDev,
+        k = d.game.kin[0]
+      return [d.spot(k.x, k.y, k.z), d.spot(d.hero.x, d.hero.y, d.hero.z)]
+    }),
+    words = await tell.boundingBox()
+  for (const s of seen)
+    assert.ok(s && s.x > 0 && s.x < size.width && s.y < words.y, `hidden by the talk: ${JSON.stringify(s)}`)
   const choices = tell.locator('.choices button')
   assert.equal(await choices.count(), 3)
   // Find an answer that does not fit, by what the kin says back: it is offered another go, and the answer is
@@ -236,8 +305,14 @@ try {
     const next = tell.locator('button.next')
     if (await next.count()) {
       const label = await next.textContent()
+      assert.ok((await next.boundingBox()).height >= 43.9, `"${label}" is too small to press`)
       if (label === 'Think again') wrongs++
+      // In the first talk every reply has a moving picture beside it.
+      if (label === 'Think again' || label === 'Go on')
+        assert.ok(await tell.locator('.show canvas').isVisible(), 'the reply shows nothing')
       await next.click()
+      // (A panel fades for a moment before it is gone.)
+      if (label === 'Off we go') await tell.waitFor({ state: 'hidden' })
       if (label === 'Think again') assert.ok((await tell.locator('.choices button.tried').count()) >= 1)
       continue
     }
@@ -251,6 +326,21 @@ try {
   assert.deepEqual(told.knacks, ['belly-hug'])
   await run(0.3)
   assert.equal(await page.locator('.chip em').count(), 0)
+  // Still by the spring, the next thing to wonder about: where its warmth comes from, and what to do at a real one.
+  await run(2)
+  assert.match(await page.locator('.say').textContent(), /^Cindrift.*deep underground.*ask a grown-up/)
+  // Said over by something else, it has not been heard, and comes again once that is gone.
+  await ev(() => window.afieldDev.speak('ember', 'Look, over there!', 0.5))
+  await run(1)
+  await page.locator('.say').waitFor({ state: 'hidden', timeout: 15000 })
+  await run(1.5)
+  assert.match(await page.locator('.say').textContent(), /deep underground/, 'what is worth knowing about springs was lost')
+  // On a slow machine the words go before the valley has counted them as heard. What was heard adds up, so that they
+  // come once more and not for ever.
+  await run(5)
+  await page.locator('.say').waitFor({ state: 'hidden', timeout: 15000 })
+  await run(5)
+  assert.match(await page.locator('.say').textContent(), /deep underground/)
   // The notebook keeps the kin's own telling, and the knack that came of it.
   const notes = page.locator('.notes')
   assert.ok(await notes.isHidden())
@@ -259,7 +349,37 @@ try {
   assert.match(await notes.locator('section').textContent(), /jiggling/)
   assert.match(await notes.locator('.knack').textContent(), /Belly hug/)
   await notes.locator('.leave').click()
-  assert.ok(await notes.isHidden(), 'the notebook would not shut')
+  await notes.waitFor({ state: 'hidden' })
+
+  // ---- 4b. What next: a few seconds after the talk Cindrift trots toward something and wonders about it ----
+  await face(H.x + 60, H.z + 60, H.x, H.z)
+  // One thing at a time: it waits until its last words are gone.
+  await page.locator('.say').waitFor({ state: 'hidden', timeout: 15000 })
+  // The words stay for seconds on the wall, so each second of the valley is looked at as it passes.
+  let next = ''
+  for (let i = 0; i < 14 && !next; i++) {
+    await run(1)
+    next = await ev(() => { const s = document.querySelector('.say'); return s && !s.hidden ? s.textContent : '' })
+  }
+  assert.doesNotMatch(next, /deep underground/, 'it has said that already')
+  assert.match(next, /^Cindrift.*(spring|river|rocks|stone)/, `nothing was said after the talk: ${next}`)
+  // Touched with nothing to ask, it hops and calls, and nothing opens.
+  await tapAt(await kinSpot(0))
+  assert.ok((await ev(() => window.afieldDev.lives.ember.leap)) > 0, 'a touched kin did not answer')
+  assert.ok(await tell.isHidden())
+  // The big button with nothing in reach is pale, and a press of it is answered.
+  await ev(() => {
+    const d = window.afieldDev
+    d.game.rocks.away = d.game.rocks.splice(0)
+  })
+  await run(0.3)
+  assert.ok((await page.locator('.pad .big').getAttribute('class')).includes('idle'))
+  await run(0.2, ['KeyE'])
+  assert.match(await page.locator('.say').textContent(), /Nothing here to hug/)
+  await ev(() => {
+    const d = window.afieldDev
+    d.game.rocks.push(...d.game.rocks.away)
+  })
 
   // ---- 5. The cold kin by the river ----
   await face(H.x + 28, H.z + 14, H.x, H.z)
@@ -274,8 +394,14 @@ try {
   assert.equal(await page.locator('.chip').count(), 2)
   // Pass the lead to Rillip with a real press.
   await ev(() => window.afieldDev.pause(false))
-  if (mobile) await page.locator('.chip').nth(1).tap()
-  else await page.keyboard.press('q')
+  if (mobile) {
+    // Its chip wears a "?", so the first tap hears Rillip's own question. Left for later, Rillip still leads.
+    await page.locator('.chip').nth(1).tap()
+    await tell.waitFor()
+    assert.match(await tell.textContent(), /^RillipWhy was I so slow/)
+    await tell.locator('.leave').tap()
+    await tell.waitFor({ state: 'hidden' })
+  } else await page.keyboard.press('q')
   await page.waitForFunction(() => window.afieldDev.game.kin[window.afieldDev.game.lead].id === 'dew')
   await ev(() => window.afieldDev.pause(true))
   await face(start.dew.x - 4, start.dew.z + 20, start.dew.x + 30, start.dew.z + 20)
@@ -289,11 +415,13 @@ try {
   const dry = await state()
   await run(4, ['KeyE'])
   const wet = await state()
-  assert.ok(wet.hearth.wet > 0 && wet.hearth.temp < dry.hearth.temp - 3 && wet.dew.cups < dry.dew.cups - 3)
+  // What the water is doing is said at the stones: how hot they were, how warm they are, and that they are drying.
+  assert.match(await page.locator('.prompt').textContent(), /^Spring stones \d+° to \d+° · drying$/)
+  assert.ok(wet.spring.wet > 0 && wet.spring.temp < dry.spring.temp - 3 && wet.dew.cups < dry.dew.cups - 3)
   await run(20)
   assert.equal((await state()).wonders['wet-cools'], 'open', 'the wet stones drying cold went unnoticed')
 
-  // ---- 6. The kite over the fire ----
+  // ---- 6. The kite over the spring ----
   await ev(() => window.afieldDev.swap('ember'))
   await ev(() => {
     const d = window.afieldDev,
@@ -330,10 +458,40 @@ try {
   else await page.keyboard.press('l')
   await lens.waitFor()
   await page.waitForFunction(() => document.querySelector('.lens p').textContent.length > 20)
+  assert.ok(
+    await lens.locator('p').evaluate((e) => parseFloat(getComputedStyle(e).fontSize) >= 14),
+    'the words of the close look are too small',
+  )
   assert.match(await lens.locator('p').textContent(), /bits/)
+  // On the smallest screens, with two kin along, it opens under their chips and the buttons.
+  for (const [width, height] of [[320, 568], [667, 320], [844, 390], [size.width, size.height]]) {
+    await page.setViewportSize({ width, height })
+    const over = () =>
+      ev(() => {
+        const r = document.querySelector('.lens').getBoundingClientRect(),
+          hit = [...document.querySelectorAll('.chip, .tools > *')].filter((e) => {
+            const b = e.getBoundingClientRect()
+            return b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top
+          })
+        return hit.map((e) => e.textContent).concat(r.bottom > innerHeight ? 'the lower edge' : [])
+      })
+    await page.waitForTimeout(400)
+    assert.deepEqual(await over(), [], `the close look at ${width}x${height} covers something`)
+  }
   if (mobile) await page.locator('.pad button', { hasText: 'Look close' }).tap()
   else await page.keyboard.press('l')
   await lens.waitFor({ state: 'hidden' })
+  // The name of a thing fades where it was read when the hero turns away; it does not jump to the foot of the screen.
+  await ev(() => window.afieldDev.pause(true))
+  await face(H.x + 28, H.z + 14, H.x, H.z)
+  await run(0.3)
+  const named = () => ev(() => [...document.querySelector('.prompt').classList].sort().join(' '))
+  assert.equal(await named(), 'on prompt there')
+  await ev(() => (window.afieldDev.game.rocks.away = window.afieldDev.game.rocks.splice(0)))
+  await run(0.1)
+  assert.equal(await named(), 'prompt there')
+  await ev(() => window.afieldDev.game.rocks.push(...window.afieldDev.game.rocks.away))
+  await ev(() => window.afieldDev.pause(false))
 
   // ---- 8. Sound off and on, and the save ----
   const sound = page.locator('.sound')
@@ -371,14 +529,13 @@ try {
   for (const b of await page.locator('.top button, .top a').all()) {
     const r = await b.boundingBox(),
       font = await b.evaluate((e) => parseFloat(getComputedStyle(e).fontSize))
-    assert.ok(r.height >= 39.5 && font >= 14, `a chip is too small: ${r.height}px tall, ${font}px text`)
+    assert.ok(r.height >= 43.5 && font >= 14, `a chip is too small: ${r.height}px tall, ${font}px text`)
     assert.ok(r.x >= 0 && r.x + r.width <= size.width, 'a chip runs off the screen')
   }
   assert.match(await page.locator('a.home').getAttribute('href'), /\.\.\/index\.html$/)
   assert.equal(await page.locator('a.home').textContent(), 'Home')
   await page.locator('a.home').click()
   await page.waitForSelector('a.card')
-  assert.equal(await page.locator('a.card[data-version="afield"] .last:visible').count(), 1)
 
   assert.deepEqual(errors, [])
   console.log(`afield: ok (${mobile ? 'touch' : 'keys'})`)

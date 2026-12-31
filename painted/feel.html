@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><title>Edukin</title>
+<!--UI-->
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:var(--behind);overscroll-behavior:none}
+/* The browser keeps its hands off the picture: two fingers on it are ours (src/two.ts). */ html{touch-action:pan-x pan-y}
+#view{position:fixed;inset:0;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+.sheet2{position:fixed;left:0;top:0;transform-origin:0 0;pointer-events:none;visibility:hidden;will-change:transform}
+#air{position:fixed;left:0;top:0;pointer-events:none;display:none}
+#meter{position:fixed;left:12px;top:calc(54px + env(safe-area-inset-top));font:600 13px/1 ui-monospace,monospace;color:#fffbe8;text-shadow:0 1px 3px #123;pointer-events:none}
+</style></head><body>
+<canvas id="air"></canvas><div id="view" role="img" aria-label="A meadow. Touch the ground and the child runs there."></div>
+<!--FRONT-->
+<div id="meter" hidden></div>
+<script>/*CODE*/</script>
+<!--SHEETS--></body></html>

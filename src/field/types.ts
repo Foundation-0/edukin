@@ -123,6 +123,8 @@ export interface Windup {
   left: number
   damage: number
   radius: number
+  /** How much farther than usual it reaches, when the child worked it out. */
+  wide?: number
   /** From `boostFor` where the caster stood. */
   source: Point | null
   sourceKind: SourceKind
@@ -175,6 +177,8 @@ export interface Seedling {
   /** Seconds spent too cold; at HURT_LIMIT the seedling is lost. */
   hurt: number
   lost: boolean
+  /** The kin leave this one until the child comes near it (or sends a kin to it). */
+  wait?: boolean
 }
 
 /**
@@ -229,12 +233,16 @@ export type FieldEvent =
   /** A frost-night seedling changed. */
   | { kind: 'seedling'; index: number; temp: number; lost: boolean; why?: string }
   | { kind: 'faint'; who: string }
+  /** The child sent a kin to a place. `ok` is false when there is no safe way to do anything there. */
+  | { kind: 'sent'; who: string; to: Point; ok: boolean }
   | { kind: 'end'; result: 'won' | 'lost'; score: number }
 
 /** A command from the player. The next command after a `pick` goes to the picked ones only. */
 export type Command =
   | { kind: 'pick'; ids: Id[] }
   | { kind: 'come'; to: Point }
+  /** The picked kin go to a place and do what helps there. */
+  | { kind: 'send'; to: Point }
   | { kind: 'bold' }
   | { kind: 'focus' }
 

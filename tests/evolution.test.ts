@@ -286,6 +286,20 @@ test('understanding needs two different things told to this kin, and a linked pa
   assert.equal(evolveReady(g).length, 1)
 })
 
+test('two shows explained to one kin, and one link, are understanding too', () => {
+  const g = fresh()
+  told(g, 'pip', 'show-downwind')
+  g.linked = ['wind-carries']
+  assert.equal(evolveReady(g).length, 0, 'one show is one thing')
+  told(g, 'pip', 'show-lee')
+  assert.equal(evolveReady(g).length, 1)
+  assert.equal(g.team[0].evolved, true)
+  // The show ids come through a save, so the kin does not forget what it was told.
+  const s = store()
+  saveGame(g, s)
+  assert.deepEqual((loadGame(s) as { explained?: { id: string }[] }).explained!.map((e) => e.id), ['show-downwind', 'show-lee'])
+})
+
 test('the slower way still works: three lessons and a pattern found in its domain', () => {
   const g = ready('dew')
   assert.equal(nameOf(g.team[0]), species.dew.evolution)

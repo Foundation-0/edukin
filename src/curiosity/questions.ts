@@ -14,7 +14,7 @@ export const QUESTIONS: Partial<Record<InvestigationId | PatternId, Q>> = {
   'tree-leaf': { ask: 'Look closely at the edge of one leaf. Smooth, or with little teeth? Why would that matter?', near: trees },
   'shrub-fruit': { ask: 'Why would a bush make something sweet and then let it go?', near: ['bramble', 'hazel', 'bilberry', 'dogrose', 'heather'] },
   'flower-visitors': { ask: 'Who comes to visit this flower? Let us count them for a little while.', near: ['clover', 'dandelion', 'daisy', 'foxglove', 'bluebell'] },
-  'flower-look': { ask: 'What is hiding in the middle of this flower?', near: ['clover', 'dandelion', 'daisy', 'foxglove', 'waterlily', 'bluebell', 'sundew'] },
+  'flower-look': { ask: 'What would you see if you looked at this flower really close?', near: ['clover', 'dandelion', 'daisy', 'foxglove', 'waterlily', 'bluebell', 'sundew'] },
   'fungus-look': { ask: 'Where did this mushroom come from? There was nothing here yesterday.', near: ['flyagaric', 'bracket', 'champignon'] },
   'rock-look': { ask: 'Are these specks and layers telling us how this stone was made?', near: rocks },
   'rock-scratch': { ask: 'Is this stone harder than a coin? Or softer than your fingernail?', near: rocks },

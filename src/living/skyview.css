@@ -36,6 +36,89 @@
   height: auto;
   image-rendering: pixelated;
 }
+.sv-frame {
+  touch-action: pan-y;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.sv-frame:active {
+  cursor: grabbing;
+}
+/* The Sun to take hold of: an open ring round the painted Sun, a finger wide. */
+.paper .sv-frame .sv-sun {
+  position: absolute;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  transform: translate(-50%, -50%);
+  border: 3px dashed #fffbe8;
+  border-radius: 50%;
+  background: none;
+  box-shadow: none;
+  cursor: inherit;
+  touch-action: none;
+}
+.paper .sv-frame .sv-sun:enabled:hover,
+.paper .sv-frame .sv-sun:enabled:active {
+  background: #ffffff2e;
+  transform: translate(-50%, -50%);
+}
+.sv-sun:focus-visible {
+  outline: 4px solid #ffb828;
+  outline-offset: 1px;
+}
+.sv-sun {
+  animation: sv-call 2.4s ease-in-out infinite;
+}
+.is-looking .sv-sun,
+:root.quiet .sv-sun {
+  animation: none;
+}
+.is-looking .sv-star {
+  visibility: hidden;
+}
+@keyframes sv-call {
+  50% {
+    border-color: #ffc61f;
+    box-shadow: 0 0 0 5px #ffffff40;
+  }
+}
+.skyview .panel-body .sv-pull {
+  min-height: 1.3em;
+  font: 950 17px/1.3 var(--body);
+  text-align: center;
+}
+.sv-plain {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sv-plain li {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  align-items: center;
+  gap: 11px;
+  font-size: 16px;
+  line-height: 1.32;
+}
+.sv-plain img,
+.sv-plain canvas {
+  width: 34px;
+  height: auto;
+  image-rendering: pixelated;
+}
+.sv-exact > summary {
+  min-height: 44px;
+  align-content: center;
+  cursor: pointer;
+  font: 400 26px/1.1 var(--display);
+}
+.sv-exact > p {
+  margin: 0 0 8px;
+}
 .sv-marks span {
   position: absolute;
   transform: translate(-50%, -50%);

@@ -4,10 +4,12 @@
  */
 import type { Game } from '../game'
 import { REACTIONS } from '../field/surfaces'
+import { SHOW_WORDS } from '../physics/say'
+import { isShowId } from '../physics/shows'
 import { FIRSTS, isFirst } from '../play/firsts'
 import { WONDERS } from '../curiosity/wonders'
 import { patterns as living } from '../living/patterns'
-import { PATTERNS, isPattern, tagOf, type Field, type PatternKey } from './tags'
+import { PATTERNS, isPattern, tagOf, thingOf, type Field, type PatternKey } from './tags'
 import { restoreLinked, tagOfSource, type Sighting } from './save'
 
 export type { Sighting } from './save'
@@ -85,19 +87,25 @@ export const APART = 60
 export const elsewhere = (a: Sighting, b: Sighting) => (a.place && b.place ? a.place !== b.place : Math.abs(b.t - a.t) >= APART)
 
 /**
- * The pattern, not yet linked and not set aside, that has just been seen in two different fields and in two
- * different places (or times). Oldest second sighting first.
+ * The two sightings of one pattern the game can fairly ask about: two different fields, two different places (or
+ * times), and two different things. Seeds blown in the meadow and seeds blown by the river are one thing seen twice,
+ * so there is nothing to find out by comparing them.
  */
+export function pairOf(g: Game, p: PatternKey): Pair | null {
+  const all = sightingsOf(g, p)
+  for (let j = 1; j < all.length; j++)
+    for (let i = 0; i < j; i++)
+      if (all[i].field !== all[j].field && elsewhere(all[i], all[j]) && thingOf(all[i].source) !== thingOf(all[j].source))
+        return { pattern: p, a: all[i], b: all[j] }
+  return null
+}
+/** The pattern, not yet linked and not set aside, that has a pair to ask about. Oldest second sighting first. */
 export function readyPair(g: Game, skip: ReadonlySet<string> = new Set()): Pair | null {
   const linked = new Set(g.linked ?? [])
   let best: Pair | null = null
   for (const p of Object.keys(PATTERNS) as PatternKey[]) {
     if (linked.has(p) || skip.has(p)) continue
-    const all = sightingsOf(g, p)
-    let pair: Pair | null = null
-    for (let j = 1; j < all.length && !pair; j++)
-      for (let i = 0; i < j && !pair; i++)
-        if (all[i].field !== all[j].field && elsewhere(all[i], all[j])) pair = { pattern: p, a: all[i], b: all[j] }
+    const pair = pairOf(g, p)
     if (pair && (!best || pair.b.t < best.b.t)) best = pair
   }
   return best
@@ -106,19 +114,30 @@ export function readyPair(g: Game, skip: ReadonlySet<string> = new Set()): Pair 
 export interface Choice {
   text: string
   right: boolean
+  /** What to say back to this idea when it is wrong: a test of the idea itself. Empty for the right one. */
+  reply: string
 }
 /** The three answers to "What is the same?", in an order that depends on the pattern so no position is the answer. */
 export function choicesFor(p: PatternKey): Choice[] {
   const d = PATTERNS[p]
   const all: Choice[] = [
-    { text: d.name + '.', right: true },
-    { text: d.wrong[0], right: false },
-    { text: d.wrong[1], right: false },
+    { text: d.name + '.', right: true, reply: '' },
+    ...d.wrong.map((w) => ({ ...w, right: false })),
   ]
   let h = 0
   for (const c of p) h = (h * 31 + c.charCodeAt(0)) >>> 0
   const k = h % 3
   return [...all.slice(k), ...all.slice(0, k)]
+}
+
+/**
+ * The child picks answer `i` to "What is the same?". The note's card and the field book's page both ask here, so they
+ * can never judge an idea differently. A right one links the pattern; a wrong one gets its own reply.
+ */
+export function tryPair(g: Game, p: PatternKey, i: number): Choice {
+  const choice = choicesFor(p)[i] ?? { text: '', right: false, reply: '' }
+  if (choice.right) link(g, p)
+  return choice
 }
 
 /** The child picked the right answer: the pattern is now linked across fields. */
@@ -148,6 +167,7 @@ export function sightingTitle(s: Pick<Sighting, 'source'>): string {
   const id = kind === 'told' ? b : a
   if (kind === 'reaction' || kind === 'told') {
     if (Object.hasOwn(REACTIONS, id)) return REACTIONS[id].name
+    if (isShowId(id)) return SHOW_WORDS[id].title
     return NEED_WORDS[id] ?? EVENT_WORDS[id] ?? id
   }
   if (kind === 'first') return isFirst(id) ? FIRSTS[id].title : id
@@ -160,6 +180,7 @@ export function sightingLine(s: Pick<Sighting, 'source'>): string {
   const [kind, a, b] = s.source.split(':')
   const id = kind === 'told' ? b : a
   if ((kind === 'reaction' || kind === 'told') && Object.hasOwn(REACTIONS, id)) return REACTIONS[id].why
+  if (kind === 'told' && isShowId(id)) return SHOW_WORDS[id].saw
   if (kind === 'first' && isFirst(id)) return FIRSTS[id].saw
   // A wonder's page says only what the child saw: the facts behind it wait in the Guide.
   if (kind === 'wonder' && Object.hasOwn(WONDERS, id)) return 'I saw it here.'

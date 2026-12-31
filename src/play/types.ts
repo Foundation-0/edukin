@@ -6,6 +6,7 @@
  * Everything in this folder but `view.ts` is rules only (no drawing, no page), so it runs in the node tests.
  */
 import type { Point } from '../land'
+import type { ShowId } from '../physics/shows'
 
 /** What play keeps in the save. Restored strictly by `restorePlay`: a damaged record never costs the save. */
 export interface Play {
@@ -25,6 +26,15 @@ export interface Play {
   held?: string
   /** Counts the player never sees as numbers, only as what follows from them: seeds caught, boats raced. */
   tally: Record<string, number>
+  /** The real clock (ms) when the player was last here, so a child who has been away comes back to a new morning. */
+  left?: number
+  /** The kin's own small experiments that the child has explained. Those are not offered again. */
+  shown?: ShowId[]
+  /**
+   * Ideas the child explained that a kin has since used by itself, with the child looking on: `kin:idea`, and the game
+   * minute of the first time (see `habits.ts`).
+   */
+  habits?: Record<string, number>
 }
 
 export interface Sown extends Point {
@@ -61,8 +71,38 @@ export interface Seed extends Point {
   age: number
   /** Its own number, for the wobble of its flight and to tell seeds apart. */
   n: number
-  /** Who set it flying. Only the player's seeds win a shy kin's trust. */
-  by: 'hero' | 'gust' | 'kin'
+  /**
+   * Who set it flying. Only the player's seeds win a shy kin's trust. A 'show' seed is one the companion lets go to
+   * see what happens: nobody chases it, it never takes root, and it is no first time of the child's.
+   */
+  by: 'hero' | 'gust' | 'kin' | 'show'
+  /** The show, or the part of one, that it belongs to. Written on every fact about it. */
+  tag?: string
+  /** What follows is only for the flight and is never saved. Its speed up or down, drawn units a second. */
+  vh?: number
+  /** Its own fall speed as a share of the usual one. */
+  fall?: number
+  /** Where it was let go. */
+  ox?: number
+  oy?: number
+  /** The lowest it has been, and the most height it has gained above that. */
+  lo?: number
+  up?: number
+  /** It has been seen to rise (the view sets this once it has written that down). */
+  rose?: boolean
+  /** The wind speed it has felt, m/s, summed over time. Over `age` it is the mean of the flight. */
+  sum?: number
+}
+
+/** A seed lying on the water. Its speed over the water is only for the float and is never saved. */
+export interface Floater extends Point {
+  age: number
+  by: Seed['by']
+  tag?: string
+  n: number
+  /** Drawn units a second. */
+  vx?: number
+  vy?: number
 }
 
 /** Where a seed came down. */

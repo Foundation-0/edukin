@@ -11,6 +11,8 @@ import { COLS } from '../src/field/types'
 import { restoreMoment } from '../src/field/save'
 import { saveGame, loadGame } from '../src/game'
 import type { Moment } from '../src/field/types'
+import { cellCentre, dist } from '../src/field/surfaces'
+import type { Id } from '../src/game'
 import { blank, calmMoment, eventMoment, game, NIGHT, set, MORNING } from './field-helpers'
 
 test('a wild kin\'s accident cooldown ticks down once: accidents come every 3.5 to 5.5 seconds', () => {
@@ -164,14 +166,27 @@ test('the cooling line says only what really happens', () => {
   for (const w of Object.values(NEED_WHY)) assert.ok(!/ and /.test(w.split(',')[0]) || w.length < 90, w)
 })
 
-const unaidedFire = (team: string[], salt: number, come: boolean) => {
+/** The place a watchful child would send a kin: just in front of the flame that is nearest the hives, on the hives' side. */
+const inFront = (f: Moment) => {
+  if (f.goal.kind !== 'fire') return null
+  const at = f.goal.areas[0].at,
+    flames = [...f.grid.ground.keys()].filter((i) => f.grid.ground[i] === 'fire').map((i) => cellCentre(f.grid, i))
+  const near = flames.sort((a, b) => dist(a, at) - dist(b, at))[0]
+  if (!near || dist(near, at) < 20) return null
+  const t = (dist(near, at) - 24) / dist(near, at)
+  return { x: at.x + (near.x - at.x) * t, y: at.y + (near.y - at.y) * t }
+}
+const unaidedFire = (team: string[], salt: number, sends: boolean) => {
   const f = eventMoment(team as never, 'fire', { salt, sky: { rain: 0, windSpeed: 5, windFrom: 270, air: 20, fog: false } })
   blank(f, { rain: 0, windSpeed: 5, windFrom: 270, air: 20 })
   goalDef(f).prepare(f)
   let k = 0
   while (!f.over && f.time < 300) {
-    const cmds = come && k === 2 && f.goal.kind === 'fire' ? [{ kind: 'come' as const, to: { x: f.goal.areas[0].at.x - 45, y: f.goal.areas[0].at.y } }] : []
-    step(f, 0.5, cmds)
+    // Every four seconds the child looks where the fire is now and sends the first kin there. (It used to call the kin once,
+    // at the start, to the upwind side: kin now go round the fire by themselves, so that one call no longer changes much,
+    // and picking a kin and sending it is the way a child does this.)
+    const to = sends && k % 8 === 2 ? inFront(f) : null
+    step(f, 0.5, to ? [{ kind: 'pick', ids: [f.units[0].key as Id] }, { kind: 'send', to }] : [])
     k++
   }
   return f.score
@@ -179,12 +194,12 @@ const unaidedFire = (team: string[], salt: number, come: boolean) => {
 const mean = (a: number[]) => a.reduce((p, q) => p + q, 0) / a.length
 
 test('fire: kin who cannot help lose the hives; a child who sends the kin to the right side does better', () => {
-  const seeds = [0, 1, 2, 3, 4, 5]
+  const seeds = Array.from({ length: 12 }, (_, i) => i)
   const none = mean(seeds.map((s) => unaidedFire(['volt'], s, false)))
   assert.ok(none <= 0.6, 'kin that cannot help lose a lot of the hives: ' + none)
   const alone = mean(seeds.map((s) => unaidedFire(['stone'], s, false)))
   const sent = mean(seeds.map((s) => unaidedFire(['stone'], s, true)))
-  assert.ok(sent > alone, `sent ${sent} vs alone ${alone}`)
+  assert.ok(sent > alone + 0.1, `sent ${sent} vs alone ${alone}`)
   const trio = mean(seeds.map((s) => unaidedFire(['dew', 'stone', 'pip'], s, false)))
   assert.ok(trio < 0.95, 'even three helpers do not save everything on their own: ' + trio)
 })

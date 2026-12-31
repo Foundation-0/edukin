@@ -783,7 +783,7 @@ test('copy is plain: no em dashes, no empty text, units shown, and every step ha
     const text = [p.meaning, p.result.text, p.result.unit]
     for (const st of p.steps) {
       text.push(st.prompt, st.label)
-      if (st.type === 'choice') text.push(...st.choices, st.hint)
+      if (st.type === 'choice') text.push(...st.choices, st.hint, ...Object.values(st.hints ?? {}))
       if (st.type === 'calc') text.push(st.hint, st.unit)
       if (st.type === 'apply') for (const t of st.tools) text.push(t.label, t.result)
       assert.ok(st.label.length > 0)
@@ -796,6 +796,47 @@ test('copy is plain: no em dashes, no empty text, units shown, and every step ha
     assert.ok(p.meaning.length > 20)
   }
   for (const inv of Object.values(investigations)) assert.ok(!/[—–]/.test(inv.title + inv.asks))
+})
+
+test('a wrong idea gets a hint of its own that asks something and never names the answer', () => {
+  const l = living(START)
+  const looks: [InvestigationId, Specimen['kind']][] = [
+    ['rock-look', 'rock'],
+    ['tree-leaf', 'tree'],
+    ['flower-look', 'flower'],
+  ]
+  let checked = 0
+  for (const [id, kind] of looks)
+    for (const s of all.filter((x) => x.kind === kind))
+      for (const st of plan(id, s, l).steps) {
+        if (st.type !== 'choice' || !st.hints) continue
+        const said = st.choices.map((_, i) => (i === st.answer ? '' : gradeStep(st, i).hint))
+        for (const [i, hint] of said.entries()) {
+          if (i === st.answer || hint === st.hint) continue
+          checked++
+          assert.equal(gradeStep(st, i).grade, 'off')
+          assert.ok(hint.trim().endsWith('?'), `${id} ${st.label}: "${hint}" leaves something to find out`)
+          assert.ok(!hint.toLowerCase().includes(st.choices[st.answer].toLowerCase()), `${id}: "${hint}" gives it away`)
+        }
+        const own = said.filter((h) => h && h !== st.hint)
+        assert.equal(new Set(own).size, own.length, `${id} ${st.label}: two wrong ideas, two hints`)
+      }
+  assert.ok(checked > 100, `only ${checked} hints were looked at`)
+})
+test('the rock family hints cover every wrong family and quote what the child wrote', () => {
+  const l = living(START)
+  const limestone = first((s) => s.taxon === 'limestone')
+  const family = plan('rock-look', limestone, l).steps.at(-1)!
+  const note = plan('rock-look', limestone, l).steps[0]
+  if (family.type !== 'choice' || note.type !== 'choice') throw new Error('shape')
+  const wrote = note.choices[note.answer].toLowerCase()
+  for (let i = 0; i < family.choices.length; i++) {
+    if (i === family.answer) continue
+    const { hint } = gradeStep(family, i)
+    assert.notEqual(hint, family.hint, family.choices[i])
+    assert.ok(hint.toLowerCase().includes(`"${wrote}"`), hint)
+  }
+  assert.ok(!(family.choices[family.answer] in family.hints!), 'the right family has no hint')
 })
 
 test('choice steps have distinct options with the answer inside', () => {

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><title>Edukin</title>
+<!--UI-->
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:var(--behind);overscroll-behavior:none}
+#view{position:fixed;left:0;top:0;transform-origin:0 0;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;will-change:transform}
+#shade{position:fixed;inset:0;pointer-events:none;background:radial-gradient(120% 95% at 56% 42%,rgba(10,40,60,0) 58%,rgba(10,38,62,.34) 100%)}
+#meter{position:fixed;left:12px;top:calc(12px + env(safe-area-inset-top));font:600 13px/1 ui-monospace,monospace;color:#fffbe8;text-shadow:0 1px 3px #123;pointer-events:none}
+
+#book{position:fixed;inset:0;z-index:5;width:100%;height:100%;padding:0;border:0;background:#43292b;display:grid;place-items:center;cursor:pointer;opacity:0;transition:opacity .3s}#book[hidden]{display:none}#book.on{opacity:1}#book:focus{outline:none}#page{max-width:100vw;max-height:100vh;object-fit:contain;display:block}
+@media (prefers-reduced-motion:reduce){#book{transition-duration:.01s}}
+</style></head><body>
+<canvas id="view"></canvas><div id="shade"></div>
+<!--FRONT-->
+<button id="blow" class="round big" data-paper="round" data-seed="2" aria-label="Blow a dandelion clock"><i data-sign="blow"></i></button>
+<button id="stick" class="round big" data-paper="round" data-seed="7" aria-label="Plant the ribbon here"><i data-sign="ribbon"></i></button>
+<div id="board" role="group" aria-label="Wheelie's sheet of light"><svg aria-hidden="true"></svg><button id="knob" role="slider" aria-label="How many steps" aria-valuemin="1" aria-valuemax="9" aria-valuenow="1"><span id="row" aria-hidden="true"></span><span id="light"></span></button><div id="low" class="on-paper"><button id="go" type="button" data-paper="wide" data-seed="13" aria-label="Off it goes"><i data-sign="roll"></i></button><button id="shut" type="button" data-paper="round" data-seed="16" aria-label="Done"><i data-sign="done"></i></button></div></div>
+<button id="book" hidden aria-label="An old workbook"><canvas id="page"></canvas></button>
+<div id="meter" hidden></div>
+<script>/*CODE*/</script>
+<!--SHEETS--></body></html>

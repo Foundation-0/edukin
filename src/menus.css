@@ -24,6 +24,24 @@
     opacity: 1;
   }
 }
+/* A panel on its way out (src/closing.ts): it stands where it stood, over a valley that is already awake. */
+#closing {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  overflow: hidden;
+  pointer-events: none;
+  background: #0f1c36a1;
+}
+#closing:has(.evolve-card) {
+  background: transparent;
+}
+#closing,
+#closing * {
+  animation: none !important;
+}
 .lesson-shell {
   width: min(540px, calc(100vw - 24px));
   overflow: auto;
@@ -137,6 +155,23 @@
 .settings h2 {
   margin-top: 4px;
 }
+/* An on or off choice: the name on the left, how it stands on the right. */
+.toggle {
+  justify-content: space-between;
+  padding-left: 16px;
+}
+.toggle b {
+  min-width: 58px;
+  padding: 6px 10px;
+  border-radius: 99px;
+  border: 2px solid var(--ink);
+  background: #cfc3a4;
+  font: 400 22px/1 var(--display);
+}
+.toggle[aria-checked='true'] b {
+  background: #306f57;
+  color: #fffcea;
+}
 .saved {
   color: #31735c;
 }
@@ -168,8 +203,25 @@
   align-items: baseline;
 }
 .party-row small {
-  font-size: 0.75em;
+  font-size: max(14px, 0.75em);
   color: #655a70;
+}
+.party-row .mood,
+.bio .mood {
+  margin: 4px 0 0;
+}
+.paper .mood span {
+  color: #cdbf9f;
+}
+.paper .mood span.on {
+  color: #e8556c;
+}
+.paper .mood-tired span.on {
+  color: #d58a1c;
+}
+.bio .feeling {
+  display: block;
+  margin-top: 4px;
 }
 .paper .health {
   max-width: 200px;
@@ -199,7 +251,7 @@
   min-width: 155px;
   margin: 8px 0;
 }
-.bio span:not(.health span) {
+.bio span:not(.health span, .mood span) {
   font-size: 14px;
   color: #5d5a63;
 }
@@ -638,5 +690,151 @@
     align-items: center;
     min-height: 44px;
     padding: 0;
+  }
+}
+
+/* The kin page of the alpha: one row for each friend, and a shadow for the one still hiding. */
+.kin-page {
+  width: min(560px, calc(100vw - 24px));
+}
+.kin-rows {
+  display: grid;
+  gap: 10px;
+}
+.kin-row {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) 20px;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  background: #fffdf0;
+  box-shadow:
+    inset 0 -3px #e8d7aa,
+    0 2px var(--ink);
+  text-align: left;
+}
+.kin-row > img {
+  width: 64px;
+  height: 62px;
+  object-fit: contain;
+}
+.kin-words {
+  display: grid;
+  gap: 3px;
+}
+.paper .kin-words strong {
+  font-size: 29px;
+}
+.kin-words small {
+  color: #5b5345;
+  font-size: 15px;
+  line-height: 1.3;
+}
+.kin-words q,
+.evo-told q {
+  display: block;
+  color: #1f5a45;
+  font: 850 15px/1.35 var(--body);
+}
+.kin-row em {
+  margin-left: 6px;
+  color: #705032;
+  font: 400 21px/1 var(--display);
+}
+.kin-hiding {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 2px dashed #a98a5c;
+  border-radius: 8px;
+  background: #f3e6bf;
+}
+.kin-hiding > div {
+  display: grid;
+  gap: 7px;
+}
+.paper .kin-hiding h2 {
+  font-size: 26px;
+}
+.kin-shadow img {
+  width: 64px;
+  height: 62px;
+  object-fit: contain;
+  filter: brightness(0) opacity(0.42);
+}
+.kin-part {
+  display: grid;
+  gap: 5px;
+}
+.paper .kin-part h2 {
+  font-size: 27px;
+}
+.kin-knows {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kin-knows li {
+  padding: 8px 11px;
+  border-left: 5px solid #3d8a67;
+  border-radius: 0 7px 7px 0;
+  background: #e9f1da;
+}
+.kin-met {
+  color: #5b5345;
+  font-size: 14px;
+}
+
+/* The valley map of the alpha: pencil marks in the mist, and the line one says when it is tapped. */
+.map-area .map-sign {
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.map-area .map-sign img {
+  width: 78%;
+  height: 78%;
+  transition: transform 0.13s ease;
+}
+.map-area .map-sign[aria-pressed='true'] {
+  border: 2px dashed #5d4123;
+  background: #fff7dccc;
+}
+.map-note {
+  display: grid;
+  gap: 9px;
+}
+.map-note p {
+  font-size: 17px;
+}
+.map-been {
+  color: #5b5345;
+}
+@media (hover: hover) {
+  .paper .map-area .map-sign:enabled:hover {
+    background: #fff7dc99;
+    transform: translate(-50%, -50%);
+  }
+  .map-sign:hover img {
+    transform: scale(1.15);
+  }
+}
+@media (max-width: 510px) {
+  .kin-row {
+    grid-template-columns: 52px minmax(0, 1fr) 18px;
+  }
+  .kin-row > img,
+  .kin-shadow img {
+    width: 52px;
+  }
+  .kin-hiding {
+    grid-template-columns: 52px minmax(0, 1fr);
   }
 }

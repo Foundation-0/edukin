@@ -5,7 +5,8 @@
 //   1. a fresh save shows no goal pill and no arrow at the start;
 //   2. after the first kin joins, the pill asks where the wind seeds go and the arrow at the screen's edge points
 //      toward the river;
-//   3. once the seeds have been seen on the water, the question moves on, with no arrow;
+//   3. once the seeds have been seen on the water, the question moves on to a kin still hiding, with an arrow to a
+//      thing that lies there, and names nobody; after a night, to a plant that grew;
 //   4. a valley event that rises asks its own question and keeps its own arrow;
 //   5. a game clock moved on after the join lets the first event rise by itself, from weather that is really there.
 import assert from 'node:assert/strict'
@@ -98,10 +99,44 @@ try {
     const g = window.edumonDev.g
     g.play.firsts['first-water'] = Math.floor(g.living.t)
   })
-  await until('the question moves on', pill, (p) => p === 'What will the sky do next?')
-  await until('and the arrow goes', arrow, (a) => a === null)
+  // It used to say "What will the sky do next?" with no arrow. There is always something to go and find out now.
+  const called = await until('the question moves on to the next kin', pill, (p) => !!p && p !== 'Where do the wind seeds go?')
+  const call = await page.evaluate(async () => {
+    const { kinCall } = await import('/src/curiosity/calls.ts')
+    return kinCall(window.edumonDev.g)
+  })
+  assert.equal(called, call.text)
+  assert.ok(call.target, 'it leads somewhere')
+  await until('an arrow leads there', arrow, (a) => a && a.text.startsWith(call.word) && a.kind === 'trail-kin')
+  assert.doesNotMatch(called, /Rillip|Shardle|Cindrift|Zipfinch|Horolune/, 'and it names nobody')
   await shot('3-next')
-  console.log('ok 3: after the first water the question moves on, with nothing to point at')
+  const press = (loc) => (mobile ? loc.tap() : loc.click())
+  await press(page.locator('#hud .goal'))
+  await page.locator('#overlay').getByText(call.hint).waitFor()
+  await press(page.locator('#overlay [data-do="showme"]'))
+  // The sign the question is about is really there to look at.
+  assert.ok(await page.evaluate((id) => window.edumonWorld.signs.some((s) => s.id === id), call.id), 'the sign is in the valley')
+  console.log(`ok 3: after the first water it asks "${called}" and points there`)
+
+  // ---- 3b. a night's sleep: a seed that came down has grown ----
+  await page.evaluate(() => {
+    const d = window.edumonDev,
+      g = d.g,
+      at = window.edumonWorld.openSpot({ x: g.position.x + 60, y: g.position.y + 30 })
+    g.living.t = Math.floor(g.living.t / 1440) * 1440 + 20 * 60
+    g.play.sown.push({ x: at.x, y: at.y, t: g.living.t - 60 })
+    d.rest()
+  })
+  await until('the pill asks about the plant', pill, (p) => p === 'What did the little seed turn into?')
+  await shot('3b-morning')
+  await page.evaluate(() => {
+    const g = window.edumonDev.g,
+      s = g.play.sown.at(-1)
+    g.position.x = s.x - 14
+    g.position.y = s.y + 6
+  })
+  await until('and moves on once it has been seen', pill, (p) => !!p && p !== 'What did the little seed turn into?')
+  console.log('ok 3b: in the morning it asks about the plant that grew, until the child has seen it')
 
   // ---- 4. a brewing event ----
   for (const [kind, ask, word] of [

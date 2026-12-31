@@ -15,7 +15,7 @@ export function choiceKey(key: string, count: number): number | null {
 export function badgeFor(steps: { type: string }[], grade: 'exact' | 'close', missed: boolean) {
   const measured = steps.some((x) => x.type === 'gauge' || x.type === 'count' || x.type === 'timing')
   if (measured) return grade === 'exact' ? 'Exact reading' : 'Close reading'
-  return missed ? 'Done with a hint' : null
+  return missed ? 'Looked twice' : null
 }
 /** A rock whose family is not settled yet (a look-alike with no test): never "Undefined rock". */
 export const untestedRock = (family: unknown) =>

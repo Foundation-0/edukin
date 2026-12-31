@@ -13,6 +13,8 @@ const notes = {
   heal: [392, 587, 784, 1175],
   run: [640, 452, 320],
   off: [220],
+  /** A panel put away: the two notes of a tap, falling. */
+  shut: [660, 520],
 }
 
 /* ---------- pure helpers (unit tested) ---------- */
@@ -619,7 +621,7 @@ export function horn() {
 
 /* ---------- play in the valley: small sounds for what the hands and the kin do ---------- */
 
-export type PlaySound = 'puff' | 'rustle' | 'tok' | 'plop' | 'catch' | 'chirp' | 'squeak' | 'sprout' | 'purr' | 'friend' | 'pick' | 'sketch'
+export type PlaySound = 'puff' | 'rustle' | 'tok' | 'plop' | 'catch' | 'chirp' | 'squeak' | 'sprout' | 'purr' | 'friend' | 'pick' | 'sketch' | 'shake' | 'skid' | 'creak'
 
 /** One soft sine blip gliding from one pitch to another. */
 function blip(c: AudioContext, at: number, a: number, b: number, len: number, peak: number, wave: OscillatorType = 'sine', tune = true) {
@@ -638,10 +640,50 @@ function blip(c: AudioContext, at: number, a: number, b: number, len: number, pe
   o.stop(at + len + 0.02)
 }
 
+/** What each ground says to a foot when no music is there to say it: noise through a filter, with a knock on wood. */
+const STEPS = {
+  grass: { type: 'lowpass', freq: 700, len: 0.09, peak: 0.012 },
+  path: { type: 'bandpass', freq: 1400, len: 0.05, peak: 0.012 },
+  stone: { type: 'bandpass', freq: 2000, len: 0.04, peak: 0.012 },
+  wood: { type: 'lowpass', freq: 900, len: 0.06, peak: 0.012 },
+  water: { type: 'bandpass', freq: 1100, len: 0.14, peak: 0.014 },
+  snow: { type: 'highpass', freq: 2600, len: 0.1, peak: 0.008 },
+} as const
+/** Seconds between one foot and the next. */
+const STRIDE = 0.32
+/** Plays a quiet step for each footfall of a walk. Called every frame with whether the player walks, and on what. */
+export function footsteps(step: (ground: keyof typeof STEPS, left: boolean) => void = playStep) {
+  let since = 0,
+    left = false
+  return (walking: boolean, seconds: number, ground: keyof typeof STEPS = 'grass') => {
+    // The first foot comes down soon after setting off, not a whole stride later.
+    if (!walking) return void (since = STRIDE * 0.7)
+    since += seconds
+    if (since < STRIDE) return
+    since %= STRIDE
+    left = !left
+    step(ground, left)
+  }
+}
+function playStep(ground: keyof typeof STEPS, left: boolean) {
+  if (!on) return
+  try {
+    const c = audio()
+    if (!c) return
+    const s = STEPS[ground],
+      t = c.currentTime + 0.005
+    burst(c, t, s.len, s.peak, s.type, s.freq * (left ? 1 : 0.88), 0.8)
+    if (ground === 'wood') blip(c, t, left ? 240 : 210, 120, 0.05, 0.02, 'triangle', false)
+  } catch {
+    /* The walk goes on if the device has no audio output. */
+  }
+}
+
 /**
  * The sounds of play. All quiet and short, so many can overlap: a puff of seeds, leaves shaken, a knock on stone,
  * a drop in water, the kin's chirp and squeak, a seed caught, a seedling popping up, and a friend made. `step`
- * raises the pitch of a catch, so a run of them climbs.
+ * raises the pitch of a catch, so a run of them climbs. For a puff, 1 is a whole breath. For a knock, 0 is a
+ * small soft one, 1 hard stone that rings, 2 wood, and 3 the dull thud of a grainy stone.
  */
 export function playSound(sound: PlaySound, step = 0) {
   if (!on) return
@@ -653,13 +695,24 @@ export function playSound(sound: PlaySound, step = 0) {
       case 'puff':
         burst(c, t, 0.28, 0.05, 'bandpass', 2600, 0.6)
         burst(c, t + 0.03, 0.22, 0.025, 'highpass', 5200, 0.5)
+        // A whole breath of the child's own: soft air for as long as the seeds keep leaving.
+        if (step) burst(c, t + 0.1, 1, 0.035, 'bandpass', 1500, 0.5)
         break
       case 'rustle':
         for (let i = 0; i < 3; i++) burst(c, t + i * 0.07, 0.16, 0.035, 'bandpass', 3200 + i * 500, 0.8)
         break
       case 'tok':
-        blip(c, t, 420, 180, 0.07, 0.07, 'triangle', false)
-        burst(c, t, 0.04, 0.03, 'lowpass', 900, 0.7)
+        if (step === 1) {
+          // Tight, hard stone: a tick and a small clear ring.
+          burst(c, t, 0.02, 0.03, 'highpass', 3000, 0.7)
+          blip(c, t, 1480, 1460, 0.26, 0.045, 'sine', false)
+          blip(c, t, 2390, 2370, 0.13, 0.018, 'sine', false)
+        } else if (step === 2) {
+          // Wood: two quick hollow knocks.
+          for (const at of [0, 0.11]) blip(c, t + at, 300, 210, 0.06, 0.06, 'triangle', false)
+        } else if (step === 3) blip(c, t, 210, 95, 0.1, 0.09, 'triangle', false)
+        else blip(c, t, 420, 180, 0.07, 0.07, 'triangle', false)
+        if (step !== 1) burst(c, t, 0.05, 0.03, 'lowpass', step === 3 ? 600 : 900, 0.7)
         break
       case 'plop':
         blip(c, t, 300, 760, 0.09, 0.07)
@@ -686,6 +739,21 @@ export function playSound(sound: PlaySound, step = 0) {
         break
       case 'purr':
         for (let i = 0; i < 5; i++) blip(c, t + i * 0.06, 180, 150, 0.05, 0.035, 'triangle', false)
+        break
+      case 'shake':
+        // Wet fur flung about: quick soft flaps, dying away.
+        for (let i = 0; i < 6; i++) burst(c, t + i * 0.055, 0.06, 0.03 - i * 0.003, 'bandpass', 1500 + (i % 2) * 500, 0.8)
+        break
+      case 'skid':
+        // Paws dug into the grass.
+        burst(c, t, 0.24, 0.035, 'bandpass', 1100, 0.7)
+        burst(c, t + 0.05, 0.16, 0.02, 'highpass', 3600, 0.6)
+        break
+      case 'creak':
+        // Ropes and planks taking the strain, and letting it go.
+        blip(c, t, 150, 210, 0.26, 0.05, 'sawtooth', false)
+        blip(c, t + 0.3, 190, 120, 0.34, 0.045, 'sawtooth', false)
+        burst(c, t, 0.5, 0.02, 'bandpass', 700, 4)
         break
       case 'sketch':
         burst(c, t, 0.18, 0.03, 'bandpass', 4200, 3)

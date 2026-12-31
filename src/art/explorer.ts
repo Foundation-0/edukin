@@ -1,6 +1,9 @@
 // The player's explorer, drawn from their chosen look. The classic look draws the original explorer pixel for pixel.
 import { classicLook, type HairColor, type Look, type OutfitColor, type Skin } from '../look'
 
+/** The frame of `explorer` in which they sit on the ground. 0 stands, 1 and 2 walk. */
+export const SITTING = 3
+
 type Direction = 'up' | 'down' | 'left' | 'right'
 type Point = readonly [number, number]
 
@@ -112,7 +115,9 @@ function paint(look: Look, dir: 'up' | 'down' | 'right', frame: number, box: Box
   const side = dir === 'right'
   const back = dir === 'up'
   const front = !side && !back
-  const bob = frame === 0 ? 0 : 1
+  /** Sitting on the ground: all of the body six pixels lower, and the boots out in front. */
+  const sits = frame === SITTING
+  const bob = sits ? 6 : frame === 0 ? 0 : 1
   const near = frame === 2 ? -2 : 0
   const far = frame === 1 ? -2 : 0
   const skin = skins[look.skin]
@@ -157,11 +162,16 @@ function paint(look: Look, dir: 'up' | 'down' | 'right', frame: number, box: Box
     }
   }
 
-  boot(side ? 14 + (frame === 1 ? 3 : 0) : 16, 33 + far, 6, false)
-  boot(side ? 12 - (frame === 2 ? 3 : 0) : 8, 33 + near, 6, true)
+  if (!sits) {
+    boot(side ? 14 + (frame === 1 ? 3 : 0) : 16, 33 + far, 6, false)
+    boot(side ? 12 - (frame === 2 ? 3 : 0) : 8, 33 + near, 6, true)
+  }
 
   // Legs: trousers, or bare legs under the dress.
-  if (dress) {
+  const leg = overalls ? cloth : hoodie ? { dark: '#22324a', base: denim, light: denimLight } : null
+  if (sits) {
+    // Drawn over the body, further down: they lie in front of it.
+  } else if (dress) {
     if (side) {
       shape(ink, [11, 28], [19, 28], [19, 34], [11, 34])
       box(skin.base, 12, 28, 6, 6)
@@ -174,7 +184,6 @@ function paint(look: Look, dir: 'up' | 'down' | 'right', frame: number, box: Box
       box(ink, 14, 30, 2, 4)
     }
   } else {
-    const leg = overalls ? cloth : hoodie ? { dark: '#22324a', base: denim, light: denimLight } : null
     shape(ink, [8, 26], [22, 26], [22, 34], [16, 35], [14, 33], [13, 35], [8, 34])
     shape(leg ? leg.base : navy, [9, 27], [21, 27], [21, 33], [17, 34], [15, 32], [12, 34], [9, 33])
     box(leg ? leg.light : blue, 10, 30, 3, 3)
@@ -258,7 +267,7 @@ function paint(look: Look, dir: 'up' | 'down' | 'right', frame: number, box: Box
   }
 
   // Arms: sleeves end at the wrist; the dress leaves them bare.
-  const handX = side ? (frame === 2 ? 15 : 19) : 6
+  const handX = side ? (sits ? 20 : frame === 2 ? 15 : 19) : 6
   const arm = (x: number) => {
     if (!dress) return
     detail(ink, x, 22, 4, 6)
@@ -277,6 +286,41 @@ function paint(look: Look, dir: 'up' | 'down' | 'right', frame: number, box: Box
     detail(skin.base, 22, 28, 2)
   }
 
+  // Sitting, the legs lie on the ground: straight out to the side, or toward whoever looks. From behind they are hidden.
+  if (sits && !back) {
+    const cloths = dress ? { base: skin.base, light: skin.light } : leg ? leg : { base: navy, light: blue }
+    if (side) {
+      box(ink, 13, 31, 11, 7)
+      box(cloths.base, 13, 32, 10, 5)
+      box(cloths.light, 14, 32, 7, 2)
+      boot(22, 33, 5, true)
+      box(ink, 22, 31, 5, 2)
+      box(shoe.light, 23, 32, 3, 2)
+      if (dress) {
+        // The skirt over the knee.
+        box(cloth.base, 13, 31, 5, 6)
+        box(cloth.light, 14, 32, 2, 4)
+        box(cloth.dark, 17, 31, 1, 6)
+      }
+      // A hand on the knee.
+      box(ink, 15, 29, 4, 4)
+      box(skin.base, 16, 30, 2)
+      box(skin.shade, 16, 31, 2)
+    } else {
+      box(ink, 7, 31, 16, 3)
+      box(cloths.base, 8, 31, 14, 6)
+      box(ink, 8, 37, 14)
+      box(cloths.light, 9, 31, 4)
+      box(cloths.light, 17, 31, 4)
+      if (dress) box(cloth.base, 8, 31, 14, 2)
+      for (const x of [8, 16]) {
+        // The soles, toes up.
+        box(ink, x, 33, 6, 5)
+        box(x === 8 ? shoe.light : shoe.dark, x + 1, 34, 4, 3)
+        box(x === 8 ? shoe.glint : shoe.shade, x + 2, 35, 2)
+      }
+    }
+  }
   // The collar: the explorer's scarf, the hood, the shirt collar, or the dress straps.
   if (coat || hoodie) {
     const scarf = coat ? cloth : { dark: cloth.dark, base: cloth.dark, light: cloth.base }
@@ -284,9 +328,10 @@ function paint(look: Look, dir: 'up' | 'down' | 'right', frame: number, box: Box
     body(scarf.dark, [9, 21], [21, 21], [22, 24], [18, 25], [13, 26], [9, 24])
     detail(scarf.base, 9, 23, 13)
     detail(scarf.light, 11, 23, 6)
+    const drop = Math.min(bob, 1)
     if (coat && (side || back)) {
-      body(ink, [9, 22], [11, 24], [8, 27], [3, 29 - bob], [1, 27 - bob], [5, 26], [6, 23])
-      body(scarf.base, [8, 23], [10, 24], [7, 27], [3, 28 - bob], [3, 27 - bob], [6, 26])
+      body(ink, [9, 22], [11, 24], [8, 27], [3, 29 - drop], [1, 27 - drop], [5, 26], [6, 23])
+      body(scarf.base, [8, 23], [10, 24], [7, 27], [3, 28 - drop], [3, 27 - drop], [6, 26])
       detail(scarf.light, 5, 26, 2)
     } else if (coat) {
       body(ink, [17, 23], [21, 23], [22, 25], [21, 28], [18, 29], [16, 27])

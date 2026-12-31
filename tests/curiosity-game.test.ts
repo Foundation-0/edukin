@@ -64,7 +64,10 @@ test('with no companion there are no battles', () => {
   assert.equal(g.battle, null)
   const store = memory()
   store.set(JSON.stringify({ ...g, battle: { foe: companion('ember'), turn: 1, participants: [], log: '' } }))
-  assert.equal(loadGame(store), null, 'a battle with an empty team is damage')
+  // It used to cost the whole save. Now only the battle goes (src/rescue.ts).
+  const back = loadGame(store)!
+  assert.equal(back.battle, null, 'a battle with an empty team is damage, and only the battle is dropped')
+  assert.deepEqual(back.team, [])
 })
 
 test('the first companion to emerge joins, leads and counts as emerged', () => {
