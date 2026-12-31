@@ -2,6 +2,8 @@
 // No drawing and no input devices here. `stepGame` is told what the player is doing and what the weather is,
 // moves warmth and water by the rules in rules.ts, and reports what happened so it can be shown and heard.
 import { KNACKS, WONDER_ORDER, WONDERS, type KinId, type KnackId, type WonderId } from './content'
+import type { Drops } from '../close/bow'
+import { thermal, upslope } from '../close/lift'
 import type { Vec3 } from './gl/math'
 import {
   APART,
@@ -24,7 +26,6 @@ import {
   LATENT,
   lively,
   pour,
-  rising,
   ROCK_DARK,
   settled,
   touch,
@@ -67,13 +68,7 @@ export interface Patch {
   age: number
 }
 /** A cloud of fine drops hanging in the air. */
-export interface Mist {
-  x: number
-  y: number
-  z: number
-  r: number
-  life: number
-}
+export type Mist = Drops
 
 /** The weather where the hero is, and what the Sun is doing. */
 export interface Air extends Weather {
@@ -619,43 +614,9 @@ export function liftAt(
   ground: number,
   slope: readonly [number, number],
 ) {
-  let up = 0
-  for (const r of g.rocks) {
-    const out = Math.hypot(r.x - x, r.z - z)
-    if (out < 70) up += rising(r.body, air.air, out, y - r.y)
-  }
-  for (const p of g.patches) up += rising(p.body, air.air, Math.hypot(p.x - x, p.z - z), y - p.y)
-  // Wind meeting a hill has nowhere to go but up it.
-  const climb = air.wind * (air.blow[0] * slope[0] + air.blow[1] * slope[1])
-  if (climb > 0) up += climb * 5 * Math.max(0, 1 - (y - ground) / 320)
-  return up
+  const at = [x, y, z] as const
+  return thermal(g.rocks, air.air, at) + thermal(g.patches, air.air, at) + upslope(air, air.blow, slope, y - ground)
 }
 
-/**
- * A rainbow hangs 42 degrees out from the point straight opposite the Sun, and only where there are drops to
- * make it. Given where the eye is, this finds the mist whose direction lies on that ring. Returns how strongly
- * it shows (0 to 1), the direction to the mist, and the cosine of how wide the mist looks.
- */
-export function bowOf(mists: readonly Mist[], eye: Vec3, sun: Vec3, sunShow: number) {
-  let best = { strength: 0, toward: [0, 0, 1] as Vec3, cos: 1 }
-  if (sun[1] <= 0.02 || sunShow <= 0) return best
-  for (const m of mists) {
-    const dx = m.x - eye[0],
-      dy = m.y - eye[1],
-      dz = m.z - eye[2],
-      d = Math.hypot(dx, dy, dz)
-    if (d < 1) continue
-    const off =
-        (Math.acos(Math.max(-1, Math.min(1, -(dx * sun[0] + dy * sun[1] + dz * sun[2]) / d))) * 180) /
-        Math.PI,
-      wide = (Math.atan(m.r / d) * 180) / Math.PI,
-      miss = Math.abs(off - 41.2) - wide
-    if (miss > 2) continue
-    const strength = sunShow * Math.min(1, m.life / 2) * Math.min(1, 1 - miss / 2) * Math.min(1, 260 / d)
-    if (strength > best.strength)
-      best = { strength, toward: [dx / d, dy / d, dz / d], cos: Math.cos(Math.atan(m.r / d) + 0.05) }
-  }
-  return best
-}
-
+export { bowOf } from '../close/bow'
 export { lively }

@@ -1293,9 +1293,9 @@ try {
   // 20. One question at a time.
   {
     const show = () => page.evaluate(() => window.edumonDev.play.state().show ?? null)
-    /** Somewhere a show can be had. The kin begins to wonder about it. */
-    const wonder = async () => {
-      for (let n = 0; n < 60; n++) {
+    /** Somewhere a show can be had, looked for from the clock `first` on. The kin begins to wonder about it. */
+    const wonder = async (first = 0) => {
+      for (let n = first; n < first + 60; n++) {
         const c = (await clocks())[n]
         if (!c) break
         await put({ x: c.x - 30, y: c.y + 6 })
@@ -1310,10 +1310,31 @@ try {
       }
       return false
     }
-    assert.ok(await wonder(), 'the kin wonders about a show of its own')
-    await ask()
+    /** Asks for a show until the wind and the ground suit one: then it has truly begun. */
+    const begun = async () => {
+      for (let i = 0; i < 40; i++) {
+        if (await page.evaluate(() => window.edumonDev.physics.show('show-downwind'))) return true
+        await pass(20)
+      }
+      return false
+    }
+    // A gust may empty the clock at any time, or blow so that a seed would show nothing. Then no show can be had here,
+    // and what the question does to one cannot be seen: the same again by another clock.
+    let could = false
+    for (let i = 0; i < 6 && !could; i++) {
+      if (i) {
+        await page.keyboard.press('Escape')
+        await bubble.waitFor({ state: 'detached' })
+      }
+      assert.ok(await wonder(i * 5), 'the kin wonders about a show of its own')
+      await ask()
+      await pass(10)
+      assert.equal(await show(), null, 'it has asked aloud, and thinks of nothing else')
+      could = await begun()
+    }
+    assert.ok(could, 'a show could be had here with the question up')
     await pass(10)
-    assert.equal(await show(), null, 'it has asked aloud, and thinks of nothing else')
+    assert.equal(await show(), null, 'and the question ends it before it is seen')
     // News waits for the end of the question. An answer to the child does not.
     const line = () => page.locator('#notice').innerText()
     const say = (text, kind) => page.evaluate(([text, kind]) => window.edumonDev.say(text, 6000, kind), [text, kind])
@@ -1323,17 +1344,6 @@ try {
     await say('Oak bark is rough.', 'answer')
     assert.match(await line(), /Oak bark/, 'what the child touches answers')
     assert.match((await state()).button, /Let's look/)
-    /** Asks for a show until the wind and the ground suit one: then it has truly begun. */
-    const begun = async () => {
-      for (let i = 0; i < 40; i++) {
-        if (await page.evaluate(() => window.edumonDev.physics.show('show-downwind'))) return true
-        await pass(20)
-      }
-      return false
-    }
-    assert.ok(await begun(), 'a show could be had here with the question up')
-    await pass(10)
-    assert.equal(await show(), null, 'and the question ends it before it is seen')
     await page.keyboard.press('Escape')
     await bubble.waitFor({ state: 'detached' })
     await page.locator('#notice', { hasText: 'The heath fire is out.' }).waitFor({ timeout: 9000 })
@@ -1343,7 +1353,7 @@ try {
       await page.waitForTimeout(400)
     }
     assert.equal(await line(), '')
-    assert.ok(await begun(), 'and one can be had with the question put away')
+    assert.ok((await begun()) || (await wonder()), 'and one can be had with the question put away')
     await pass(10)
     assert.equal((await show())?.phase, 'wonder', 'with the question put away it is free to')
     // The child goes off, and the kin lets it be.
