@@ -11,7 +11,7 @@ const DX = 3, DY = 1.5, STEP = 1 / 30, CELL = DX * A
 const SPEED = 53
 const REST = 0.9738, LATE = 0.945, C2 = (SPEED * STEP / DX) ** 2
 interface Source { x: number; y: number; t: number; a: number; f: number; r: number }
-export interface Pool { x0: number; y0: number; w: number; h: number; awake: number; touch(x: number, y: number, how?: 'drop' | 'finger' | 'quick' | 'step' | 'heart'): void; turn(dt: number): void; /** Paints it anew; `k` > 1: only one of k strips, the next one each time, so that no single picture costs much. */ paint(k?: number): void; put(g: G): void; nets(g: G, a: number): void; clearSeen(x: number, y: number): number; lean(x: number, y: number): number; calmness(x: number, y: number): number; show(x: number, y: number): void; still: boolean; /** For those whom moving things make ill: the rings do not travel, one still picture of them comes and goes. */ rest: boolean; top(): number; sum(): number }
+export interface Pool { x0: number; y0: number; w: number; h: number; awake: number; touch(x: number, y: number, how?: 'drop' | 'finger' | 'quick' | 'step' | 'heart'): void; /** `most`: no more steps than so many at once. A slow phone would only fall further behind with each of them: there the rings run a little slower. */ turn(dt: number, most?: number): void; /** Paints it anew; `k` > 1: only one of k strips, the next one each time, so that no single picture costs much. `nets`: false where nobody lays them on the dome. */ paint(k?: number, nets?: boolean): void; put(g: G): void; nets(g: G, a: number): void; clearSeen(x: number, y: number): number; lean(x: number, y: number): number; calmness(x: number, y: number): number; show(x: number, y: number): void; still: boolean; /** For those whom moving things make ill: the rings do not travel, one still picture of them comes and goes. */ rest: boolean; top(): number; sum(): number }
 const HOW = { drop: [8.6, 1.9, 9.5], finger: [8.2, 2.1, 9], quick: [2.6, 3, 7], step: [1.3, 4.2, 5], heart: [1.7, 4, 4], once: [7, 3.3, 5] } as const
 /**
  * @param mirror what the resting water shows, `bottom` what lies under it: both w x h art px, from (x0, y0)
@@ -38,15 +38,15 @@ export function makePool(x0: number, y0: number, W: number, H: number, mirror: U
     x0, y0, w: W, h: H, awake: 0, still: true, rest: false,
     touch(x, y, how = 'finger') { if (P.rest) { if (how !== 'finger' && how !== 'drop') return; if (want < 1) { want = 29; if (!ready) { h.fill(0); v.fill(0) } } } const [a, f, r] = HOW[P.rest ? 'once' : how]; if (src.length > 14) src.shift(); src.push({ x, y, t: 0, a, f, r }); P.awake = 1; P.still = false },
     show(x, y) { seen = { x, y, t: 0 }; P.awake = 1; P.still = false },
-    turn(dt) {
-      if (P.still) return; if (P.rest) { quietly(dt); return } acc = Math.min(acc + dt, STEP * 3); let n = 0
+    turn(dt, most = 3) {
+      if (P.still) return; if (P.rest) { quietly(dt); return } acc = Math.min(acc + dt, STEP * most); let n = 0
       while (acc >= STEP) { acc -= STEP; n++; once(); if (P.still) break }
       if (n) { lay(n * STEP); stale = true }
     },
-    paint(k = 1) {
+    paint(k = 1, nets = true) {
       if (!P.still) { if (P.rest ? !dirty : !stale && k < 2) return; stale = false } dirty = false
       if (P.still) { if (fresh) { out.set(mirror); g0.putImageData(img, 0, 0); lg.clearRect(0, 0, lw, lh); fresh = false } return }
-      fresh = true; if (P.rest || casts++ % (k > 1 ? 5 : 2) === 0) cast(); if (P.rest) k = 1; const K = 46 * A, K2 = 13 * A, cols = nx - 3, per = 1 / CELL; slice = (slice + 1) % k; const top = Math.floor((H * slice) / k), end = Math.floor((H * (slice + 1)) / k)
+      fresh = true; if (nets && (P.rest || casts++ % (k > 1 ? 5 : 2) === 0)) cast(); if (P.rest) k = 1; const K = 46 * A, K2 = 13 * A, cols = nx - 3, per = 1 / CELL; slice = (slice + 1) % k; const top = Math.floor((H * slice) / k), end = Math.floor((H * (slice + 1)) / k)
       for (let Y = top; Y < end; Y++) {
         const fy = Y / A / DY, j = fy | 0, b = fy - j, q0 = (j + 1) * nx + 1, o0 = Y * W
         for (let i = 0; i < cols; i++) {
@@ -81,10 +81,10 @@ export function makePool(x0: number, y0: number, W: number, H: number, mirror: U
         for (let k = src.length - 1; k >= 0; k--) { const s = src[k]; s.t += STEP; const p = -s.a * Math.sin(s.t * s.f * 6.2832) * Math.exp(-s.t * s.f * 0.75) * STEP * s.f * 6.2; if (s.t * s.f > 4) { src.splice(k, 1); continue } const R = Math.ceil((s.r * 2.2) / DX), ci = Math.round((s.x - x0) / DX) + 1, cj = Math.round((s.y - y0) / DY) + 1; for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) { const a = ci + i, b = cj + j; if (a < 1 || b < 1 || a >= nx - 1 || b >= ny - 1) continue; const q = b * nx + a; if (wat[q]) h[q] += p * Math.exp(-(i * i + j * j) * DX * DX / (s.r * s.r)) } }
         for (const n of ghosts) { let s = 0; for (let k = 1; k < n.length; k++) s += h[n[k]]; h[n[0]] = s / (n.length - 1) }
         // When it is nearly at rest it comes to rest soon, and the mirror is whole again.
-        const rub = !P.rest && !src.length && P.awake < 1.2 ? LATE : REST; let e = 0; for (let j = 1; j < ny - 1; j++) for (let q = j * nx + 1, z = j * nx + nx - 1; q < z; q++) { if (!wat[q]) continue; const lap = h[q - 1] + h[q + 1] + h[q - nx] + h[q + nx] - 4 * h[q]; v[q] = (v[q] + C2 * lap) * rub * soft[q]; const a = v[q] < 0 ? -v[q] : v[q]; if (a > e) e = a }
+        const thick = P.rest ? 0.024 : 0.055, rub = !P.rest && !src.length && P.awake < 1.2 ? LATE : REST; let e = 0; for (let j = 1; j < ny - 1; j++) for (let q = j * nx + 1, z = j * nx + nx - 1; q < z; q++) { if (!wat[q]) continue; const lap = h[q - 1] + h[q + 1] + h[q - nx] + h[q + nx] - 4 * h[q]; v[q] = (v[q] + C2 * lap) * rub * soft[q]; const a = v[q] < 0 ? -v[q] : v[q]; if (a > e) e = a }
         for (let q = nx; q < N - nx; q++) if (wat[q]) { h[q] = (h[q] + v[q]) * 0.9988 }
         // A breath of thickness, so that no single cell trembles by itself.
-        for (let j = 1; j < ny - 1; j++) for (let q = j * nx + 1, z = j * nx + nx - 1; q < z; q++) if (wat[q]) v[q] += (P.rest ? 0.024 : 0.055) * (v[q - 1] + v[q + 1] + v[q - nx] + v[q + nx] - 4 * v[q])
+        for (let j = 1; j < ny - 1; j++) for (let q = j * nx + 1, z = j * nx + nx - 1; q < z; q++) if (wat[q]) v[q] += thick * (v[q - 1] + v[q + 1] + v[q - nx] + v[q + nx] - 4 * v[q])
         if (seen && !P.rest) { seen.t += STEP; if (seen.t > 9) seen = null }
         if (!(e < 90)) { h.fill(0); v.fill(0); src.length = 0; e = 0 }
         P.awake = Math.max(e * 3, P.awake * 0.97); if (!P.rest && P.awake < 0.2 && !src.length && !seen && flat()) { h.fill(0); v.fill(0); re.fill(0); sx.fill(0); sy.fill(0); P.still = true; P.awake = 0; fresh = true }

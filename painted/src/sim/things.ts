@@ -113,9 +113,9 @@ export const SHUT = { hat: 1.1 }
 /** `gems`: so many s one crystal rings before the hand goes on to the next one that was touched meanwhile; 0 only for the check: the second touch swallows the first. `beside`: so far to the side of a crystal the child stands, never behind it: so one sees both. */
 export const NEXT = { gems: 0.45, beside: 19 }
 const GEM = /^gem\d$/
-export const STORY = /^(earth|hole|sown|hollow|curl\d|leaves|tree|wheelie|branch|mouth|oak|gem\d|hang\d|art|gate|mirror|out|up|arch|heap|cobblet|gift|word|bed\d)$/, SIDE = /^(earth|hole|sown|hollow|curl\d|leaves|gem\d)$/
+export const STORY = /^(earth|hole|sown|hollow|curl\d|leaves|tree|wheelie|branch|mouth|oak|gem\d|hang\d|art|gate|mirror|out|up|arch|heap|cobblet|gift|word|bed\d|stand\d|snails|pond)$/, SIDE = /^(earth|hole|sown|hollow|curl\d|leaves|gem\d)$/
 /** What is touched from afar and answers at once: no hand reaches it. */
-export const AFAR = /^(hang\d|art|gate|mirror|word)$/
+export const AFAR = /^(hang\d|art|gate|mirror|word|stand\d|snails|pond)$/
 export function addThings(w: World): Play {
   const c = w.child, say: Event[] = []
   const things = PLACES.map((p) => thing(...p)), clock = thing('clock', 'clock', 0, 0, 0.01, 2), hat = thing('hat', 'hat', 0, 0, 0.1, 5), button = thing('button', 'button', 0, 0, 0.02, 3), /** The round stone that keeps his hat (pool.ts). */ keeps = (): Thing => ({ ...thing('stoneh', 'stone', 0, 0, 9, 5), here: false }), stone = keeps(); things.push(clock, hat, button, stone); w.bodies.push(...things)

@@ -1,18 +1,20 @@
 /** The six crystals that sing: where they stand and hang, and how one is painted. The law is in sing.ts, the finger in crystals.ts. */
 import { G, Pic, clamp, fade, glow, layer, lerp, lin, mix, poly, ribbon, rng, trace } from './lib'
 import { pebble } from './tile'
-export interface Gem { x: number; y: number; length: number; kind: number; down: boolean }
-/** On the floor: violet, teal, pink. The colours are crossed on purpose: teal has the length of the pink one above, pink that of the teal one. */
+export interface Gem { x: number; y: number; length: number; kind: number; /** while it is dark */ dim?: number; down: boolean }
+/** On the floor: violet, teal, pink. What sounds alike has one length and one colour. */
 export const FLOOR: readonly Gem[] = [{ x: 462, y: 426, length: 84, kind: 1, down: false }, { x: 520, y: 446, length: 59, kind: 0, down: false }, { x: 478, y: 486, length: 38, kind: 2, down: false }]
-/** From the roof: pink, gold, teal. */
-export const HANG: readonly Gem[] = [{ x: 478, y: 215, length: 59, kind: 2, down: true }, { x: 503, y: 215, length: 48, kind: 3, down: true }, { x: 528, y: 215, length: 38, kind: 0, down: true }]
+/** Those that hang are clear as water as long as they are dark, so their colour is no riddle and no wrong answer: each takes on the colour of the one that has lit it. */
+export const HANG: readonly Gem[] = [{ x: 478, y: 215, length: 59, kind: 0, dim: 4, down: true }, { x: 503, y: 215, length: 48, kind: 1, dim: 4, down: true }, { x: 528, y: 215, length: 38, kind: 2, dim: 4, down: true }]
 export const WIDE = 14
-export const HUE = ['#5fe0dc', '#ad8cff', '#ff93ad', '#ffc85e']
-const DEEP = '#17275f', TONES = [['#1b5a8c', '#2f9db8', '#74d6cf', '#c9f6e6'], ['#4a3f96', '#7e6acb', '#b7a2ee', '#e9dcff'], ['#94487a', '#cf739c', '#f5aebd', '#ffe3dc'], ['#96602c', '#d29a40', '#f5cf74', '#fff0bd']]
+/** The big ones farther in front. They hang together with nothing, but whoever touches them hears them: x, y, kind, size, form. */
+export const STANDS = [[196, 424, 1, 0.94, 0], [140, 474, 3, 0.7, 3], [250, 528, 0, 0.5, 2]] as const
+export const HUE = ['#5fe0dc', '#ad8cff', '#ff93ad', '#ffc85e', '#cfe0ee']
+const DEEP = '#17275f', TONES = [['#1b5a8c', '#2f9db8', '#74d6cf', '#c9f6e6'], ['#4a3f96', '#7e6acb', '#b7a2ee', '#e9dcff'], ['#94487a', '#cf739c', '#f5aebd', '#ffe3dc'], ['#96602c', '#d29a40', '#f5cf74', '#fff0bd'], ['#4d6f9c', '#86a9c8', '#c2d8e6', '#f2f9fb']]
 const LIGHT = [['#38b3c6', '#7be9de', '#c8fff0', '#ffffff'], ['#8a6fe6', '#bda4ff', '#e6d9ff', '#ffffff'], ['#ef7da0', '#ffb1bd', '#ffe0da', '#ffffff'], ['#f2a83e', '#ffd374', '#fff0b8', '#ffffff']]
 /** One straight crystal of six sides; three are seen, cut hard against each other. v goes from the root (0) to the tip (its length). */
 const body = (g: G, m: Gem, look: 'rest' | 'lit' | 'hush') => {
-  const L = m.length, d = m.down ? 1 : -1, r = rng(m.kind * 7 + L + (m.down ? 3 : 0)), c = look === 'lit' ? LIGHT[m.kind] : TONES[m.kind].map((q) => mix(q, DEEP, look === 'rest' ? 0.04 : 0.58)), flip = m.kind === 1 || m.kind === 3 ? 1 : 0
+  const L = m.length, d = m.down ? 1 : -1, r = rng(m.kind * 7 + L + (m.down ? 3 : 0)), c = look === 'lit' ? LIGHT[m.kind] : TONES[m.dim ?? m.kind].map((q) => mix(q, DEEP, look === 'rest' ? 0.04 : 0.58)), flip = m.kind === 1 || m.kind === 3 ? 1 : 0
   // Wider at the root than at the shoulders, and no two shoulders at one height: a grown thing, not a turned one.
   const P = (x: number, v: number) => [x, d * v], a = WIDE / 2 + 0.6, b = WIDE / 2 - 0.9, e1 = flip ? -0.6 : -2, e2 = flip ? 3.9 : 3.2, t = Math.min(19, L * 0.32), s0 = L - t * (flip ? 0.94 : 0.7), s1 = L - t * (flip ? 0.8 : 1.02), s2 = L - t * (flip ? 0.98 : 0.82), s3 = L - t * (flip ? 0.62 : 0.9), tip = P(flip ? 1.1 : -1.3, L), E1 = e1 * 0.9, E2 = e2 * 0.92
   const face = (q: number[][], col: string) => { poly(g, q, col); g.strokeStyle = col; g.lineWidth = 0.3; g.stroke() }

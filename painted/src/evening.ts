@@ -4,6 +4,7 @@
  *
  *   const dusk = makeEvening()
  *   dusk.lay(g, piece, x, y, w, h, eve, t)     (x, y, w, h): the whole valley and what lies round it, on the map; eve: 0 day, 1 evening
+ *   dusk.flies(g, piece, eve, t)             the fireflies over that piece
  *   dusk.rim(picture, shot, old)               the edge of a figure that the Sun still reaches
  */
 import { canvas, cell, clamp, glow, layer, lin, type G, type Pic } from './lib'
@@ -26,8 +27,9 @@ export function makeEvening() {
       // The gold reaches four fifths of the way: a piece that lies further off needs none.
       if (Math.hypot(Math.max(0, X + w * NEAR - x1), Math.max(0, y0 - Y - h * UP)) < Math.hypot(w, h) * 0.76) g.drawImage(gold!, X, Y, w, h)
       GLOWS.forEach(([x, y, r], i) => { if ((!i && !DEN.lit) || x + r < x0 || x - r > x1 || y + r < y0 || y - r > y1) return; const p = glows[i]; g.globalAlpha = eve * (i ? 0.8 + 0.08 * Math.sin(t) : 1); g.drawImage(p.c, x + p.x, y + p.y, p.w, p.h) })
-      for (let i = 0; i < FLIES; i++) { const x = 60 + cell(i, 1, 9) * 520 + Math.sin(t * 0.4 + i * 2) * 16, y = 488 + cell(i, 2, 9) * 440 + Math.sin(t * 0.53 + i) * 9; if (x + 9 < x0 || x - 9 > x1 || y + 9 < y0 || y - 9 > y1) continue; const a = clamp(Math.sin(t * (0.8 + cell(i, 3)) + i * 1.7) * 1.4) * eve; if (a > 0.03) { g.globalAlpha = a; g.drawImage(fly!.c, x - 9, y - 9, 18, 18) } }
       g.globalAlpha = 1; g.globalCompositeOperation = 'source-over' },
+    /** The fireflies: every one whole, and in every picture. They lie on a canvas over the picture. */
+    flies(g: G, [x0, y0, x1, y1]: [number, number, number, number], eve: number, t: number) { if (!fly) pics(); g.globalCompositeOperation = 'screen'; for (let i = 0; i < FLIES; i++) { const x = 60 + cell(i, 1, 9) * 520 + Math.sin(t * 0.4 + i * 2) * 16, y = 488 + cell(i, 2, 9) * 440 + Math.sin(t * 0.53 + i) * 9; if (x + 9 < x0 || x - 9 > x1 || y + 9 < y0 || y - 9 > y1) continue; const a = clamp(Math.sin(t * (0.8 + cell(i, 3)) + i * 1.7) * 1.4) * eve; if (a > 0.03) { g.globalAlpha = a; g.drawImage(fly!.c, x - 9, y - 9, 18, 18) } }; g.globalAlpha = 1; g.globalCompositeOperation = 'source-over' },
     rim(c: HTMLCanvasElement, s: Shot, old: HTMLCanvasElement | null): HTMLCanvasElement { const k = old && old.width >= s.w && old.height >= s.h ? old : canvas(s.w + 20, s.h + 20), q = k.getContext('2d')!; q.globalCompositeOperation = 'copy'; q.drawImage(c, 0, 0, s.w, s.h, 0, 0, s.w, s.h); q.globalCompositeOperation = 'destination-out'; q.drawImage(c, 0, 0, s.w, s.h, -2, 1.5, s.w, s.h); q.globalCompositeOperation = 'source-in'; q.fillStyle = lin(q as G, 0, 0, 0, s.h, [[0, '#ffd08a'], [0.6, '#f2a05c'], [1, 'rgba(220,120,70,.2)']]); q.fillRect(0, 0, k.width, k.height); return k },
   }
 }

@@ -8,7 +8,7 @@
  *
  * yaw: 0 looks east, PI / 2 to us, -PI / 2 away. All lengths are world px (the child is 42 tall, the professor 62, a young kin 34).
  */
-import { Paper, type Frame, type Spot } from './kin/paper'
+import { snug, type Box, type Frame, type Paper, type Spot } from './kin/paper'
 import { Palette } from './kin/palette'
 import { aimFrame, frame, setFrame } from './kin/body'
 import { joint, clamp, mix, SP, CP } from './kin/math'
@@ -124,10 +124,10 @@ function hangs(p: V3, L: number, n: number, light: number, a: Air, ph: number, n
   return out
 }
 
-/** `box`: only this part of it is painted, in steps of the world: width, height, and where the ground under it lies. For a face that is seen from very near. */
-export type Box = [w: number, h: number, ox: number, oy: number]
+/** `box`: only this part of it is painted (snug in kin/paper.ts). For a face that is seen from very near. */
+export type { Box }
 export function makeChild(first: Look = newLook, box?: Box) {
-  const sheet = () => { const k = FINE.art * FINE.ss; return box ? new Paper(ink.p, ...(box.map((v) => Math.round(v * k)) as Box)) : new Paper(ink.p) }
+  const sheet = () => snug(ink.p, box)
   let look = first, ink = inkOf(look), paper = sheet()
   const kid = (o: Pose) => paint(paper, ink, look, o)
   kid.wear = (l: Look) => { look = l; ink = inkOf(l); paper = sheet() }
@@ -177,8 +177,8 @@ function paint(p: Paper, ink: Ink, look: Look, o: Pose): Paper {
     if (!long) { p.part({ z: z + 0.4, ramp: ink.sock, k: 0.4, shade: 0.8, thin: true }); p.limb(...sk, 1.5, ...lerp3(K, A, 0.7), 1.42) }
     p.part({ z: z + (s * f.L[2] > 0 ? 2 : 0.5), ramp: ink.boots, k: 0.8, shade: 1, frame: f, tint: (a: Spot) => { if (a.u < -1.45 && a.nu < 0.4) a.t -= 0.24 }, after: (pp) => { if (plain) return; const a = q3(), b = q3(); for (const [x, u] of [[1.15, 0.35], [0.65, 1.2]]) { place(f, x, s * 0.9, u - 0.2, a); place(f, x - 0.15, -s * 0.8, u, b); pp.pen([a[0], a[1], b[0], b[1]], 2, 0.2, ink.p.of(ink.small, 3), 1, 0.4, 0.75) } } })
     p.limb(...bt, 1.42, ...A, 1.35); p.ball(f, -0.25, 0, -0.65, 1.55, 1.28, 1.25); p.ball(f, 1.5, 0, -0.95, 1.85, 1.32, 0.95); p.ball(f, 2.5, 0, -1.0, 1.25, 1.18, 0.85)
-    if (bare) { p.part({ z: z + 3, ramp: ink.legs, k: 1.4, shade: 1.1, tint: (a: Spot) => { if (a.along > 0.86) a.t += 0.12; else if (a.along > 0.78) a.t -= 0.15 } }); p.limb(...H, 2.15, ...lerp3(H, K, 0.68), 2.05) }
-    if (long) { p.part({ z: z + 3, ramp: ink.cloth, k: 1.6, shade: 1.1, tint: (a: Spot) => { if (a.along > 0.9) { a.ramp = ink.cream; a.t -= 0.02 } else if (a.along > 0.86) a.t -= 0.16 } }); p.limb(...H, 2.1, ...K, 1.85, 0, 0.55); p.limb(...K, 1.85, ...lerp3(K, A, 0.66), 1.75, 0.55, 1) }
+    if (bare) { p.part({ z: z + 3, ramp: ink.legs, k: 1.4, shade: 1.1, tint: (a: Spot) => { if (a.along > 0.86) a.t += 0.12; else if (a.along > 0.78) a.t -= 0.15; sewn(a, a.along - 0.915, 0.022, a.x) } }); p.limb(...H, 2.15, ...lerp3(H, K, 0.68), 2.05) }
+    if (long) { p.part({ z: z + 3, ramp: ink.cloth, k: 1.6, shade: 1.1, tint: (a: Spot) => { if (a.along > 0.9) { a.ramp = ink.cream; a.t -= 0.02 } else if (a.along > 0.86) a.t -= 0.16; sewn(a, a.along - 0.83, 0.011, a.x) } }); p.limb(...H, 2.1, ...K, 1.85, 0, 0.55); p.limb(...K, 1.85, ...lerp3(K, A, 0.66), 1.75, 0.55, 1) }
   }
   const lower = cut.over === 'bib' ? ink.cloth : ink.legs
   p.part({ z: -40, ramp: lower, k: 1.2, shade: 1, dark: 0.12 }); p.ball(hips, -0.15, 0, 0.1, 2.3, 2.75, 2.1)
@@ -237,7 +237,7 @@ function paint(p: Paper, ink: Ink, look: Look, o: Pose): Paper {
   } else {
     const sw = r.sway[0] * 0.25, near = -hips.L[2], c = [-0.9 + sw, -4.3, -1.5] as V3, zz = near > -0.25 ? 8 : -20
     p.part({ z: zz - 0.5, ramp: ink.cream, k: 0.2, thin: true, shade: 0.4 }); p.bone(hips, c[0] - 1, c[1], c[2] + 1.9, 0.75, c[0] + 1, c[1], c[2] + 2, 0.75)
-    p.part({ z: zz, ramp: ink.leather, k: 0.5, shade: 1, bias: 0.03, frame: hips, tint: (a: Spot) => { const e = a.u - c[2] - 0.1 - Math.abs(a.f - c[0]) * 0.25; if (e > 0) a.t += 0.05; else if (e > -0.45) a.t -= 0.17 }, after: (pp) => { if (plain || near < 0.1) return; const a = at(hips, [c[0], c[1] - 1, c[2] - 0.1]); pp.oval(a[0], a[1], 0.45, 0.5, ink.p.of(ink.brass, 4)) } }); p.ball(hips, c[0], c[1], c[2] + 0.6, 2.2, 0.95, 1.5); p.ball(hips, c[0], c[1], c[2] - 0.6, 2.2, 0.95, 1.7)
+    p.part({ z: zz, ramp: ink.leather, k: 0.5, shade: 1, bias: 0.03, frame: hips, tint: (a: Spot) => { const e = a.u - c[2] - 0.1 - Math.abs(a.f - c[0]) * 0.25; if (e > 0) a.t += 0.05; else if (e > -0.45) a.t -= 0.17; sewn(a, e - 0.34, 0.1, a.f) }, after: (pp) => { if (plain || near < 0.1) return; const a = at(hips, [c[0], c[1] - 1, c[2] - 0.1]); pp.oval(a[0], a[1], 0.45, 0.5, ink.p.of(ink.brass, 4)) } }); p.ball(hips, c[0], c[1], c[2] + 0.6, 2.2, 0.95, 1.5); p.ball(hips, c[0], c[1], c[2] - 0.6, 2.2, 0.95, 1.7)
     p.part({ z: back ? 5 : 3, ramp: ink.leather, k: 0.3, thin: true, shade: 0.7, bias: 0.04 }); const v: number[] = []
     for (const q of back ? [[-0.6, 2, 3], [-2.5, 0.6, 1], [-2.6, -1.6, -2], [-1.4, -3.6, -4.2]] : [[0.4, 2.1, 3], [2.3, 0.8, 0.8], [2.6, -1.2, -2], [0.6, -3.6, -4.2]]) v.push(...at(chest, q), 0.45); p.tube(v, 4, 2)
   }
@@ -258,7 +258,7 @@ function paint(p: Paper, ink: Ink, look: Look, o: Pose): Paper {
     p.limb(...E, 1.02, ...lerp3(E, H, 0.35), 1.05); p.limb(...lerp3(E, H, 0.35), 1.05, ...H, 0.74); if (Zu === Z && !fold) p.limb(...lerp3(A, E, 0.6), 1.08, ...E, 1.02); hand(p, r.hands[i], H, root, s)
     const sl = cut.sleeve, slv = over === 'jacket' || over === 'hood' || over === 'dress' || over === 'tunic' || (caped && !front) ? ink.cloth : ink.cream, fat = over === 'jacket' ? 1.75 : over === 'hood' ? 1.6 : over === 'dress' ? 1.62 : 1.42, e1 = sl <= 1 ? lerp3(A, E, sl) : lerp3(E, H, sl - 1)
     if (look.hat === 'scarf' && sl < 1.95) { /* the under-sleeve has the colour of the headscarf: cream beside fair skin looked like a bare arm */ p.part({ z: Z + 0.5, ramp: ink.veil, k: 0.6, shade: 0.8, thin: true }); p.limb(...A, 1.24, ...E, 1.14); p.limb(...E, 1.14, ...lerp3(E, H, 0.92), 0.98) }
-    const sleeve = (z: number) => p.part({ z, ramp: slv, k: 0.7, shade: 1, bias: 0.02 + (z < -20 ? -0.13 : 0), tint: (a: Spot) => { if (a.along > 0.86) a.t += 0.06; else if (a.along > 0.8) a.t -= 0.17 } })
+    const sleeve = (z: number) => p.part({ z, ramp: slv, k: 0.7, shade: 1, bias: 0.02 + (z < -20 ? -0.13 : 0), tint: (a: Spot) => { if (a.along > 0.86) a.t += 0.06; else if (a.along > 0.8) a.t -= 0.17; sewn(a, a.along - 0.915, 0.022, a.x + a.y) } })
     if (sl > 1 && (Zu !== Z || fold)) { sleeve(Z + 1 + fold); p.limb(...E, fat * 0.9, ...e1, fat * 0.88, 0.6, 1) }
     sleeve(Zu + 1); p.ball(chest, -0.15, s * 3.25, 1.45 + r.shrug * 0.6, 1.5, 1.45, 1.45)
     if (sl <= 1) p.limb(...A, fat, ...e1, fat * 0.94); else { p.limb(...A, fat, ...E, fat * 0.9, 0, 0.6); if (Zu === Z && !fold) p.limb(...E, fat * 0.9, ...e1, fat * 0.88, 0.6, 1) }
@@ -287,6 +287,8 @@ function skyEdge(p: Paper, hip: number) {
     const n = (a[i - W] >>> 24 < 60 ? 0.24 : 0) + (a[i - W - 1] >>> 24 < 60 ? 0.12 : 0) + (a[i - 1] >>> 24 < 60 ? 0.05 : 0); if (!n) continue
     const q = (s: number, to: number) => { const v = (c >>> s) & 255; return Math.round(v + (to - v) * n) }; a[i] = ((c & 0xff000000) | (q(16, 190) << 16) | (q(8, 226) << 8) | q(0, 246)) >>> 0 }
 }
+/** Whoever is painted finer than usual has stitches in the hems: `d` how far this place is from the seam, `w` half of the width of it, `v` along it, in steps of the world. */
+const sewn = (a: Spot, d: number, w: number, v: number) => { if (FINE.art >= 9 && d < w && d > -w && v / 0.72 - Math.floor(v / 0.72) < 0.56) a.t += a.t > 0.55 ? -0.26 : 0.26 }
 /** The short cape: it lies on the shoulders, and behind it falls in two points, like the tail of a swift. */
 function cape(p: Paper, ink: Ink, chest: Frame, root: Frame, r: Rig, air: Air, lean: number, loc: (f: Frame, v: V3) => V3, back: boolean, plain: boolean) {
   const N = 16, list: { c: number[]; n: number; j: number }[] = [], E = 0.86, T = 1.02, go = Math.min(1, Math.hypot(air.f, air.l) / 1.7)

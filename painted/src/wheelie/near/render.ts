@@ -27,14 +27,18 @@ function raster(items: Item[], e: Eye, w: number, h: number, only = false): Buf 
   for (const { m, f, id } of items) {
     if (only && m.soft) continue
     const V = m.p.length / 3, S = new Float32Array(V * 3), M = new Float32Array(V * 3), bias = (m.bias ?? 0) * 1.5
-    for (let i = 0; i < V; i++) { const q = see(e, pt(f, [m.p[i * 3], m.p[i * 3 + 1], m.p[i * 3 + 2]])); S.set(q, i * 3); if (!only) { const n = dir(f, [m.n[i * 3], m.n[i * 3 + 1], m.n[i * 3 + 2]]); M[i * 3] = dot(n, e.r); M[i * 3 + 1] = dot(n, e.u); M[i * 3 + 2] = dot(n, e.b) } }
+    // How the plate stands to the eye is reckoned once for all its points: there are more than a hundred thousand of them.
+    const turn = (d: V) => [dot(f.X, d), dot(f.Y, d), dot(f.Z, d)], [rx, ry, rz] = turn(e.r), [ux, uy, uz] = turn(e.u), [vx, vy, vz] = turn(e.b), o0 = sub(f.o, e.c.at), ro = dot(o0, e.r), uo = dot(o0, e.u), vo = dot(o0, e.b), zs = e.c.zoom * e.s, X0 = e.c.cx * e.s, Y0 = e.c.cy * e.s, far = e.c.far
+    for (let i = 0; i < V * 3; i += 3) { const a = m.p[i], b = m.p[i + 1], c = m.p[i + 2], z = vo + a * vx + b * vy + c * vz, k = far ? (far / (far - z)) * zs : zs; S[i] = X0 + (ro + a * rx + b * ry + c * rz) * k; S[i + 1] = Y0 - (uo + a * ux + b * uy + c * uz) * k; S[i + 2] = z
+      if (!only) { const p = m.n[i], q = m.n[i + 1], n = m.n[i + 2]; M[i] = p * rx + q * ry + n * rz; M[i + 1] = p * ux + q * uy + n * uz; M[i + 2] = p * vx + q * vy + n * vz } }
     for (let q = 0; q < m.i.length; q += 3) {
-      const a = m.i[q], b = m.i[q + 1], c = m.i[q + 2], ax = S[a * 3], ay = S[a * 3 + 1], bx = S[b * 3], by = S[b * 3 + 1], cx = S[c * 3], cy = S[c * 3 + 1], D = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
-      if (Math.abs(D) < 1e-9) continue
-      const x0 = Math.max(0, Math.ceil(Math.min(ax, bx, cx) - 0.5)), x1 = Math.min(w - 1, Math.floor(Math.max(ax, bx, cx) - 0.5)), y0 = Math.max(0, Math.ceil(Math.min(ay, by, cy) - 0.5)), y1 = Math.min(h - 1, Math.floor(Math.max(ay, by, cy) - 0.5))
+      const a = m.i[q], b = m.i[q + 1], c = m.i[q + 2], ay = S[a * 3 + 1], by = S[b * 3 + 1], cy = S[c * 3 + 1], y0 = Math.max(0, Math.ceil(Math.min(ay, by, cy) - 0.5)), y1 = Math.min(h - 1, Math.floor(Math.max(ay, by, cy) - 0.5)); if (y0 > y1) continue
+      const ax = S[a * 3], bx = S[b * 3], cx = S[c * 3], x0 = Math.max(0, Math.ceil(Math.min(ax, bx, cx) - 0.5)), x1 = Math.min(w - 1, Math.floor(Math.max(ax, bx, cx) - 0.5)); if (x0 > x1) continue
+      const D = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax); if (Math.abs(D) < 1e-9) continue
+      const za = S[a * 3 + 2], zb = S[b * 3 + 2], zc = S[c * 3 + 2]
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
         const px = x + 0.5, py = y + 0.5, u = ((px - ax) * (cy - ay) - (py - ay) * (cx - ax)) / D, t = ((bx - ax) * (py - ay) - (by - ay) * (px - ax)) / D; if (u < -1e-4 || t < -1e-4 || u + t > 1.0001) continue
-        const s = 1 - u - t, z = s * S[a * 3 + 2] + u * S[b * 3 + 2] + t * S[c * 3 + 2] + bias, k = y * w + x; if (z <= B.z[k]) continue
+        const s = 1 - u - t, z = s * za + u * zb + t * zc + bias, k = y * w + x; if (z <= B.z[k]) continue
         B.z[k] = z; B.id[k] = id; B.mat[k] = m.mat; if (only) continue
         for (let j = 0; j < 3; j++) B.n[k * 3 + j] = s * M[a * 3 + j] + u * M[b * 3 + j] + t * M[c * 3 + j]
         B.e[k] = m.t ? s * m.t[a] + u * m.t[b] + t * m.t[c] : 0
@@ -42,7 +46,7 @@ function raster(items: Item[], e: Eye, w: number, h: number, only = false): Buf 
   return B
 }
 /** wires: how bright each wire is at a place along it (0..1), by the id of the item. */
-export function paint(items: Item[], c: Cam, L: Look, wires: (it: Item, t: number) => number, o: { ss?: number; sz?: number; black?: boolean; clay?: boolean; line?: number; grain?: number; unit?: number; /** where its own light falls on it: place, reach, colour, strength */ lamps?: { at: V; r: number; c: string; k: number }[] } = {}): Uint8ClampedArray {
+export function paint(items: Item[], c: Cam, L: Look, wires: (it: Item, t: number) => number, o: { ss?: number; sz?: number; black?: boolean; clay?: boolean; line?: number; grain?: number; /** what is alike is painted once */ quick?: boolean; unit?: number; /** where its own light falls on it: place, reach, colour, strength */ lamps?: { at: V; r: number; c: string; k: number }[] } = {}): Uint8ClampedArray {
   const ss = o.ss ?? 2, w = Math.round(c.w * ss), h = Math.round(c.h * ss), e = eye(c, ss), B = raster(items, e, w, h)
   const byId: Item[] = []; for (const i of items) byId[i.id] = i
   const px = c.zoom * ss, acc = new Float32Array(c.w * c.h * 4)
@@ -50,11 +54,16 @@ export function paint(items: Item[], c: Cam, L: Look, wires: (it: Item, t: numbe
   const sunV = norm(L.sun), sw = norm(add(add(mul(e.r, sunV[0]), e.u, sunV[1]), e.b, sunV[2])), SZ = o.sz ?? 1500, se: Eye = (() => { const r = norm(cross([0, 0, 1], sw)), z = SZ / 170; return { r, u: cross(sw, r), b: sw, c: { ...c, far: 0, zoom: z, cx: SZ / 2, cy: SZ / 2 }, s: 1 } })()
   const sh = o.black ? null : raster(items, se, SZ, SZ, true)
   const dark = (p: V, n: V) => { const q = see(se, add(p, n, 0.35)); let a = 0, k = 0; for (let j = -1.5; j <= 1.5; j++) for (let i = -1.5; i <= 1.5; i++) { const X = Math.floor(q[0] + i * 2.6 * SZ / 1500), Y = Math.floor(q[1] + j * 2.6 * SZ / 1500); if (X < 0 || Y < 0 || X >= SZ || Y >= SZ) continue; k++; if (sh!.z[Y * SZ + X] > q[2] + 0.45) a++ } return k ? a / k : 0 }
-  const occ = (x: number, y: number, z: number, n0: number, n1: number, n2: number) => { let a = 0; for (let j = 0; j < 14; j++) { const g = j * 2.39996, r = Math.sqrt((j + 0.6) / 14) * 5.2, X = Math.round(x + Math.cos(g) * r * px), Y = Math.round(y + Math.sin(g) * r * px); if (X < 0 || Y < 0 || X >= w || Y >= h) continue; const zz = B.z[Y * w + X]; if (zz < -1e8) continue; const dz = zz - z, dx = Math.cos(g) * r, dy = -Math.sin(g) * r, l = Math.hypot(dx, dy, dz), q = (dx * n0 + dy * n1 + dz * n2) / l; if (q > 0.12 && l < 9) a += (q - 0.12) * (1 - l / 9) } return clamp(1 - a / 14 * 2.3) }
+  const NEAR14 = Array.from({ length: 14 }, (_, j) => { const g = j * 2.39996, r = Math.sqrt((j + 0.6) / 14) * 5.2; return [Math.cos(g) * r * px, Math.sin(g) * r * px, Math.cos(g) * r, -Math.sin(g) * r] }).flat()
+  const occ = (x: number, y: number, z: number, n0: number, n1: number, n2: number) => { let a = 0; for (let j = 0; j < 56; j += 4) { const X = Math.round(x + NEAR14[j]), Y = Math.round(y + NEAR14[j + 1]); if (X < 0 || Y < 0 || X >= w || Y >= h) continue; const zz = B.z[Y * w + X]; if (zz < -1e8) continue; const dz = zz - z; if (dz > 9 || dz < -9) continue; const dx = NEAR14[j + 2], dy = NEAR14[j + 3], l = Math.sqrt(dx * dx + dy * dy + dz * dz), q = (dx * n0 + dy * n1 + dz * n2) / l; if (q > 0.12 && l < 9) a += (q - 0.12) * (1 - l / 9) } return clamp(1 - a / 14 * 2.3) }
   const LUT: Record<number, number[][]> = {}; for (const k in L.pal) LUT[k] = Array.from({ length: 256 }, (_, i) => { const n = 5, t = (i / 255) * n, a = Math.min(4, Math.floor(t)), f = t - a; return rgb(ramp(L.pal[k], (a + sm(0.18, 0.82, f)) / 5)) })
-  const sunV0 = sw, warm = rgb(L.name === 'day' ? '#cfe6ea' : '#f2a368'), line = rgb(L.line), gold = rgb(L.gold), rim = rgb(L.rim), bo = rgb(L.bounce), S2 = 1 / (ss * ss)
+  const sunV0 = sw, warm = rgb(L.name === 'day' ? '#cfe6ea' : '#f2a368'), line = rgb(L.line), gold = rgb(L.gold), rim = rgb(L.rim), bo = rgb(L.bounce), S1 = 1 / (ss * ss)
+  // In the middle of a plate the four small points of a point are alike: one of them is painted for all. At every edge and every line each is painted for itself.
+  const quick = !!o.quick && ss === 2, D1 = Math.max(1, Math.round((o.line ?? 0.16) * px)) + 1, even = (x: number, y: number) => { const k = y * w + x, z = B.z[k], id = B.id[k], mat = B.mat[k]; if (mat === LINE || mat === GOLD || x < D1 || y < D1 || x >= w - D1 - 1 || y >= h - D1 - 1) return false
+    for (const n of [k + 1, k + w, k + w + 1]) if (B.id[n] !== id || B.mat[n] !== mat || Math.abs(B.z[n] - z) > 0.4) return false; for (const n of [k + D1, k - D1, k + D1 * w, k - D1 * w]) if (B.z[n] > z + 0.4) return false; return true }, alike = quick ? new Uint8Array(w) : null
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const k = y * w + x, z = B.z[k]; if (z < -1e8) continue
+    const k = y * w + x, z = B.z[k]; if (alike && !(y & 1) && !(x & 1)) alike[x] = +(z > -1e8 && even(x, y)); if (z < -1e8) continue
+    const four = alike ? alike[x & ~1] : 0; if (four && (x & 1 || y & 1)) continue; const S2 = four ? 1 : S1
     const O = (Math.floor(y / ss) * c.w + Math.floor(x / ss)), mat = B.mat[k]; let R = 0, G = 0, Bl = 0
     if (!o.black) {
       let n0 = B.n[k * 3], n1 = B.n[k * 3 + 1], n2 = B.n[k * 3 + 2]; const nl = Math.hypot(n0, n1, n2) || 1; n0 /= nl; n1 /= nl; n2 /= nl; if (n2 < 0 && mat !== LINE) { n0 = -n0; n1 = -n1; n2 = -n2 }

@@ -1,14 +1,16 @@
 /** What a moving body leaves behind for a moment: scraped earth, dust, drops, rings. Only pictures: the world does not know them. Strokes follow the way that made them. */
-import { TAU, clamp, fade, ribbon, type G } from './lib'
+import { TAU, clamp, fade, inPiece, ribbon, type G } from './lib'
 import { ripple } from './water'
-interface Track { p: [number, number][]; t: number; w: number; col: string }
+type Box = [number, number, number, number]
+interface Track { p: [number, number][]; t: number; w: number; col: string; /** so far it reaches */ box: Box }
 interface Wisp { x: number; y: number; vx: number; vy: number; z: number; vz: number; t: number; life: number; size: number; col: string; drop: boolean }
 export function makeTraces(rnd: () => number) {
   const tracks: Track[] = [], wisps: Wisp[] = [], rings: { x: number; y: number; t: number; k: number }[] = []; let open: Track | null = null
+  const round = (r: { x: number; y: number; t: number; k: number }): Box => { const k = r.k * (0.08 + 0.2 * r.t); return [r.x - 104 * k - 2, r.y - 46 * k - 2, r.x + 104 * k + 2, r.y + 46 * k + 2] }
   const EARTH: Record<string, string> = { path: '#8a6a4a', grass: '#3f7a44', tall: '#3f7a44', gravel: '#9a8870', wet: '#dff4f0' }
   return {
     /** The heels scrape: one line for as long as it lasts. */
-    scrape(x: number, y: number, on: string) { if (!open) { open = { p: [], t: 0, w: 1.7, col: EARTH[on] ?? '#dff4f0' }; tracks.push(open); if (tracks.length > 10) tracks.shift() } const l = open.p[open.p.length - 1]; if (!l || Math.hypot(l[0] - x, l[1] - y) > 1.6) open.p.push([x, y]); if (open.p.length > 60) open = null },
+    scrape(x: number, y: number, on: string) { if (!open) { open = { p: [], t: 0, w: 1.7, col: EARTH[on] ?? '#dff4f0', box: [1e9, 1e9, -1e9, -1e9] }; tracks.push(open); if (tracks.length > 10) tracks.shift() } const l = open.p[open.p.length - 1]; if (!l || Math.hypot(l[0] - x, l[1] - y) > 1.6) { open.p.push([x, y]); const b = open.box; b[0] = Math.min(b[0], x - 4); b[1] = Math.min(b[1], y - 5); b[2] = Math.max(b[2], x + 7); b[3] = Math.max(b[3], y + 5) } if (open.p.length > 60) open = null },
     lift() { open = null },
     clear() { tracks.length = wisps.length = rings.length = 0; open = null },
     /** Dust or blades that fly up behind the heels. (vx, vy): px/s on the picture. */
@@ -22,8 +24,10 @@ export function makeTraces(rnd: () => number) {
       for (let i = rings.length - 1; i >= 0; i--) if ((rings[i].t += dt * 1.15) >= 1) rings.splice(i, 1)
     },
     flying: () => wisps.length > 0,
+    /** Where that is what lies on the ground now: it changes from picture to picture. */
+    spots(): Box[] { return [...rings.map(round), ...tracks.filter((q) => q.p.length > 2).map((q) => q.box)] },
     /** Flat on the ground, before anybody stands on it. */
-    under(g: G) { for (const r of rings) { g.save(); g.translate(r.x, r.y); g.scale(r.k, r.k); ripple(g, 0, 0, r.t); g.restore() } for (const q of tracks) if (q.p.length > 2) for (const o of [-1.7, 1.5]) ribbon(g, q.p.map(([x, y], i) => [x + (o > 0 ? 3 : 0), y + o * 0.9 + 0.3 * Math.sin(i * 1.9 + o)]), (u) => q.w * Math.sin(Math.PI * Math.min(1, u * 1.15 + 0.03)) ** 0.6, fade(q.col, 0.62 * clamp(3 - q.t))) },
+    under(g: G) { for (const r of rings) { if (!inPiece(...round(r))) continue; g.save(); g.translate(r.x, r.y); g.scale(r.k, r.k); ripple(g, 0, 0, r.t); g.restore() } for (const q of tracks) if (q.p.length > 2 && inPiece(...q.box)) for (const o of [-1.7, 1.5]) ribbon(g, q.p.map(([x, y], i) => [x + (o > 0 ? 3 : 0), y + o * 0.9 + 0.3 * Math.sin(i * 1.9 + o)]), (u) => q.w * Math.sin(Math.PI * Math.min(1, u * 1.15 + 0.03)) ** 0.6, fade(q.col, 0.62 * clamp(3 - q.t))) },
     over(g: G) { for (const w of wisps) { const a = w.drop ? 0.95 : 0.8 * (1 - w.t / w.life); { const d = w.drop ? 0.045 : 0.09; ribbon(g, [[w.x - w.vx * d, w.y - w.z - (w.vy - w.vz) * d], [w.x - w.vx * d * 0.4, w.y - w.z - (w.vy - w.vz) * d * 0.55], [w.x, w.y - w.z]], (u) => w.size * Math.sin(Math.PI * clamp(u * 0.9 + 0.05)), fade(w.col, a)) } } g.globalAlpha = 1 },
   }
 }

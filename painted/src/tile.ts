@@ -45,12 +45,17 @@ export function* makeStamps(): Generator<void> {
   for (let i = 0; i < 14; i++) q.peb.push(layer(-7, -5, 14, 10, (g) => pebble(g, 0, 0, 1.6 + (i % 7) * 0.62, i, i % 5 === 0 ? 0.1 : 0)))
   T = q
 }
+/** One blade: narrow where it comes out of the ground, broad a little above it, and a tip that the wind lays over. */
+const blade = (g: G, X: number, Y: number, wd: number, l: number, b: number, tx: number, ty: number) => {
+  const h = Math.min(2.6, l * 0.2), d = 0.5; g.beginPath(); g.moveTo(X - wd * 0.32, Y + d); g.quadraticCurveTo(X - wd * 1.02, Y - h * 0.3, X - wd * 0.98 + b * l * 0.012, Y - h); g.quadraticCurveTo(X - wd * 0.8 + b * l * 0.12, Y - l * 0.62, tx, ty); g.quadraticCurveTo(X + wd + b * l * 0.32, Y - l * 0.5, X + wd * 0.98 + b * l * 0.03, Y - h); g.quadraticCurveTo(X + wd * 1.02, Y - h * 0.3, X + wd * 0.32, Y + d); g.quadraticCurveTo(X, Y + d + wd * 0.34, X - wd * 0.32, Y + d); g.closePath() }
+/** How far such a bunch reaches to the left and to the right of its place. */
+export const spread = (h: number, n: number, seed: number, lean: number, wide = 11): [number, number] => { const r = rng(seed * 57 + 3), wd = 0.75 + h * 0.035; let a = 0, b = 0; for (let i = 0; i < n; i++) { const X = (r() - 0.5) * wide; r(); const w = r(), k = r(), to = (lean * (0.75 + 0.5 * k) + (k - 0.5) * 0.3) * h * (0.66 + 0.4 * w); a = Math.min(a, X - wd * 1.1 + Math.min(0, to)); b = Math.max(b, X + wd * 1.1 + Math.max(0, to)) } return [a, b] }
 /** Long blades that bow with the wind: the root dark, the back light. */
 export function blades(g: G, x: number, y: number, h: number, n: number, seed: number, t: number, lean: number, wide = 11, pal = GRASS) {
   const r = rng(seed * 57 + 3), L = Array.from({ length: n }, () => [(r() - 0.5) * wide, r(), r(), r()]).sort((a, b) => a[1] - b[1])
   for (const [dx, v, w, k] of L) {
     const l = h * (0.66 + 0.4 * w), b = lean * (0.75 + 0.5 * k) + (k - 0.5) * 0.3, X = x + dx, Y = y - 1.6 + v * 2.4, tx = X + b * l, ty = Y - l * (1 - 0.3 * Math.min(1.2, b * b)), wd = 0.75 + h * 0.035
-    g.beginPath(); g.moveTo(X - wd, Y); g.quadraticCurveTo(X - wd * 0.8 + b * l * 0.12, Y - l * 0.62, tx, ty); g.quadraticCurveTo(X + wd + b * l * 0.32, Y - l * 0.5, X + wd, Y); g.closePath()
+    blade(g, X, Y, wd, l, b, tx, ty)
     const q = clamp(t - 0.16 + 0.3 * v + (k > 0.8 ? 0.12 : 0)); g.fillStyle = ramp(pal, q); g.fill()
     if (closely()) { g.lineCap = 'round'; g.lineWidth = 0.2; g.strokeStyle = ramp(pal, clamp(q + 0.13)); g.beginPath(); g.moveTo(X - wd * 0.2, Y - l * 0.12); g.quadraticCurveTo(X - wd * 0.35 + b * l * 0.2, Y - l * 0.58, tx - b * l * 0.05, ty + l * 0.06); g.stroke(); g.lineWidth = 0.14; g.strokeStyle = ramp(pal, clamp(q - 0.12)); g.beginPath(); g.moveTo(X + wd * 0.5, Y - 0.4); g.quadraticCurveTo(X + wd * 0.5 + b * l * 0.27, Y - l * 0.5, tx - b * l * 0.08, ty + l * 0.1); g.stroke() }
   }
@@ -111,12 +116,14 @@ export function* landPixels(x0: number, y0: number, a: number, n: number, px: Ui
           }
         } else {
           // The bank: worn earth and sand, then grass again. Damp where the water licks it.
-          const s = vn(x / 13, y / 11, 7), band = 9.4 * sm(0.36, 0.86, s) - 0.4; if (w > -band) { const e = clamp(0.44 + t * 0.44 + b * 1.1 - 0.3 * sm(-2.6, -0.2, w) + (fine ? 0.12 * grain1(x, y, 0.8) : 0)); col = blend(col, earth[(e * 255) | 0], sm(-band, -band + 1.6, w + b * 6)) }
+          const s = vn(x / 13, y / 11, 7), band = 9.4 * sm(0.36, 0.86, s) - 0.4; if (w > -band) { const e = clamp(0.44 + t * 0.44 + b * 1.1 - 0.3 * sm(-2.6, -0.2, w) + (fine ? 0.12 * grain1(x, y, 0.8) : 0)); col = blend(col, earth[(e * 255) | 0], sm(-band, -band + (fine ? 0.4 : 1.6), w + b * 6 + (fine ? (vn(x / 0.6, y / 1.6, 5) - 0.5) * 2 : 0))) }
         }
       } else {
         // Trodden earth: its edge is frayed by blades, its middle worn light, with no strokes across it.
         const k = wayD(x, y) + (vn(x / 24, y / 18, 1) - 0.5) * 7 + (vn(x / 4.6, y / 5, 3) - 0.5) * 3.4 + (vn(x / 1.5, y / 2.6, 6) - 0.5) * 3
-        if (k < 10) { const e = clamp(0.43 + t * 0.46 + b * 0.42 + 0.08 * sm(5, 0, k) + (vn(x / 9, y / 7, 5) - 0.5) * 0.2 + (vn(x / 2.7, y / 2.2, 2) - 0.5) * 0.1 + (fine ? 0.13 * grain1(x, y, 0.7) + 0.09 * grain1(x + 31, y + 17, 1.5) + (vn(x * 1.7, y * 2.3, 1) - 0.5) * 0.1 : 0)); col = blend(col, earth[(e * 255) | 0], sm(9.6, 6.2, k) * 0.94) }
+        // From near one sees the blades that fray it, each for itself, where there was a soft edge.
+        const edge = fine ? 1 - sm(7.6, 8.2, k + (vn(x / 0.7 + y * 0.35, y / 2.3, 5) - 0.5) * 1.9 + (vn(x / 0.33, y / 1.3, 2) - 0.5) * 0.7) : sm(9.6, 6.2, k)
+        if (k < 10) { const e = clamp(0.43 + t * 0.46 + b * 0.42 + 0.08 * sm(5, 0, k) + (vn(x / 9, y / 7, 5) - 0.5) * 0.2 + (vn(x / 2.7, y / 2.2, 2) - 0.5) * 0.1 + (fine ? 0.13 * grain1(x, y, 0.7) + 0.09 * grain1(x + 31, y + 17, 1.5) + (vn(x * 1.7, y * 2.3, 1) - 0.5) * 0.1 : 0)); col = blend(col, earth[(e * 255) | 0], edge * 0.94) }
       }
       if (y < 110) col = blend(col, H1, 0.5 * sm(110, -30, y))
       px[j * n + i] = col

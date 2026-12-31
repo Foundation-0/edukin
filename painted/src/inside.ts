@@ -2,7 +2,7 @@
 import { A, G, TAU, blend, cell, ribbon, clamp, curve, fade, glow, layer, lerp, lin, Pic, poly, rng, sm, trace, vn, word, words } from './lib'
 import { BN, PX, TILE, brush, crystal, grain1, hairs, pebble } from './tile'
 import { block, stone, type Body, type Wall } from './rock'
-import { FLOOR as SING, stillGems } from './gems'
+import { FLOOR as SING, STANDS, stillGems } from './gems'
 import { paintArt, ART } from './wallart'
 import { ARCH, stillArch } from './arch'
 export const IW = 640, IH = 576
@@ -74,10 +74,10 @@ export function* caveHands(x0: number, y0: number, a: number, n: number, c: HTML
   yield
 }
 /** Few, large, cut: each stand is three or four crystals of one kind. x, y, kind, size. */
-export const stands = [[196, 424, 1, 0.94, 0], [140, 474, 3, 0.7, 3], [250, 528, 0, 0.5, 2]] as const
+export const stands = STANDS
 const HUE = ['#4fd0d4', '#9a7cf0', '#f0849c', '#f0b850']
 /** Each group has grown in its own way. */
-const SHAPES = [
+export const SHAPES = [
   [[-17, -3, 50, 17, -0.42], [18, -2, 56, 17, 0.36], [0, 0, 92, 25, 0.05], [-9, 5, 27, 11, -0.2], [15, 6, 22, 10, 0.5]],
   [[-26, 0, 36, 12, -0.85], [-13, -2, 54, 15, -0.42], [26, 0, 44, 13, 0.62], [7, -2, 72, 19, 0.14], [-2, 5, 22, 9, -0.12], [32, 5, 16, 7, 0.95]],
   [[13, 2, 34, 12, 0.74], [-4, 0, 76, 21, 0.3], [-13, 4, 20, 9, -0.35]],
@@ -88,15 +88,28 @@ export const GROWN = [[166, 262, 1.15, 0, 0.5, 3], [210, 52, 2.9, 2, 0.62, 1], [
 /** Far in, on the dark wall, someone has painted long ago with red earth: three that walk one behind the other, toward a turning sun. */
 export const PICTURE = [566, 327] as const
 const turns = (n = 90) => Array.from({ length: n }, (_, i) => { const a = (i / (n - 1)) * TAU * 2.6, q = 1.5 * Math.exp(0.135 * a); return [PICTURE[0] + 24 + Math.cos(a) * q, PICTURE[1] - 22 + Math.sin(a) * q] })
+type Dab = (p: number[][], w: number | ((t: number) => number), a?: number) => void
+/** One with a hat, one with long ears, one that is broad. */
+const beast = (dab: Dab, i: number) => { const [x, y] = PICTURE
+  if (i === 0) { dab([[x - 6, y + 2], [x - 6, y - 7], [x - 5.4, y - 12]], (t) => 4 - 2 * t); dab([[x - 11, y - 14.6], [x - 5.6, y - 16], [x, y - 14.6]], 2.4); dab([[x - 8, y + 9], [x - 7, y + 4], [x - 6, y + 1]], 1.8); dab([[x - 2, y + 9], [x - 4, y + 5], [x - 6, y + 1]], 1.8); dab([[x - 6, y - 6], [x - 1, y - 8], [x + 3, y - 12]], 1.6) }
+  if (i === 1) { dab([[x - 28, y + 4], [x - 22, y + 2], [x - 17, y - 1]], (t) => 7 - 3 * t); dab([[x - 17, y - 2], [x - 20, y - 9], [x - 24, y - 12]], 1.9); dab([[x - 16, y - 2], [x - 17, y - 9], [x - 19, y - 14]], 1.9); dab([[x - 26, y + 9], [x - 25, y + 5], [x - 25, y + 3]], 1.6); dab([[x - 18, y + 9], [x - 18, y + 4], [x - 18, y + 2]], 1.6) }
+  if (i === 2) { dab([[x - 47, y + 4], [x - 41, y + 1], [x - 36, y + 4]], 7); dab([[x - 48, y + 9], [x - 46, y + 6], [x - 44, y + 4]], 1.8); dab([[x - 34, y + 9], [x - 36, y + 6], [x - 38, y + 4]], 1.8); dab([[x - 45, y - 3], [x - 44, y - 1], [x - 43, y]], 2.6); dab([[x - 38, y - 3], [x - 38, y - 1], [x - 38, y]], 2.6) } }
 export function picture(g: G) {
   const [x, y] = PICTURE, c = '#b5684c', r = rng(5), dab = (p: number[][], w: number | ((t: number) => number), a = 0.8) => { ribbon(g, curve(p, false, 5), w, fade(c, a)); ribbon(g, curve(p.map(([u, v]) => [u + 0.5, v + 0.4]), false, 5), typeof w === 'number' ? w * 0.5 : (t) => w(t) * 0.5, fade('#e79a68', a * 0.6)) }
   dab(turns(40).concat([]), 1.5, 0.75); for (let i = 0; i < 9; i++) { const a = (i / 9) * TAU + 0.2; dab([[x + 24 + Math.cos(a) * 17, y - 22 + Math.sin(a) * 17], [x + 24 + Math.cos(a) * 20, y - 22 + Math.sin(a) * 20], [x + 24 + Math.cos(a) * 23, y - 22 + Math.sin(a) * 23]], 1.7) }
-  // One with a hat, one with long ears, one that is broad.
-  dab([[x - 6, y + 2], [x - 6, y - 7], [x - 5.4, y - 12]], (t) => 4 - 2 * t); dab([[x - 11, y - 14.6], [x - 5.6, y - 16], [x, y - 14.6]], 2.4); dab([[x - 8, y + 9], [x - 7, y + 4], [x - 6, y + 1]], 1.8); dab([[x - 2, y + 9], [x - 4, y + 5], [x - 6, y + 1]], 1.8); dab([[x - 6, y - 6], [x - 1, y - 8], [x + 3, y - 12]], 1.6)
-  dab([[x - 28, y + 4], [x - 22, y + 2], [x - 17, y - 1]], (t) => 7 - 3 * t); dab([[x - 17, y - 2], [x - 20, y - 9], [x - 24, y - 12]], 1.9); dab([[x - 16, y - 2], [x - 17, y - 9], [x - 19, y - 14]], 1.9); dab([[x - 26, y + 9], [x - 25, y + 5], [x - 25, y + 3]], 1.6); dab([[x - 18, y + 9], [x - 18, y + 4], [x - 18, y + 2]], 1.6)
-  dab([[x - 47, y + 4], [x - 41, y + 1], [x - 36, y + 4]], 7); dab([[x - 48, y + 9], [x - 46, y + 6], [x - 44, y + 4]], 1.8); dab([[x - 34, y + 9], [x - 36, y + 6], [x - 38, y + 4]], 1.8); dab([[x - 45, y - 3], [x - 44, y - 1], [x - 43, y]], 2.6); dab([[x - 38, y - 3], [x - 38, y - 1], [x - 38, y]], 2.6)
+  for (let i = 0; i < 3; i++) beast(dab, i)
   for (let i = 0; i < 16; i++) { g.fillStyle = fade(c, 0.5); g.beginPath(); g.arc(x - 50 + r() * 100, y - 40 + r() * 54, 0.4 + r() * 0.6, 0, TAU); g.fill() }
 }
+/** A hand on the wall. The Sun turns once, quickly and bright; the three light up one after the other, from the last to the first, and hop. `t`: s since then. */
+export const stirs = (g: G, part: number, t: number, still: boolean) => { if (t > 2.6 || t < 0) return; const [x, y] = PICTURE, out = 1 - sm(1.5, 2.6, t); g.save(); g.globalCompositeOperation = 'screen'
+  if (part === 2) { const L = turns(), n = L.length - 1, u = still ? 1 : clamp(t / 1.1), P = L.slice(0, Math.max(4, Math.ceil(n * u))); glow(g, x + 24, y - 22, 30, 30, '#ff9d4a', 0.7 * u * out); ribbon(g, P, 6, fade('#ff9d4a', 0.4 * out)); ribbon(g, P, 2.1, fade('#ffe9b8', out)); for (let i = 0; i < 9; i++) { const v = still ? 1 : clamp((t - 0.35 - i * 0.09) / 0.3), a = (i / 9) * TAU + 0.2 + (still ? 0 : 0.7 * sm(0.3, 1.8, t)), k = 17 + 3 * v; if (v > 0) ribbon(g, [[x + 24 + Math.cos(a) * k, y - 22 + Math.sin(a) * k], [x + 24 + Math.cos(a) * (k + 4 * v), y - 22 + Math.sin(a) * (k + 4 * v)], [x + 24 + Math.cos(a) * (k + 8 * v), y - 22 + Math.sin(a) * (k + 8 * v)]], 2.2, fade('#ffe2a0', v * out)) } }
+  else if (part === 1) for (let i = 0; i < 3; i++) { const v = t - 0.16 - (2 - i) * 0.34, a = clamp(v / 0.12) * out; if (a <= 0) continue; g.save(); g.translate(0, still || v > 0.44 ? 0 : -5.5 * Math.sin((Math.PI * v) / 0.44)); glow(g, x - [6, 22, 41][i], y - 2, 15, 15, '#ff8a4a', 0.5 * a); beast((p, w) => { ribbon(g, curve(p, false, 5), w, fade('#ffb06a', 0.95 * a)); ribbon(g, curve(p, false, 5), typeof w === 'number' ? w * 0.45 : (k) => w(k) * 0.45, fade('#fff0c8', 0.9 * a)) }, i); g.restore() }
+  g.restore() }
+/** Light goes up in one group of the big crystals, a piece after the other, the highest last. `t`: s since a hand was on it. */
+export const chimes = (g: G, i: number, t: number, still: boolean) => { if (t > 3) return; const [X, Y, kind, s, f] = stands[i], out = 1 - sm(1.7, 3, t); g.save(); g.translate(X, Y); g.scale(s, s); g.globalCompositeOperation = 'screen'
+  rings(f).forEach(([x, y, h, w, l], j) => { const v = still ? 1 : clamp((t - j * 0.17) / 0.4); if (v <= 0) return; const e = 1 - (1 - v) ** 2, at = (u: number) => [x + Math.sin(l) * h * u, y - Math.cos(l) * h * u], P = [0.06, 0.3, 0.55, 0.75, 0.95].map((u) => at(u * e)), [a, b] = at(0.9 * e); ribbon(g, P, w * 0.62, fade(HUE[kind], 0.42 * out)); ribbon(g, P, (k) => w * 0.24 * (0.4 + 0.6 * k), fade('#ffffff', 0.8 * out)); if (v < 1 || out > 0.6) glow(g, a, b, 10, 10, '#ffffff', 0.75 * out) }); g.restore() }
+/** Its pieces, the small ones first: so high is each of them, and so it sounds. */
+export const rings = (f: number) => [...SHAPES[f]].sort((a, b) => a[2] - b[2])
 /** When the child comes near, light runs along the turning line, from the middle outward. */
 export const wakes = (g: G, a: number, t: number, still: boolean) => { if (a < 0.02) return; const L = turns(), n = L.length - 1, f = still ? n : Math.min(n, ((t % 7) / 3.6) * n), P = L.slice(Math.max(0, (still ? 0 : f - n * 0.7) | 0), (f | 0) + 1), e = still ? 1 : clamp((7 - (t % 7)) / 2.4); g.globalCompositeOperation = 'screen'; if (P.length > 3) { ribbon(g, P, (v) => 5 * Math.sin(Math.PI * clamp(0.06 + v * 0.9)), fade('#ff9d4a', 0.3 * a * e)); ribbon(g, P, (v) => 1.7 * Math.sin(Math.PI * clamp(0.06 + v * 0.9)), fade('#ffe2a0', 0.95 * a * e)) } g.globalCompositeOperation = 'source-over' }
 export let gems: { pic: Pic; halo: Pic; kind: number }[] = []

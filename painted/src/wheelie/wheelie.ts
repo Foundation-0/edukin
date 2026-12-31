@@ -3,7 +3,7 @@
 import { CLIPS, SAIL, SHEETS, SPOTS, TABLE, WIDE } from './table'
 import { FULL, M, STEP, SUN, type Track, type Wheel, brake, follow, leap, near, newWheel, push, rest, step, track } from './wheel'
 import { LEAN, SWAY } from './ways'
-import { lay, tuft, type Pic } from '../lib'
+import { brushes, lay, tuft, type Pic } from '../lib'
 
 export type Act = 'look' | 'think' | 'give' | 'take' | 'point' | 'wave' | 'sail' | 'joy' | 'leap' | 'walk' | 'stop' | 'bow' | 'steps' | 'doze'
 /** One of its steps, when it walks something out: just as long as one of his. */
@@ -14,7 +14,7 @@ export interface Wish {
   /** a place or a whole way; near by it walks, farther it rolls */ go?: Place | Place[]; by?: 'walk' | 'roll'
   act?: Act; /** whom or what the act is meant for */ at?: { x: number; y: number }; gift?: Gift | null; /** with 'steps': so many, each PACE long, toward the side on which `at` is */ n?: number
 }
-export interface Light { /** 0 day, 1 evening */ eve?: number; /** for people who get ill from things that move: the lines of light stand still */ calm?: boolean; /** no shadow, the page draws its own */ bare?: boolean; /** for shine: paints, in world px, whoever stands before it. Their shapes are cut out of its glow. */ front?: (g: CanvasRenderingContext2D) => void; /** the page itself paints the present while it goes from hand to hand (see handing) */ hands?: boolean }
+export interface Light { /** 0 day, 1 evening */ eve?: number; /** for people who get ill from things that move: the lines of light stand still */ calm?: boolean; /** no shadow, the page draws its own */ bare?: boolean; /** what shines of it is laid on later, with `lit` */ later?: boolean; /** without the edge that the low Sun lights: for the slowest phones, where nobody has one */ plain?: boolean; /** how many points a step of the world has on the canvas, when that is fewer than usual */ fine?: number; /** for shine, that reaches over a piece of the picture: what paints, in world px, whoever stands before it there; null: nobody. Their shapes are cut out of its glow. */ front?: (at: [number, number, number, number]) => ((g: CanvasRenderingContext2D) => void) | null; /** the page itself paints the present while it goes from hand to hand (see handing) */ hands?: boolean }
 
 const A = 2, TAU = Math.PI * 2, TICK = 1 / 120, PASS = 0.35, UNIT = 0.73, RO = 35.6, RM = 33, EDGE = 36.7, PITCH = 0.24, SP = Math.sin(PITCH), CP = Math.cos(PITCH), KICKPX = (26 * UNIT) / 3, UP = 12 * UNIT * CP
 const NS = SPOTS.length, S1 = 8 + NS * 2 /* where the numbers after the places begin */
@@ -64,9 +64,9 @@ export function makeWheelie(cut: CanvasImageSource[], o: { x?: number; y?: numbe
   const w = {
     x: q.x, y: q.y, /** height above the ground */ z: 0, /** stand, look, think, give, point, wave, sail, walk, leap, joy; on a trip fold, wheel, fold */ mode: 'stand', /** what has just happened: there, offer, taken, thought, open, landed, joy. Empty again after the next update. */ news: [] as string[],
     /** the picture of now, and whether it is mirrored */ f: 0, mir: false, /** where it looks, in sixteenths of a turn: 0 to us, 4 right, 8 away, 12 left */ face: 2, gift: (null as Gift | null), /** how strongly the Sun shines on it, 0 to 1: tell it in every picture (1 open noon, 0.15 evening, 0.1 to 0.3 in shade) */ sunny: 1, /** from which side the light comes: -1 left, 1 right. It turns its sail there */ sunAt: -1, /** if the ground is not flat: how much it rises at a place to the right and to us, m per m */ slope: null as null | ((x: number, y: number) => [number, number]), wheel: q, busy: false,
-    /** still an old ring; how hard the wind pushes at it, 0 to 1 */ ring: !!o.ring, breeze: 0, /** somebody stands before it: it does not take the next step */ hold: false, /** so near that it stops in the middle of one */ close: false, /** the ring gets up */ wake: () => { up = true }, /** and opens an eye for two seconds */ peek: () => { if (w.ring && eyeT < 0) eyeT = 0 }, peeking: () => eyeT >= 0, /** how far the ring has come up out of the grass, 0 to 1 */ rise: 0, /** it is folded, leans, and sleeps with one eye nearly shut; nod(s): that eye opens for s seconds */ dozing: false, nod: (s: number) => { nodT = s },
+    /** still an old ring; how hard the wind pushes at it, 0 to 1 */ ring: !!o.ring, breeze: 0, /** somebody stands before it: it does not take the next step */ hold: false, /** so near that it stops in the middle of one */ close: false, /** the ring gets up */ wake: () => { up = true }, /** and opens an eye for two seconds */ peek: () => { if (w.ring && eyeT < 0) eyeT = 0 }, peeking: () => eyeT >= 0, /** the lid is down for a moment */ shut: () => blink < 0, /** how far the ring has come up out of the grass, 0 to 1 */ rise: 0, /** it is folded, leans, and sleeps with one eye nearly shut; nod(s): that eye opens for s seconds */ dozing: false, nod: (s: number) => { nodT = s },
     /** where it will be when it has gone on so many px; the last place if that is nearer */ ahead: (px: number) => { if (!live || !onWay) return { x: w.x + Math.sin(q.head) * Math.min(px, 6), y: w.y + Math.cos(q.head) * Math.min(px, 6) }; const i = Math.min(onWay.x.length - 1, onWay.i + Math.round(px / onWay.d)); return { x: onWay.x[i], y: onWay.y[i] } },
-    update, /** somebody else moves it: see there */ pose, draw, body, shine, shadow, /** the present was taken. to: where the hands are that take it (a place, or a function that knows it at any time) */ taken: (to?: Spot | (() => Spot)) => { took = true; goal = to ?? null }, /** while the present goes from its hand to the other: how far it is (0 to 1) and where */ handing,
+    update, /** somebody else moves it: see there */ pose, draw, body, shine, /** see `later` */ lit: lit1, shadow, /** the present was taken. to: where the hands are that take it (a place, or a function that knows it at any time) */ taken: (to?: Spot | (() => Spot)) => { took = true; goal = to ?? null }, /** while the present goes from its hand to the other: how far it is (0 to 1) and where */ handing,
     /** 0..1 */ charge: () => q.store / FULL, /** W into the seed (plus) or out of it; what only keeps its lamps on does not count */ power: () => (live || w.mode === 'sail' ? (Math.abs(q.power) < 12 && w.mode !== 'sail' ? 0 : Math.abs(q.power) < 3.2 ? 0 : q.power) : 0), speed: () => (live ? q.v * M : 0),
     /** the present alone, its foot at 0,0: for the one who has it now */ paintGift, /** how high its rim is painted now, px; how many dashes run in the sail (for tests) */ tall: () => { const f = frames[w.f].ring, m = warp() ?? [1, 0, 0, 1], y = m[1] * f[4] + m[3] * f[5], z = m[1] * f[6] + m[3] * f[7], x = m[1] * f[2] + m[3] * f[3]; return (2 * EDGE * Math.hypot(y, z) + 6 * Math.abs(x) * 0.6) / A }, dashes: () => dashes.length, trail: () => trail, eye: () => out('eye'), hand: () => out(carry()), core: () => out('core'), top: () => ({ x: w.x, y: w.y - w.z + frames[w.f].y / A }), hit,
   }
@@ -253,13 +253,16 @@ export function makeWheelie(cut: CanvasImageSource[], o: { x?: number; y?: numbe
   /** The hand that carries: always the one that we can see beside or in the rim. Going away from us that is the right one, held out. */
   const carry = () => { const i = i0(w.face); return (live || w.mode === 'fold' || w.mode === 'leap' ? i < 2 || i > 3.6 : i > 4.6) ? 'haR' : 'haL' }
   const snap = (v: number) => (live ? v : Math.round(v * A) / A)
-  let ringC: HTMLCanvasElement | null = null, ringOf = -1
+  let ringC: HTMLCanvasElement | null = null, ringOf = -1, ringK = 1
+  /** The finer picture of it that is there already, and how fine it is. */
+  const sharp = (asks: boolean) => { for (const a of asks ? [4] : [4, 2.4]) { const q = brushes.whole?.(finer(w.f), a, asks); if (q) return q } return null }
   const open = () => (eyeT < 0 ? 0 : sm(0, 0.16, eyeT) * (1 - sm(2, 2.18, eyeT)))
   const slit = () => (w.dozing && nodT <= 0) || (w.ring && w.rise > 0 && w.rise < 0.66)
   /** As long as nobody knows what it is: the rim, a little weathered; what hangs in it is only a dark place in the grass. */
   function asRing(g: G, x: number, y: number) {
     const f = frames[w.f], [ox, oy, , , yx, yy, zx, zy] = f.ring, W = f.w, H = f.h
-    if (ringOf !== w.f || !ringC) { ringOf = w.f; ringC ??= pic(248, 284, () => {}); const c = ringC.getContext('2d')!; c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'source-over'; c.clearRect(0, 0, 248, 284); c.drawImage(cut[w.f], 0, 0)
+    const fine = sharp(true), k = fine?.a ?? 1
+    if (ringOf !== w.f || ringK !== k || !ringC) { ringOf = w.f; ringK = k; const RW = Math.max(248, Math.ceil(W * k)), RH = Math.max(284, Math.ceil(H * k)); if (!ringC || ringC.width !== RW || ringC.height !== RH) ringC = pic(RW, RH, () => {}); const c = ringC.getContext('2d')!; c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'source-over'; c.clearRect(0, 0, RW, RH); if (fine) c.drawImage(fine.c, -1, -1); else c.drawImage(cut[w.f], 0, 0); c.setTransform(k, 0, 0, k, 0, 0)
       const round = (r: number) => { for (let k = 0; k <= 40; k++) { const a = (k / 40) * TAU, u = Math.cos(a) * r, v = Math.sin(a) * r; c.lineTo(ox + yx * u + zx * v - f.x, oy + yy * u + zy * v - f.y) } c.closePath() }
       // What hangs in it is overgrown: blades from below, lighter at the top where the Sun is.
       c.globalCompositeOperation = 'source-atop'; const v = c.createLinearGradient(0, 0, 0, H); v.addColorStop(0, 'rgba(216,206,158,.45)'); v.addColorStop(0.55, 'rgba(160,170,112,.5)'); v.addColorStop(1, 'rgba(62,110,66,.75)'); c.fillStyle = v; c.fillRect(0, 0, W, H)
@@ -267,15 +270,15 @@ export function makeWheelie(cut: CanvasImageSource[], o: { x?: number; y?: numbe
       for (let k = 0; k < 11; k++) for (let n = 0; n < 5; n++) { const t = k / 10; tuft(c, (n + 0.5 + ((k * 7) % 5) * 0.18 - 0.3) * (W / 5), H * (0.16 + 0.92 * t), 30, 6, k * 9 + n, t < 0.45 ? ['#4f9340', '#83b944', '#cbe066'] : ['#1f5a3a', '#3f8f3f', '#8fc24b'], 0.12, 1.2) } c.restore() }
     const up = w.rise; g.save(); place(g, x, y + 5 * (1 - sm(0, 0.45, up)))
     if (up > 0) { // Under it is the thing itself. The green slides off from above, and falls.
-      lay(g, finer(w.f), 0, 0); joints(g); lid(g); for (const l of lines({})) drop(g, l); const n = 8, u = sm(0.12, 0.8, up) * (n + 2); for (let i = 0; i < n; i++) { const a = clamp(i + 2 - u), y0 = Math.round((H * i) / n), h = Math.round((H * (i + 1)) / n) - y0; if (a > 0.01) { g.globalAlpha = a; g.drawImage(ringC, 0, y0, W, h, f.x, f.y + y0, W, h) } } g.globalAlpha = 1
+      lay(g, finer(w.f), 0, 0); joints(g); lid(g); for (const l of lines({})) drop(g, l); const n = 8, u = sm(0.12, 0.8, up) * (n + 2); for (let i = 0; i < n; i++) { const a = clamp(i + 2 - u), y0 = Math.round((H * i) / n), h = Math.round((H * (i + 1)) / n) - y0; if (a > 0.01) { g.globalAlpha = a; g.drawImage(ringC, 0, y0 * k, W * k, h * k, f.x, f.y + y0, W, h) } } g.globalAlpha = 1
       for (let i = 0; i < 26; i++) { const b = 0.12 + 0.55 * ((i * 0.618) % 1), t = (up - b) * 1.5; if (t < 0 || t > 0.62) continue; const a = ((i * 0.37) % 1) * TAU, X = Math.cos(a) * W * 0.36, Y = f.y + H / 2 + Math.sin(a) * H * 0.42 + 520 * t * t; g.fillStyle = ['#4f9340', '#83b944', '#6d4a34', '#2f6a3a'][i % 4]; g.globalAlpha = clamp((0.62 - t) * 5); g.save(); g.translate(X, Math.min(Y, 2)); g.rotate(a + t * 9); g.fillRect(-3.4, -1.1, 6.8, 2.2); g.restore() } g.restore(); return }
-    g.drawImage(ringC, 0, 0, W, H, f.x, f.y, W, H); const e = open()
+    g.drawImage(ringC, 0, 0, W * k, H * k, f.x, f.y, W, H); const e = open()
     if (e > 0.02) { const [a, b, c, d] = f.eye, p = spot('eye'); g.save(); g.transform(a, b, c, d, p[0], p[1]); g.scale(1.3, 1.3); g.fillStyle = '#0f1a2c'; g.beginPath(); g.ellipse(0, 0, 6.2, 6.2 * Math.max(0.12, e), 0, 0, TAU); g.fill(); g.save(); g.clip(); g.fillStyle = '#49d6dc'; g.beginPath(); g.arc(0, 0, 4.8, 0, TAU); g.fill(); g.fillStyle = '#0f1a2c'; g.beginPath(); g.arc(0, 0, 3, 0, TAU); g.fill(); g.fillStyle = '#d8ffff'; g.beginPath(); g.arc(0, 0, 1.6, 0, TAU); g.fill(); g.restore(); g.restore() }
     g.restore()
   }
   /** The picture of it as it is now. When the eye is near, the finer brush paints it once more, from the same plates (near/, closer.ts). */
   const LOOPS = CLIPS.map(([, , a, ms, loop]) => ({ a, b: a + ms.length, loop: !!loop, ms }))
-  const nearer = new Map<number, Pic>(), finer = (n: number): Pic => { let p = nearer.get(n); if (!p) { const f = frames[n]; nearer.set(n, (p = { c: cut[n] as HTMLCanvasElement, x: f.x, y: f.y, w: f.w, h: f.h, s: 1.5, most: 2.4, id: `wheel:${n}:0`, fn: () => undefined, /* What goes round and round is finer all together or not at all, or it would flicker; and what is only passed through is never looked at for so long. */ round: () => { const c = LOOPS.find((c) => n >= c.a && n < c.b); return !c || (n < c.b - 1 && c.ms[n - c.a] < 200) ? null : c.loop ? c.ms.map((_, i) => finer(c.a + i)) : [finer(n)] } })) } return p }
+  const nearer = new Map<number, Pic>(), finer = (n: number): Pic => { let p = nearer.get(n); if (!p) { const f = frames[n]; nearer.set(n, (p = { c: cut[n] as HTMLCanvasElement, x: f.x, y: f.y, w: f.w, h: f.h, s: 1.5, most: 2.4, best: 4, id: `wheel:${n}:0`, fn: () => undefined, /* What goes round and round is finer all together or not at all, or it would flicker; and what is only passed through is never looked at for so long. */ round: () => { const c = LOOPS.find((c) => n >= c.a && n < c.b); return !c || (n < c.b - 1 && c.ms[n - c.a] < 200 && stood < 40) ? null : c.loop && !held ? c.ms.map((_, i) => finer(c.a + i)) : [finer(n)] } })) } return p }
   /** An eye that is shut: a dark place, and a thin line of its colour. */
   const lid = (g: G) => { if (!((blink < 0 || slit()) && seen('eye') && think < 0)) return; const f = frames[w.f], [a, b, c, d] = f.eye, p = spot('eye'); g.save(); g.transform(a, b, c, d, p[0], p[1]); g.fillStyle = '#121a30'; g.beginPath(); g.arc(0, 0, 5.3, 0, TAU); g.fill(); g.fillStyle = '#7fe9ea'; g.beginPath(); g.ellipse(0, -0.6, 4.6, 0.8, 0, 0, TAU); g.fill(); g.restore() }
   function body(g: G, x: number, y: number, light: Light = {}) {
@@ -285,14 +288,14 @@ export function makeWheelie(cut: CanvasImageSource[], o: { x?: number; y?: numbe
     const has = !!w.gift && !pass, h = carry(), before = seen(h), gift = () => { const p = out(h), s = w.mode === 'give' ? 1 : 0.86; g.save(); g.translate(p.x + x - w.x, p.y + y - w.y + (w.mode === 'give' ? 0.5 : 4)); g.scale(s, s); paintGift(g, w.gift!); g.restore() }
     if (has && !before) gift()
     g.save(); g.imageSmoothingEnabled = true; place(g, x, y); lay(g, finer(w.f), 0, 0)
-    if (e > 0.02) edge(g, e); joints(g); for (const l of lines(light)) drop(g, l)
+    if (e > 0.02 && !light.plain) edge(g, e); joints(g); for (const l of lines(light)) drop(g, l)
     lid(g)
     g.restore(); if (has && before) gift()
     const o = light.hands ? null : handing(); if (o) { g.save(); g.translate(o.x + x - w.x, o.y + y - w.y + 0.5); paintGift(g, o.gift); g.restore() }
   }
-  let rimKey = -1
+  let rimKey = '', drawnF = -1, stood = 0
   /** The low Sun, from the right, lights the edge of it that looks there. It is part of the body: grass that stands before it covers this too. */
-  function edge(g: G, e: number) { const f = frames[w.f], key = w.f * 2 + (w.mir ? 1 : 0), d = w.mir ? 2 : -2; if (key !== rimKey) { rimKey = key; rimG.globalCompositeOperation = 'source-over'; rimG.clearRect(0, 0, 248, 284); rimG.drawImage(cut[w.f], 2, 2); rimG.globalCompositeOperation = 'destination-out'; rimG.drawImage(cut[w.f], 2 + d, 3.5); rimG.globalCompositeOperation = 'source-in'; rimG.fillStyle = '#ffdb9c'; rimG.fillRect(0, 0, 248, 284) } g.globalAlpha = 0.9 * e; g.drawImage(rimC, 0, 0, f.w + 4, f.h + 4, f.x - 2, f.y - 2, f.w + 4, f.h + 4); g.globalAlpha = 1 }
+  function edge(g: G, e: number) { const f = frames[w.f], fine = sharp(false), k = fine?.a ?? 1, key = `${w.f}${w.mir}${k}`, d = w.mir ? 2 : -2; if (key !== rimKey) { rimKey = key; const RW = Math.max(248, Math.ceil((f.w + 4) * k)), RH = Math.max(284, Math.ceil((f.h + 4) * k)), one = (x: number, y: number) => rimG.drawImage(fine?.c ?? cut[w.f], x * k - (fine ? 1 : 0), y * k - (fine ? 1 : 0)); if (rimC.width !== RW || rimC.height !== RH) { rimC.width = RW; rimC.height = RH } rimG.globalCompositeOperation = 'source-over'; rimG.clearRect(0, 0, RW, RH); one(2, 2); rimG.globalCompositeOperation = 'destination-out'; /* From near the light on his edge is thinner, and runs out softly toward him. */ if (fine) { rimG.globalAlpha = 0.45; for (const v of [0.3, 0.45, 0.6]) one(2 + d * v, 2 + 1.5 * v); rimG.globalAlpha = 1 } else one(2 + d, 3.5); rimG.globalCompositeOperation = 'source-in'; rimG.fillStyle = '#ffdb9c'; rimG.fillRect(0, 0, RW, RH) } g.globalAlpha = 0.9 * e; g.drawImage(rimC, 0, 0, (f.w + 4) * k, (f.h + 4) * k, f.x - 2, f.y - 2, f.w + 4, f.h + 4); g.globalAlpha = 1 }
 
   // ---------- the lines of light. They lie on the body: each knows its way in places of the picture, and where a head, an arm or a leaf covers it, it is not seen.
   interface Line { P: P3[]; /** how far, 0 to 1 */ u: number; len: number; wd: number; gold: boolean; a: number }
@@ -323,20 +326,34 @@ export function makeWheelie(cut: CanvasImageSource[], o: { x?: number; y?: numbe
   /** What shines by itself, after the evening has gone over all: the eye, the seed, the bright point of the rim, and a soft light round every dash. It is mixed on a small picture of its own; from that the shapes of all who stand before it are taken away. */
   function shine(g: G, x: number, y: number, light: Light = {}) {
     const f = frames[w.f], e = clamp(light.eve ?? 0), n = 0.3 + 0.7 * e, ch = q.store / FULL; x = snap(x); y = snap(y); const X0 = Math.floor(x) - LX / A, Y0 = Math.floor(y - w.z) - LY / A
-    lit.setTransform(1, 0, 0, 1, 0, 0); lit.globalAlpha = 1; lit.globalCompositeOperation = 'source-over'; lit.clearRect(0, 0, LX * 2, 340); lit.save(); lit.setTransform(A, 0, 0, A, -X0 * A, -Y0 * A); place(lit, x, y); lit.globalCompositeOperation = 'lighter'
+    const L: [HTMLCanvasElement, P2 | P3, number, number][] = [], shines = (c: HTMLCanvasElement, p: P2 | P3, r: number, a: number) => { if (a >= 0.01) L.push([c, p, r, a]) }
     const eye = spot('eye'), core = spot('core'), waits = think >= thought[1] && think < thought[2] ? 0.5 + 0.5 * Math.sin((think - thought[1]) * 5.5) : 0
-    if (w.ring && !w.rise) glow(lit, AQUA, eye, 34, 0.85 * open()); else {
-    if (seen('eye') && blink > 0 && !slit()) glow(lit, AQUA, eye, 26, 0.55 * n * clamp(Math.abs(f.eye[0] * f.eye[3] - f.eye[1] * f.eye[2]) / 1.5, 0.3, 1) + (think >= 0 && think < thought[1] ? 0.35 : 0))
-    if (seen('core') && !w.dozing) { const sun = sail * clamp(w.power() / SUN); glow(lit, GOLD, core, 30 + 12 * gain, (0.16 + 0.3 * ch) * n + 0.45 * gain + 0.45 * waits + 0.3 * sun); glow(lit, GOLD, core, 13, (0.12 + 0.26 * ch) * (0.6 + 0.4 * e) + 0.35 * gain + 0.4 * waits + 0.15 * sun) }
-    { const b = f.ring, a = SPIN - q.s / 0.8642 - (live ? turned() : 0), u = Math.cos(a) * 34.4, v = Math.sin(a) * 34.4, j = ((Math.round((a / TAU) * 64) % 64) + 64) % 64; if ((f.vis[j >> 4] >> (j & 15)) & 1 || (f.vis[4 + (j >> 4)] >> (j & 15)) & 1) glow(lit, GOLD, [b[0] + b[4] * u + b[6] * v, b[1] + b[5] * u + b[7] * v], 13, 0.5 * n + 0.2) }
-    for (const l of lines(light)) { const { all, at } = along(l.P), h = l.u * (all + l.len); for (const [k, r, a] of [[0, 9, 0.75], [0.35, 7, 0.5], [0.7, 5, 0.3]]) { const d = h - l.len * k; if (d < 0 || d > all) continue; const p = at(d); if (p[2] > 0.5) glow(lit, l.gold ? GOLD : AQUA, p, r, l.a * a * (0.25 + 0.75 * e)) } }
+    if (w.ring && !w.rise) shines(AQUA, eye, 34, 0.85 * open()); else {
+    if (seen('eye') && blink > 0 && !slit()) shines(AQUA, eye, 26, 0.55 * n * clamp(Math.abs(f.eye[0] * f.eye[3] - f.eye[1] * f.eye[2]) / 1.5, 0.3, 1) + (think >= 0 && think < thought[1] ? 0.35 : 0))
+    if (seen('core') && !w.dozing) { const sun = sail * clamp(w.power() / SUN); shines(GOLD, core, 30 + 12 * gain, (0.16 + 0.3 * ch) * n + 0.45 * gain + 0.45 * waits + 0.3 * sun); shines(GOLD, core, 13, (0.12 + 0.26 * ch) * (0.6 + 0.4 * e) + 0.35 * gain + 0.4 * waits + 0.15 * sun) }
+    { const b = f.ring, a = SPIN - q.s / 0.8642 - (live ? turned() : 0), u = Math.cos(a) * 34.4, v = Math.sin(a) * 34.4, j = ((Math.round((a / TAU) * 64) % 64) + 64) % 64; if ((f.vis[j >> 4] >> (j & 15)) & 1 || (f.vis[4 + (j >> 4)] >> (j & 15)) & 1) shines(GOLD, [b[0] + b[4] * u + b[6] * v, b[1] + b[5] * u + b[7] * v], 13, 0.5 * n + 0.2) }
+    for (const l of lines(light)) { const { all, at } = along(l.P), h = l.u * (all + l.len); for (const [k, r, a] of [[0, 9, 0.75], [0.35, 7, 0.5], [0.7, 5, 0.3]]) { const d = h - l.len * k; if (d < 0 || d > all) continue; const p = at(d); if (p[2] > 0.5) shines(l.gold ? GOLD : AQUA, p, r, l.a * a * (0.25 + 0.75 * e)) } }
     }
-    if (think >= thought[3]) glow(lit, AQUA, spot('haL'), 16, 0.7 * (1 - clamp((think - thought[3]) / 0.7)))
-    lit.restore(); if (light.front) { lit.setTransform(A, 0, 0, A, -X0 * A, -Y0 * A); lit.globalAlpha = 1; lit.globalCompositeOperation = 'destination-out'; light.front(lit) }
-    g.save(); g.globalAlpha = 1; g.globalCompositeOperation = 'lighter'; g.drawImage(litC, X0, Y0, (LX * 2) / A, 340 / A); g.restore()
+    if (think >= thought[3]) shines(AQUA, spot('haL'), 16, 0.7 * (1 - clamp((think - thought[3]) / 0.7)))
+    if (!L.length) return
+    // Nobody stands before it: light on light, straight on the picture. Else it is mixed apart, no larger than it reaches.
+    const all = (q: G) => { q.globalCompositeOperation = 'lighter'; for (const e of L) glow(q, ...e); q.globalAlpha = 1 }, K = light.front ? clamp(light.fine ?? A, 1, A) : A
+    if (light.front) { lit.setTransform(1, 0, 0, 1, 0, 0); lit.save(); lit.setTransform(K, 0, 0, K, -X0 * K, -Y0 * K); place(lit, x, y); const m = lit.getTransform(), k = Math.hypot(m.a, m.b); let u0 = 1e9, v0 = 1e9, u1 = 0, v1 = 0; for (const [, p, r] of L) { const u = m.a * p[0] + m.c * p[1] + m.e, v = m.b * p[0] + m.d * p[1] + m.f; u0 = Math.min(u0, u - r * k - 1); v0 = Math.min(v0, v - r * k - 1); u1 = Math.max(u1, u + r * k + 1); v1 = Math.max(v1, v + r * k + 1) }
+      u0 = Math.max(0, Math.floor(u0)); v0 = Math.max(0, Math.floor(v0)); u1 = Math.min(LX * 2, Math.ceil(u1)); v1 = Math.min(340, Math.ceil(v1)); const at: [number, number, number, number] = [X0 + u0 / K, Y0 + v0 / K, X0 + u1 / K, Y0 + v1 / K], front = u1 > u0 && v1 > v0 ? light.front(at) : null
+      if (front) { const t = lit.getTransform(); lit.setTransform(1, 0, 0, 1, 0, 0); lit.beginPath(); lit.rect(u0, v0, u1 - u0, v1 - v0); lit.clip(); lit.globalAlpha = 1; lit.globalCompositeOperation = 'source-over'; lit.clearRect(u0, v0, u1 - u0, v1 - v0); lit.setTransform(t); all(lit); lit.setTransform(K, 0, 0, K, -X0 * K, -Y0 * K); lit.globalAlpha = 1; lit.globalCompositeOperation = 'destination-out'; front(lit); lit.restore(); g.save(); g.globalAlpha = 1; g.globalCompositeOperation = 'lighter'; g.drawImage(litC, u0, v0, u1 - u0, v1 - v0, at[0], at[1], at[2] - at[0], at[3] - at[1]); g.restore(); return } lit.restore() }
+    g.save(); place(g, x, y); all(g); g.restore()
   }
   const i0 = (i: number) => (i <= 8 ? i : 16 - i)
-  function draw(g: G, x = w.x, y = w.y, light: Light = {}) { body(g, x, y, light); shine(g, x, y, light) }
+  /** Where it stops for a moment when it looks round or thinks: these pictures come beforehand. */
+  let held = false; const stops = () => LOOPS.flatMap((c) => (c.loop ? [] : c.ms.flatMap((t, i) => (t > 400 ? [finer(c.a + i)] : []))))
+  function draw(g: G, x = w.x, y = w.y, light: Light = {}) {
+    if (drawnF === w.f) stood++; else { drawnF = w.f; stood = 0 }
+    // It only breathes, and the eye is near: until all pictures of that breath have come as fine, it holds it. Nobody waits before a soft picture then.
+    const n = w.f, c = LOOPS.find((c) => n >= c.a && n < c.b), k = c?.loop && c.ms[0] >= 200 && !w.ring ? (brushes.round?.(c.ms.map((_, i) => finer(c.a + i))) ?? -1) : -1; if (k >= 0) { w.f = c!.a + k; held = true } else if (n < 10 && !w.ring && sharp(false)) brushes.round?.(stops())
+    body(g, x, y, light); if (light.later) litF = w.f; else shine(g, x, y, light); w.f = n; held = false
+  }
+  /** What shines of it, for whoever has painted it with `later`: it belongs over all that lies on the ground. */
+  let litF = 0; function lit1(g: G, x: number, y: number, light: Light) { const n = w.f; w.f = litF; shine(g, x, y, light); w.f = n }
   return w
 }
 export type Wheelie = ReturnType<typeof makeWheelie>

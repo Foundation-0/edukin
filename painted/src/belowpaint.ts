@@ -3,7 +3,7 @@
  * the shore, the sand, the sorted heaps, the three beds in the wall. The water is not painted at all: it is this same
  * picture upside down (ripple.ts). Places are those of the plan: the shore runs from x 0 to 243.
  */
-import { A, G, Pic, TAU, blend, canvas, cell, clamp, curve, fade, glow, layer, lerp, lin, mem, mix as mixer, poly, put, ramp, ribbon, rng, sm, trace, vn, words } from './lib'
+import { A, G, Pic, TAU, blend, canvas, cell, clamp, closely, curve, fade, glow, layer, lerp, lin, mem, mix as mixer, poly, put, ramp, ribbon, rng, sm, trace, vn, words } from './lib'
 import { BN, brush, hairs } from './tile'
 /** What is painted: from here to there. A phone shows 0 to 243. */
 export const LEFT = -345, RIGHT = 588, ROOF = -44, DEEP = 580
@@ -23,6 +23,8 @@ export const STAIR = Array.from({ length: 8 }, (_, k) => [70 - 5.7 * k, 304 - 9.
 export const HEAP = [205, 322] as const, SHELL = [226, 343] as const, HEAPS = [[107, 307.5], [123.5, 304.5], [140, 307], [156.5, 304], [173, 307]] as const
 /** The three beds in the wall: x from, x to, and the heights between them, from the top. */
 export const BEDS = { x0: 170, x1: 330, y: [238, 259, 279, 299] }
+/** The small shells in the pale bed, where each of them lies. */
+export const SHELLS = ((r) => Array.from({ length: 15 }, (): [number, number] => [178 + r() * 56, 281 + r() * 13]))(rng(44))
 /** The light comes in by a crack far up, falls into the water, and is thrown back on to the dome. */
 export const CRACK = [100, 2] as const, FALLS_ON = [124, 418] as const, PATCH = { x: 164, y: 96, rx: 47, ry: 27 }
 
@@ -78,7 +80,7 @@ function wall(x: number, y: number): number {
   for (let l = 0; l < 3; l++) {
     const gap = [31, 21, 13][l], base = low - l * 11, top = roof - 6; if (y > base) return [0.62, 0.72, 0.84][l] - 0.12 * sm(6, 0, y - base) - 0.13 * sm(6, 0, foot(x) - y) - 0.2 * (1 - near) + br(j * 2, i) * 0.16
     for (let c = Math.floor((x - 14) / gap); c <= Math.floor((x + 14) / gap); c++) {
-      const X = (c + 0.25 + 0.5 * cell(c, l, 31)) * gap + 1.2 * Math.sin(y / 17 + c), H = cell(c, l, 32), V = clamp((y - top) / (base - top)), n = V < 0.42 + 0.2 * H ? 1 - V / (0.42 + 0.2 * H) : (V - 0.42 - 0.2 * H) / (0.58 - 0.2 * H), open = H < 0.24 && n < 0.3, hw0 = [8.5, 6, 3.6][l] * (0.6 + 0.8 * cell(c, l, 33)) * (n ** 1.7 + (H > 0.45 ? 0.2 : 0) - (H < 0.2 ? 0.16 : 0)) + (vn(y / 5, c, l) - 0.5) * 1.4, hw = Math.max([2.4, 1.9, 1.3][l], hw0), q = (x - X) / Math.max(0.1, hw); if (open || Math.abs(q) > 1) continue
+      const X = (c + 0.25 + 0.5 * cell(c, l, 31)) * gap + 1.2 * Math.sin(y / 17 + c), H = cell(c, l, 32), V = clamp((y - top) / (base - top)), n = V < 0.42 + 0.2 * H ? 1 - V / (0.42 + 0.2 * H) : (V - 0.42 - 0.2 * H) / (0.58 - 0.2 * H), open = H < 0.24 && n < 0.3, hw0 = [8.5, 6, 3.6][l] * (0.6 + 0.8 * cell(c, l, 33)) * (n ** 1.7 + (H > 0.45 ? 0.2 : 0) - (H < 0.2 ? 0.16 : 0)) + (vn(y / 5, c, l) - 0.5) * 1.4, /* What has not grown together yet ends in a tip. */ tip = H < 0.24 ? Math.sqrt(clamp((n - 0.3) / 0.22)) : 1, hw = Math.max([2.4, 1.9, 1.3][l], hw0) * tip, q = (x - X) / Math.max(0.1, hw); if (open || Math.abs(q) > 1) continue
       const g = Math.sign(126 - X) * q; return [0.55, 0.68, 0.8][l] + 0.13 * g + 0.07 * Math.sqrt(1 - q * q) - (g < -0.6 ? 0.06 : 0) - 0.24 * (1 - near) - 0.12 * sm(8, 0, base - y) - under * 0.6 + br(x * 4, j) * 0.18 + 0.12 * glowing * calm(x, y)
     }
   }
@@ -165,8 +167,10 @@ function* straws(g: G, x0: number, x1: number): Generator<number> {
       const y = lipAt(x, k) - 1.2 - r(i, 7) * 5 * near, q = r(i, 2), l = lerp(7, 34, near) * (0.3 + 1.2 * q * q) * (0.45 + 0.9 * thick) * (r(i, 3) > 0.965 ? 1.9 : 1), w = lerp(0.5, 1.35, near) * (0.7 + 0.55 * r(i, 4)), Y = y + l * 0.6; if (y + l > foot(x) - 6) continue; const
       lit = clamp(0.97 - 0.62 * sm(0.45, 1.35, far2(x, Y)) + 0.2 * glowing * calm(x, Y) + (r(i, 5) - 0.6) * 0.3), b = 0.72 * cool(x, y + l)
       const C = (t: number) => { const c = ramp(['#4a2440', '#8d4c3c', '#cf8f4c', '#f2cd88', '#fff3cf', '#fffdf2'], clamp(t)); return b > 0.03 ? mixer(c, ramp(BLUE, clamp(t + 0.05)), b) : c }
-      g.fillStyle = C(lit - 0.34); g.fillRect(x - w / 2, y, w, l); g.fillStyle = lin(g, 0, y, 0, y + l, [[0, C(lit - 0.3)], [0.45, C(lit - 0.04)], [1, C(lit + 0.05)]]); g.fillRect(x - w / 2, y, w * 0.66, l - 0.4)
-      if (near > 0.4 && r(i, 6) > 0.5) { g.fillStyle = C(1); g.fillRect(x - w * 0.42, y + l - 0.4, w * 0.84, 1) }
+      // A straw grows narrower to its end, and the drop there is round. Of the far ones one sees only that they are there.
+      const straw = (a: number, b: number) => { g.beginPath(); if (near > 0.2) { g.moveTo(x + a * w, y + w * 0.7); g.quadraticCurveTo(x + a * w * 0.9, y - w * 0.3, x + ((a + b) / 2) * w, y - w * 0.4); g.quadraticCurveTo(x + b * w * 0.9, y - w * 0.3, x + b * w, y + w * 0.7); g.lineTo(x + b * w * 0.6, y + l * 0.94); g.quadraticCurveTo(x + b * w * 0.45, y + l + w * 0.1, x + ((a + b) / 2) * w * 0.6, y + l + w * 0.12); g.quadraticCurveTo(x + a * w * 0.6, y + l, x + a * w * 0.68, y + l * 0.9); g.closePath() } else g.rect(x + a * w, y, (b - a) * w, l); g.fill() }
+      g.fillStyle = C(lit - 0.34); straw(-0.5, 0.5); g.fillStyle = lin(g, 0, y, 0, y + l, [[0, C(lit - 0.3)], [0.45, C(lit - 0.04)], [1, C(lit + 0.05)]]); straw(-0.5, 0.16)
+      if (near > 0.4 && r(i, 6) > 0.5) { g.fillStyle = C(1); g.beginPath(); g.ellipse(x - w * 0.04, y + l + 0.1, w * 0.36, w * 0.5 + 0.14, 0, 0, TAU); g.fill() }
       if (x > 0 && x < 243) n++
     } yield n
   }
@@ -217,11 +221,13 @@ export function* hands(g: G): Generator<void> {
   glow(g, 76, 308, 22, 4, '#2a1436', 0.4)
   HEAPS.forEach(([x, y], k) => heap(g, x, y, k)); yield; yield* tall(g); yield
   // Tiny shells in the pale bed.
-  { const r = rng(44); for (let i = 0; i < 15; i++) { const x = 178 + r() * 56, y = 281 + r() * 13; g.strokeStyle = fade(i % 3 ? '#a98662' : '#fffdf0', 0.9); g.lineWidth = 0.55; g.beginPath(); for (let j = 0; j <= 12; j++) { const a = j * 0.75 + i, q = 0.28 + j * 0.13; j ? g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q * 0.85) : g.moveTo(x, y) } g.stroke() } }
+  { for (const [i, [x, y]] of SHELLS.entries()) { g.strokeStyle = fade(i % 3 ? '#a98662' : '#fffdf0', 0.9); g.lineWidth = 0.55; g.beginPath(); for (let n = 0; n <= 48; n++) { const j = n / 4, a = j * 0.75 + i, q = 0.28 + j * 0.13; n ? g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q * 0.85) : g.moveTo(x, y) } g.stroke()
+    // From near each has its ribs, and a thin light where it stands out of the stone.
+    if (closely()) { g.strokeStyle = fade(i % 3 ? '#7d5d48' : '#c9a878', 0.55); g.lineWidth = 0.12; g.beginPath(); for (let n = 10; n < 48; n++) { const j = n / 4, a = j * 0.75 + i, q = 0.28 + j * 0.13; for (const s of [q - 0.24, q + 0.24]) s < q ? g.moveTo(x + Math.cos(a) * s, y + Math.sin(a) * s * 0.85) : g.lineTo(x + Math.cos(a + 0.1) * s, y + Math.sin(a + 0.1) * s * 0.85) } g.stroke(); g.strokeStyle = fade('#fff8e0', 0.7); g.lineWidth = 0.14; g.beginPath(); for (let n = 22; n <= 48; n++) { const j = n / 4, a = j * 0.75 + i, q = 0.54 + j * 0.13; n > 22 ? g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q * 0.85) : g.moveTo(x + Math.cos(a) * q, y + Math.sin(a) * q * 0.85) } g.stroke() } } }
   yield
 }
 /** The beam: narrow at the crack, wider where it meets the water. */
-const beam = (g: G) => { const [x0, y0] = CRACK, [x1, y1] = FALLS_ON; for (const [a, w0, w1, al] of [[-1, 5, 17, 0.2], [0.6, 3, 9, 0.2], [3, 1.2, 4, 0.22], [-6, 1.2, 3, 0.16], [8, 0.8, 2.4, 0.14]]) poly(g, [[x0 + a * 0.4 - w0, y0], [x0 + a * 0.4 + w0, y0], [x1 + a + w1, y1], [x1 + a - w1, y1]], lin(g, 0, y0, 0, y1, [[0, fade('#fff3c8', al * 0.3)], [0.12, fade('#fff3c8', al * 1.5)], [0.6, fade('#ffe6a4', al)], [1, fade('#ffe2a0', al * 0.9)]])) }
+const beam = (g: G) => { const [x0, y0] = CRACK, [x1, y1] = FALLS_ON; for (const [a, w0, w1, al] of [[-1, 5, 17, 0.2], [0.6, 3, 9, 0.2], [3, 1.2, 4, 0.22], [-6, 1.2, 3, 0.16], [8, 0.8, 2.4, 0.14]]) poly(g, [[x0 + a * 0.4 - w0, y0], [x0 + a * 0.4 + w0, y0], [x1 + a + w1, y1], [x1 + a - w1, y1]], lin(g, 0, y0, 0, y1, [[0, fade('#fff3c8', al * 0.3)], [0.12, fade('#fff3c8', al * 1.5)], [0.55, fade('#ffe6a4', al * 0.8)], [0.82, fade('#ffe6a4', al * 0.5)], [1, fade('#ffe2a0', al * 0.75)]])) }
 /** Pale sand, a hand deep under clear water: soft low waves, a few stones, and green shade where it is deepest. */
 const STONES = Array.from({ length: 34 }, (_, i) => [-60 + cell(i, 1, 71) * 370, 366 + cell(i, 2, 71) * 200, 1.6 + cell(i, 3, 71) ** 3 * 7, cell(i, 4, 71)])
 function sandy(x: number, y: number): number {

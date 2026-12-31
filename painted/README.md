@@ -4,7 +4,7 @@ This is Edukin as a painted picture you can walk around in: one meadow, a river 
 
 A child of about nine plays it with one finger. A finger on the ground moves the feet, and a finger on a thing is a hand. Somebody in the valley always wants one thing, and you can see what it is.
 
-**Look closer, or from afar.** Two fingers, the mouse wheel, a trackpad or the keys + and - bring the picture up to 4 times nearer, or out until much more of the place is in it. From near everything is painted again, finer. The picture stays as near as you leave it and goes with the child. It gives that up only for a great moment that wants to be seen whole, or in another place. The key 0 puts it back. When it is close, one finger that pulls moves the picture, and a tap is still a walk or a hand.
+**Look closer, or from afar.** Two fingers, the mouse wheel, a trackpad or the keys + and - bring the picture up to 4 times nearer, or out until much more of the place is in it. From near everything is painted again, finer. The picture stays as near as you leave it and goes with the child. It gives that up only for a great moment that wants to be seen whole, or in another place. The key 0 puts it back. When it is close, one finger that pulls moves the picture, and a tap is still a walk or a hand. So does a pull on the wall of a cave, from any distance, for no foot can go there.
 
 **The picture guides, and no sign does.** There are no arrows and no hints, and nothing blinks because it is wanted. If a child does not get on, the picture first waits, then goes a little nearer to the place that matters, rests there and comes back, as a friend's glance would. The first time is after 5.5 seconds of waiting, and in the cave, where finding out is the fun, after 9. It does so three times for one wish at the most, between them somebody calls with their body, and then it is quiet. Whoever is busy trying things is not waiting. A finger ends the glance at once, and in a riddle it shows the place and never the answer.
 
@@ -43,7 +43,7 @@ Good to know:
 * Checks named `speed` and `slow` measure time. They only mean something on a quiet machine. On a slow phone some of them still miss their aim: the page draws fewer pictures there than it should, though the world keeps its pace.
 * `test-zoom.mjs` tries the two fingers, the wheel and the finer brush on the page. `test-glance.mjs` tries when the picture guides and when it does not, most of it without a page.
 * `test-pool.mjs` without a part plays only sixteen children. One of its rules measures a share of the time, and with so few it can miss by chance. The parts are what counts, for example `plays 0 50`.
-* `test-zoom.mjs sharp` and `far` need ImageMagick (`convert`), and a strip from `scene.mjs` needs `ffmpeg`.
+* `test-zoom.mjs` needs ImageMagick (`convert`) for the parts that look at pictures, and a strip from `scene.mjs` needs `ffmpeg`. What the repository checks by itself (`check.mjs rules` and `page`) needs neither.
 
 ## How the parts fit together
 

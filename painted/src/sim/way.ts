@@ -8,7 +8,11 @@ const NETS: Net[] = PLACES.map((q) => ({ x: q.x, N: Math.ceil(q.w / C), R: Math.
 /** Room at the sides of whoever goes there. */
 const ROOM = 3
 /** What a cell costs: 0 none can go there. Reckoned when it is first asked for. */
-const cost = (q: Net) => { let toll = q.toll; const { N, R, x } = q; if (!toll || (x && q.n !== arch.n)) { q.n = arch.n; q.toll = toll = new Float32Array(N * R); for (let j = 0; j < R; j++) for (let i = 0; i < N; i++) { const X = x + (i + 0.5) * C, Y = (j + 0.5) * C, o = open(X, Y); toll[j * N + i] = o < ROOM ? 0 : /* Where the deep water pushes back nobody goes through: it only holds one up. */ store(X, Y) > 400 ? 60 : depth(X, Y) > 0 ? 5 : o < 8 ? 1.5 : 1 } } return toll }
+const cost = (q: Net) => { let toll = q.toll; const { N, R, x } = q; if (!toll || (x && q.n !== arch.n)) { q.n = arch.n; q.toll = toll = new Float32Array(N * R); for (let j = 0; j < R; j++) price(q, toll, j) } return toll }
+/** One row of the net. */
+const price = ({ N, x }: Net, toll: Float32Array, j: number) => { for (let i = 0; i < N; i++) { const X = x + (i + 0.5) * C, Y = (j + 0.5) * C, o = open(X, Y); toll[j * N + i] = o < ROOM ? 0 : /* Where the deep water pushes back nobody goes through: it only holds one up. */ store(X, Y) > 400 ? 60 : depth(X, Y) > 0 ? 5 : o < 8 ? 1.5 : 1 } }
+/** The same, row by row while the page is made ready: asked for in the middle of a run it would hold a slow phone up for some pictures. */
+export function* netted(): Generator<void> { for (const q of NETS) { const n = arch.n, toll = new Float32Array(q.N * q.R); for (let j = 0; j < q.R && !q.toll; j++) { price(q, toll, j); yield } if (!q.toll && arch.n === n) { q.toll = toll; q.n = n } } }
 export type Point = [number, number]
 const HV: number[] = [], HQ: number[] = []
 const netOf = (X: number) => NETS[whereIs(X)], at = (q: Net, X: number, Y: number) => Math.max(0, Math.min(q.R - 1, (Y / C) | 0)) * q.N + Math.max(0, Math.min(q.N - 1, ((X - q.x) / C) | 0))

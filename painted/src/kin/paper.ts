@@ -150,9 +150,12 @@ class Scratch {
   readonly seen: Uint16Array
   readonly cov: Float32Array
   /** The nearest edge of a flat shape: its distance squared, and the way to it. */
-  readonly best: Float64Array
-  readonly ex: Float64Array
-  readonly ey: Float64Array
+  readonly best: Float32Array | Float64Array
+  readonly ex: Float32Array | Float64Array
+  readonly ey: Float32Array | Float64Array
+  /** How many pixels of a mask there are in a row up to here, and the sum of their places. */
+  readonly many: Int32Array
+  readonly place: Int32Array
   /** From where to where the part at hand reaches in each row. */
   readonly lo = new Int16Array(8192)
   readonly hi = new Int16Array(8192)
@@ -167,13 +170,19 @@ class Scratch {
     this.in_ = new Uint16Array(n)
     this.seen = new Uint16Array(n)
     this.cov = new Float32Array(n)
-    this.best = new Float64Array(n)
-    this.ex = new Float64Array(n)
-    this.ey = new Float64Array(n)
+    const Wide = n < LARGE ? Float64Array : Float32Array
+    this.best = new Wide(n)
+    this.ex = new Wide(n)
+    this.ey = new Wide(n)
+    this.many = new Int32Array(n)
+    this.place = new Int32Array(n)
   }
 }
 const scratches = new Map<number, Scratch>()
+/** From so many pixels on a sheet is one of the large ones, for whoever is seen from very near: they all share one scratch, however wide and high each of them is. */
+const LARGE = 2e5, SHARED = 1.12e6
 const scratchOf = (n: number) => {
+  if (n >= LARGE) n = Math.max(n, SHARED)
   let s = scratches.get(n)
   if (!s) scratches.set(n, (s = new Scratch(n)))
   return s
@@ -237,7 +246,8 @@ export class Paper {
   private readonly lineCol: Uint32Array
   /** How strong the line is here: gone where the light falls, whole on the side of the shade. */
   private readonly la: Float32Array
-  private readonly ring: number[][]
+  /** The round pen, row by row: how far up or down, and from where to where. */
+  private readonly ring: [number, number, number][]
 
   private shapes = new Float64Array(N * 256)
   private nShapes = 0
@@ -289,7 +299,7 @@ export class Paper {
     this.ring = []
     const R = this.LW
     const d = R * 0.22
-    for (let y = -Math.ceil(R + 1); y <= R + 1; y++) for (let x = -Math.ceil(R + 1); x <= R + 1; x++) if ((x || y) && (x + d) * (x + d) + (y + d) * (y + d) <= (R + 0.1) * (R + 0.1)) this.ring.push([x, y])
+    for (let y = -Math.ceil(R + 1); y <= R + 1; y++) { let a = 99, b = -99; for (let x = -Math.ceil(R + 1); x <= R + 1; x++) if ((x + d) * (x + d) + (y + d) * (y + d) <= (R + 0.1) * (R + 0.1)) { a = Math.min(a, x); b = x } if (b >= a) this.ring.push([y, a, b]) }
     this.ramp = new Uint8Array(n)
     const s = (this.scratch = scratchOf(n))
     this.tone = s.tone
@@ -879,6 +889,9 @@ export class Paper {
     const { ring, overA, la } = this
     const lw = Math.ceil(this.LW) + 1
     const w1 = FINE.soft * S
+    const { many, place } = this.scratch
+    if (line1) for (let y = py0; y < py1; y++) for (let x = lo[y], i = y * w + x, e = hi[y], n = 0, q = 0; x < e; x++, i++) { if (in_[i] === stamp) { n++; q += x } many[i] = n; place[i] = q }
+    const back = Array.from({ length: shade + 1 }, (_, q) => q * w + Math.round(q * 0.6))
     if (shade || line1)
       for (let y = Math.max(shade, py0 - lw); y < py1 + Math.max(lw, shade); y++) {
         let x0 = this.w
@@ -895,14 +908,19 @@ export class Paper {
         for (let x = x0, i = y * w + x; x < x1; x++, i++) {
           if (!ramp[i] || in_[i] === stamp) continue
           if (shade) for (let q = 1; q <= shade; q += 1)
-            if (in_[i - q * w - Math.round(q * 0.6)] === stamp) {
+            if (in_[i - back[q]] === stamp) {
               // Soft at its far end.
               tone[i] -= q > shade - w1 ? (dark * (shade - q + 1)) / (w1 + 1) : dark
               break
             }
           if (line1) {
             let dx = 0, dy = 0, m = 0
-            for (let q = 0; q < ring.length; q++) if (in_[i + ring[q][1] * w + ring[q][0]] === stamp) { dx += ring[q][0]; dy += ring[q][1]; m++ }
+            for (let q = 0; q < ring.length; q++) {
+              const row = ring[q], v = y + row[0], a = Math.max(lo[v], x + row[1]), b = Math.min(hi[v] - 1, x + row[2])
+              if (b < a) continue
+              const e = v * w + b, f = v * w + a - 1, first = a === lo[v], n = many[e] - (first ? 0 : many[f])
+              if (n) { m += n; dy += n * row[0]; dx += place[e] - (first ? 0 : place[f]) - n * x }
+            }
             if (m) {
               // Fur over the same fur is only a fold: it has the faintest line.
               la[i] = strength(dx, dy, m) * (ramp[i] === p.ramp + 1 ? 0.3 : p.soft ? 0.6 : 0.8)
@@ -1120,6 +1138,9 @@ export class Paper {
     this.pen([x0 + 0.5, y0 + 0.5, x1 + 0.5, y1 + 0.5], 2, 0.4, c, 0, 0, 1, z0)
   }
 
+  /** Has the figure come to the edge of its sheet? Then something of it may be missing. */
+  spills() { const m = Math.ceil(this.LW) + 2; return this.x1 > this.x0 && (this.x0 < m || this.y0 < m || this.x1 > this.w - m || this.y1 > this.h - m) }
+
   // ---- light to colours -------------------------------------------------------------------------------------------
   /** The finished picture at the art size, ABGR, not multiplied. */
   readonly art: Uint32Array
@@ -1150,6 +1171,8 @@ export class Paper {
     const st = (a: number, x: number) => (x <= a - sw ? 0 : x >= a + sw ? 1 : ((x = (x - a + sw) / (2 * sw)), x * x * (3 - 2 * x)))
     const mix2 = (p: number, q: number, f: number) => { const ch = (s: number) => Math.round(((p >> s) & 255) * (1 - f) + ((q >> s) & 255) * f) << s; return (ch(0) | ch(8) | ch(16) | 0xff000000) >>> 0 }
     lineCol.fill(0, Math.max(0, y0 - SS - 2) * w, Math.min(h, y1 + SS + 2) * w)
+    const { many, place } = this.scratch, held = (j: number) => ramp[j] && !(who[j] && list[who[j] - 1].open)
+    for (let y = y0; y < y1; y++) for (let x = from[y], i = y * w + x, e = to[y], n = 0, q = 0; x < e; x++, i++) { if (held(i)) { n++; q += x } many[i] = n; place[i] = q }
     for (let y = y0; y < y1; y++)
       for (let i = y * w + from[y], e = y * w + to[y]; i < e; i++) {
         let c = 0
@@ -1168,11 +1191,16 @@ export class Paper {
           // The outline: a dark tone of what it goes round, never its ink alone.
           if (line[i] !== 2) {
             let dx = 0, dy = 0, m = 0, g = -1
+            const x = i - y * w
             for (let q = 0; q < ring.length; q++) {
-              const j = i + ring[q][1] * w + ring[q][0]
-              if (!ramp[j] || (who[j] && list[who[j] - 1].open)) continue
-              dx += ring[q][0]; dy += ring[q][1]; m++
-              if (g < 0) g = j
+              const row = ring[q], v = y + row[0]
+              if (v < y0 || v >= y1) continue
+              const a = Math.max(from[v], x + row[1]), b = Math.min(to[v] - 1, x + row[2])
+              if (b < a) continue
+              const e = v * w + b, f = v * w + a - 1, first = a === from[v], n = many[e] - (first ? 0 : many[f])
+              if (!n) continue
+              m += n; dy += n * row[0]; dx += place[e] - (first ? 0 : place[f]) - n * x
+              if (g < 0) for (g = f + 1; !held(g); g++);
             }
             if (m) {
               const k = strength(dx, dy, m), b = (ramp[g] - 1) * 6
@@ -1342,3 +1370,7 @@ export class Paper {
     }
   }
 }
+
+/** A sheet of its own size, in steps of the world: width, height, and where the ground under the figure lies. Finer pictures fit into the same memory then. */
+export type Box = [w: number, h: number, ox: number, oy: number]
+export const snug = (pal: Palette, box?: Box) => { const k = FINE.art * FINE.ss; return box ? new Paper(pal, ...(box.map((v) => Math.round(v * k)) as Box)) : new Paper(pal) }

@@ -2,7 +2,7 @@
 import { newKin, stepKin, calmSense, type Kin } from './kin/index'
 import './growth'
 import { insidePixels } from './inside'
-import { Paper } from './kin/paper'
+import { Paper, snug, type Box as Snug } from './kin/paper'
 import { FINE } from './kin/fine'
 import { CP, SP } from './kin/math'
 import { makeChild, type Box, type Look } from './child'
@@ -23,7 +23,12 @@ const kin = new Map<string, Kin>(), DT = 1 / 60
 /** So fine they are painted while the eye is near. */
 export const FINER = 4
 const finely = <T,>(yes: boolean | number | undefined, f: () => T): T => { if (!yes) return f(); const l = FINE.line; FINE.art = FINE.snap = yes === true ? FINER : yes; /* A line stays a line, and does not become a rim. */ FINE.line = Math.min(l, 4.2 / FINE.art); try { return f() } finally { FINE.art = FINE.snap = 2; FINE.line = l } }
-let ex: ReturnType<typeof makeChild> | null = null, ex3 = new Map<number, ReturnType<typeof makeChild>>()
+let ex: ReturnType<typeof makeChild> | null = null, ex3 = new Map<string, ReturnType<typeof makeChild>>()
+/** Whoever is painted finer gets a sheet that is no larger than the figure: so it takes no more memory than before. Who reaches over its edge is painted on a large one, and not quite so fine. */
+const CHILD: Snug = [84, 78, 42, 62], MAN: Snug = [92, 98, 46, 84], PIP: Snug = [108, 84, 54, 66], HAT: Snug = [52, 50, 26, 32], LOOSE = 7
+/** Only a few sheets of the finest kind are kept. */
+const last1 = <T,>(m: Map<string, T>, key: string, make: () => T): T => { let v = m.get(key); if (v) m.delete(key); else { v = make(); if (m.size > 3) m.delete(m.keys().next().value!) } m.set(key, v); return v }
+const roomy = <T,>(fine: boolean | number | undefined, f: (snug: boolean) => { p: any; v: T }): T => finely(fine, () => { if (!fine) return f(false).v; const o = f(true); if (!o.p.spills()) return o.v; const a = FINE.art, l = FINE.line; FINE.art = FINE.snap = Math.min(a, LOOSE); FINE.line = Math.max(l, Math.min(0.62, 4.2 / FINE.art)); return f(false).v })
 const shadowOf = (p: Paper) => { const s = cast(p); return s && tint(s) }
 /** The box that has something in it, as numbers of its own. */
 function cut(p: any, x: number, y: number, lift: number, level = 0, shade = true): Shot {
@@ -44,22 +49,22 @@ export function paintOne(id: string, q: Wish, t: number): Shot {
   const n = Math.max(1, Math.min(9, Math.round(q.dt / DT))), x = k.x, y = k.y, z = k.z, far = Math.hypot(q.x - x, q.y - y) > 60
   for (let i = 1; i <= n; i++) { const u = far ? 1 : i / n; if (id === 'pip' && (q.bury !== undefined || q.bare !== undefined)) { k.p.bury = q.bury === undefined ? -1 : q.bury - ((n - i) * DT) - DT; k.p.buryAt = 1e9 } stepKin(k, DT, { ...it, x: x + (q.x - x) * u, y: y + (q.y - y) * u, z: z + (q.z - z) * u, vx: far ? 0 : (q.x - x) / (n * DT), vy: far ? 0 : (q.y - y) / (n * DT) }, sense) }
   if (q.bare) { k.p.nut = 'ground'; k.p.hole = 1; if (q.bury === undefined) k.p.heap = 0 } if (id === 'pip') { k.p.docked = !!q.docked; k.p.full = !!q.full }
-  return finely(q.fine, () => { const kk = k as any, p: any = q.fine ? ((kk.papers ??= {})[FINE.art] ??= new Paper(k!.design.pal)) : (kk.paper ??= new Paper(k!.design.pal)); p.begin(); kk.design.draw(p, kk); p.finish(true)
-  const s = cut(p, kk.x, kk.y, kk.h, kk.wade > 1 ? kk.wade - (kk.h - kk.z) : 0); if (id === 'pip') { const [a, b] = [kk.p.feet[1], kk.p.feet[3]]; s.hand = [(a.x + b.x) / 2 - kk.x, (a.y + b.y) / 2 - kk.y - ((a.h + b.h) / 2) * CP] } return s })
+  return roomy(q.fine, (tight) => { const kk = k as any, p: any = q.fine ? last1((kk.papers ??= new Map()), FINE.art + (tight ? 't' : ''), () => snug(k!.design.pal, tight ? PIP : undefined)) : (kk.paper ??= new Paper(k!.design.pal)); p.begin(); kk.design.draw(p, kk); p.finish(true); if (tight && p.spills()) return { p, v: null as unknown as Shot }
+  const s = cut(p, kk.x, kk.y, kk.h, kk.wade > 1 ? kk.wade - (kk.h - kk.z) : 0); if (id === 'pip') { const [a, b] = [kk.p.feet[1], kk.p.feet[3]]; s.hand = [(a.x + b.x) / 2 - kk.x, (a.y + b.y) / 2 - kk.y - ((a.h + b.h) / 2) * CP] } return { p, v: s } })
 }
-const him = new Map<number, ReturnType<typeof makeProfessor>>()
+const him = new Map<string, ReturnType<typeof makeProfessor>>()
 /** `level`: how deep he stands in the water, px. */
-export const paintMan = (pose: any, level = 0, fine?: number): Shot => finely(fine, () => { let h = him.get(FINE.art); if (!h) him.set(FINE.art, (h = makeProfessor())); return cut(h(pose), 0, 0, 0, level) })
+export const paintMan = (pose: any, level = 0, fine?: number): Shot => roomy(fine, (tight) => { const p = last1(him, FINE.art + (tight ? 't' : ''), () => makeProfessor(undefined, tight ? MAN : undefined))(pose); return { p, v: tight && p.spills() ? (null as unknown as Shot) : cut(p, 0, 0, 0, level) } })
 /** His hat by itself, seen from any side. */
-const felts = new Map<number, ReturnType<typeof makeHat>>()
-export const paintHat = (yaw: number, tip: number, roll: number, fine = 0): Shot => finely(fine, () => { let f = felts.get(FINE.art); if (!f) felts.set(FINE.art, (f = makeHat())); return cut(f(yaw, tip, roll), 0, 0, 0, 0, false) })
+const felts = new Map<string, ReturnType<typeof makeHat>>()
+export const paintHat = (yaw: number, tip: number, roll: number, fine = 0): Shot => roomy(fine, (tight) => { const p = last1(felts, FINE.art + (tight ? 't' : ''), () => makeHat(tight ? HAT : undefined))(yaw, tip, roll); return { p, v: tight && p.spills() ? (null as unknown as Shot) : cut(p, 0, 0, 0, 0, false) } })
 /** The child: every picture is its own, painted from the pose that the page has reckoned. */
 let worn: Look | undefined
 let ex1: ReturnType<typeof makeChild> | null = null
 /** The same child from fewer points, for a phone that is slow: `SMALL.art` instead of 2. */
 export const SMALL = { art: 1.5 }
 export const paintSmall = (pose: any, level = 0, shade = true): Shot => { FINE.art = FINE.snap = SMALL.art; try { return cut((ex1 ??= makeChild(worn))(pose), 0, 0, 0, level, shade) } finally { FINE.art = FINE.snap = 2 } }
-export const paintChild = (pose: any, fine?: boolean | number, level = 0, shade = true): Shot => finely(fine, () => { let e = fine ? ex3.get(FINE.art) : (ex ??= makeChild(worn)); if (!e) ex3.set(FINE.art, (e = makeChild(worn))); return cut(e(pose), 0, 0, 0, level, shade) })
+export const paintChild = (pose: any, fine?: boolean | number, level = 0, shade = true): Shot => roomy(fine, (tight) => { const p = (fine ? last1(ex3, FINE.art + (tight ? 't' : ''), () => makeChild(worn, tight ? CHILD : undefined)) : (ex ??= makeChild(worn)))(pose); return { p, v: tight && p.spills() ? (null as unknown as Shot) : cut(p, 0, 0, 0, level, shade) } })
 /** Other skin, hair and clothes for the same child. A whole look: see child.ts. */
 export const wearChild = (look: Look) => { worn = look; if (ex) ex.wear(look); else ex = makeChild(look); ex3.clear(); ex1 = null }
 /** The child as large as one likes, for the place where it is chosen: `art` pixels to one step of the world. It throws no shadow here. The last few painters are kept. */
@@ -74,9 +79,9 @@ export const groundOf = (s: number, x: number, y: number) => { if (!brushed) { a
 const stripOf = (s: Strip) => { if (!brushed) { all(makeBrush()); brushed = true } const it = strip(s); for (;;) { const e = it.next(); if (e.done) return e.value } }
 export function listen() {
   const me = self as any; brushes.bare = true
-  me.onmessage = (e: MessageEvent) => { const m = e.data
-    // Everybody's picture goes over with the shadow that belongs to it.
-    const give = (o: any, s: Shot) => me.postMessage({ ...o, s }, s.sh ? [s.px, s.sh.px] : [s.px])
+  me.onmessage = (e: MessageEvent) => { const m = e.data, t0 = performance.now()
+    // Everybody's picture goes over with the shadow that belongs to it, and with the time it has cost: so the page knows how fine the next one may be.
+    const give = (o: any, s: Shot) => me.postMessage({ ...o, s, ms: performance.now() - t0 }, s.sh ? [s.px, s.sh.px] : [s.px])
     if (m.k === 'kin') give({ k: 'kin', id: m.id }, paintOne(m.id, m.q, m.t)); else if (m.k === 'child') give({ k: 'child' }, m.small ? paintSmall(m.pose, m.level, m.shade) : paintChild(m.pose, m.fine, m.level, m.shade)); else if (m.k === 'man') give({ k: 'man' }, paintMan(m.pose, m.level, m.fine)); else if (m.k === 'wear') wearChild(m.look); else if (m.k === 'big') { const s = paintBig(m.look, m.pose, m.art, m.head); me.postMessage({ k: 'big', n: m.n, s }, [s.px]) }
     else if (m.k === 'tile') { const px = groundOf(m.s, m.x, m.y); me.postMessage({ k: 'tile', s: m.s, x: m.x, y: m.y, px: px.buffer }, [px.buffer]) } else if (m.k === 'strip') { const px = stripOf(m.s); me.postMessage({ k: 'strip', key: m.key, px: px.buffer }, [px.buffer]) }
     else if (m.k === 'fine') { const c = (paintCell(m) as unknown as OffscreenCanvas).transferToImageBitmap(); me.postMessage({ k: 'fine', key: m.key, c }, [c]) }

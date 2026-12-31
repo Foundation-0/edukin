@@ -3,7 +3,7 @@ import { A, G, Pic, TAU, canvas, cell, clamp, fade, glow, layer, lerp, lin, mem,
 import { H, POOL, TOP, W, floor, free, frogStone, ledge, rim, shades, stones, stonesAll, tall, tone, wayD, wet } from './place'
 import { plants, type Kind } from './growth'
 import { PX, TILE, GRASS, highRamp, makeBrush, makeStamps, tileHands, tilePixels } from './tile'
-import { DEN, GH, GL, GT, GV, GW, SW, WH, WV, WW, clocks, crests, design, grassSheet, has, seeds as seedPics, type Design } from './flora'
+import { DEN, GL, GT, GV, clocks, crests, design, grassSheet, has, layGrass, seeds as seedPics, type Design } from './flora'
 import { beam, current, glint, grain, fall, foam, makeWater, mist, rainbow, rings, ripple, spark, spray } from './water'
 import { air, gust } from './wind'
 import { listen, paintChild, paintMan, paintOne, wearChild, type Shot, type Wish } from './helper'
@@ -496,11 +496,11 @@ function start() {
   const darkOf = (b: Body): Pic | null => { if (b === wheelB) return stage.wheel.dark(); const s = b.shot; if (!s?.sh || b.sly) return null; if (b.darkOf !== s) { b.dark = dye(s.sh, b.dark); b.darkOf = s } return b.dark }
   const grass = (c: Clump, wind: number, dt: number) => {
     // Before Wheelie the blades lie so low that its feet and its rim are seen; as long as it is an old ring they stand.
-    const most = scene || wheelB.here ? 99 : Math.min(stage.wheel.press(c.x, c.y), stage.tread(c.x, c.y)) / (GH - 2); let hit = most < c.z ? clamp((1 - most / c.z) / 0.56) : 0, dir = most < c.z ? c.x - wheelB.x : c.dx; for (const b of all) { if (b === wheelB || b.here !== scene || (b.sly && !b.path.length)) continue; const ex = c.x - b.x, ey = c.y - b.y, ax = b.vx * 0.07, ay = b.vy * 0.13, dx = ex - Math.max(Math.min(0, ax), Math.min(Math.max(0, ax), ex)), dy = ey - Math.max(Math.min(0, ay), Math.min(Math.max(0, ay), ey)); if (dx > 19 || dx < -19 || dy > 24 || dy < -9) continue; const d = Math.hypot(dx / 17, (dy > 0 ? dy / 23 : dy / 9)), v = 1.25 - d; if (v > hit) { hit = v; dir = dx || ex } }
+    const most = scene || wheelB.here ? 99 : Math.min(stage.wheel.press(c.x, c.y), stage.tread(c.x, c.y)) / 23; let hit = most < c.z ? clamp((1 - most / c.z) / 0.56) : 0, dir = most < c.z ? c.x - wheelB.x : c.dx; for (const b of all) { if (b === wheelB || b.here !== scene || (b.sly && !b.path.length)) continue; const ex = c.x - b.x, ey = c.y - b.y, ax = b.vx * 0.07, ay = b.vy * 0.13, dx = ex - Math.max(Math.min(0, ax), Math.min(Math.max(0, ax), ex)), dy = ey - Math.max(Math.min(0, ay), Math.min(Math.max(0, ay), ey)); if (dx > 19 || dx < -19 || dy > 24 || dy < -9) continue; const d = Math.hypot(dx / 17, (dy > 0 ? dy / 23 : dy / 9)), v = 1.25 - d; if (v > hit) { hit = v; dir = dx || ex } }
     hit = Math.min(1, hit); if (hit > c.p) { c.p += (hit - c.p) * Math.min(1, dt * 20); c.dx = dir } else c.p = Math.max(hit, c.p - dt * 0.55)
     const u = gust(c.x, c.y, Tw + c.ph * 0.35), l = clamp((u + c.ph * 0.12) * (GL - 1), 0, GL - 1) | 0, t = clamp((c.t - 0.2) / 0.135 + u * 0.9 + (c.ph - 0.5) * 1.1, 0, GT - 1) | 0
-    if (c.p < 0.1) { const z = c.z; g.drawImage(sheet!.c, l * GW * A, (t * GV + c.v) * GH * A, GW * A, GH * A, c.x - 14 * z, c.y - (GH - 2) * z, GW * z, GH * z); return }
-    const k = c.p, hz = c.z * (1 - 0.56 * k); for (let i = 0; i < 2; i++) { const ox = -5 + i * 8.4, side = c.dx + ox > 0 ? 1 : -1, q = clamp(4 + side * k * 4.6 + u * 2.4 * (1 - k), 0, GL - 1) | 0; g.drawImage(sheet!.s, q * SW * A, t * GH * A, SW * A, GH * A, c.x + ox + side * k * 2.6 - SW / 2, c.y + (i & 1) * 1.6 - (GH - 2) * hz, SW, GH * hz) } void wind
+    if (c.p < 0.1) { const z = c.z; layGrass(g, sheet!, 'c', t, c.v, l, c.x, c.y, z, z); return }
+    const k = c.p, hz = c.z * (1 - 0.56 * k); for (let i = 0; i < 2; i++) { const ox = -5 + i * 8.4, side = c.dx + ox > 0 ? 1 : -1, q = clamp(4 + side * k * 4.6 + u * 2.4 * (1 - k), 0, GL - 1) | 0; layGrass(g, sheet!, 's', t, 0, q, c.x + ox + side * k * 2.6, c.y + (i & 1) * 1.6, 1, hz) } void wind
   }
   /** A strip is sorted by its middle; its back tufts stand up to 10 px further back and must lie behind whoever stands between. */
   let pass = 0
@@ -510,7 +510,7 @@ function start() {
     if (!close) for (const c of q.four) if (c.p > 0.05) close = true
     if (close) { for (const c of q.four) if (c.done !== pass) grass(c, 0, dt); return }
     const u = gust(q.x, q.y, Tw + q.ph * 0.2), l = clamp((u + q.ph * 0.1) * (GL - 1), 0, GL - 1) | 0, t = clamp((q.t - 0.2) / 0.135 + u * 0.9 + (q.ph - 0.5) * 0.8, 0, GT - 1) | 0, z = q.z
-    g.drawImage(sheet!.w, l * WW * A, (t * WV + q.v) * WH * A, WW * A, WH * A, q.x - 33, q.y - (WH - 4.5) * z, WW, WH * z)
+    layGrass(g, sheet!, 'w', t, q.v, l, q.x, q.y, 1, z)
   }
   // Before whom the leaves open: a soft round gap; the trunk stays as it is.
   let gap: { c: HTMLCanvasElement; g: G } | null = null, hole: Pic | null = null
@@ -592,7 +592,7 @@ function start() {
     if (eve > 0.004) dusk(ox, oy)
     // What shines by itself on Wheelie shines through the evening; whoever stands before it stands before that too.
     if (!scene) stage.wheel.way(g)
-    if (!scene && wheelB.on) { g.save(); stage.wheel.shine(g, { eve, calm: rest, front: (f) => { for (const q of L) if (q.s && q.s.y > wheelB.y && q.s.big && q.s.d && Math.abs(q.s.x - wheelB.x) < q.s.w + 60 && q.s.open < 0.5) put(f as G, q.s.d.pics[0], q.s.x, q.s.y); for (const b of B) if (b !== wheelB && b.y > wheelB.y && Math.abs(b.x - wheelB.x) < 90 && b.y - wheelB.y < 120) drawBody(b, f as G) } }, wheelB.x, wheelB.y); g.restore(); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over' }
+    if (!scene && wheelB.on) { g.save(); stage.wheel.shine(g, { eve, calm: rest, front: () => (f) => { for (const q of L) if (q.s && q.s.y > wheelB.y && q.s.big && q.s.d && Math.abs(q.s.x - wheelB.x) < q.s.w + 60 && q.s.open < 0.5) put(f as G, q.s.d.pics[0], q.s.x, q.s.y); for (const b of B) if (b !== wheelB && b.y > wheelB.y && Math.abs(b.x - wheelB.x) < 90 && b.y - wheelB.y < 120) drawBody(b, f as G) } }, wheelB.x, wheelB.y); g.restore(); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over' }
     if (scene === 1) cave.shine(g, rest, eve)
     if (scene === 1 && VW > IW) for (const [x0, x1] of [[ox - 2, 54], [ox + VW + 2, IW - 54]]) { const e = x0 < x1 ? 0 : IW; g.fillStyle = lin(g, e, 0, x1, 0, [[0, '#0b1132'], [0.3, 'rgba(11,17,50,.8)'], [1, 'rgba(11,17,50,0)']]); g.fillRect(Math.min(x0, x1), oy - 2, Math.abs(x1 - x0), VH + 4) }
     closeup.draw(g, ox, oy, VW, VH, rest); pointer()

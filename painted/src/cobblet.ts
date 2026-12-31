@@ -46,6 +46,8 @@ export interface CobWish {
   /** How far its beds are lit, 0 to 5, from the lowest up. */
   glow?: number
   mood?: 'gruff' | 'calm' | 'wonder' | 'shy'
+  /** 0 to 1: how much it listens to somebody who is quiet. The slit grows, the eye opens, and it leans out. */
+  heed?: number
   /** Less motion. */
   still?: boolean
 }
@@ -132,7 +134,10 @@ export const snailAt = (c: Cobblet): [number, number] => { const a = c.yaw + Mat
 export const SNAIL = SR * SIZE
 /** Beds seen from 48 sides are kept: small pictures that are painted once. */
 const kept = new Map<number, Pic>(), TURNS = 48
-const bedPic = (i: number, yaw: number, whole: boolean) => { const n = ((Math.round((yaw / TAU) * TURNS) % TURNS) + TURNS) % TURNS, id = n * 16 + i * 2 + (whole && i === 1 ? 1 : 0); let p = kept.get(id); if (!p) kept.set(id, (p = layer(-22, -20, 44, 31, (g) => bed(g, i, (n / TURNS) * TAU, 5, whole), A * 1.5))); return p }
+/** On a slow phone it turns in larger steps, and only one new picture of a bed is made at a time: the others follow a moment later, as stone does. */
+let thrifty = false, few = 0; const lastBed: (Pic | undefined)[] = []
+export const thrift = (on: boolean) => { thrifty = on; few = 1 }
+const bedPic = (i: number, yaw: number, whole: boolean) => { const S = thrifty ? 2 : 1, n = ((Math.round((yaw / TAU) * (TURNS / S)) * S % TURNS) + TURNS) % TURNS, id = n * 16 + i * 2 + (whole && i === 1 ? 1 : 0); let p = kept.get(id); if (!p && thrifty && few-- <= 0 && lastBed[i]) return lastBed[i]!; if (!p) kept.set(id, (p = layer(-22, -20, 44, 31, (g) => bed(g, i, (n / TURNS) * TAU, 5, whole), A * 1.5))); return (lastBed[i] = p) }
 
 /** Large ones, for the close view: only the last of each bed is kept. */
 const large: { id: string; p: Pic }[] = []
@@ -154,7 +159,7 @@ function throwUp(c: Cobblet, n: number, wideR: number, up: number, cols: readonl
 /** It shakes grit out of its joints: a cough, a thump, a click. */
 export const puff = (c: Cobblet, how: 'cough' | 'thump' | 'click') => { if (c.wish.still) return; if (how === 'cough') { c.bob.v += 26; c.rattle = 0.4; throwUp(c, 9, 15, 26, ['#e9dcc0', '#cbb893', '#fff6e0'], 9) } else if (how === 'click') { c.bob.v -= 26; c.rattle = 0.2; throwUp(c, 5, 13, 30, ['#fff6e0', '#f0cd86'], 12) } else { c.bob.v -= 34; throwUp(c, 7, 19, 30, ['#e2d3b0', '#c9ad84']) } }
 function once(c: Cobblet, w: CobWish) {
-  const still = !!w.still; if (w.act !== c.act) { c.act = w.act; c.at = 0 } c.at += DT; c.t += DT; c.wish = w
+  const still = !!w.still, heed = w.heed ?? 0; if (w.act !== c.act) { c.act = w.act; c.at = 0 } c.at += DT; c.t += DT; c.wish = w
   const vx = (w.x - c.x) / DT, vy = (w.y - c.y) / DT, put = Math.hypot(vx, vy) * DT > 14; c.x = w.x; c.y = w.y; const v = put ? 0 : Math.hypot(vx, vy); c.speed += (v - c.speed) * 0.25
   const goes = c.speed > 3, act = c.act, t = c.at, shut = act === 'heap' || act === 'shut' || act === 'gap' || act === 'push' || act === 'nose'
   // ---- turning: it has weight ----
@@ -163,10 +168,10 @@ function once(c: Cobblet, w: CobWish) {
   // ---- how it is held ----
   let rise = 6.4, sink = 0, out = 1, gap = 0, tilt = 0, hf = 19.2 - 3.4 * Math.max(0, s), hu = 7.4 + 3.4 * Math.max(0, s), hl = 0, hy = 0, hp = 0, hr = 0, open = 0.86, brow = w.mood === 'wonder' ? 1 : w.mood === 'gruff' ? -0.8 : w.mood === 'shy' ? 0.5 : 0.12, yawn = 0, push = 0, paw = 0, q = 9, free = 1
   if (shut) { rise = 0; out = 0; free = 0; hf = 6; hu = 3; sink = act === 'heap' ? deep(w.beds ?? 5) : 0; q = 15
-    if (act === 'nose') { out = 0.5; rise = 2.6; hf = 14.6 + (still ? 0 : 0.5 * Math.sin(c.t * 5) * (c.t % 2.4 < 1 ? 1 : 0)); hu = 0.4; q = 8 }
-    if (act === 'gap') { gap = 1; brow = -1 } if (act === 'push') { gap = 0.8; push = 1; brow = -1 } }
+    if (act === 'nose') { out = 0.5; rise = 2.6; hf = 14.6 + (still ? 0 : 0.5 * Math.sin(c.t * 5) * (c.t % 2.4 < 1 ? 1 : 0)); hu = 0.4; q = 8; out += 0.14 * heed; hf += 2 * heed; hu += 1.2 * heed }
+    if (act === 'gap') { gap = 1 + 0.42 * heed; brow = -1 + 1.8 * heed; open = 0.86 + 0.24 * heed; tilt = 0.05 * heed * near } if (act === 'push') { gap = 0.8; push = 1; brow = -1 } }
   else if (act === 'feet') { out = 0; hf = 6; hu = 3; rise = 6.4 + (still ? 0 : 0.5 * Math.sin(t * 9)); q = 7 }
-  else if (act === 'face') { rise = 2.8; hf = 20.5 - 2 * Math.max(0, s); hu = 5.2 + 2.6 * Math.max(0, s) }
+  else if (act === 'face') { rise = 2.8; hf = 20.5 - 2 * Math.max(0, s); hu = 5.2 + 2.6 * Math.max(0, s); /* It leans out to whoever is so quiet: the whole neck, and the shell after it. */ hf += 4.4 * heed; hu += 2.2 * heed; tilt = 0.12 * heed * near; open = 0.86 + 0.14 * heed }
   else if (act === 'yawn') { const k = sm(0, 0.7, t) * (1 - sm(1.9, 2.5, t)); yawn = k; hp = 0.42 * k; hu += 2.4 * k; open = 1 - k; brow = k; free = 1 - k }
   else if (act === 'listen') { rise = 4.4; const k = sm(0, 0.5, t); hu = lerp(hu, 0.6 + 1.4 * Math.max(0, s), k); hf += 1.6 * k; hr = 1.12 * near * k; hl = 1.5 * k * near; free = 0; open = 0.35; brow = 0.6; tilt = 0.05 * near * k }
   else if (act === 'sit') { rise = 3; tilt = -0.09 * near * Math.abs(co); hu += 1.6; hf -= 1.6 }
@@ -201,7 +206,7 @@ function fur(g: G, x: number, y: number, rx: number, ry: number, seed: number, P
 const eyeInk = '#33222c'
 /** Straight on to a canvas; its root on the ground is (0, 0). `q`: how fine the skin of its beds is (px to one unit). */
 export function drawCobblet(g: G, c: Cobblet, o: { q?: number; bare?: boolean } = {}) {
-  const yaw = c.yaw, s = Math.sin(yaw), co = Math.cos(yaw), big = !!o.q, w = c.wish, out = clamp(c.out.x), gap = clamp(c.gap.x, 0, 1.2) * 4.6, whole = w.whole === true
+  const yaw = c.yaw, s = Math.sin(yaw), co = Math.cos(yaw), big = !!o.q, w = c.wish, out = clamp(c.out.x), gap = clamp(c.gap.x, 0, 1.5) * 4.6, whole = w.whole === true
   const rise = Math.max(0, c.rise.x + c.bob.x * 0.6), sink = c.sink.x, P = (f: number, l: number, u: number) => [f * co - l * s, (f * s + l * co) * SP - u * CP], breath = w.still ? 0 : 0.35 * Math.sin(c.t * 2.1)
   const inside = out < 0.8, front = s > -0.32
   g.save(); g.scale(SIZE, SIZE)
@@ -250,12 +255,16 @@ export function drawCobblet(g: G, c: Cobblet, o: { q?: number; bare?: boolean } 
   for (const m of c.grit) { g.fillStyle = fade(m.c, clamp(m.t * 3)); g.beginPath(); g.ellipse(m.x, m.y - m.h * CP, m.s, m.s * 0.8, 0, 0, TAU); g.fill() }
   g.restore()
 }
+/** A paw comes up behind the topmost stone, pats the place where something should lie, finds nothing there, and goes in again. `u`: s since it began, `all`: s that it takes; `x`, `y`: the middle of that place; `arm`: the arm, which is painted before the stones, or else the paw. */
+export const feels = (g: G, x: number, y: number, u: number, all: number, still: boolean, arm: boolean) => { const k = sm(0, 0.3, u) * sm(all, all - 0.3, u); if (k < 0.02) return; const at = still ? 0.5 : 0.5 + 0.5 * Math.cos(Math.max(0, u - 0.3) * 3.6), pat = still ? 0 : Math.abs(Math.sin(u * 7.4)) * 2.2, px = x + lerp(-4, 7, at), py = y - 1.5 - pat + 15 * (1 - k), L = curve([[x + 17, y + 24], [x + 21.5, y + 9 + 9 * (1 - k)], [x + 16, y - 4 + 14 * (1 - k)], [px + 4, py - 1.5]], false, 6)
+  /* only what stands out behind the two upper stones */ if (arm) { g.save(); trace(g, [[30, -30], [30, 20], [20, 20], [20.5, 13], [18, 11], [17.4, 3], [10, 0], [-30, 0], [-30, -30]].map(([a, b]) => [x + a, y + b])); g.clip(); limb(g, L.map(([a, b]) => [a + 0.5, b + 0.5]), 6.4 * k, FUR[0]); limb(g, L, 5.6 * k, FUR[2]); limb(g, L.map(([a, b]) => [a - 0.8, b - 0.5]), 2.8 * k, FUR[3]); g.restore(); return }
+  fur(g, px, py, 4 * k, 3 * k, 5, PAW, { hair: 1.3 }); for (let j = -1; j <= 1; j++) ribbon(g, [[px - 2.4 * k, py + j * 1.6], [px - 4.4 * k, py + 1 + j * 1.7]], 1.2 * k, '#f0e0c0') }
 const near = (co: number) => (co >= 0 ? 1 : -1)
 /** The dark between two beds, and one eye in it that does not want to be seen. */
 function slit(g: G, c: Cobblet, y: number, h: number) {
   const R = 15.4, a: number[][] = [], b: number[][] = []; for (let j = 0; j <= 20; j++) { const q = Math.PI * (1 - j / 20); a.push([Math.cos(q) * R, y + Math.sin(q) * R * SP + 0.5]); b.push([Math.cos(q) * R, y + Math.sin(q) * R * SP - h - 0.6]) }
   poly(g, a.concat(b.slice().reverse()), '#241a28'); g.save(); trace(g, a.concat(b.reverse())); g.clip(); glow(g, 1.6, y + 5.4, 9, 4, '#5b3d38', 0.9)
-  const X = 1.6, x = X + c.look[0] * 1.1, Y = y + 6.1 - h * 0.45 + c.look[1] * 0.3, k = clamp(c.open.x * 1.1); fur(g, X, Y + 0.3, 6, 4, 6, [FUR[0], FUR[0], FUR[1], FUR[2], FUR[3]], { line: false, hair: 1.6 }); eye(g, x, Y, 1.85, 2.05, k, c.look, 0); if (k > 0.2) ribbon(g, curve([[X - 3, Y - 1.1], [X - 0.2, Y - 2], [X + 2.6, Y - 0.9]], false, 4), 1.3, FACE[2]); g.restore()
+  const X = 1.6, x = X + c.look[0] * 1.1, Y = y + 6.1 - h * 0.45 + c.look[1] * 0.3, k = clamp(c.open.x * 1.1); fur(g, X, Y + 0.3, 6, 4, 6, [FUR[0], FUR[0], FUR[1], FUR[2], FUR[3]], { line: false, hair: 1.6 }); const big = 1 + 0.34 * (c.wish.heed ?? 0); eye(g, x, Y, 1.85 * big, 2.05 * big, k, c.look, 0); if (k > 0.2) ribbon(g, curve([[X - 3, Y - 1.1], [X - 0.2, Y - 2], [X + 2.6, Y - 0.9]], false, 4), 1.3, FACE[2]); g.restore()
 }
 function eye(g: G, x: number, y: number, rx: number, ry: number, open: number, look: number[], glad: number) {
   if (open < 0.16) { ribbon(g, curve(glad ? [[x - rx * 1.25, y + 0.5], [x, y - 0.7], [x + rx * 1.25, y + 0.5]] : [[x - rx * 1.25, y], [x, y + 0.75], [x + rx * 1.25, y]], false, 5), 0.8, eyeInk); return }

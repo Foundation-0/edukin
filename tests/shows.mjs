@@ -145,21 +145,41 @@ try {
     return spot
   }
 
+  /** Asks for the show, with the kin at hand: within 105 of the hero (LEASH in src/play/show.ts). */
+  const askNear = () =>
+    page.evaluate((id) => {
+      const w = window.edumonWorld,
+        k = w.partnerAt(),
+        h = window.edumonDev.g.position
+      if (!k || Math.hypot(k.x - h.x, k.y - h.y) > 105) w.placePartner({ x: h.x - 26, y: h.y + 6 })
+      return window.edumonDev.physics.show(id)
+    }, ID)
+  const whereabouts = () =>
+    page.evaluate(() => {
+      const w = window.edumonWorld,
+        d = window.edumonDev,
+        k = w.partnerAt(),
+        h = d.g.position,
+        s = d.play.state()
+      return { off: k && Math.round(Math.hypot(k.x - h.x, k.y - h.y)), act: s.day?.act, busy: s.day?.on, rest: s.rest?.is, holding: s.holding }
+    })
   /**
    * Asks for the show until it has come to `phase`, `tap` being what the child does while there is one. It does not
    * begin while the wind that is coming would show nothing, nor without a ripe clock, and a gust may take the last one
    * in reach at any time. So when it has not begun for a while the hero goes on to the next place that will do.
+   * From too far away the kin lets its thought go at once, so it is brought along: it has a day of its own, and may be
+   * off somewhere.
    */
   const toPhase = async (phase, what, tap = async () => {}) => {
     let no = 0
     for (const end = Date.now() + 60000; ; await wait(100)) {
       const { show, overlay } = await look()
       if (show?.phase === phase) return
-      assert.ok(Date.now() < end, `${what}: ${JSON.stringify({ show, overlay, no })}`)
+      if (Date.now() >= end) assert.fail(`${what}: ${JSON.stringify({ show, overlay, no, ...(await whereabouts()) })}`)
       if (show) {
         no = 0
         await tap()
-      } else if (await page.evaluate((id) => window.edumonDev.physics.show(id), ID)) no = 0
+      } else if (await askNear()) no = 0
       else if (++no >= 20) {
         no = 0
         await toClock()
