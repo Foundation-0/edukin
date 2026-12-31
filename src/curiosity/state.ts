@@ -109,6 +109,7 @@ const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFi
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
 const unique = <T>(items: T[]) => [...new Set(items)]
 const minute = (v: unknown): v is number => finite(v) && v >= 0 && v <= MAX_CLOCK
+const SPECIMEN_ID = /^[A-Za-z0-9_:.-]{1,60}$/
 const BASE64 = /^[A-Za-z0-9+/]+$/
 
 /**
@@ -143,6 +144,14 @@ export function restoreCuriosity(raw: unknown, team: Id[]): Curiosity {
     c.wonderings = unique(
       list(r.wonderings).filter((id): id is InvestigationId | PatternId => has(INVESTIGATIONS, id) || has(PATTERNS, id)),
     )
+    // Who asked, and about what. The specimen's id is only checked for its shape: the book looks it up when it needs it.
+    if (isObject(r.asked))
+      for (const [key, v] of Object.entries(r.asked)) {
+        const id = c.wonderings.find((w) => w === key)
+        if (!id || !isObject(v) || !has(SPECIES, v.who) || !minute(v.t)) continue
+        if (typeof v.at !== 'string' || !SPECIMEN_ID.test(v.at)) continue
+        ;(c.asked ??= {})[id] = { who: v.who, at: v.at, t: v.t }
+      }
   } catch {
     return restoreTeamOnly(freshCuriosity(), team)
   }

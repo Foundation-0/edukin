@@ -132,6 +132,11 @@ try {
     }
   }
   const settings = async () => {
+    // A tap on the walk may have opened the card of a sign or a landmark. It is put away first.
+    for (let i = 0; i < 5 && !(await overlayHidden()) && !(await page.locator('#overlay [data-do="music"]').isVisible()); i++) {
+      await page.keyboard.press('Escape')
+      await page.waitForTimeout(400)
+    }
     if (await overlayHidden()) {
       const button = page.locator('#hud [data-do="settings"]')
       if (await button.isVisible()) await press(button)

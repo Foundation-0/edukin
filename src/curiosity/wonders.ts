@@ -343,7 +343,11 @@ function mayflyStrength(t: Minutes, seed: number, at: Place): number {
 // ---------- the table ----------
 
 export interface WonderDefW extends WonderDef {
-  /** When it can happen, in plain words (field book). */
+  /** The question on the front of its postcard. The back (`explain`) answers it. */
+  ask: string
+  /** What the child saw, in their own plain words, for the front of its postcard. */
+  saw: string
+  /** When it can happen, in plain words (field book). The dates come from Britain. */
   when: string
   /** Where the dates and facts come from. */
   source: string
@@ -352,10 +356,12 @@ export interface WonderDefW extends WonderDef {
 export const WONDERS: Record<WonderId, WonderDefW> = {
   rainbow: {
     id: 'rainbow',
+    saw: 'A bow of colours stood over the valley, red on the outside.',
+    ask: 'Where was the Sun when I saw it?',
     name: 'Rainbow',
     strength: rainbowStrength,
     where: 'sky',
-    when: 'Within half an hour of rain, when the Sun is showing and is lower than 42 degrees.',
+    when: 'Within half an hour of rain, when the Sun is showing and is not too high.',
     source: 'Met Office, "How rainbows form" (https://www.metoffice.gov.uk/weather/learn-about/weather/optical-effects/rainbows)',
     explain:
       'Sunlight went into raindrops, bounced inside them and came out split into colours. Red bends least, so it sits on the outside. The bow is a circle around the spot opposite the Sun, where your shadow\'s head points, and its edge is 42 degrees from that spot.',
@@ -368,6 +374,8 @@ export const WONDERS: Record<WonderId, WonderDefW> = {
   },
   'river-mist': {
     id: 'river-mist',
+    saw: 'White mist lay on the river, as if the water was breathing.',
+    ask: 'Where did it come from, and where does it go?',
     name: 'River mist',
     strength: mistStrength,
     where: 'near-water',
@@ -384,6 +392,8 @@ export const WONDERS: Record<WonderId, WonderDefW> = {
   },
   'dew-webs': {
     id: 'dew-webs',
+    saw: 'The spider webs were hung with tiny round drops.',
+    ask: 'Where did all those drops come from?',
     name: 'Dew on spider webs',
     strength: dewStrength,
     where: 'grass',
@@ -400,6 +410,8 @@ export const WONDERS: Record<WonderId, WonderDefW> = {
   },
   'hoar-frost': {
     id: 'hoar-frost',
+    saw: 'Everything was edged with white needles of ice.',
+    ask: 'What makes it grow like feathers?',
     name: 'Hoar frost',
     strength: frostStrength,
     where: 'grass',
@@ -416,6 +428,8 @@ export const WONDERS: Record<WonderId, WonderDefW> = {
   },
   'meteor-shower': {
     id: 'meteor-shower',
+    saw: 'A streak of light shot across the dark sky.',
+    ask: 'Is a shooting star really a star?',
     name: 'Meteor shower',
     strength: meteorStrength,
     where: 'sky',
@@ -431,6 +445,8 @@ export const WONDERS: Record<WonderId, WonderDefW> = {
   },
   'moon-halo': {
     id: 'moon-halo',
+    saw: 'A big pale ring stood round the Moon.',
+    ask: 'What is the ring made of?',
     name: 'Moon halo',
     strength: haloStrength,
     where: 'sky',
@@ -446,6 +462,8 @@ export const WONDERS: Record<WonderId, WonderDefW> = {
   },
   'fairy-ring': {
     id: 'fairy-ring',
+    saw: 'Mushrooms had come up in a ring in the grass.',
+    ask: 'Why do they grow in a ring?',
     name: 'Fairy ring',
     strength: fairyStrength,
     where: 'sunleaf-meadow',
@@ -462,10 +480,12 @@ export const WONDERS: Record<WonderId, WonderDefW> = {
   },
   frogspawn: {
     id: 'frogspawn',
+    saw: 'Something small was growing in the shallow water of the pond.',
+    ask: 'What will it look like in a few weeks?',
     name: 'Frogspawn and tadpoles',
     strength: frogStrength,
     where: 'reed-pond',
-    when: 'Frogspawn in March and early April. Tadpoles from April to June. Dates come from Britain, so treat them as close, not exact.',
+    when: 'Frogspawn in March and early April. Tadpoles from April to June. The dates are close, not exact.',
     source: 'Woodland Trust, "Common frog" (https://www.woodlandtrust.org.uk/trees-woods-and-wildlife/animals/amphibians/common-frog/)',
     explain:
       'Frogs lay their eggs in still, shallow water in early spring. Each egg grows into a tadpole, then grows legs, then loses its tail and climbs out as a tiny frog. Spring warmth sets the whole clock.',
@@ -478,6 +498,8 @@ export const WONDERS: Record<WonderId, WonderDefW> = {
   },
   'dawn-chorus': {
     id: 'dawn-chorus',
+    saw: 'Around sunrise the birds were all singing at once.',
+    ask: 'Why do they all sing so early?',
     name: 'Dawn chorus',
     strength: chorusStrength,
     where: 'trees',
@@ -493,6 +515,8 @@ export const WONDERS: Record<WonderId, WonderDefW> = {
   },
   'glow-worms': {
     id: 'glow-worms',
+    saw: 'Little green lights shone in the dark grass.',
+    ask: 'Who are they shining for?',
     name: 'Glow-worms',
     strength: glowStrength,
     where: 'heath',
@@ -508,10 +532,12 @@ export const WONDERS: Record<WonderId, WonderDefW> = {
   },
   swallows: {
     id: 'swallows',
+    saw: 'Swallows raced low over the ground, turning and turning.',
+    ask: 'Where do they go in winter?',
     name: 'Swallows',
     strength: swallowStrength,
     where: 'sunleaf-meadow',
-    when: 'About 10 April to about 20 September, in daylight. Dates come from Britain, so treat them as close, not exact.',
+    when: 'About 10 April to about 20 September, in daylight. The dates are close, not exact.',
     source: 'British Trust for Ornithology, "Swallow" (https://www.bto.org/understanding-birds/birdfacts/swallow)',
     explain:
       'Swallows spend the winter in Africa and fly thousands of kilometres north to nest here, because summer insects are plentiful. They catch flies on the wing, low over meadows and water. In autumn they fly south again.',
@@ -523,10 +549,12 @@ export const WONDERS: Record<WonderId, WonderDefW> = {
   },
   bluebells: {
     id: 'bluebells',
+    saw: 'The floor of the wood was blue with flowers.',
+    ask: 'Why do they flower now, and not in summer?',
     name: 'Bluebell carpet',
     strength: bluebellStrength,
     where: 'old-wood',
-    when: 'Mid April to late May, in the Old Wood. Dates come from Britain, so treat them as close, not exact.',
+    when: 'Mid April to late May, in the Old Wood. The dates are close, not exact.',
     source: 'Woodland Trust, "Bluebell" (https://www.woodlandtrust.org.uk/trees-woods-and-wildlife/plants/wild-flowers/bluebell/)',
     explain:
       'Bluebells flower in spring, before the trees put on their leaves. They use those bright weeks to make food and flower, then the shade closes in and they rest underground as bulbs until next year.',
@@ -539,10 +567,12 @@ export const WONDERS: Record<WonderId, WonderDefW> = {
   },
   'mayfly-swarm': {
     id: 'mayfly-swarm',
+    saw: 'A cloud of mayflies danced up and down over the river.',
+    ask: 'What are they dancing for?',
     name: 'Mayfly swarm',
     strength: mayflyStrength,
     where: 'near-water',
-    when: 'May and June, on a calm, warm, dry evening near sunset. Dates come from Britain, so treat them as close, not exact.',
+    when: 'May and June, on a calm, warm, dry evening near sunset. The dates are close, not exact.',
     source: 'Freshwater Biological Association (https://www.fba.org.uk/) and the Wildlife Trusts, "Mayflies"',
     explain:
       'Mayflies spend a year or more underwater as young. Then they climb out, grow wings and live as adults for only a day or two, just long enough to dance in the air, mate and lay eggs. They do not even eat.',

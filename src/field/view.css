@@ -737,13 +737,44 @@ body.in-moment .playtest-badge b {
     top: 2px;
     margin: 0;
     min-height: 44px;
-    padding: 2px 8px;
+    /* The words stand at the top of the target, clear of the question under them. */
+    padding: 3px 8px 20px;
   }
   .km-ask:not(.reason) .km-what {
     max-width: calc(100% - 90px);
   }
   .km-leave {
     right: 6px;
+  }
+}
+/* A phone on its side, or a small tablet: three kin cards reach past the middle, so the goal keeps to the right of them. */
+@media (min-width: 611px) and (max-width: 1000px) {
+  .km-hud:not(.km-first) > .km-top {
+    left: auto;
+    right: 8px;
+    transform: none;
+    align-items: flex-end;
+    max-width: calc(100% - 420px);
+  }
+  body:has(.playtest-badge) .km-hud:not(.km-first) > .km-top {
+    right: 116px;
+    max-width: calc(100% - 528px);
+  }
+}
+@media (min-width: 800px) and (max-width: 1000px) and (max-height: 480px) {
+  /* Side by side, so what is new does not drop down over the world. */
+  .km-hud:not(.km-first) > .km-top {
+    flex-direction: row-reverse;
+    align-items: flex-start;
+  }
+}
+/* A kin's card is a button: big enough for a thumb on any touch screen. */
+@media (pointer: coarse) {
+  .km-card {
+    height: 44px;
+  }
+  .km-skip {
+    min-height: 44px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

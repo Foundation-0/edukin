@@ -4,6 +4,7 @@ import {
   AMBIENT_CEILING,
   ambientGains,
   chime,
+  footsteps,
   motifSchedule,
   nextChirp,
   playMotif,
@@ -167,4 +168,22 @@ test('while a tuner is set, chimes and calls take its notes; a knock and a silen
     delete g.AudioContext
     resetAudioForTests()
   }
+})
+
+test('footsteps fall one foot after the other, at a walking pace, and only while walking', () => {
+  const steps: string[] = []
+  const walk = footsteps((ground, left) => steps.push(`${ground} ${left ? 'left' : 'right'}`))
+  const go = (walking: boolean, seconds: number) => {
+    for (let t = 0; t < seconds; t += 1 / 60) walk(walking, 1 / 60, 'wood')
+  }
+  go(false, 5)
+  assert.deepEqual(steps, [], 'standing still is silent')
+  go(true, 0.15)
+  assert.deepEqual(steps, ['wood left'], 'the first foot comes down soon after setting off')
+  go(true, 3)
+  assert.ok(steps.length >= 9 && steps.length <= 11, `${steps.length} steps in about three seconds`)
+  for (const [i, s] of steps.entries()) assert.equal(s, i % 2 ? 'wood right' : 'wood left')
+  const before = steps.length
+  go(false, 3)
+  assert.equal(steps.length, before, 'and they stop with the player')
 })

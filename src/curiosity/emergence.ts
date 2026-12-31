@@ -79,7 +79,7 @@ const rainingOrJustRained = (t: Minutes, seed: number) =>
   skyAt(t, seed).weather.rain > 0 || rainSince(t, seed, 1) >= 0.1
 
 /** Is minute t a wet one: rain falling, fog lying, or the air within 1.5 degrees of its dew point? */
-const wetMoment = (t: Minutes, seed: number) => {
+export const wetMoment = (t: Minutes, seed: number) => {
   const sky = skyAt(t, seed)
   if (sky.weather.rain > 0 || sky.weather.fog) return true
   return airTemperature(t, seed, { altitude: 0 }) - dewPoint(t, seed, 0) <= 1.5
@@ -149,6 +149,11 @@ function moonSightings(hits: Reading[]) {
 }
 /** Which night a minute belongs to: nights run from noon to noon. */
 const nightOf = (r: Reading) => Math.floor((r.t - DAY / 2) / DAY)
+/** Has the Moon been sighted along the stones already on this night? It takes another night to see that it moved. */
+export function moonSeenTonight(g: Game): boolean {
+  const tonight = Math.floor(((g.living?.t ?? 0) - DAY / 2) / DAY)
+  return readingsOf(g).some((r) => r.investigation === 'stone-sight' && r.extra?.moon === 1 && nightOf(r) === tonight)
+}
 const noonHour = (r: Reading) => {
   const h = Number(r.extra?.hour)
   return Number.isFinite(h) && h >= 11.5 && h <= 12.5
@@ -515,6 +520,13 @@ export function newestSign(g: Game): { id: Id; stage: Stage; at: Point; place: P
   return { id: best.id, stage: best.stage, at: { x: at.x, y: at.y }, place: placeAt(at) }
 }
 
+/** The order kin are looked for when no sign is out: the river is nearest, and the star can only come at night. */
+export const CALL_ORDER: Id[] = ['pip', 'dew', 'stone', 'ember', 'volt', 'luna']
+/** The one kin still in hiding that the child is led to next: the newest sign, else the first in order. */
+export function calledKin(g: Game): Id | undefined {
+  return newestSign(g)?.id ?? CALL_ORDER.find((id) => !isEmerged(g, id))
+}
+
 const lower = (id: TaxonId) => taxa[id].common.toLowerCase()
 /**
  * The first line of the reveal card, true to where the companion came out. Undefined when the lore's own
@@ -544,13 +556,15 @@ export function revealLine(g: Game, id: Id, at: Spot): string | undefined {
 }
 
 /** What the child has explained to this kin so far (saved by the explain step as `g.explained`), read structurally. */
-function explainedTo(g: Game, id: Id): string[] {
+export function explainedTo(g: Game, id: Id): string[] {
   const raw = (g as { explained?: unknown }).explained
   const out: string[] = []
   if (Array.isArray(raw))
     for (const e of raw)
       if (e && typeof e === 'object' && (e as { kin?: unknown }).kin === id) {
-        const what = (e as { id?: unknown }).id
+        const id = (e as { id?: unknown }).id
+        // Every calm is saved under one id, but shade for a hot kin and wind for a lost one are different ideas.
+        const what = id === 'calm' ? 'calm:' + String((e as { line?: unknown }).line) : id
         if (typeof what === 'string' && !out.includes(what)) out.push(what)
       }
   return out
@@ -560,7 +574,17 @@ function explainedTo(g: Game, id: Id): string[] {
  * this kin, and has worked out that some pattern is the same in two places (`g.linked`).
  */
 export function understoodBy(g: Game, id: Id): boolean {
-  return !!g.team.find((x) => x.id === id) && explainedTo(g, id).length >= 2 && (g.linked?.length ?? 0) >= 1
+  const { told, linked } = growthOf(g, id)
+  return !!g.team.find((x) => x.id === id) && told >= TOLD_TO_GROW && linked
+}
+/** How many different things a kin must be told before it can grow by understanding. */
+export const TOLD_TO_GROW = 2
+/**
+ * How far the child has come toward growing this kin by understanding. The rule above and the words on the kin page
+ * both read this, so the page can never ask for something the rule does not.
+ */
+export function growthOf(g: Game, id: Id): { told: number; linked: boolean } {
+  return { told: explainedTo(g, id).length, linked: (g.linked?.length ?? 0) >= 1 }
 }
 
 /**

@@ -154,12 +154,13 @@ try {
 
   // 1. Before a touch: no audio at all, and the valley is already answering a score nobody hears.
   await page.waitForTimeout(2500)
-  let seen = await watch(6000)
+  // The calm score rests for whole bars: a few seconds of it may hold a single note, but eighteen hold ten or more.
+  let seen = await watch(18000)
   if (process.env.SHOW) console.log('before a touch', seen.told, seen.frames.join(' '))
   let s = await music()
   assert.equal(await audioMade(), 0, 'no audio context before the player touches anything')
   assert.equal(s.running, false, 'nothing sounds before a touch')
-  assert.ok(seen.told >= 4, `the score is written before a touch: ${seen.told} notes told in six seconds`)
+  assert.ok(seen.told >= 8, `the score is written before a touch: ${seen.told} notes told in eighteen seconds`)
   assert.ok(most(seen.frames) > 0, 'the valley answers the unheard score')
 
   // 2. Stilled, nothing is drawn; as it ships, marks come and go.
@@ -228,6 +229,22 @@ try {
   const strong = await watch(6000)
   assert.equal(await page.evaluate(() => window.edumonDev.stir.loud()), 3)
   assert.ok(most(strong.frames) > 0, '?stir=3 stirs')
+
+  // 7. The seasons turn over among trees while a note is still sounding: each tree gets another picture, with other
+  // leaves on it. The picture of the valley stays straight, whatever happened.
+  const straight = await page.evaluate(async (t) => {
+    const d = window.edumonDev,
+      ctx = document.querySelector('canvas#world').getContext('2d')
+    Object.assign(d.g.position, d.openSpot({ x: -98, y: 496 }))
+    for (let i = 1; i <= 50; i++) {
+      d.g.living.t = t + i * 365 * 1440 + [0, 91, 182, 274][i % 4] * 1440
+      await new Promise((r) => setTimeout(r, 330))
+    }
+    const m = ctx.getTransform()
+    return [m.a, m.b, m.c, m.d, m.e, m.f]
+  }, CALM)
+  assert.deepEqual(errors, [], 'the leaves of one season are not looked for in the picture of another')
+  assert.deepEqual(straight, [1, 0, 0, 1, 0, 0])
 
   assert.deepEqual(errors, [], 'no errors on the page')
   console.log(

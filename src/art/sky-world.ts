@@ -13,6 +13,8 @@ const pine = '#185151',
   leaf = '#43934e',
   lime = '#92cc47'
 const ships: HTMLCanvasElement[] = []
+/** The middle of the lamp at the bow, in the ship's own picture. */
+export const LAMP = { x: 58, y: 31 }
 
 // Four poses of the pennant and propeller, shared with the valley mooring.
 export function skyship(frame: number): HTMLCanvasElement {
@@ -76,16 +78,25 @@ export function skyship(frame: number): HTMLCanvasElement {
     oval(x, 41, 2, 2, ink)
     box(x - 1, 40, 2, 2, '#7adeeb')
   }
+  // The brass lamp at the bow: round, and polished so well that one can see oneself in it. Nothing burns in it.
+  box(LAMP.x - 5, LAMP.y + 3, 6, 2, ink)
+  box(LAMP.x - 4, LAMP.y + 3, 4, 1, gold)
+  oval(LAMP.x, LAMP.y, 4, 4, ink)
+  oval(LAMP.x, LAMP.y, 3, 3, bronze)
+  oval(LAMP.x, LAMP.y - 1, 2, 2, gold)
+  box(LAMP.x - 1, LAMP.y - 2, 2, 1, cream)
   ships[f] = ctx.canvas
   return ctx.canvas
 }
 
-function tree(ctx: Ctx, x: number, y: number, r: number, autumn = false) {
+function tree(ctx: Ctx, x: number, y: number, r: number, autumn = false, thirsty = false) {
   const { box, oval } = painter(ctx)
   const rand = rng(x * 7529 + y)
   const [shade, mid, lit, tip] = autumn
     ? [wine, '#c53635', '#ff6b25', '#ffbc2a']
-    : [pine, leaf, lime, '#d8ef68']
+    : thirsty
+      ? ['#5f5236', '#94843f', '#bda74e', '#d9c878']
+      : [pine, leaf, lime, '#d8ef68']
   oval(x, y, r, 2, shade)
   box(x - 2, y - r, 4, r, ink)
   box(x - 1, y - r, 1, r, bronze)
@@ -104,7 +115,7 @@ function tree(ctx: Ctx, x: number, y: number, r: number, autumn = false) {
       const a = x + rand(r * 1.5) - r * 0.75,
         b = y - r - 2 + rand(r) - r / 2
       box(a, b, 2, 3, wine)
-      box(a, b, 2, 2, coral)
+      box(a, b, 2, 2, thirsty ? '#a98b52' : coral)
     }
 }
 
@@ -144,19 +155,22 @@ const falls: [number, number, number, number][][] = [[], [], [], [[-23, 7, 5, 37
 function waterfall(ctx: Ctx, x: number, y: number, w: number, h: number, t: number) {
   const { box, oval } = painter(ctx)
   const rand = rng(8744 + x)
+  // The island may be fading in, so every strength here is a part of the one already set.
+  const base = ctx.globalAlpha
   for (let i = 0; i < w; i++) {
     const len = h - rand(9)
-    ctx.globalAlpha = 0.85
+    ctx.globalAlpha = base * 0.85
     box(x + i, y, 1, len, ['#2a91c8', '#57e5ed', '#91fafa', '#fffdeb'][i % 4])
-    ctx.globalAlpha = 0.45
+    ctx.globalAlpha = base * 0.45
     box(x + i, y + len, 1, rand(8), '#fffdeb')
-    ctx.globalAlpha = 1
+    ctx.globalAlpha = base
     const yy = (rand(h) + t * 51) % h
     box(x + i, y + yy, 1, rand(6) + 1, cream)
     if (i % 2) oval(x + i, y, 2, 1, '#d9fffa')
   }
 }
 
+/** An island's rock, plants and buildings. `cleared` is how it looks once it is repaired: the orchard drinks, the storm lifts. */
 export function skyIsland(index: number, cleared: boolean) {
   const ctx = sheet(200, 160)
   ctx.translate(100, 92)
@@ -164,11 +178,11 @@ export function skyIsland(index: number, cleared: boolean) {
   crag(
     ctx,
     index,
-    [lime, '#54d6be', '#fa963d', cleared ? '#8fdcc5' : '#9884cb'][index],
+    [cleared ? lime : '#c3bd62', '#54d6be', '#fa963d', cleared ? '#8fdcc5' : '#9884cb'][index],
     index === 3 ? '#544780' : pine,
   )
   if (index === 0) {
-    for (const x of [-54, -39, 27, 44, 57]) tree(ctx, x, -4, x === 44 ? 14 : 10)
+    for (const x of [-54, -39, 27, 44, 57]) tree(ctx, x, -4, x === 44 ? 14 : 10, false, !cleared)
     shape(cream, -8, 1, -3, -19, 6, -19, 23, 7, 14, 8, 1, -8)
     for (const [x, y, w] of [
       [-14, 0, 15],
@@ -189,7 +203,7 @@ export function skyIsland(index: number, cleared: boolean) {
       shape(coral, x - w + 1, y - 34, x, y - 50, x - 2, y - 34)
       box(x - 1, y - 56, 2, 6, ink)
     }
-    tree(ctx, -45, 6, 9)
+    tree(ctx, -45, 6, 9, false, !cleared)
     for (let j = 0; j < 6; j++) box(-35 + j * 7, 2, 2, 7, bronze)
     box(-36, 4, 39, 2, cream)
     oval(38, 5, 10, 3, '#52dfdb')
@@ -342,6 +356,8 @@ export function animateIsland(
   wind: number,
   windDistance: number,
   roll = 0,
+  /** How hard Bellwater's bells are being rung, 0 for their usual gentle swing. */
+  ringing = 0,
 ) {
   const { box, oval, line, shape } = painter(ctx)
   for (const [x, y, w, h] of falls[index]) waterfall(ctx, x, y, w, h, t)
@@ -422,6 +438,20 @@ export function animateIsland(
       box(x - 12, -28, 25, 2, sun)
       box(x - 12, -5, 25, 2, bronze)
     })
+    // Each pool swings the bell in the dome above it, a full pool more slowly. Equal pools swing them in step.
+    for (const [x, y, pool] of [
+      [-46, -31, 0],
+      [-6, -44, 1],
+      [35, -31, 2],
+    ]) {
+      const swing = Math.sin(t * (4.6 - repairs.tanks[pool] * 0.32)) * (1.6 + ringing * 1.6)
+      const bx = x + swing
+      line(x, y - 11, bx, y - 7, '#c78d3a')
+      box(bx - 1, y - 8, 3, 1, sun)
+      box(bx - 2, y - 7, 5, 3, gold)
+      box(bx - 3, y - 4, 7, 1, sun)
+      box(bx + Math.sign(swing), y - 3, 1, 2, cream)
+    }
     for (let i = 0; i < 12; i++) box(-42 + ((t * 8 + i * 7) % 82), 1 + Math.sin(i * 12) * 4, 3, 1, cream)
   } else if (index === 2) {
     for (const x of [-53, 53]) {
@@ -447,9 +477,11 @@ export function animateIsland(
       box(x - 1, y + 9, 3, 4, lit ? gold : wine)
     })
   } else if (!cleared) {
-    // `roll` pushes the storm apart and thins it, for the moment the lighthouse is relit.
+    // `roll` pushes the storm apart and thins it: a little when a way in opens, and right away when the lighthouse is
+    // lit. Squared, so a storm that has only been parted still stands on both sides of the castle.
+    const spread = roll * roll * 120
     ctx.save()
-    ctx.globalAlpha = 1 - roll
+    ctx.globalAlpha *= 1 - roll * roll
     for (const s of [-1, 1]) {
       const lobes = [
         [22, -7, 9],
@@ -462,14 +494,14 @@ export function animateIsland(
       ]
       for (let layer = 0; layer < 3; layer++)
         for (const [u, v, r] of lobes) {
-          const x = s * (u + roll * 120 + Math.sin(t + u) * 2),
+          const x = s * (u + spread + Math.sin(t + u) * 2),
             y = v + Math.cos(u + t) * 2
           oval(x, y - layer * 3, r, r * 0.72, ['#3b3763', '#62528e', '#8a79b8'][layer])
         }
       for (const [u, v, r] of lobes) {
-        oval((u + roll * 120) * s, v - 4, r * 0.82, r * 0.59, '#7061a4')
-        oval((u + roll * 120) * s + 4, v - 2, r * 0.76, r * 0.45, '#564a8a')
-        box((u + roll * 120) * s, v + 6, r, 1, '#8874bc')
+        oval((u + spread) * s, v - 4, r * 0.82, r * 0.59, '#7061a4')
+        oval((u + spread) * s + 4, v - 2, r * 0.76, r * 0.45, '#564a8a')
+        box((u + spread) * s, v + 6, r, 1, '#8874bc')
       }
       const x = s * 62
       if ((t + s + 1) % 4 < 0.76)

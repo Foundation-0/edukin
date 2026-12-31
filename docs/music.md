@@ -64,7 +64,7 @@ A fixed tune is a room. It starts when you walk in and it is the same every time
 | A card is open | The tune, the figure and the bass step back so the words can be read. The held chord stays. |
 | A battle, a kin moment | Faster, a steady bass, a light tick on the off-beats. A kin moment does the same by a smaller amount. |
 | A kin changes form | The music drops to a fifth of its loudness while the light gathers, and when it is over the kin sings its call. |
-| The airship | The same music goes up with the ship. There is more echo in the sky than on the ground, and in the top third of it the figure lifts an octave. Rising air leans the tune upward and sinking air leans it down. The faster the ship flies and the more crew aboard, the more goes on. A sky duel is a battle. The horn, the fanfare and the mooring lamps are moved into the key that is playing. |
+| The airship | The same music goes up with the ship. There is more echo in the sky than on the ground, and in the top third of it the figure lifts an octave. Rising air leans the tune upward and sinking air leans it down. The faster the ship flies and the more crew aboard, the more goes on. A sky duel is a battle. The horn, the fanfare, the mooring lamps, the bells of Bellwater's pools and the drops from the pump are moved into the key that is playing. |
 | A rest at the cottage | One slow step down onto the home note. |
 
 Nothing above is a jump. A new scale is taken up only at the start of a pair of bars, a new key only at the start of
@@ -72,8 +72,9 @@ an eight-bar section, the tempo moves by at most five beats a minute in a bar, a
 
 ## The settings
 
-Settings has **Sound** and, under it, **Music**. Music plays only when both are on. With Music off, every other sound
-is exactly as it was before there was music: the chimes are at their old pitches and the airship's horn and fanfares
+Settings has **Sound** and, under it, **Music**. Music plays only when both are on. With Music off, the
+player's own footsteps are plain quiet steps on whatever is underfoot (`footsteps` in `src/audio.ts`), and every other
+sound is exactly as it was before there was music: the chimes are at their old pitches and the airship's horn and fanfares
 are in the key they were written in. The airship's old round is gone, so with Music off a flight has only those
 one-off sounds. A save from before this has no music setting and counts as on.
 

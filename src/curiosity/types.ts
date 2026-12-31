@@ -86,7 +86,9 @@ export interface Lore {
   emergeLine: string // story line on the reveal card
   firstWords: string
   helps: string // what it helps the player learn, plain words
-  evolveLine: string // story line on the evolution card
+  evolveLine: string // story line on the evolution card, only when every pattern it names was really found
+  loves: string // what it cannot resist, in a few plain words, for the kin page
+  grows: string // the closing line of the evolution card: how it is different now, true however it grew
   sign: string // what the stirring sign looks like, for the field book
   signHint: string // whimsical, true hint shown when the sign is examined
   idle: string // short description of idle behaviour (for art and remarks)
@@ -118,6 +120,13 @@ export interface WonderDef {
   relates?: (TaxonId | InvestigationId)[]
 }
 
+/** The kin that asked a question, the specimen it was looking at (its id) and the minute. */
+export interface Asked {
+  who: Id
+  at: string
+  t: Minutes
+}
+
 /** Saved per game as `g.curiosity`. All fields optional-safe for old saves. */
 export interface Curiosity {
   /** Minute each species emerged (or 0 for species carried over from an old save). */
@@ -134,6 +143,11 @@ export interface Curiosity {
   places: PlaceId[]
   /** Wonderings (questions) heard, by investigation or pattern id they lead to. */
   wonderings: (InvestigationId | PatternId)[]
+  /**
+   * Who asked each question, about which specimen, and when, so the book can lead the child back to it. Optional:
+   * older saves have only the question.
+   */
+  asked?: Partial<Record<InvestigationId | PatternId, Asked>>
   /**
    * Minute each species' learning was first all done. Once stamped it stays ready even if old readings are
    * later trimmed from the log. Optional: older saves have none.

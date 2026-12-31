@@ -41,7 +41,7 @@ export function score(music?: Music, musicOn: () => boolean = () => true) {
     music?.urgency(0)
   }
   /** One-off sounds for the big moments, played over the music. `i` picks the step for the climbing islands cue. */
-  function cue(kind: 'horn' | 'swell' | 'fanfare' | 'cheer' | 'island' | 'lamp' | 'bump', i = 0) {
+  function cue(kind: 'horn' | 'swell' | 'fanfare' | 'cheer' | 'island' | 'lamp' | 'bump' | 'pool' | 'drop', i = 0) {
     if (!sound) return
     const list: Tone[] = []
     const note = (midi: number, at: number, dur: number, vol: number, wave: boolean | OscillatorType = false) =>
@@ -68,6 +68,14 @@ export function score(music?: Music, musicOn: () => boolean = () => true) {
     } else if (kind === 'lamp') {
       note(88, 0, 0.8, 0.05)
       note(93, 0.1, 0.8, 0.035)
+    } else if (kind === 'pool') {
+      // A struck glass sounds lower the more water it holds: the water it has to move slows its shaking. `i` is the
+      // number of drops. These are neighbours in the scale, so unequal pools rub together and equal ones make one note.
+      const m = [88, 86, 85, 83, 81, 79, 78, 76, 74][Math.max(0, Math.min(8, i))]
+      note(m - 12, 0, 0.9, 0.075)
+      note(m, 0, 0.6, 0.02)
+    } else if (kind === 'drop') {
+      note([74, 76, 78, 81, 83][i % 5] + 12 * Math.min(1, Math.floor(i / 5) % 3), 0, 0.12, 0.03)
     } else {
       note(40, 0, 0.22, 0.09, 'triangle')
     }

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { landsAt, wave } from '../src/sky/trial-art'
 import {
   available,
   balanced,
@@ -74,4 +75,24 @@ test('the two valid beacon patterns both work, and Lantern Peak needs both pairs
     if (mirrored(lit) && [3, 4].includes(lit.filter(Boolean).length)) patterns.push(row)
   }
   assert.deepEqual(patterns, ['01110', '10101', '11011'])
+})
+
+test('the pump lands its drops one at a time and never keeps a child waiting long', () => {
+  for (let scoops = 1; scoops <= 6; scoops++)
+    for (let turns = 1; turns <= 6; turns++) {
+      const at = Array.from({ length: scoops * turns }, (_, j) => landsAt(scoops, turns, j))
+      for (let j = 1; j < at.length; j++) assert.ok(at[j] > at[j - 1])
+      assert.ok(at.at(-1)! < 2500, `${scoops} × ${turns} ends at ${at.at(-1)}`)
+    }
+})
+
+test('equal pools draw the same sound, and a fuller pool a longer wave', () => {
+  assert.equal(wave(4), wave(4))
+  // Each crossing of the middle line is half a wave, so fewer crossings is a longer one.
+  const crossings = (level: number) => {
+    const ys = wave(level).match(/ ([\d.]+)/g)!.map((y) => Number(y) - 12).filter(Boolean)
+    return ys.filter((y, i) => i && Math.sign(y) !== Math.sign(ys[i - 1])).length
+  }
+  for (let level = 1; level <= 8; level++) assert.ok(crossings(level) <= crossings(level - 1))
+  assert.ok(crossings(0) > crossings(8) * 2)
 })

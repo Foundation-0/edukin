@@ -1,10 +1,12 @@
+import { ALPHA } from './flags'
+import { ids, species } from './species'
 import { trailEffect, type Trail } from './trail'
 import { restoreNotes, type Entry } from './notes-save'
 import { practiceRoute, restorePractice } from './route-science'
 import { restoreBeds, type BeanBeds } from './bean-model'
 import { jobIds, qualified, type JobId } from './skills'
 import { restoreSky, type Sky } from './sky/state'
-import type { Living } from './living/types'
+import type { InstrumentId, Living } from './living/types'
 import type { Curiosity, MoveFactor, Place, PlaceId } from './curiosity/types'
 import { freshCuriosity, restoreCuriosity } from './curiosity/state'
 import { canEvolve } from './curiosity/emergence'
@@ -30,71 +32,14 @@ import type { Moment, Noticing, Party } from './field/types'
 import type { ValleyState } from './field/places'
 import { restoreExplained, type Explained } from './field/teach'
 import { restoreLook, type Look } from './look'
+import { closeOff, fillIn, mend, mendBook } from './rescue'
 import { restoreCalmed, restoreMoment, restoreNoticing, restoreParty, restoreReactions, restoreTaught, restoreValley } from './field/save'
 import type { Play } from './play/types'
 import { restorePlay } from './play/save'
 import { restoreLinked, restoreSightings, type Sighting } from './patterns/save'
 
 export type Id = 'pip' | 'ember' | 'dew' | 'volt' | 'stone' | 'luna'
-export const ids: Id[] = ['pip', 'ember', 'dew', 'volt', 'stone', 'luna']
-type Species = {
-  name: string
-  evolution: string
-  domain: string
-  element: string
-  level: number
-  moves: [string, string, string, string]
-}
-export const species: Record<Id, Species> = {
-  pip: {
-    name: 'Spriglet',
-    evolution: 'Canopine',
-    domain: 'Botany',
-    element: 'Leaf',
-    level: 5,
-    moves: ['Tail Sweep', 'Sun Sip', 'Twin Leaves', 'Sugar Rush'],
-  },
-  ember: {
-    name: 'Cindrift',
-    evolution: 'Pyrocrest',
-    domain: 'Heat transfer',
-    element: 'Fire',
-    level: 5,
-    moves: ['Ember Flick', 'Heat Tap', 'Thermal Lift', 'Solar Flare'],
-  },
-  dew: {
-    name: 'Rillip',
-    evolution: 'Rainelle',
-    domain: 'Water cycle',
-    element: 'Water',
-    level: 4,
-    moves: ['Splash Kick', 'Vapor Veil', 'Cloud Cover', 'Flash Flood'],
-  },
-  volt: {
-    name: 'Zipfinch',
-    evolution: 'Voltalon',
-    domain: 'Electricity & magnetism',
-    element: 'Spark',
-    level: 6,
-    moves: ['Beak Zap', 'Open Circuit', 'Magnet Lift', 'Coil Surge'],
-  },
-  stone: {
-    name: 'Shardle',
-    evolution: 'Geodane',
-    domain: 'Rock cycle',
-    element: 'Rock',
-    level: 6,
-    moves: ['Pebble Roll', 'Lava Drop', 'Sand Shield', 'Marble Crush'],
-  },
-  luna: {
-    name: 'Horolune',
-    evolution: 'Aeonwing',
-    domain: 'Time & gravity',
-    element: 'Cosmic',
-    level: 8,
-    moves: ['Star Dust', 'Peak Pulse', 'Slow Time', 'Orbit Shift'],
-  },
-}
+export { ids, species } from './species'
 
 export type Mon = {
   id: Id
@@ -128,6 +73,8 @@ export type Game = {
   curiosity?: Curiosity
   /** Games begun in the Curious Valley find their instruments in the world; lessons grant none. Old saves lack it. */
   findKit?: boolean
+  /** Tools picked up before the first kin, whose question is still to be asked (see main-found.ts). Strictly restored. */
+  unasked?: InstrumentId[]
   team: Mon[]
   lead: Id
   position: { x: number; y: number }
@@ -446,6 +393,8 @@ export function canEncounter(g: Game, id: Id) {
 
 /** How a species that is not on the team yet comes to the player, in plain words. */
 export function howToMeet(g: Game, id: Id) {
+  // Nobody hears a kin's name before they meet it (behind #full the old pages list them all).
+  if (g.curiosity && ALPHA) return 'Someone you have not met yet shows itself once you learn about its part of the valley.'
   if (g.curiosity) return species[id].name + ' shows itself once you learn about its part of the valley.'
   return canEncounter(g, id) ? species[id].name + ' is waiting to be met.' : 'Gather three companions to meet Horolune.'
 }
@@ -669,8 +618,11 @@ function validGame(g: Game) {
     !count(g.wins)
   )
     return false
+  return new Set(g.team.map((m) => m.id)).size === g.team.length && validBattle(g)
+}
+
+function validBattle(g: Game) {
   const owned = new Set(g.team.map((m) => m.id))
-  if (owned.size !== g.team.length) return false
   const b = g.battle
   return (
     b === null ||
@@ -697,23 +649,105 @@ export function restoreSeen(g: Pick<Game, 'team' | 'evolutionsSeen'>): Id[] {
   return out
 }
 
-export function loadGame(store?: Store): Game | null {
+/**
+ * What happened to the save the last time it was read, for the one line the child is told:
+ *  - `mended`: it opened, but a part of it could not be read: that part is from the visit before, or was left out;
+ *  - `older`: it could not be opened, so the copy from the visit before is on;
+ *  - `lost`: it could not be opened and there was no older copy.
+ * In all three the save as it was is kept under its own key with `.rescue` after it.
+ */
+export type SaveNews = 'mended' | 'older' | 'lost' | undefined
+let news: SaveNews
+export const saveNews = () => news
+
+/** Copies never get in the way of the game: with storage full or off there is simply no copy. */
+function copy(storage: Store, name: string, raw: string) {
   try {
-    const raw = (store ?? localStorage).getItem(saveKey)
+    const key = saveKey + name
+    // A longer rescue holds more of the child's game, so a shorter one never takes its place.
+    const had = storage.getItem(key)
+    if (had === raw || (name === '.rescue' && had && had.length > raw.length)) return
+    storage.setItem(key, raw)
+  } catch {}
+}
+
+export function loadGame(store?: Store): Game | null {
+  news = undefined
+  try {
+    const storage = store ?? localStorage
+    const raw = storage.getItem(saveKey)
     if (!raw) return null
-    const g: Game = JSON.parse(raw)
+    const read = readGame(raw)
+    if (read?.whole) {
+      // This one is good: it is the copy to go back to if the next one is not.
+      copy(storage, '.last', raw)
+      return read.game
+    }
+    copy(storage, '.rescue', raw)
+    const kept = storage.getItem(saveKey + '.last')
+    const older = kept && kept !== raw ? readGame(kept)?.game : undefined
+    // What can still be read is newer, so it wins unless kin are missing from it that the older copy has.
+    if (read && !(read.cut && older && older.team.length > read.game.team.length)) {
+      news = 'mended'
+      // The parts that are gone come from the older copy. The next visit keeps this game as its copy, so what is
+      // not put back now would be lost for good.
+      return ((older && readGame(raw, older)) || read).game
+    }
+    news = older ? 'older' : 'lost'
+    return older ?? null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The game of the visit before without what was only true then. A battle or a moment is over, a frost or a flood has
+ * passed, the airship has landed, and a tool that was still to be asked about may have had its question.
+ */
+const settled = (older: Game): Game => ({
+  ...older,
+  battle: null,
+  moment: undefined,
+  unasked: undefined,
+  valley: older.valley && { ...older.valley, brewing: null },
+  sky: older.sky && { ...older.sky, aboard: false },
+})
+
+/**
+ * Reads a save, putting right what one bad value has spoiled. `whole` is false when a part had to be left out. What is
+ * missing or makes no sense is taken from `older`, the game of the visit before, when it is given.
+ */
+function readGame(raw: string, older?: Game): { game: Game; whole: boolean; cut: boolean } | null {
+  let cut = false
+  const parse = (): Game => {
+    try {
+      return JSON.parse(raw)
+    } catch (error) {
+      const closed = closeOff(raw)
+      if (!closed) throw error
+      cut = true
+      return older ? fillIn(JSON.parse(closed), settled(older)) : JSON.parse(closed)
+    }
+  }
+  try {
+    const g = parse()
+    if (!Array.isArray(g?.team)) return null
+    const booked = mendBook(g, older)
     // Before the Curious Valley a companion evolved with three lessons and one battle. Saves from then keep it.
-    if (Array.isArray(g?.team) && (g as Partial<Game>).curiosity === undefined)
+    if ((g as Partial<Game>).curiosity === undefined)
       for (const m of g.team)
         if (m && m.evolved === undefined && m.mastery === 3 && Number(m.battles) > 0) m.evolved = true
     // Restore the curiosity record first: the rest of the save is checked against it, and a damaged or missing
     // record must never cost the child their save.
-    const legacy = (g as Partial<Game>)?.curiosity === undefined
-    if (Array.isArray(g?.team))
-      g.curiosity = restoreCuriosity(
-        g.curiosity,
-        g.team.map((m) => m?.id),
-      )
+    const legacy = (g as Partial<Game>).curiosity === undefined
+    // The team, the place and the numbers are put right before they are checked. A battle that makes no sense is
+    // dropped, and only the battle.
+    const kept = mend(g)
+    if (!validBattle(g) || (!g.team.length && g.battle)) g.battle = null
+    g.curiosity = restoreCuriosity(
+      g.curiosity,
+      g.team.map((m) => m.id),
+    )
     if (!validGame(g)) return null
     if (g.battle && !canEncounter(g, g.battle.foe.id)) {
       // A save from before the Curious Valley met this wild one under the old rules, so it counts as met.
@@ -771,6 +805,11 @@ export function loadGame(store?: Store): Game | null {
     if (g.beds !== undefined) g.beds = restoreBeds(g.beds)
     if (g.sky !== undefined) g.sky = restoreSky(g.sky, !!g.battle)
     if (g.living !== undefined) g.living = restoreLiving(g.living)
+    if (g.unasked !== undefined) {
+      const owed: unknown[] = Array.isArray(g.unasked) ? g.unasked : []
+      g.unasked = g.living?.kit.filter((id) => owed.includes(id))
+      if (!g.unasked?.length) delete g.unasked
+    }
     if (g.play !== undefined) g.play = restorePlay(g.play)
     if (g.contracts !== undefined) {
       const earned = Array.isArray(g.contracts) ? g.contracts : []
@@ -786,7 +825,7 @@ export function loadGame(store?: Store): Game | null {
       if (!g.linked.length) delete g.linked
     }
     g.evolutionsSeen = restoreSeen(g)
-    return g
+    return { game: g, whole: kept && booked && !cut, cut }
   } catch {
     return null
   }
@@ -800,7 +839,14 @@ export function saveGame(g: Game, store?: Store): boolean {
     if (!Array.isArray(g.garden) || earnedGarden(g).length !== g.garden.length) return false
     if (!Array.isArray(g.origins) || earnedOrigins(g).length !== g.origins.length) return false
     const storage = store ?? localStorage
-    storage.setItem(saveKey, JSON.stringify(g))
+    const text = JSON.stringify(g)
+    try {
+      storage.setItem(saveKey, text)
+    } catch {
+      // Full: the older copy makes room for the game itself.
+      storage.setItem(saveKey + '.last', '')
+      storage.setItem(saveKey, text)
+    }
     return true
   } catch {
     return false

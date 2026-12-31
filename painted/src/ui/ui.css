@@ -1,0 +1,93 @@
+/* Where the parts stand in the game. */
+:where(#title,#say,#band,#card,#board,#ask,#wear,.round,#menu){--line:1.32}
+[hidden]{display:none!important}
+/* ---------- the first page */
+#title{position:fixed;inset:0;z-index:20;overflow:hidden;cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;color:var(--moss)}
+#title.gone{pointer-events:none}
+#t-paper{position:absolute;inset:0;background:var(--paper);will-change:transform;transition:transform var(--slow) var(--sweep)}#t-paper:has(svg){background:none}#t-paper svg{display:block;fill:var(--paper)}
+#title.ready #t-paper{transform:translateY(var(--up,-60%))}#title.gone #t-paper{transform:translateY(calc(-100% - 70px));transition:transform 1.7s var(--sweep)}
+#t-top{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top) + clamp(16px,5.4vh,60px));display:grid;justify-items:center;gap:clamp(6px,1.6vh,16px);transition:transform 1.5s var(--sweep),opacity .9s ease .25s}#title.gone #t-top{transform:translateY(-70%)}#title.gone #t-word{opacity:0}#title.gone #t-line{opacity:0}
+#t-word,#t-line{transition:opacity .8s ease .1s}#t-word{width:min(80vw,58vh,30rem);aspect-ratio:var(--word-shape);background:var(--pic-word) center/100% 100% no-repeat}
+#t-seed{position:absolute;left:0;top:0;width:min(80vw,58vh,30rem);pointer-events:none}#t-seed-at,#t-air{z-index:20;pointer-events:none}#t-seed-at{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + clamp(16px,5.4vh,60px));width:min(80vw,58vh,30rem);aspect-ratio:var(--word-shape);transform:translateX(-50%)}#t-seed{left:var(--seed-left);top:var(--seed-top);width:var(--seed-wide);aspect-ratio:var(--seed-shape);background:var(--pic-seed) center/100% 100% no-repeat;will-change:transform}
+#t-air{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}#t-way{fill:var(--paper);opacity:.9}
+#t-line{margin:0;padding:0 1rem;max-width:min(92vw,30rem);font:400 clamp(1.15rem,5.4vw,1.5rem)/1.15 var(--hand);text-align:center;text-wrap:balance}
+#title .wait{position:absolute;left:50%;top:62%;margin:-46px;transition:opacity .4s}#title.ready .wait{opacity:0}
+#t-low{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + clamp(14px,5vh,44px));display:flex;justify-content:center;align-items:center;gap:clamp(12px,4vw,20px);opacity:0;transform:translateY(26px);visibility:hidden;transition:opacity .5s ease .45s,transform .7s var(--settle) .45s,visibility 0s .4s}#title.ready #t-low{opacity:1;transform:none;visibility:visible}#title.gone #t-low{opacity:0;transform:translateY(18px);transition:opacity .28s,transform .3s}
+#t-play{min-width:min(56vw,14rem);min-height:max(64px,4rem);font-size:2.125rem}#t-who{width:max(64px,4rem);height:max(64px,4rem);flex:none}#t-who canvas{width:52px;height:52px;border-radius:50%}#t-who{opacity:0;transform:scale(.7);transition:opacity .3s,transform var(--soft) var(--spring)}#t-who.in{opacity:1;transform:none}
+#title.skip #t-paper{transition:opacity .5s}#title.skip>:not(#t-paper){display:none}#title.skip.gone #t-paper{opacity:0;transform:none}
+@media (prefers-reduced-motion:reduce){#title #t-paper,#title #t-top{transition:opacity .4s}#title.gone{opacity:0;transition:opacity .4s}#title.gone #t-paper{transform:translateY(var(--up,-60%))}#title.gone #t-top{transform:none}}
+/* ---------- the fern and what is behind it */
+#menu{position:fixed;z-index:4;right:var(--at-right);top:var(--at-top);opacity:0;visibility:hidden;transform:scale(.7);transition:opacity var(--soft),transform var(--soft) var(--spring),visibility 0s var(--soft)}
+#menu.on{opacity:1;visibility:visible;transform:none;transition:opacity var(--soft),transform var(--soft) var(--spring)}.plays #menu.on:not([aria-expanded=true]):not(:focus-visible){opacity:0;visibility:hidden;transition:opacity var(--soft),visibility 0s var(--soft)}
+#menu [data-sign]{width:clamp(32px,2.2rem,46px)}#menu[aria-expanded=true] [data-sign]{width:clamp(26px,1.7rem,36px)}
+#card{position:fixed;z-index:4;right:var(--at-right);top:calc(var(--at-top) + var(--tap) + 10px);width:max-content;min-width:min(12.5rem,100vw - 2*var(--edge));box-sizing:border-box;max-width:calc(100vw - 2*var(--edge));max-height:calc(100dvh - var(--at-top) - var(--tap) - 24px);padding:.5rem;opacity:0;visibility:hidden;transform:translateY(-10px) scale(.96);transform-origin:90% 0;transition:opacity .2s,transform var(--soft) var(--spring),visibility 0s .2s}
+#card.on{opacity:1;visibility:visible;transform:none;transition:opacity .2s,transform var(--soft) var(--spring)}#card{display:flex;flex-direction:column}#rows{overflow:auto;min-height:0;overscroll-behavior:contain;margin:0;border-radius:22px}#card-back{position:fixed;inset:0;z-index:3;touch-action:none}#card [data-sign]{width:clamp(28px,calc(15px + .95rem),52px)}
+/* While the menu or its question is open there is nothing else to touch or to read: the story waits, and all of it comes back afterwards. */
+.paused :is(#say,#band,.round.on){opacity:0!important;visibility:hidden!important}.paused #board.on{transform:translate(-50%,112%);visibility:hidden}
+@media (max-height:480px){#card{top:var(--at-top);right:calc(var(--at-right) + var(--tap) + 12px);max-height:calc(100dvh - 2*var(--edge))}[data-paper=row]{min-height:max(48px,2.9rem)}}
+/* ---------- words */
+#say{position:fixed;left:0;top:0;z-index:3;max-width:min(14.6em,100vw - 20px,max(100vw - 104px,11em));pointer-events:none;opacity:0;visibility:hidden;transition:opacity .2s,visibility .2s}
+#say.on{opacity:1;visibility:visible}#say.low{font-size:1.0625rem;font-style:italic}#say.low .top{fill:var(--mist)}#say.soft{font-size:.9375rem;padding:.5rem .85rem .56rem}
+#tail{position:absolute;left:-10px;bottom:-12px;width:20px;height:16px;overflow:visible;fill:var(--paper)}#say.low #tail{fill:var(--mist)}#tail .edge{fill:none;stroke:var(--pool);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+#band{position:fixed;left:50%;bottom:var(--at-low);z-index:2;max-width:min(86vw,26em);width:max-content;text-wrap:balance;pointer-events:none;opacity:0;transform:translate(-50%,14px);transition:opacity .3s ease,transform .45s var(--settle)}
+#band.on{opacity:1;transform:translate(-50%,0)}#band.high{bottom:auto;top:calc(var(--at-top) + var(--tap) + 12px)}#band i{flex:none}#band i:empty{display:none}#band i:empty~span{padding-left:.25rem}#band i svg{width:1.4rem;height:1.5rem;display:block}
+.round.on~#band:not(.high){bottom:calc(var(--at-low) + var(--tap-big) + 14px)}#board.on~#band{bottom:auto;top:calc(var(--at-top) + var(--tap) + 12px)}
+@media (min-width:1000px) and (min-height:640px){#say{font-size:1.375rem;max-width:15em}#say.low{font-size:1.25rem}#say.soft{font-size:1.125rem}}
+/* ---------- what can be done here and now, under the thumb */
+.round{position:fixed!important;z-index:2;bottom:var(--at-low);transform:scale(.4);opacity:0;visibility:hidden;transition:transform .3s var(--spring),opacity .2s,visibility .2s}.round.on{transform:none;opacity:1;visibility:visible}
+#blow{right:var(--at-right)}#stick{left:var(--at-left)}#blow .f{transform-origin:420px -610px;transform-box:view-box}
+#blow.gone .f{animation:puff 1.5s ease-out}@keyframes puff{0%{transform:none;opacity:1}28%{transform:translate(380px,-110px) scale(1.25);opacity:0}60%{transform:scale(.2);opacity:0}100%{transform:none;opacity:1}}
+/* ---------- Wheelie's sheet of light: a thin paper with the light behind it, nine places on a line of the river, and a seed that is pushed */
+#board{position:fixed;z-index:2;left:50%;bottom:0;box-sizing:border-box;width:min(100vw,29rem);padding:30px max(14px,env(safe-area-inset-left)) calc(12px + env(safe-area-inset-bottom));color:var(--night);transform:translate(-50%,112%);visibility:hidden;transition:transform .36s var(--settle),visibility .36s}
+#board.on{transform:translate(-50%,0);visibility:visible}#board>svg{position:absolute;left:0;top:0;width:100%;height:100%;z-index:-1;overflow:visible;fill:var(--mist);filter:drop-shadow(0 -2px 9px var(--sheet-glow))}
+#knob{display:block;position:relative;width:calc(100% - 20px);margin:0 10px;height:84px;padding:0;border:0;background:none;cursor:pointer;touch-action:none;-webkit-tap-highlight-color:transparent;font:400 min(1.5rem,30px)/1 var(--hand);color:inherit;outline:none}
+#knob::before{content:"";position:absolute;left:4%;right:4%;top:24.500px;height:7px;border-radius:7px 3px 6px 4px;background:var(--river)}
+#row{position:absolute;inset:0;display:grid;grid-template-columns:repeat(9,1fr);pointer-events:none}#row b{position:relative;padding-top:57px;text-align:center;font-weight:400;transition:color .15s}#row b::before{content:"";position:absolute;left:50%;top:20px;width:15px;height:15px;margin-left:-7.5px;border-radius:52% 48% 50% 50%;background:var(--paper);box-shadow:0 0 0 3px var(--river)}
+#row b.on{font-size:1.25em;padding-top:54px}#row b.kept::before{background:var(--leaf);box-shadow:0 0 0 3px var(--moss)}
+/* Where it has been pushed once, the colour of the next thing goes on to the button below. */
+.moved #light{background:var(--river)}#light{transition:background var(--soft)}
+#light{position:absolute;top:6px;width:44px;height:44px;margin-left:-22px;border-radius:52% 48% 50% 50%/48% 52% 48% 52%;pointer-events:none;background:var(--sun);box-shadow:0 0 0 3.5px var(--paper),0 0 0 6.5px var(--river);transition:left .13s ease-out,transform var(--quick),background var(--soft)}#knob.held #light{transform:scale(1.13)}#knob:focus-visible #light{box-shadow:0 0 0 3.5px var(--paper),0 0 0 6.5px var(--river),0 0 0 9px var(--paper),0 0 0 12.5px var(--night)}
+#low{display:flex;justify-content:space-between;align-items:center;margin:8px 8px 0}#go{min-width:9.5rem;padding:0 1.2rem}#go [data-sign]{width:3rem}#go.turn [data-sign]{animation:goes .8s var(--settle)}@keyframes goes{40%{transform:translateX(16px)}}
+/* ---------- a question */
+#ask{position:fixed;inset:0;margin:auto;width:min(23rem,calc(100vw - 28px));height:max-content;max-height:calc(100dvh - 24px);overflow:visible;text-align:center}#ask::backdrop,#wear::backdrop{background:var(--scrim)}#ask[open]{animation:comes var(--soft) var(--settle)}@keyframes comes{from{opacity:0;transform:translateY(18px) scale(.97)}}
+#ask h2{font:400 var(--t-title)/1.1 var(--hand);margin:0 0 .5rem}#ask p{margin:0 0 1.1rem;text-wrap:balance}#ask button{width:100%;margin-top:.8rem}
+/* ---------- the place where the child is chosen */
+#wear{position:fixed;inset:0;margin:0;padding:0;border:0;width:100vw;height:100dvh;max-width:none;max-height:none;overflow:hidden;background:var(--meadow);color:var(--night);display:none;grid-template:minmax(0,1fr) auto/100%;opacity:0;transition:opacity .35s}#wear[open]{display:grid}#wear.on{opacity:1}
+#w-land{position:absolute;inset:0;background:var(--pic-meadow) 57% 30%/cover}.evening #w-land{filter:brightness(.8) sepia(.14)}
+#w-ask{position:absolute;z-index:2;left:var(--at-left);top:var(--at-top);max-width:calc(100% - 2*var(--edge));font:400 min(var(--t-title),9vw)/1.1 var(--hand);padding:.35rem 1.1rem .5rem}
+.tight #w-ask{clip-path:inset(50%);width:1px;height:1px;overflow:hidden;padding:0}
+#w-stage{position:relative;min-height:0;touch-action:none;cursor:grab}#w-stage canvas{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .3s}#w-stage canvas.on{opacity:1}#w-stage canvas.still{transform-origin:50% 92%;animation:breathes 3.4s ease-in-out infinite alternate}@keyframes breathes{from{transform:none}to{transform:scale(1.002,1.011) rotate(.22deg)}}
+#w-panel{position:relative;z-index:1;display:flex;flex-direction:column;gap:clamp(8px,1.5vh,14px);box-sizing:border-box;min-height:0;max-height:64dvh;padding:0 max(14px,env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));transform:translateY(40px);transition:transform .6s var(--settle)}#wear.on #w-panel{transform:none}
+#w-panel>svg{position:absolute;fill:var(--paper);pointer-events:none;z-index:-1}
+#w-tabs{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px;flex:none}#w-tabs button{flex:1 0 auto}
+.pics canvas{position:absolute;left:0;top:0;width:100%;height:100%;border-radius:18px;pointer-events:none}
+#w-body{display:grid;grid-template-rows:minmax(min-content,1fr) auto;gap:clamp(8px,1.3vh,14px);box-sizing:border-box;height:clamp(236px,35vh,330px);padding:9px 8px;margin:0 -4px;min-height:0;overflow:auto;overscroll-behavior:contain}
+.pics{display:grid;grid-template-columns:repeat(4,1fr);grid-auto-rows:minmax(56px,1fr);gap:10px}[data-tab=clothes] .pics{grid-template-columns:repeat(3,1fr)}[data-tab=face] .pics{grid-template-columns:repeat(2,minmax(0,10rem));justify-content:center}
+.w-word{position:absolute;left:50%;bottom:7px;transform:translateX(-50%);padding:.02rem .8rem .14rem;border-radius:1rem 1.2rem .9rem 1.1rem;background:var(--paper);color:var(--night);font:400 min(1.375rem,28px,6.5vh)/1.2 var(--hand)}
+.pics:has(>:nth-child(7):last-child){grid-template-columns:repeat(12,1fr)}.pics:has(>:nth-child(7):last-child)>*{grid-column:span 3}.pics:has(>:nth-child(7):last-child)>:nth-child(n+5){grid-column:span 4}
+.dabs{display:grid;grid-template-columns:repeat(6,minmax(48px,56px));justify-content:space-between;gap:8px;min-height:48px}[data-tab=hair] .dabs{grid-template-columns:repeat(4,1fr);gap:8px 10px}[data-tab=hair] .dabs button{width:100%;max-width:none;min-width:0;aspect-ratio:auto;height:48px}
+#w-tabs [data-sign]{display:none}
+#w-go{display:grid;grid-template-columns:auto 1fr;gap:12px;flex:none}#w-any{padding:.35rem 1.1rem .45rem}
+@media (min-aspect-ratio:1/1){#wear{grid-template:100%/minmax(0,1fr) minmax(368px,min(46vw,30rem))}#w-panel{max-height:none;height:100%;justify-content:center;padding-top:calc(12px + env(safe-area-inset-top));transform:translateX(40px)}#w-ask{max-width:46vw}}
+@media (min-aspect-ratio:1/1){#w-body{height:clamp(196px,42vh,400px)}}
+@media (max-height:480px){#w-panel{gap:6px}#w-go button{min-height:48px}#w-body{gap:9px;padding:7px 8px;height:min(250px,100dvh - 132px)}.pics{grid-auto-rows:minmax(48px,1fr);gap:8px 10px}#w-panel{padding-top:max(8px,env(safe-area-inset-top));padding-bottom:max(10px,env(safe-area-inset-bottom))}}
+@media (prefers-reduced-motion:reduce){#say,.round,#board,#band,#card,#menu,#menu.on,#w-panel,#wear{transition-duration:.01s}#band{transform:translate(-50%,0)}#blow.gone .f,#go.turn [data-sign],#ask[open],#w-stage canvas.still{animation:none}#light{transition:none}}
+/* A short or a narrow phone: the child comes first, so the question above it is only read out. */
+@media (max-width:359px){#w-panel{padding-left:4px;padding-right:4px}#w-body{padding-left:7px;padding-right:7px;margin:0}#w-tabs,#w-go{margin:0 6px}.pics{gap:8px}.dabs{grid-template-columns:repeat(3,1fr);gap:8px}.dabs button{width:100%;max-width:none;min-width:0;aspect-ratio:auto;height:48px}[data-tab=hair] .dabs{gap:8px}#w-any{padding-inline:.8rem}}
+@media (max-height:640px) and (max-aspect-ratio:1/1){#w-panel{gap:6px;padding-bottom:calc(10px + env(safe-area-inset-bottom));max-height:70dvh}#w-body{gap:8px;height:248px;padding-top:7px;padding-bottom:7px}.pics{grid-auto-rows:minmax(50px,1fr);gap:8px}#w-go button{min-height:54px}}
+@media (min-width:360px) and (max-width:367px){#w-body{padding-left:5px;padding-right:5px}}
+/* Words up to twice as large: the paper around them does not grow with them. */
+#card{padding:min(.5rem,10px)}#card button{width:100%;font-size:min(1.5rem,8.5vh);min-height:max(48px,min(3.5rem,16.5vh));box-sizing:border-box;padding-inline:min(1.1rem,18px);gap:min(.9rem,16px)}
+#ask{box-sizing:border-box;padding:min(1.5rem,26px) min(1.35rem,22px);max-height:none}#ask h2{font-size:min(var(--t-title),11vw,12vh)}#ask p{font-size:min(1.0625rem,7vw,6.5vh);margin-bottom:min(1.1rem,3vh)}#ask button{box-sizing:border-box;padding-inline:min(1.4rem,20px);font-size:min(1.625rem,9.5vw,10vh);min-height:min(3.5rem,17vh,96px);margin-top:min(.8rem,12px)}
+#w-go button{box-sizing:border-box;font-size:min(1.625rem,8.4vw,9vh);min-height:min(3.5rem,72px);padding-inline:min(1.15rem,18px)}#t-play{min-height:max(64px,min(4rem,96px));font-size:min(2.125rem,14vw,14vh)}#t-who{width:max(64px,min(4rem,88px));height:max(64px,min(4rem,88px))}#t-who canvas{width:81%;height:81%}
+@media (min-aspect-ratio:1/1){#w-tabs button{font-size:min(1.4rem,3.3vw);padding-inline:min(1.1rem,1.6vw)}}
+@media (min-aspect-ratio:1/1) and (min-height:640px){#w-body{height:clamp(236px,46vh,430px)}}
+
+/* A sign over each word, where there is room for it: also for whoever does not read yet. */
+@media (min-height:700px){#w-tabs button{display:grid;justify-items:center;gap:1px;padding-top:.3rem;padding-bottom:.45rem}#w-tabs [data-sign]{display:block;width:32px}}
+/* Words twice as large need that room for themselves. */
+.tight #w-tabs button{display:block;padding-top:.2rem;padding-bottom:.3rem}.tight #w-tabs [data-sign]{display:none}
+@media (max-height:480px){#w-go button{min-height:52px;font-size:min(1.625rem,8vh)}#w-tabs button{min-height:48px;padding-block:0}}
+@media (min-aspect-ratio:1/1) and (max-width:740px){#w-ask{font-size:min(var(--t-title),4.3vw)}}
+/* On a desk one sits farther off: all that is chosen is a quarter larger. */
+@media (min-width:1000px) and (min-height:640px){#wear{grid-template-columns:minmax(0,1fr) minmax(480px,42vw)}#w-panel{padding-inline:max(26px,2.2vw);gap:20px}#w-tabs button{font-size:1.75rem}#w-tabs [data-sign]{width:42px}#w-body{height:clamp(330px,54vh,560px);gap:20px}.pics{gap:14px}.dabs{grid-template-columns:repeat(6,minmax(48px,72px))}[data-paper=dab]{max-width:72px}[data-tab=hair] .dabs{gap:12px 14px}[data-tab=hair] .dabs button{height:62px}#w-go button{font-size:2rem;min-height:72px}#w-ask{font-size:2.75rem;padding:.4rem 1.5rem .6rem}[data-tab=face] .pics{grid-template-columns:repeat(2,minmax(0,15rem))}.w-word{font-size:1.75rem}}

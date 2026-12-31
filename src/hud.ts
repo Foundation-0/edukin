@@ -1,7 +1,12 @@
 import { level } from './skills'
 import { ALPHA, ORIGINS_ON, airshipOpen } from './flags'
 import { chime } from './audio'
+import { doingWords, type Doing } from './play/doing'
+import { morph } from './morph'
 import { REACTIONS } from './field/surfaces'
+import { touchVerb } from './play/answers'
+import { SHOW_WORDS } from './physics/say'
+import { isShowId } from './physics/shows'
 import { PIECES, earnedPieces, isTouch, learnedIcons, mood, newPieces, type Explained, type Piece } from './screen'
 import { explorer } from './art/village'
 import { skyship } from './art/sky-world'
@@ -26,15 +31,13 @@ import { hatchling } from './art/hatchlings'
 import { icon, portrait } from './art/icons'
 import { readyProjects } from './fieldwork'
 import { region } from './land'
-import { targetName, type Target } from './world'
 import { skyAt } from './living/almanac'
 import { pending } from './living/kit'
 import { progress } from './living/patterns'
 import { paintDial, spokenSky } from './living/skyview'
-import { specimenName } from './living/specimens'
-import type { Specimen } from './living/types'
 import { progressCount } from './curiosity/emergence'
 import { nextQuestion, pillShown } from './curiosity/trail'
+import { readyPair } from './patterns/sightings'
 import type { Id } from './game'
 
 const progressText = (g: Game, id: Id) => {
@@ -65,7 +68,9 @@ export function health(m: Mon) {
 }
 /** Something waits in the field book: an instrument to claim, or a pattern with every reading it needs. */
 const bookNews = (g: Game) =>
-  !!g.living && (pending(g).length > 0 || progress(g.living).some((p) => !p.found && p.blocked === null))
+  !!g.living &&
+  // The alpha book has no Kit page: a tool that waits says so in the lens, and a pair to compare waits here instead.
+  ((ALPHA ? !!readyPair(g) : pending(g).length > 0) || progress(g.living).some((p) => !p.found && p.blocked === null))
 /** Paints the HUD's sky dial for the minute on the game clock. */
 export function dial(g: Game) {
   const canvas = document.querySelector<HTMLCanvasElement>('#hud .dial canvas')
@@ -111,6 +116,8 @@ let announceUntil = Date.now() + 2000
 /** The place name is shown in full for two seconds after it changes; on a phone it then shrinks to the pin. */
 export function announceRegion() {
   announceUntil = Date.now() + 2000
+  // The pin opens now, with the name already in it, and not at the next redraw, which may be the one that shuts it.
+  document.querySelector('#hud .place')?.classList.add('announce')
   later(2050)
 }
 /** Which pieces to draw now, and which of them just arrived. */
@@ -139,6 +146,11 @@ function reveal(g: Game, hereName: string) {
   }
   return { show: got, fresh: first }
 }
+/** How a kin is, as three hearts: on the kin plate, and in the bag beside its picture. */
+export function hearts(m: Mon) {
+  const feel = mood(m)
+  return `<div class="mood mood-${feel.mood}" title="${feel.label}" aria-hidden="true">${[1, 2, 3].map((n) => `<span class="${n <= feel.hearts ? 'on' : ''}">${svg(Heart, 16)}</span>`).join('')}</div>`
+}
 /**
  * The kin plate: its name, a heart for how it is, and little icons for what it has learned. No levels or numbers.
  * Before the first kin comes over there is no plate: the meadow is the invitation.
@@ -146,11 +158,10 @@ function reveal(g: Game, hereName: string) {
 function leadCard(g: Game) {
   if (!g.team.length) return ''
   const lead = active(g)
-  const feel = mood(lead)
   const explained = (g as { explained?: Explained[] }).explained ?? []
   const learned = learnedIcons(explained, lead.id)
     .map((id) => {
-      const name = REACTIONS[id]?.name ?? 'Something it learned'
+      const name = isShowId(id) ? SHOW_WORDS[id].title : (REACTIONS[id]?.name ?? 'Something it learned')
       return `<i class="learned" title="${name}" aria-label="Learned: ${name}">${svg(Sparkles, 14)}</i>`
     })
     .join('')
@@ -158,21 +169,22 @@ function leadCard(g: Game) {
       <span class="medallion">${portrait(lead)}</span>
       <div class="lead-info">
         <div class="lead-name">${shownName(lead)}</div>
-        <div class="mood mood-${feel.mood}" title="${feel.label}" aria-hidden="true">${[1, 2, 3].map((n) => `<span class="${n <= feel.hearts ? 'on' : ''}">${svg(Heart, 16)}</span>`).join('')}</div>
+        ${hearts(lead)}
         ${learned ? `<div class="learned-row">${learned}</div>` : ''}
       </div>
     </button>`
 }
-export function hud(g: Game, root: HTMLElement, near?: Target, spec?: Specimen, touched = true) {
+export function hud(g: Game, root: HTMLElement, now?: Doing) {
   const news = bookNews(g) || root.dataset.sketched === 'true'
   const has = earned(g)
   const here = region(g.position)
   const { show, fresh } = reveal(g, here)
   const pop = (id: Piece) => (fresh === id ? ' pop' : '')
   root.classList.toggle('new-game', !has.friend)
+  root.classList.toggle('alpha', ALPHA)
   const buttons = (
     [
-      ['team', 'Team', 'T'],
+      ['team', ALPHA ? 'Kin' : 'Team', 'T'],
       ['bag', 'Bag', 'B'],
       ['guide', 'Journal', 'J'],
       ...(ORIGINS_ON ? [['origins', 'Origins', 'O'] as const] : []),
@@ -180,7 +192,8 @@ export function hud(g: Game, root: HTMLElement, near?: Target, spec?: Specimen, 
     ] as const
   ).filter(([id]) => {
     if (!ALPHA) return has.friend
-    return id === 'guide' ? show.journal : id === 'origins' ? has.friend : show[id as Piece]
+    // The alpha has one page about friends (Kin), so the old Journal has no button of its own.
+    return id === 'origins' ? has.friend : id !== 'guide' && show[id as Piece]
   })
   const touch = isTouch()
   const announcing = Date.now() < announceUntil
@@ -191,7 +204,7 @@ export function hud(g: Game, root: HTMLElement, near?: Target, spec?: Specimen, 
       ${buttons
         .map(
           ([id, name, key]) =>
-            `<button class="frame shortcut${id === 'guide' && !ALPHA && readyProjects(g).length ? ' has-work' : ''}${pop(id === 'guide' ? 'journal' : (id as Piece))}" title="${name}${touch ? '' : ' (' + key + ')'}" data-do="${id}">${id === 'origins' ? '<img class="pixel" alt="" src="' + hatchling('egg') + '">' : icon(id)}<span>${name}</span></button>`,
+            `<button class="frame shortcut${id === 'guide' && !ALPHA && readyProjects(g).length ? ' has-work' : ''}${pop(id as Piece)}" title="${name}${touch ? '' : ' (' + key + ')'}" data-do="${id}">${id === 'origins' ? '<img class="pixel" alt="" src="' + hatchling('egg') + '">' : icon(id)}<span>${name}</span></button>`,
         )
         .join('')}
     </nav>`
@@ -200,7 +213,9 @@ export function hud(g: Game, root: HTMLElement, near?: Target, spec?: Specimen, 
     !ALPHA && has.friend
       ? `<button class="skill-link" data-do="skills" aria-label="Skill tree" title="Skill tree${touch ? '' : ' (P)'}"><img class="pixel" src="${explorer('down', 0).toDataURL()}" alt=""><span class="lv">Lv. </span>${level(g)} · Skills</button>`
       : ''
-  root.innerHTML = `
+  morph(
+    root,
+    `
     <div class="location">
       <div class="here">
         <button class="frame place${announcing ? ' announce' : ''}" data-do="map" aria-label="Open valley map">
@@ -222,34 +237,28 @@ export function hud(g: Game, root: HTMLElement, near?: Target, spec?: Specimen, 
     </div>
     ${lead.replace('class="frame lead"', 'class="frame lead' + pop('kin') + '"')}
     ${dock}
-    <div id="keys"></div>`
+    <div id="keys" data-own></div>`,
+  )
   dial(g)
-  proximity(g, near, spec, touched)
-}
-/** What a hand does first to each kind of thing. The lens comes after (docs/play.md). */
-const TOUCH: Partial<Record<Specimen['kind'], string>> = {
-  tree: 'Shake',
-  shrub: 'Rustle',
-  flower: 'Brush',
-  moss: 'Brush',
-  rock: 'Knock on',
-  water: 'Dip a hand in',
+  proximity(g, now)
 }
 /**
- * The prompt for what E would do now: a creature or landmark first, then the specimen within reach. A specimen
- * is touched first and examined second, so the words follow: "Shake" a tree, then "Examine" it.
+ * The big button: what E would do now, in the same words and at the same moment (src/play/doing.ts). While the hero
+ * is on the way to a thing it already says what will happen there.
  */
-export function proximity(g: Game, t?: Target, s?: Specimen, touched = true) {
+export function proximity(g: Game, now?: Doing) {
   const keys = document.querySelector('#keys')
   if (!keys) return
-  const verb = (s && !touched && TOUCH[s.kind]) || 'Examine'
-  const name = t ? targetName(t) : s && g.living ? `${verb} · ${specimenName(g.living, s)}` : ''
-  keys.innerHTML = name
-    ? `<button class="prompt" data-do="interact">${isTouch() ? '<b class="tap">Tap</b>' : '<kbd>E</kbd>'} ${name} ${forward}</button>`
+  const name = now ? doingWords(now) : ''
+  morph(
+    keys,
+    name
+    ? `<button class="prompt${now?.going ? ' going' : ''}" data-do="interact">${isTouch() ? '<b class="tap">Tap</b>' : '<kbd>E</kbd>'} <span class="what">${name}</span> ${forward}</button>`
     : isTouch()
       ? // The touch hint is for the very start: once the first kin has joined, the child knows how to move.
         g.team.length
         ? ''
         : `<div class="controls"><div class="mobile">Tap to walk or look closer</div></div>`
-      : `<div class="controls"><div class="desktop"><div class="wasd"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div> Move <i></i><kbd>E</kbd> Interact</div><div class="mobile">Tap to walk or interact</div></div>`
+      : `<div class="controls"><div class="desktop"><div class="wasd"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div> Move <i></i><kbd>E</kbd> Interact</div><div class="mobile">Tap to walk or interact</div></div>`,
+  )
 }

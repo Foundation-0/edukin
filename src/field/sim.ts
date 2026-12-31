@@ -7,14 +7,14 @@ import { bestComboFor } from '../clash/combos'
 import { DEFAULT_SEED, DEFAULT_T, surroundingsAt } from '../clash/surroundings'
 import { rainSince } from '../living/almanac'
 import { fieldXp, maxHp, species, type Game, type Id, type Mon } from '../game'
-import { CALM_TUNE, FIRE_SETUP, FROST_COLD, NEED_WANTS, goalDef, hazard, needFor, unitOf } from './goals'
-import { DODGE_COST, dangerAt, decide, standSpot, dodgeChance, rand, speedMult, traitsFor } from './mind'
+import { CALM_TUNE, FIRE_SETUP, FROST_COLD, FROST_TUNE, NEED_WANTS, goalDef, hazard, needFor, rockBy, unitOf } from './goals'
+import { DODGE_COST, around, dangerAt, decide, standSpot, dodgeChance, rand, speedMult, traitsFor, workSpot } from './mind'
 import { SLOT, moveEffect, moveName, movesFor } from './moves'
 import {
   applyEffect, cellAt, cellCentre, cellsWithin, clamp, dist, EFFECT_RADIUS, push, seedGrid, stepRolls, surr, tickSurfaces, SIZE,
 } from './surfaces'
 import { defaultTemper } from './traits'
-import { CUTTINGS, HIVES, NESTS, atSite, inHollow, type EventKind } from './places'
+import { CUTTINGS, HIVES, NESTS, atSite, cuttingAt, inHollow, type EventKind } from './places'
 import {
   COLS, CELL, MAX_OUT, ROWS, TICK,
   type Area, type Command, type Effect, type FieldEvent, type Goal, type ItemId, type Moment, type MomentResult, type Need, type Point, type Sky, type Unit,
@@ -66,11 +66,11 @@ function partyFor(g: Game, out?: Id[]): { id: Id; moves: number }[] {
 }
 /** Whether some living kin on the team knows a move that does one of the wanted things. */
 export const canHelp = (g: Game, wants: readonly Effect[], out?: Id[]) => partyFor(g, out).some((p) => movesFor(p.id, p.moves, wants).length > 0)
-/** The moves that help with each valley event. */
+/** The moves that help with each valley event, wherever it is (warming a rock helps only a plant that has one beside it). */
 export const EVENT_WANTS: Record<EventKind, Effect[]> = {
   fire: ['drench', 'flood', 'bank'],
   flood: ['bank', 'roll'],
-  frost: ['cover', 'drench', 'warm'],
+  frost: ['cover', 'drench'],
 }
 const EVENT_NAME: Record<EventKind, string> = { fire: 'a grass fire', flood: 'a flood', frost: 'a frost night' }
 
@@ -256,10 +256,10 @@ export function startEvent(g: Game, kind: EventKind, at: Point, opts: StartOpts 
       opts = { ...opts, sky: { ...(opts.sky ?? {}), air: sky.air } }
     }
     const seedlings = [0, 1, 2, 3].map((i) => ({
-      at: place ? { ...CUTTINGS[i] } : { x: at.x + 40 + (i % 2) * 22, y: at.y + 20 + Math.floor(i / 2) * 22 },
+      at: place ? { ...CUTTINGS[i] } : cuttingAt(at, i),
       temp: sky.air, cover: 0, spray: 0, rock: false, hurt: 0, lost: false,
     }))
-    return build(g, at, { kind: 'frost', seedlings, limit: 100 }, opts)
+    return build(g, at, { kind: 'frost', seedlings, limit: FROST_TUNE.limit }, opts)
   }
   // Flood: needs open water in the grid, and beds on dry land some way from it.
   const m = build(g, at, { kind: 'flood', areas: [], rise: 60, limit: 150 }, opts)
@@ -294,13 +294,61 @@ export function startEvent(g: Game, kind: EventKind, at: Point, opts: StartOpts 
 
 const alive = (f: Moment) => f.units.filter((u) => u.side === 'ally' && !u.downed)
 
+/** Seconds the team gathers for a Together move: long enough to see, too short for the trouble to run away. */
+export const GATHER = 1.2
+/** Seconds a sent kin keeps to the place it was sent before it thinks for itself again. */
+export const SENT = 8
+
+/**
+ * The child sends a kin to a place. It does the first move it knows that helps with this goal there, by a safe way
+ * round. Near the wild kin or a cutting the place is taken to be that kin or cutting. A kin with no move for it simply
+ * goes and stands there. Where no safe spot is close enough it stays, and says so (`ok: false`).
+ */
+function sendTo(f: Moment, u: Unit, tap: Point) {
+  const reach = traitsFor(u).reach * 0.8
+  const goal = f.goal
+  let to = { ...tap },
+    wants = SEND_WANTS[goal.kind]
+  if (goal.kind === 'calm') {
+    const w = unitOf(f, goal.wild)
+    if (w && dist(w.pos, tap) < 50) {
+      to = { ...w.pos }
+      wants = NEED_WANTS[goal.need]
+    }
+  } else if (goal.kind === 'frost') {
+    const s = goal.seedlings.filter((x) => !x.lost).sort((a, b) => dist(a.at, tap) - dist(b.at, tap))[0]
+    if (s && dist(s.at, tap) < 30) {
+      delete s.wait
+      to = { ...s.at }
+      wants = rockBy(f, s.at) ? [...EVENT_WANTS.frost, 'warm'] : EVENT_WANTS.frost
+    }
+  }
+  const move = movesFor(u.species, u.moves, wants)[0]
+  // It can go when there is a safe spot to do it from, and a safe way there.
+  const spot = move === undefined ? (dangerAt(f, to) ? null : to) : workSpot(f, u, to, reach - 4)
+  const ok = !!spot && (dangerAt(f, u.pos) || !!around(f, u.pos, spot))
+  push(f, { kind: 'sent', who: u.key, to, ok })
+  if (!ok) return
+  if (move === undefined) u.plan = { kind: 'come', to, until: f.time + SENT }
+  else {
+    u.cd[move] = 0
+    u.stamina = Math.max(u.stamina, SLOT[move].cost)
+    u.plan = { kind: 'work', move, to, who: 'sent', until: f.time + SENT }
+  }
+  u.thinkIn = SENT
+}
+const SEND_WANTS: Record<Goal['kind'], Effect[]> = { calm: [], fire: EVENT_WANTS.fire, flood: EVENT_WANTS.flood, frost: [] }
+
 function applyCommand(f: Moment, c: Command) {
   const targets = f.units.filter((u) => u.side === 'ally' && !u.downed && (!f.picked.length || f.picked.includes(u.key as Id)))
   if (c.kind === 'pick') {
     f.picked = c.ids.filter((id) => f.units.some((u) => u.key === id)).slice(0, MAX_OUT)
     return
   }
-  if (c.kind === 'come') {
+  if (c.kind === 'send') {
+    // Only a kin the child chose goes: nobody is sent by accident.
+    if (f.picked.length) for (const u of targets) sendTo(f, u, c.to)
+  } else if (c.kind === 'come') {
     f.player = { ...c.to }
     for (const u of targets) {
       u.plan = { kind: 'come', to: { ...c.to }, until: f.time + 8 }
@@ -310,8 +358,11 @@ function applyCommand(f: Moment, c: Command) {
   else if (c.kind === 'focus') {
     f.focus = 0
     for (const u of alive(f)) {
-      u.plan = { kind: 'focus', until: f.time + 3 }
-      u.thinkIn = 3
+      // A kin on its way to a move the child asked for finishes it first.
+      if (u.plan.who === 'dash' || u.plan.who === 'sent') continue
+      // One in the middle of a move finishes that too, then gathers: the newest call is the one it follows.
+      u.plan = { kind: 'focus', until: f.time + GATHER }
+      u.thinkIn = u.casting !== null ? Math.max(u.thinkIn, GATHER) : GATHER
     }
   }
   f.picked = []
@@ -353,15 +404,26 @@ function sting(f: Moment, u: Unit, amount: number, by: string) {
   }
 }
 
+/** How much farther a move reaches when the child worked out that it would help. */
+export const WORKED_OUT = 1.6
+/** And a little wider for a place the child chose. */
+export const CHOSEN = 1.3
+
 function startWork(f: Moment, u: Unit) {
   const p = u.plan
   if (p.kind !== 'work' || p.move === undefined || !p.to) return
   const m = p.move
   const s = surr(f, u.pos)
   const b = boostFor(u.species, moveName(u.species, m), s)
-  u.cd[m] = SLOT[m].cd
-  u.stamina -= SLOT[m].cost
-  const w = hazard(f, u.key, moveName(u.species, m), moveEffect(u.species, m), u.pos, p.to, EFFECT_RADIUS[moveEffect(u.species, m)] || 14, 0, SLOT[m].windup)
+  // A move done because the child worked something out, or was sent for, is an extra: it costs nothing, and the kin is
+  // free to go straight on with what it was doing.
+  const extra = p.who === 'dash' || p.who === 'sent'
+  u.cd[m] = extra ? 0 : SLOT[m].cd
+  if (!extra) u.stamina -= SLOT[m].cost
+  // What the child worked out lands bigger: understanding is what makes a move strong.
+  const wide = p.who === 'dash' ? WORKED_OUT : p.who === 'sent' ? CHOSEN : 1
+  const w = hazard(f, u.key, moveName(u.species, m), moveEffect(u.species, m), u.pos, p.to, (EFFECT_RADIUS[moveEffect(u.species, m)] || 14) * wide, 0, SLOT[m].windup)
+  if (wide > 1) w.wide = wide
   w.move = m
   w.element = elementOf(u.species)
   w.source = b.source
@@ -369,14 +431,14 @@ function startWork(f: Moment, u: Unit) {
   w.boosted = b.factor >= 1.15
   u.casting = w.id
   u.plan = { kind: 'idle', until: f.time + 1 }
-  u.thinkIn = Math.max(u.thinkIn, SLOT[m].windup + 0.3)
+  u.thinkIn = extra ? SLOT[m].windup + 0.3 : Math.max(u.thinkIn, SLOT[m].windup + 0.3)
 }
 
 function land(f: Moment, w: (typeof f.windups)[number]) {
   const by = unitOf(f, w.by)
   if (by) by.casting = null
   push(f, { kind: 'move', by: w.by, name: w.name, element: w.element, from: w.from, to: w.to, source: w.source, sourceKind: w.sourceKind, boosted: w.boosted, damage: w.damage })
-  applyEffect(f, w.effect, w.to, { by: w.by, flint: by?.held === 'flint', wire: by?.held === 'wire' })
+  applyEffect(f, w.effect, w.to, { by: w.by, flint: by?.held === 'flint', wire: by?.held === 'wire', wide: w.wide })
   goalDef(f).onEffect(f, w.effect, w.to, by ?? null)
   if (w.damage > 0)
     for (const u of f.units) {
@@ -452,18 +514,20 @@ function tick(f: Moment) {
   // Focus: gather for a moment, then everyone who can help does it together on the most urgent objective.
   if (f.focus !== null) {
     f.focus += dt
-    if (f.focus >= 3) {
+    if (f.focus >= GATHER) {
       f.focus = null
-      const top = [...objectives].sort((a, b) => b.urgency - a.urgency)[0]
+      const jobs = [...objectives].sort((a, b) => b.urgency - a.urgency)
       for (const u of alive(f)) {
+        if (u.casting !== null || u.plan.who === 'dash' || u.plan.who === 'sent') continue
         u.thinkIn = 0
-        if (!top) continue
-        for (let m = 0; m < u.moves; m++)
-          if (top.wants.includes(moveEffect(u.species, m)) && u.stamina >= SLOT[m].cost) {
-            u.plan = { kind: 'work', move: m, to: top.at, who: top.id, until: f.time + 4 }
-            u.cd[m] = 0
-            break
-          }
+        for (const job of jobs) {
+          const m = movesFor(u.species, u.moves, job.wants).find((x) => u.stamina >= SLOT[x].cost)
+          if (m === undefined || dangerAt(f, standSpot(u, job.at, traitsFor(u).reach * 0.8))) continue
+          u.plan = { kind: 'work', move: m, to: { ...job.at }, who: job.id, until: f.time + 4 }
+          u.cd[m] = 0
+          u.thinkIn = 2
+          break
+        }
       }
     }
   }
@@ -486,8 +550,24 @@ function tick(f: Moment) {
     }
     const p = u.plan
     // A kin that finds itself in flames or charged water thinks about nothing else: out, at the next tick.
-    if (p.kind !== 'move' && p.kind !== 'focus' && standingHot(f, u.pos)) u.thinkIn = Math.min(u.thinkIn, 0)
-    if (p.kind === 'work' && p.to && p.move !== undefined && dangerAt(f, standSpot(u, p.to, t.reach * 0.8))) {
+    if (p.kind !== 'move' && standingHot(f, u.pos)) u.thinkIn = Math.min(u.thinkIn, 0)
+    if (p.kind === 'work' && p.to && (p.who === 'dash' || p.who === 'sent')) {
+      // The child's own idea: it goes there by a safe way round, and waits for a clear spot rather than giving up.
+      const reach = t.reach * 0.8,
+        there = dist(u.pos, p.to) <= reach && !dangerAt(f, u.pos)
+      // A step inside its reach, so that it is close enough when it gets there.
+      const spot = there ? u.pos : workSpot(f, u, p.to, reach - 4)
+      const step = there || !spot ? null : around(f, u.pos, spot)
+      if (step) moveUnit(f, u, step, dt, 1)
+      else if (!there) {
+        u.vel = { x: 0, y: 0 }
+        // Sent, and the way has closed: it does not stand and wait, it looks for what it can do from here.
+        if (p.who === 'sent') u.thinkIn = Math.min(u.thinkIn, 0.4)
+      } else {
+        u.vel = { x: 0, y: 0 }
+        startWork(f, u)
+      }
+    } else if (p.kind === 'work' && p.to && p.move !== undefined && dangerAt(f, standSpot(u, p.to, t.reach * 0.8))) {
       // The place it meant to work from has turned dangerous: give the job up and look again.
       u.plan = { kind: 'idle', until: f.time + 0.5 }
       u.thinkIn = Math.min(u.thinkIn, 0.2)
@@ -516,6 +596,12 @@ function tick(f: Moment) {
         u.pos = { x: u.pos.x + v.x * (min - d) * 0.5, y: u.pos.y + v.y * (min - d) * 0.5 }
       }
     }
+    // Nobody stands on a young plant.
+    if (f.goal.kind === 'frost')
+      for (const s of f.goal.seedlings) {
+        const d = dist(u.pos, s.at)
+        if (d > 0 && d < 20) u.pos = { x: u.pos.x + ((u.pos.x - s.at.x) / d) * (20 - d), y: u.pos.y + ((u.pos.y - s.at.y) / d) * (20 - d) }
+      }
     clampToGrid(f, u)
     // Standing in fire or charged water stings.
     // A kin that was just stung gets a moment to step out before the ground stings it again.

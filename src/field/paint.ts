@@ -8,6 +8,7 @@ import { creatureScale } from '../art/curiosity'
 import { COLOR } from '../clash/fx'
 import type { Element } from '../clash/types'
 import { moveEffect } from './moves'
+import { paintMood, poseOf, type Mood } from './mood'
 import { cellCentre, windToward } from './surfaces'
 import { CELL, COLS, ROWS, type Effect, type Moment, type Plan, type Point, type Unit, type Windup } from './types'
 
@@ -381,24 +382,27 @@ export function paintSurfaces(ctx: Ctx, f: Moment, env: GroundEnv) {
       ctx.fillStyle = 'rgba(40,70,100,0.2)'
       ell(ctx, cx + ox, cy + oy, 8, 5)
     } else if (k === 'mud') {
-      ctx.fillStyle = 'rgba(100,70,40,0.6)'
-      ell(ctx, cx + ox * 0.5, cy + oy * 0.5, 8.5, 6)
-      ctx.fillStyle = 'rgba(60,40,22,0.5)'
-      ell(ctx, cx + ox + 2, cy + oy + 1, 3, 1.8)
+      ctx.fillStyle = 'rgba(100,70,40,0.5)'
+      ell(ctx, cx + ox * 1.5, cy + oy * 1.6, 8 + hash(i, 5) * 5, 5 + hash(i, 6) * 4)
+      if (hash(i, 7) < 0.4) {
+        ctx.fillStyle = 'rgba(60,40,22,0.45)'
+        ell(ctx, cx + ox * 2, cy + oy * 2 + 1, 3, 1.8)
+      }
       ctx.fillStyle = `rgba(255,236,200,${(0.25 + 0.2 * Math.sin(t * 1.6 + h * 7)).toFixed(2)})`
       ell(ctx, cx + ox - 2, cy + oy - 1.5, 1.6, 0.9)
     } else if (k === 'leaves' || k === 'grass') {
       if (fire) {
         // Dry fuel: a warm tint with dry stalks, so a child can see what will burn.
         ctx.fillStyle = k === 'leaves' ? 'rgba(206,140,52,0.34)' : 'rgba(214,190,84,0.3)'
-        ell(ctx, cx + ox * 0.4, cy + oy * 0.4, 8, 5.5)
+        ell(ctx, cx + ox * 1.6, cy + oy * 2, 5 + hash(i, 5) * 6, 3 + hash(i, 6) * 3.5)
         ctx.strokeStyle = 'rgba(160,110,40,0.55)'
         ctx.lineWidth = 1
         ctx.beginPath()
         for (let n = 0; n < 3; n++) {
-          const sx = cx - 4 + n * 4 + ox * 0.3
-          ctx.moveTo(sx, cy + 3)
-          ctx.lineTo(sx + (n - 1) * 1.2, cy - 2)
+          const sx = cx - 4 + n * 4 + ox * 1.6,
+            sy = cy + oy * 2
+          ctx.moveTo(sx, sy + 3)
+          ctx.lineTo(sx + (n - 1) * 1.2, sy - 1 - hash(i, 20 + n) * 3)
         }
         ctx.stroke()
       }
@@ -420,14 +424,14 @@ export function paintSurfaces(ctx: Ctx, f: Moment, env: GroundEnv) {
         flame(ctx, fx, base, 1.3, ht * 0.48)
       }
     } else if (k === 'ash') {
-      ctx.fillStyle = 'rgba(48,46,50,0.55)'
-      ell(ctx, cx + ox * 0.4, cy + oy * 0.4, 8, 5.5)
+      ctx.fillStyle = 'rgba(48,46,50,0.5)'
+      ell(ctx, cx + ox * 1.6, cy + oy * 2, 8 + hash(i, 5) * 6, 5.5 + hash(i, 6) * 3.5)
       ctx.fillStyle = 'rgba(200,196,190,0.4)'
       ell(ctx, cx - 3 + ox * 0.2, cy - 1, 1.6, 1)
       ell(ctx, cx + 3, cy + 1.5, 1.2, 0.8)
     } else if (k === 'frost') {
-      ctx.fillStyle = 'rgba(226,242,255,0.46)'
-      ell(ctx, cx + ox * 0.4, cy + oy * 0.4, 8, 5.5)
+      ctx.fillStyle = 'rgba(226,242,255,0.4)'
+      ell(ctx, cx + ox * 1.6, cy + oy * 2, 5 + hash(i, 5) * 6, 3 + hash(i, 6) * 3.5)
       twinkle(ctx, cx + ox, cy + oy - 1, 2.6, 0.5 + 0.5 * Math.sin(t * 2.4 + h * 11), '#ffffff')
     } else if (k === 'ice') {
       ctx.fillStyle = 'rgba(176,222,250,0.62)'
@@ -679,65 +683,127 @@ export function paintArea(ctx: Ctx, name: string, at: Point, r: number, saved: n
   if (named) label(ctx, name, at.x, at.y - r * 0.78 - 8, 9, '#e8ffd4')
 }
 
-/** A seedling with its tiny thermometer, covering and spray. */
-export function paintSeedling(ctx: Ctx, s: { at: Point; temp: number; cover: number; spray: number; lost: boolean }, t: number, reduced: boolean) {
-  const { x, y } = s.at
+interface Plant {
+  at: Point
+  temp: number
+  cover: number
+  spray: number
+  hurt: number
+  lost: boolean
+}
+/**
+ * A young plant, covering and coat of ice. Half as big again
+ * as the plants round it, so it can be seen what the cold does: its leaves droop as it gets colder, and a frozen one
+ * hangs brown. The world draws the same plant by day, so the one the child saved is the one that stands there.
+ */
+export function paintPlant(ctx: Ctx, s: Plant, t: number, reduced: boolean, k = 0) {
+  const { x, y } = s.at,
+    // 0 stands up well, 1 hangs right down.
+    droop = s.lost ? 1 : Math.max(0, Math.min(0.85, s.hurt / 12 + Math.max(0, -s.temp) * 0.08))
   ctx.save()
-  ctx.fillStyle = 'rgba(70,46,26,0.55)'
-  ell(ctx, x, y + 1, 8, 3.6)
-  if (s.lost) {
-    ctx.strokeStyle = '#8a6a44'
-    ctx.lineWidth = 1.8
+  ctx.lineCap = 'round'
+  ctx.fillStyle = 'rgba(20,24,40,0.5)'
+  ell(ctx, x, y + 2, 13, 5)
+  ctx.fillStyle = '#7a5230'
+  ell(ctx, x, y + 1, 11, 4)
+  ctx.fillStyle = '#94683f'
+  ell(ctx, x - 1, y, 8, 2.4)
+  // The stem bends over, and two leaves hang from it.
+  const sway = reduced || s.lost ? 0 : Math.sin(t * 1.6 + k * 2) * 0.7
+  const top = { x: x + droop * 9 + sway, y: y - 19 + droop * 8 },
+    mid = { x: x + droop * 1, y: y - 16 }
+  const stem = (w: number, c: string) => {
+    ctx.strokeStyle = c
+    ctx.lineWidth = w
     ctx.beginPath()
     ctx.moveTo(x, y)
-    ctx.quadraticCurveTo(x + 2, y - 5, x + 5, y - 4)
+    ctx.quadraticCurveTo(mid.x, mid.y, top.x, top.y)
     ctx.stroke()
+  }
+  stem(5, '#16203a')
+  stem(2.6, s.lost ? '#8a6a44' : '#6b9c3a')
+  const leaf = (at: Point, side: number, c: string) => {
+    ctx.save()
+    ctx.translate(at.x, at.y)
+    ctx.rotate(side * (-0.45 + droop * 1.7))
+    ctx.fillStyle = '#16203a'
+    ell(ctx, side * 5.5, 0, 6.8, 3.9)
+    ctx.fillStyle = c
+    ell(ctx, side * 5.5, 0, 5.6, 2.7)
+    ctx.restore()
+  }
+  const green = s.lost ? ['#9c7a4c', '#7f6038'] : s.temp < -1.5 ? ['#a9c46a', '#8aa656'] : ['#a8e06a', '#7cc653']
+  leaf({ x: (x + top.x) / 2, y: (y + top.y) / 2 }, -1, green[1])
+  leaf(top, 1, green[0])
+  leaf(top, -1, green[1])
+  if (s.lost) {
+    // White rime on it.
+    for (const [dx, dy] of [[-6, 2], [4, 5], [9, 9]]) twinkle(ctx, top.x + dx, top.y + dy, 2, 0.9, '#eaf6ff')
     ctx.restore()
     return
   }
-  ctx.strokeStyle = '#3f9a47'
-  ctx.lineWidth = 2
-  ctx.beginPath()
-  ctx.moveTo(x, y)
-  ctx.lineTo(x, y - 8)
-  ctx.stroke()
-  ctx.fillStyle = '#6ccf5c'
-  ell(ctx, x - 3.4, y - 8.5, 3.6, 2)
-  ell(ctx, x + 3.4, y - 10, 3.6, 2)
-  if (s.cover > 0) {
-    ctx.fillStyle = `rgba(236,214,140,${(0.55 + (s.cover < 6 && !reduced ? 0.2 * Math.sin(t * 8) : 0)).toFixed(2)})`
+  if (s.spray > 0) {
+    ctx.fillStyle = 'rgba(190,232,255,0.5)'
+    ell(ctx, (x + top.x) / 2, y - 11, 13, 12)
+    ctx.strokeStyle = '#eaf8ff'
+    ctx.lineWidth = 1.5
     ctx.beginPath()
-    ctx.moveTo(x - 10, y + 2)
-    ctx.quadraticCurveTo(x, y - 20, x + 10, y + 2)
+    ctx.ellipse((x + top.x) / 2, y - 11, 13, 12, 0, 0, TAU)
+    ctx.stroke()
+    twinkle(ctx, x + 6, y - 18, 3, reduced ? 0.9 : 0.5 + 0.5 * Math.sin(t * 4), '#ffffff')
+  }
+  if (s.cover > 0) {
+    // A little tent of leaves, open enough to see the plant inside.
+    const thin = s.cover < 6 && !reduced ? 0.15 * Math.sin(t * 8) : 0
+    ctx.fillStyle = `rgba(222,190,110,${(0.6 + thin).toFixed(2)})`
+    ctx.strokeStyle = '#6b4a2a'
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    ctx.moveTo(x - 15, y + 3)
+    ctx.quadraticCurveTo(x - 9, y - 27, x, y - 28)
+    ctx.quadraticCurveTo(x + 9, y - 27, x + 15, y + 3)
     ctx.closePath()
     ctx.fill()
+    ctx.stroke()
+    ctx.strokeStyle = 'rgba(107,74,42,0.6)'
+    ctx.lineWidth = 1.2
+    for (const dx of [-8, 0, 8]) {
+      ctx.beginPath()
+      ctx.moveTo(x, y - 27)
+      ctx.lineTo(x + dx, y + 2)
+      ctx.stroke()
+    }
   }
-  if (s.spray > 0) {
-    ctx.fillStyle = 'rgba(190,232,255,0.7)'
-    ell(ctx, x, y - 4, 9, 7)
-    twinkle(ctx, x + 5, y - 9, 2.4, 0.5 + 0.5 * Math.sin(t * 4), '#ffffff')
-  }
+  ctx.restore()
+}
+
+/** A young plant with its thermometer beside it, as the moment draws it. */
+export function paintSeedling(ctx: Ctx, s: Plant, t: number, reduced: boolean) {
+  paintPlant(ctx, s, t, reduced)
+  if (s.lost) return
+  const { x, y } = s.at
+  ctx.save()
   // Thermometer: a bulb and a column; the liquid is blue below zero.
-  const tx = x + 14,
-    ty = y - 16,
+  const tx = x + 21,
+    ty = y - 19,
     frac = Math.max(0, Math.min(1, (s.temp + 6) / 12))
   ctx.fillStyle = '#16203a'
-  ctx.fillRect(tx - 2.5, ty - 1, 5, 20)
+  ctx.fillRect(tx - 3, ty - 1, 6, 20)
   ctx.beginPath()
-  ctx.arc(tx, ty + 20, 4.2, 0, TAU)
+  ctx.arc(tx, ty + 20, 4.6, 0, TAU)
   ctx.fill()
   ctx.fillStyle = '#f4f6fa'
-  ctx.fillRect(tx - 1.4, ty, 2.8, 18)
+  ctx.fillRect(tx - 1.6, ty, 3.2, 18)
   ctx.fillStyle = s.temp < 0 ? '#4fa8ff' : '#ff6a4a'
-  ctx.fillRect(tx - 1.4, ty + 18 - frac * 18, 2.8, frac * 18)
+  ctx.fillRect(tx - 1.6, ty + 18 - frac * 18, 3.2, frac * 18)
   ctx.beginPath()
-  ctx.arc(tx, ty + 20, 3, 0, TAU)
+  ctx.arc(tx, ty + 20, 3.2, 0, TAU)
   ctx.fill()
   // The freezing line.
-  ctx.fillStyle = '#16203a'
-  ctx.fillRect(tx + 2.5, ty + 9, 4, 1)
+  ctx.fillStyle = '#f4f6fa'
+  ctx.fillRect(tx + 3, ty + 9, 3, 1)
   ctx.restore()
-  label(ctx, `${Math.round(s.temp)}°`, tx + 12, ty + 12, 9, s.temp < 0 ? '#bfe3ff' : '#ffd9a8')
+  label(ctx, `${Math.round(s.temp) || 0}°`, tx, ty - 8, 11, s.temp < 0 ? '#bfe3ff' : '#ffd9a8')
 }
 
 // ---- Kin ------------------------------------------------------------------------------------------------------------
@@ -782,15 +848,29 @@ export interface KinLook {
   t: number
   /** The form the player has seen (a kin that evolved but has not been watched keeps its old look). */
   form: boolean
+  /** How a kin in trouble feels (see mood.ts). */
+  mood?: Mood | null
+  /** How far its head is tilted (it wonders), in radians. */
+  tilt?: number
+  /** Its size and how solid it is, as shares of the usual (it grows as it steps out, and fades as it goes). */
+  size?: number
+  alpha?: number
 }
 
 export function paintKin(ctx: Ctx, u: Unit, k: KinLook, reduced: boolean, castColor: string | null) {
   const art = creature(u.species, k.form),
-    { w, h } = kinSize(u, k.form),
-    gx = Math.round(k.x),
+    full = kinSize(u, k.form),
+    w = full.w * (k.size ?? 1),
+    h = full.h * (k.size ?? 1),
+    pose = k.mood ? poseOf(k.mood, k.t, reduced) : null,
+    gx = Math.round(k.x) + (pose?.dx ?? 0),
     gy = Math.round(k.y),
-    idle = reduced ? 0 : Math.sin(k.t * 3 + u.key.length)
+    idle = reduced || pose ? 0 : Math.sin(k.t * 3 + u.key.length),
+    solid = k.alpha ?? 1,
+    face = pose?.turn ? -k.face : k.face
+  if (solid <= 0.01) return
   ctx.save()
+  ctx.globalAlpha = solid
   const shrink = 1 / (1 + k.lift / 24)
   ctx.fillStyle = 'rgba(20,34,40,0.34)'
   ctx.beginPath()
@@ -813,10 +893,17 @@ export function paintKin(ctx: Ctx, u: Unit, k: KinLook, reduced: boolean, castCo
     ctx.fillRect(gx - h, gy - h * 1.5, h * 2, h * 2)
     ctx.globalCompositeOperation = 'source-over'
   }
-  ctx.globalAlpha = u.downed ? 0.55 : 1
-  ctx.translate(gx, gy - Math.round(k.lift))
+  ctx.globalAlpha = (u.downed ? 0.55 : 1) * solid
+  if (pose?.sunk) {
+    // Stuck: the ground hides its feet.
+    ctx.beginPath()
+    ctx.rect(gx - w, gy - h * 2, w * 2, h * 2 + 1)
+    ctx.clip()
+  }
+  ctx.translate(gx, gy - Math.round(k.lift) + Math.round(pose?.sunk ?? 0))
   if (u.downed) ctx.rotate(0.9 * k.face)
-  ctx.scale(k.face * (1 - 0.01 * idle), 1 + 0.03 * idle)
+  else if (k.tilt) ctx.rotate(k.tilt * k.face)
+  ctx.scale(face * (1 - 0.01 * idle) * (pose?.sx ?? 1), (1 + 0.03 * idle) * (pose?.sy ?? 1))
   ctx.imageSmoothingEnabled = false
   // A thin dark outline keeps the kin readable against trees and grass.
   const edge = wash(art, u.species + (k.form ? 'e' : '') + 'o', '#16203a')
@@ -824,10 +911,11 @@ export function paintKin(ctx: Ctx, u: Unit, k: KinLook, reduced: boolean, castCo
     ctx.drawImage(edge, -Math.round(w / 2) + ox, -Math.round(h) + oy, Math.round(w), Math.round(h))
   ctx.drawImage(art, -Math.round(w / 2), -Math.round(h), Math.round(w), Math.round(h))
   if (k.flash > 0.02) {
-    ctx.globalAlpha = Math.min(1, k.flash)
+    ctx.globalAlpha = Math.min(1, k.flash) * solid
     ctx.drawImage(wash(art, u.species + (k.form ? 'e' : ''), '#ffffff'), -Math.round(w / 2), -Math.round(h), Math.round(w), Math.round(h))
   }
   ctx.restore()
+  if (k.mood && solid > 0.5) paintMood(ctx, k.mood, gx, gy - Math.round(k.lift), w, h, k.t, reduced)
 }
 
 /** The little round badge over a kin: what it is doing, and its key number. */
